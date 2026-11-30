@@ -48,6 +48,30 @@ public sealed class CatalogGroupService<TCatalog>(CampaignService campaigns, Cat
         return ToEnvelope(campaignId, result, schema.Data);
     }
 
+    public async Task DeleteAsync(Subject? subject, int campaignId, Guid groupId, long expectedRevision, CancellationToken ct)
+    {
+        var access = await campaigns.GetAccessAsync(subject, campaignId, ct);
+        EnsureAdmin(access);
+        if (expectedRevision < 1) throw BadRequest("invalid_revision", "expectedRevision must be positive.");
+        var current = await ReadConfiguration(campaignId, ct);
+        var target = current.Data.Groups.SingleOrDefault(x => x.Id == groupId) ?? throw NotFound(groupId);
+        if (current.ContentRevision != expectedRevision) throw Conflict(campaignId);
+
+        var descendants = new HashSet<Guid> { target.Id };
+        var added = true;
+        while (added)
+        {
+            added = false;
+            foreach (var group in current.Data.Groups)
+                if (group.ParentId is { } parentId && descendants.Contains(parentId) && descendants.Add(group.Id))
+                    added = true;
+        }
+
+        var remaining = current.Data.Groups.Where(x => !descendants.Contains(x.Id)).ToArray();
+        var result = await content.ReplaceAsync(Collection, campaignId, Guid.Empty, expectedRevision, new CatalogGroupConfiguration(remaining), ct);
+        if (result is null) throw Conflict(campaignId);
+    }
+
     public async Task<CatalogGroupEntriesEnvelope> GetEntriesAsync(Subject? subject, int campaignId, Guid groupId, CancellationToken ct)
     {
         await campaigns.GetAccessAsync(subject, campaignId, ct);

@@ -24,7 +24,7 @@ Character items and skills use separate explicit routes under `/api/campaigns/{c
 
 World materials are proxied one-to-one under `/api/campaigns/{campaignId}/world/{kind}`, including metadata and `/body` routes. They use the existing campaign upstream/response hooks and verified `X-Subject`; query parameters and bodies are not rewritten. The supported kinds and service behavior are documented in the campaign-service [world content contract](../campaign-service/docs/world-content.md).
 
-Item and skill groups use separate route families under `/api/campaigns/{campaignId}/catalog/items/groups` and `/catalog/skills/groups`. See the campaign-service [catalog groups contract](../campaign-service/docs/catalog-groups.md). They use the existing verified-subject hooks without group-specific access rules or parameter injection.
+Item and skill groups use separate route families under `/api/campaigns/{campaignId}/catalog/items/groups` and `/catalog/skills/groups`, including `DELETE .../groups/{groupId}?expectedRevision={revision}` to remove a group subtree. Gateway forwards the verified subject and query unchanged; campaign-service requires campaign-admin access and preserves catalog definitions and instances. See the campaign-service [catalog groups contract](../campaign-service/docs/catalog-groups.md).
 
 Virtual-field requests use ordinary `bindings` only; separate parent-field properties are not part of the service contract. Existing template/custom virtual-field and override routes pass bodies through without rewrites.
 
