@@ -2,11 +2,11 @@ import React, { useState } from 'react';
 import { Character } from '../../../../../types/characters';
 import { CharacterItem } from '../../../../../types/characterItems';
 import { CharacterSkill } from '../../../../../types/characterSkills';
-import buttonStyles from '@tdn/shared/styles/components/Button.module.css';
 import modalStyles from '@tdn/shared/styles/modal.module.css';
 import { useDashboardSettingsContext } from '../../../../../contexts/DashboardSettingsContext';
 import styles from './DashboardSortModal.module.css';
 import ModalPortal from '@tdn/shared/ui/ModalPortal/ModalPortal';
+import { Button } from '@tdn/shared';
 
 interface DashboardSortModalProps {
   isOpen: boolean;
@@ -122,23 +122,23 @@ const DashboardSortModal: React.FC<DashboardSortModalProps> = ({
                   <span className={styles.dragHandle}>⠿</span>
                   <span className={styles.itemName}>{field.name}</span>
                   <div className={styles.itemActions}>
-                    <button
+                    <Button
                       className={styles.moveBtn}
                       disabled={index === 0}
                       onClick={() => setOrderedFields(moveInArray(orderedFields, index, index - 1))}
-                    >▲</button>
-                    <button
+                    >▲</Button>
+                    <Button
                       className={styles.moveBtn}
                       disabled={index === orderedFields.length - 1}
                       onClick={() => setOrderedFields(moveInArray(orderedFields, index, index + 1))}
-                    >▼</button>
-                    <button
+                    >▼</Button>
+                    <Button
                       className={styles.removeBtn}
                       onClick={() => {
                         toggleField(fieldKey);
                         setOrderedFields(prev => prev.filter(k => k !== fieldKey));
                       }}
-                    >✕</button>
+                    >✕</Button>
                   </div>
                 </div>
               );
@@ -159,18 +159,18 @@ const DashboardSortModal: React.FC<DashboardSortModalProps> = ({
                   <span className={styles.dragHandle}>⠿</span>
                   <span className={styles.itemName}>{item.name}</span>
                   <div className={styles.itemActions}>
-                    <button className={styles.moveBtn} disabled={index === 0}
+                    <Button className={styles.moveBtn} disabled={index === 0}
                       onClick={() => setOrderedItems(moveInArray(orderedItems, index, index - 1))}
-                    >▲</button>
-                    <button className={styles.moveBtn} disabled={index === orderedItems.length - 1}
+                    >▲</Button>
+                    <Button className={styles.moveBtn} disabled={index === orderedItems.length - 1}
                       onClick={() => setOrderedItems(moveInArray(orderedItems, index, index + 1))}
-                    >▼</button>
-                    <button className={styles.removeBtn}
+                    >▼</Button>
+                    <Button className={styles.removeBtn}
                       onClick={() => {
                         toggleItem(itemId);
                         setOrderedItems(prev => prev.filter(id => id !== itemId));
                       }}
-                    >✕</button>
+                    >✕</Button>
                   </div>
                 </div>
               );
@@ -191,18 +191,18 @@ const DashboardSortModal: React.FC<DashboardSortModalProps> = ({
                   <span className={styles.dragHandle}>⠿</span>
                   <span className={styles.itemName}>{item.name}</span>
                   <div className={styles.itemActions}>
-                    <button className={styles.moveBtn} disabled={index === 0}
+                    <Button className={styles.moveBtn} disabled={index === 0}
                       onClick={() => setOrderedEquipped(moveInArray(orderedEquipped, index, index - 1))}
-                    >▲</button>
-                    <button className={styles.moveBtn} disabled={index === orderedEquipped.length - 1}
+                    >▲</Button>
+                    <Button className={styles.moveBtn} disabled={index === orderedEquipped.length - 1}
                       onClick={() => setOrderedEquipped(moveInArray(orderedEquipped, index, index + 1))}
-                    >▼</button>
-                    <button className={styles.removeBtn}
+                    >▼</Button>
+                    <Button className={styles.removeBtn}
                       onClick={() => {
                         toggleEquipped(itemId);
                         setOrderedEquipped(prev => prev.filter(id => id !== itemId));
                       }}
-                    >✕</button>
+                    >✕</Button>
                   </div>
                 </div>
               );
@@ -223,18 +223,18 @@ const DashboardSortModal: React.FC<DashboardSortModalProps> = ({
                   <span className={styles.dragHandle}>⠿</span>
                   <span className={styles.itemName}>{skill.name}</span>
                   <div className={styles.itemActions}>
-                    <button className={styles.moveBtn} disabled={index === 0}
+                    <Button className={styles.moveBtn} disabled={index === 0}
                       onClick={() => setOrderedPinned(moveInArray(orderedPinned, index, index - 1))}
-                    >▲</button>
-                    <button className={styles.moveBtn} disabled={index === orderedPinned.length - 1}
+                    >▲</Button>
+                    <Button className={styles.moveBtn} disabled={index === orderedPinned.length - 1}
                       onClick={() => setOrderedPinned(moveInArray(orderedPinned, index, index + 1))}
-                    >▼</button>
-                    <button className={styles.removeBtn}
+                    >▼</Button>
+                    <Button className={styles.removeBtn}
                       onClick={() => {
                         togglePinnedSkill(skillId);
                         setOrderedPinned(prev => prev.filter(id => id !== skillId));
                       }}
-                    >✕</button>
+                    >✕</Button>
                   </div>
                 </div>
               );
@@ -249,7 +249,7 @@ const DashboardSortModal: React.FC<DashboardSortModalProps> = ({
 
       </div>
       <div className={modalStyles.buttons}>
-        <button className={buttonStyles.button} onClick={handleSave}>Готово</button>
+        <Button onClick={handleSave}>Готово</Button>
       </div>
     </ModalPortal>
   );

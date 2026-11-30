@@ -1,7 +1,7 @@
 // GroupCard.tsx
 import React from 'react';
 import { Group } from '../../types/group';
-import buttonStyles from '@tdn/shared/styles/components/Button.module.css';
+import Button from '@tdn/shared/ui/Buttons/Button';
 import styles from './GroupCard.module.css';
 import defaultAvatar from '../../assets/default-avatar.png';
 
@@ -42,12 +42,12 @@ const GroupCard: React.FC<GroupCardProps> = ({
 
       {showAction && (
         <div className={styles.footer}>
-          <button 
-            className={buttonStyles.button}
+          <Button
+            type="button"
             onClick={() => onSelect(group)}
           >
             {actionLabel}
-          </button>
+          </Button>
         </div>
       )}
     </div>

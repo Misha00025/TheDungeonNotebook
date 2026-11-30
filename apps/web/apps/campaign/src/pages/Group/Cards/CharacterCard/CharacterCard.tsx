@@ -1,6 +1,6 @@
 import React from 'react';
 import { CharacterShort } from '../../../../types/characters';
-import buttonStyles from '@tdn/shared/styles/components/Button.module.css';
+import Button from '@tdn/shared/ui/Buttons/Button';
 import styles from './CharacterCard.module.css';
 
 interface CharacterCardProps {
@@ -22,12 +22,12 @@ const CharacterCard: React.FC<CharacterCardProps> = ({
       <p className={styles.characterDescription}>{character.description}</p>
       
       {showAction && (
-        <button 
-          className={buttonStyles.button}
+        <Button
+          type="button"
           onClick={onSelect}
         >
           {actionLabel}
-        </button>
+        </Button>
       )}
     </div>
   );

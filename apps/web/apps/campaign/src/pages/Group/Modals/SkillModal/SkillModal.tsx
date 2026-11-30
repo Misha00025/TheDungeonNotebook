@@ -1,9 +1,11 @@
 // components/Modals/SkillModal.tsx
 import React, { useState, useEffect, useRef } from 'react';
-import buttonStyles from '@tdn/shared/styles/components/Button.module.css';
-import inputStyles from '@tdn/shared/styles/components/Input.module.css';
 import modalStyles from '@tdn/shared/styles/modal.module.css';
 import ModalPortal from '@tdn/shared/ui/ModalPortal/ModalPortal';
+import Button from '@tdn/shared/ui/Buttons/Button';
+import Input from '@tdn/shared/ui/Form/Input';
+import Select from '@tdn/shared/ui/Form/Select';
+import Checkbox from '@tdn/shared/ui/Form/Checkbox';
 import styles from './SkillModal.module.css';
 import MDEditor from '@uiw/react-md-editor';
 import { useTheme, getEditorColorMode } from '@tdn/shared/theme/ThemeContext';
@@ -192,7 +194,7 @@ const SkillModal: React.FC<SkillModalProps> = ({
     if (isFiltered && possibleValues.length > 0) {
       return (
         <div className={modalStyles.attributeValueContainer}>
-          <select
+          <Select
             value={showCustomInput ? '__custom__' : currentValue}
             onChange={(e) => {
               const newValue = e.target.value;
@@ -218,17 +220,16 @@ const SkillModal: React.FC<SkillModalProps> = ({
                 }
               }
             }}
-            className={inputStyles.input}
           >
             {possibleValues.map(value => (
               <option key={value} value={value}>{value}</option>
             ))}
             <option value="__custom__">✏️ Ввести своё значение...</option>
-          </select>
+          </Select>
 
           {showCustomInput && (
             <div className={modalStyles.customInputContainer}>
-              <input
+              <Input
                 type="text"
                 value={customValues[attr.key] || currentValue}
                 onChange={(e) => {
@@ -241,10 +242,9 @@ const SkillModal: React.FC<SkillModalProps> = ({
                     handleUpdateAttribute(index, { value: customValue });
                   }
                 }}
-                className={inputStyles.input}
                 placeholder="Введите своё значение"
               />
-              <button
+              <Button
                 type="button"
                 onClick={() => {
                   setCustomValues(prev => {
@@ -258,24 +258,22 @@ const SkillModal: React.FC<SkillModalProps> = ({
                     handleUpdateAttribute(index, { value: '' });
                   }
                 }}
-                className={buttonStyles.button}
               >
                 ×
-              </button>
+              </Button>
             </div>
           )}
         </div>
       );
     }
     return (
-      <input
+      <Input
         type="text"
         value={currentValue}
         onChange={(e) => isNew
           ? setNewAttribute(prev => ({ ...prev, value: e.target.value }))
           : handleUpdateAttribute(index, { value: e.target.value })
         }
-        className={inputStyles.input}
         placeholder="Значение"
         required={!isNew}
       />
@@ -294,11 +292,10 @@ const SkillModal: React.FC<SkillModalProps> = ({
         
           <div className={modalStyles.formGroup}>
             <label>Название:</label>
-            <input
+            <Input
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className={inputStyles.input}
               required
             />
           </div>
@@ -327,10 +324,8 @@ const SkillModal: React.FC<SkillModalProps> = ({
             </div>
           </div>
           <label>
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={secret}
-                className={inputStyles.input}
                 onChange={(e) => setSecret(e.target.checked)}
               />
               Скрытый
@@ -366,7 +361,7 @@ const SkillModal: React.FC<SkillModalProps> = ({
             <div className={modalStyles.addAttribute}>
               <h4>Добавить атрибут</h4>
               
-              <select
+              <Select
                 value={newAttribute.key || ''}
                 onChange={(e) => {
                   const selected = availableAttributes.find(attr => attr.key === e.target.value);
@@ -377,7 +372,6 @@ const SkillModal: React.FC<SkillModalProps> = ({
                     value: ''
                   });
                 }}
-                className={inputStyles.input}
               >
                 <option value="">Выберите атрибут</option>
                 {availableAttributes.map(attr => (
@@ -385,22 +379,20 @@ const SkillModal: React.FC<SkillModalProps> = ({
                     {attr.name} ({attr.key}) {attr.isFiltered ? '🔍' : ''}
                   </option>
                 ))}
-              </select>
+              </Select>
 
               {!newAttribute.key && (
                 <>
-                  <input
+                  <Input
                     type="text"
                     value={newAttribute.name || ''}
                     onChange={(e) => setNewAttribute(prev => ({ ...prev, name: e.target.value }))}
-                    className={inputStyles.input}
                     placeholder="Название нового атрибута"
                   />
-                  <input
+                  <Input
                     type="text"
                     value={newAttribute.description || ''}
                     onChange={(e) => setNewAttribute(prev => ({ ...prev, description: e.target.value }))}
-                    className={inputStyles.input}
                     placeholder="Описание"
                   />
                 </>
@@ -410,25 +402,25 @@ const SkillModal: React.FC<SkillModalProps> = ({
 
               <div className={modalStyles.attributeActions}>
                 {newAttribute.key ? (
-                  <button type="button" onClick={handleAddAttribute} className={buttonStyles.button}>
+                  <Button type="button" onClick={handleAddAttribute}>
                     Добавить выбранный атрибут
-                  </button>
+                  </Button>
                 ) : (
-                  <button type="button" onClick={handleCreateNewAttribute} className={buttonStyles.button}>
+                  <Button type="button" onClick={handleCreateNewAttribute}>
                     Создать новый атрибут
-                  </button>
+                  </Button>
                 )}
               </div>
             </div>
           </div>
           </div>
           <div className={modalStyles.buttons}>
-            <button type="button" onClick={onClose} className={buttonStyles.button}>
+            <Button type="button" onClick={onClose}>
               Отмена
-            </button>
-            <button type="submit" className={buttonStyles.button} disabled={loading}>
+            </Button>
+            <Button type="submit" disabled={loading}>
               {loading ? 'Сохранение...' : 'Сохранить'}
-            </button>
+            </Button>
           </div>
           </form>
 

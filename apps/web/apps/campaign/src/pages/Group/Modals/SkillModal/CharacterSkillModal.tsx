@@ -1,8 +1,8 @@
 // components/Modals/SkillModal/CharacterSkillModal.tsx
 import React, { useState, useEffect } from 'react';
-import buttonStyles from '@tdn/shared/styles/components/Button.module.css';
 import modalStyles from '@tdn/shared/styles/modal.module.css';
 import ModalPortal from '@tdn/shared/ui/ModalPortal/ModalPortal';
+import Button from '@tdn/shared/ui/Buttons/Button';
 import SearchBar from '@tdn/shared/ui/Search/SearchBar';
 import { GroupSkill } from '../../../../types/groupSkills';
 import SkillCard from '../../Cards/SkillCard/SkillCard';
@@ -120,22 +120,21 @@ const CharacterSkillModal: React.FC<CharacterSkillModalProps> = ({
         </div>
         <div className={modalStyles.buttons}>
           {!selectedSkill ? (
-            <button type="button" onClick={onClose} className={buttonStyles.button}>
+            <Button type="button" onClick={onClose}>
               Закрыть
-            </button>
+            </Button>
           ) : (
             <>
-              <button type="button" onClick={handleBack} className={buttonStyles.button}>
+              <Button type="button" onClick={handleBack}>
                 ← Назад
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
-                className={buttonStyles.button}
                 onClick={handleAdd}
                 disabled={loading}
               >
                 {loading ? 'Добавление...' : 'Добавить'}
-              </button>
+              </Button>
             </>
           )}
         </div>

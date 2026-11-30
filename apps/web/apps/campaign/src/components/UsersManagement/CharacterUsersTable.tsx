@@ -1,5 +1,6 @@
 // components/UsersManagement/CharacterUsersTable.tsx
 import React, { useState, useEffect } from 'react';
+import { Button, Select } from '@tdn/shared';
 import { CharacterShort } from '../../types/characters';
 import { CharacterUser } from '../../types/characterUsers';
 import { User } from '../../types/groupUsers';
@@ -7,7 +8,6 @@ import { charactersAPI, characterUsersAPI } from '../../services/api';
 import { useUserManagement } from '../../hooks/useUserManagement';
 import { useGroupUsers } from '../../contexts/GroupUsersContext';
 import UsersList from './UsersList';
-import buttonStyles from '@tdn/shared/styles/components/Button.module.css';
 import styles from './CharacterUsersTable.module.css';
 
 interface CharacterUsersTableProps {
@@ -161,17 +161,17 @@ const CharacterUsersTable: React.FC<CharacterUsersTableProps> = ({
                 </div>
                 <div className={styles.actionsCell}>
                   {canManage && !isAdding && availableUsers.length > 0 && (
-                    <button 
+                    <Button 
                       onClick={() => startAddUser(parseInt(characterId))}
-                      className={buttonStyles.button}
+                      type="button"
                     >
                       Добавить игрока
-                    </button>
+                    </Button>
                   )}
                   
                   {isAdding && (
                     <div className={styles.addForm}>
-                      <select 
+                      <Select 
                         value={selectedUserIds[parseInt(characterId)] || 0}
                         onChange={(e) => setSelectedUserIds(prev => ({ 
                           ...prev, 
@@ -185,9 +185,9 @@ const CharacterUsersTable: React.FC<CharacterUsersTableProps> = ({
                             {user.visibleName} (@{user.nickname})
                           </option>
                         ))}
-                      </select>
+                      </Select>
                       
-                      <select 
+                      <Select 
                         value={permissions[parseInt(characterId)] ? 'true' : 'false'}
                         onChange={(e) => setPermissions(prev => ({ 
                           ...prev, 
@@ -197,22 +197,22 @@ const CharacterUsersTable: React.FC<CharacterUsersTableProps> = ({
                       >
                         <option value="false">Наблюдатель</option>
                         <option value="true">Игрок</option>
-                      </select>
+                      </Select>
                       
                       <div className={styles.formActions}>
-                        <button 
+                        <Button 
                           onClick={() => handleAddCharacterUser(parseInt(characterId))}
-                          className={buttonStyles.button}
+                          type="button"
                           disabled={!selectedUserIds[parseInt(characterId)]}
                         >
                           Добавить
-                        </button>
-                        <button 
+                        </Button>
+                        <Button 
                           onClick={() => cancelAddUser(parseInt(characterId))}
-                          className={buttonStyles.button}
+                          type="button"
                         >
                           Отмена
-                        </button>
+                        </Button>
                       </div>
                     </div>
                   )}
@@ -227,7 +227,7 @@ const CharacterUsersTable: React.FC<CharacterUsersTableProps> = ({
       {canManage && (
         <div className={styles.addNewCharacter}>
           <h4>Добавить нового персонажа в таблицу</h4>
-          <select 
+          <Select 
             onChange={(e) => {
               const characterId = parseInt(e.target.value);
               if (characterId && !characterUsers[characterId]) {
@@ -249,7 +249,7 @@ const CharacterUsersTable: React.FC<CharacterUsersTableProps> = ({
                 </option>
               ))
             }
-          </select>
+          </Select>
         </div>
       )}
     </div>

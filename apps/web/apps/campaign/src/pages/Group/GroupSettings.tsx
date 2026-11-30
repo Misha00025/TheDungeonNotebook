@@ -6,7 +6,7 @@ import { usePermissions } from '../../contexts/PermissionsContext';
 import { groupAPI, characterTemplatesAPI } from '../../services/api';
 import { CharacterTemplate } from '../../types/characterTemplates';
 import commonStyles from '@tdn/shared/styles/common.module.css';
-import buttonStyles from '@tdn/shared/styles/components/Button.module.css';
+import { Button } from '@tdn/shared';
 import styles from './GroupSettings.module.css';
 import GroupEditModal from '../../components/Modals/CreateGroupModal/EditGroupModal';
 import List from '@tdn/shared/ui/List/List';
@@ -100,12 +100,13 @@ const GroupSettings: React.FC = () => {
         <div className={styles.settingsList}>
           <List>
             {isGroupAdmin && (
-              <button
-                className={`${buttonStyles.button} ${commonStyles.link}`}
+              <Button
+                type="button"
+                className={commonStyles.link}
                 onClick={() => setIsEditModalOpen(true)}
               >
                 Редактировать группу
-              </button>
+              </Button>
             )}
             <Link
               to={`/groups/${groupId}/users`}
@@ -119,12 +120,13 @@ const GroupSettings: React.FC = () => {
             >
               Шаблоны
             </Link>
-            <button
-              className={`${buttonStyles.button} ${commonStyles.link}`}
+            <Button
+              type="button"
+              className={commonStyles.link}
               onClick={() => setIsResourcesModalOpen(true)}
             >
               Поля на главной персонажа
-            </button>
+            </Button>
           </List>
         </div>
       </div>
@@ -135,20 +137,22 @@ const GroupSettings: React.FC = () => {
           <div className={`${styles.settingsSection} ${isMobile ? commonStyles.footer : ''}`}>
             <div className={styles.settingsList}>
               <List>
-                <button
-                  className={`${buttonStyles.button} ${commonStyles.link}`}
+                <Button
+                  type="button"
+                  className={commonStyles.link}
                   onClick={handleExport}
                   disabled={isExporting}
                 >
                   {isExporting ? 'Экспорт...' : 'Экспорт данных'}
-                </button>
-                <button
-                  className={`${buttonStyles.button} ${commonStyles.link}`}
+                </Button>
+                <Button
+                  type="button"
+                  className={commonStyles.link}
                   onClick={handleImportClick}
                   disabled={isImporting}
                 >
                   {isImporting ? 'Импорт...' : 'Импорт данных'}
-                </button>
+                </Button>
               </List>
             </div>
           </div>

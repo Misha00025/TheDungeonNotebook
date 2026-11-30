@@ -1,9 +1,8 @@
 // EditGroupModal.tsx
 import React, { useState, useEffect } from 'react';
+import { Button, Input, Textarea } from '@tdn/shared';
 import { Group } from '../../../types/group';
 import { groupAPI, uploadAPI } from '../../../services/api';
-import buttonStyles from '@tdn/shared/styles/components/Button.module.css';
-import inputStyles from '@tdn/shared/styles/components/Input.module.css';
 import modalStyles from '@tdn/shared/styles/modal.module.css';
 import ModalPortal from '@tdn/shared/ui/ModalPortal/ModalPortal';
 
@@ -117,14 +116,13 @@ const EditGroupModal: React.FC<EditGroupModalProps> = ({
               {icon ? (
                 <div className={modalStyles.iconPreview}>
                   <img src={icon} alt="Иконка группы" className={modalStyles.iconImage} />
-                  <button 
+                  <Button 
                     type="button" 
                     onClick={removeIcon}
-                    className={buttonStyles.button}
                     style={{backgroundColor: 'var(--danger-color)', fontSize: '0.8rem', padding: '0.5rem 1rem'}}
                   >
                     Удалить
-                  </button>
+                  </Button>
                 </div>
               ) : (
                 <div className={modalStyles.iconPlaceholder}>
@@ -145,21 +143,19 @@ const EditGroupModal: React.FC<EditGroupModalProps> = ({
 
           <div className={modalStyles.formGroup}>
             <label>Название группы:</label>
-            <input
+            <Input
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className={inputStyles.input}
               required
             />
           </div>
           
           <div className={modalStyles.formGroup}>
             <label>Описание:</label>
-            <textarea
+            <Textarea
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className={inputStyles.input}
               rows={3}
             />
           </div>
@@ -171,21 +167,19 @@ const EditGroupModal: React.FC<EditGroupModalProps> = ({
           
           </div>
           <div className={modalStyles.buttons}>
-            <button 
+            <Button 
               type="button" 
               onClick={handleCancel} 
-              className={buttonStyles.button}
               disabled={loading}
             >
               Отмена
-            </button>
-            <button 
+            </Button>
+            <Button 
               type="submit" 
-              className={buttonStyles.button} 
               disabled={loading || uploadingImage}
             >
               {loading ? 'Сохранение...' : 'Сохранить'}
-            </button>
+            </Button>
           </div>
           </form>
 

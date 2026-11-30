@@ -9,7 +9,7 @@ import GroupNoteViewModal from './Modals/NoteModal/GroupNoteViewModal';
 import List from '@tdn/shared/ui/List/List';
 import SearchBar from '@tdn/shared/ui/Search/SearchBar';
 import commonStyles from '@tdn/shared/styles/common.module.css';
-import buttonStyles from '@tdn/shared/styles/components/Button.module.css';
+import Button from '@tdn/shared/ui/Buttons/Button';
 import styles from '../../components/commons/Pages/ResourcePage/ResourcePage.module.css';
 import { ThemeProvider } from '@tdn/shared/theme/ThemeContext';
 
@@ -98,14 +98,14 @@ const GroupNotes: React.FC = () => {
           <h1 className={styles.pageTitle}>Заметки</h1>
           <div className={styles.headerButtons}>
             {canEditGroup && (
-              <button
-                className={`${buttonStyles.button} ${styles.createButton}`}
+              <Button
+                className={styles.createButton}
                 onClick={handleCreate}
                 type="button"
               >
                 <span className={styles.plusIcon}>+</span>
                 <span className={styles.createText}>Создать</span>
-              </button>
+              </Button>
             )}
           </div>
         </div>
@@ -141,13 +141,12 @@ const GroupNotes: React.FC = () => {
                 : 'Нет заметок'}
             </p>
             {searchTerm && (
-              <button
-                className={buttonStyles.button}
+              <Button
                 onClick={handleClearSearch}
                 type="button"
               >
                 Очистить поиск
-              </button>
+              </Button>
             )}
           </div>
         )}

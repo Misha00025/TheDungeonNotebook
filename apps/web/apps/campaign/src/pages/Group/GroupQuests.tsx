@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useParams } from 'react-router-dom';
+import { Button, Input } from '@tdn/shared';
 import { GroupQuest } from '../../types/groupQuests';
 import { groupQuestsAPI, charactersAPI } from '../../services/api';
 import { User } from '../../types/groupUsers';
@@ -11,8 +12,6 @@ import QuestCard from './Cards/QuestCard/QuestCard';
 import QuestViewModal from './Modals/QuestModal/QuestViewModal';
 import { ThemeProvider } from '@tdn/shared/theme/ThemeContext';
 import commonStyles from '@tdn/shared/styles/common.module.css';
-import buttonStyles from '@tdn/shared/styles/components/Button.module.css';
-import inputStyles from '@tdn/shared/styles/components/Input.module.css';
 import modalStyles from '@tdn/shared/styles/modal.module.css';
 import collapsibleStyles from '@tdn/shared/ui/CollapsibleGroup/CollapsibleGroup.module.css';
 import ModalPortal from '@tdn/shared/ui/ModalPortal/ModalPortal';
@@ -167,9 +166,9 @@ const GroupQuests: React.FC = () => {
           />
         </div>
         {canCreateQuests && (
-          <button className={buttonStyles.button} onClick={() => setCreateModalOpen(true)} type="button" style={{ whiteSpace: 'nowrap' }}>
+          <Button onClick={() => setCreateModalOpen(true)} type="button" style={{ whiteSpace: 'nowrap' }}>
             + Создать квест
-          </button>
+          </Button>
         )}
       </div>
 
@@ -185,9 +184,9 @@ const GroupQuests: React.FC = () => {
             <div style={{ textAlign: 'center', padding: '2rem', color: 'var(--text-secondary)' }}>
               <p>{searchTerm ? `По запросу "${searchTerm}" ничего не найдено` : 'Нет квестов'}</p>
               {searchTerm && (
-                <button className={buttonStyles.button} onClick={() => setSearchTerm('')} type="button">
+                <Button onClick={() => setSearchTerm('')} type="button">
                   Очистить поиск
-                </button>
+                </Button>
               )}
             </div>
           );
@@ -385,33 +384,30 @@ const GroupQuests: React.FC = () => {
         <ModalPortal isOpen={createModalOpen} onClose={() => { setCreateModalOpen(false); setNewQuestHeader(''); }}>
           <h2 style={{ margin: 0 }}>Создание квеста</h2>
           <div className={modalStyles.modalBody} style={{ marginTop: '1rem' }}>
-            <input
+            <Input
               type="text"
               value={newQuestHeader}
               onChange={e => setNewQuestHeader(e.target.value)}
               onKeyDown={e => { if (e.key === 'Enter') handleCreateQuest(); }}
-              className={inputStyles.input}
               placeholder="Название квеста"
               autoFocus
               style={{ width: '100%', boxSizing: 'border-box' }}
             />
           </div>
           <div className={modalStyles.buttons}>
-            <button
+            <Button
               type="button"
-              className={buttonStyles.button}
               onClick={() => { setCreateModalOpen(false); setNewQuestHeader(''); }}
             >
               Отмена
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
-              className={buttonStyles.button}
               onClick={handleCreateQuest}
               disabled={creating || !newQuestHeader.trim()}
             >
               {creating ? 'Создание...' : 'Создать'}
-            </button>
+            </Button>
           </div>
         </ModalPortal>
       )}

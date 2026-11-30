@@ -1,10 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { TemplateField } from '../../../../../types/characterTemplates';
-import buttonStyles from '@tdn/shared/styles/components/Button.module.css';
-import inputStyles from '@tdn/shared/styles/components/Input.module.css';
 import modalStyles from '@tdn/shared/styles/modal.module.css';
 import uiStyles from '@tdn/shared/styles/ui.module.css';
 import ModalPortal from '@tdn/shared/ui/ModalPortal/ModalPortal';
+import { Button, Checkbox, Input, Textarea } from '@tdn/shared';
 
 interface TemplateFieldModalProps {
   isOpen: boolean;
@@ -129,32 +128,31 @@ const TemplateFieldModal: React.FC<TemplateFieldModalProps> = ({
           <>
             <div className={modalStyles.formGroup}>
               <label>Название поля:</label>
-              <input
+              <Input
+                variant="single-line"
                 type="text"
                 value={name}
                 onChange={(e) => { setName(e.target.value); setKey(generateFieldKey(e.target.value)) }}
                 onBlur={handleGenerateKey}
-                className={inputStyles.input}
                 required
               />
             </div>
             <div className={modalStyles.formGroup}>
               <label>Ключ поля:</label>
               <div className={uiStyles.keyInputGroup}>
-                <input
+                <Input
+                  variant="single-line"
                   type="text"
                   value={key}
                   onChange={(e) => setKey(e.target.value)}
-                  className={inputStyles.input}
                   required
                 />
-                <button 
+                <Button 
                   type="button" 
                   onClick={handleGenerateKey}
-                  className={buttonStyles.button}
                 >
                   Сгенерировать
-                </button>
+                </Button>
               </div>
               <small className={modalStyles.helpText}>
                 Ключ будет использоваться в системе (только латинские буквы, цифры и _)
@@ -164,22 +162,22 @@ const TemplateFieldModal: React.FC<TemplateFieldModalProps> = ({
         )}
         <div className={modalStyles.formGroup}>
           <label>Формула:</label>
-          <input
+          <Input
+            variant="single-line"
             type="text"
             value={formula}
             onChange={(e) => setFormula(e.target.value)}
-            className={inputStyles.input}
           />
         </div>
 
         {fullEditMode && <div className={modalStyles.formGroup}>
           <label>Значение по умолчанию:</label>
-          <input
+          <Input
+            variant="single-line"
             type="number"
             value={value}
             onChange={(e) => setValue(e.target.value === ''? '' : Number(e.target.value))}
             onBlur={(e) => setValue(e.target.value === ''? 0 : Number(e.target.value))}
-            className={inputStyles.input}
             required
           />
         </div>}
@@ -188,10 +186,8 @@ const TemplateFieldModal: React.FC<TemplateFieldModalProps> = ({
           <>
             {!isModifier && <div className={modalStyles.formGroup}>
               <label>
-                <input
-                  type="checkbox"
+                <Checkbox
                   checked={isProperty}
-                  className={inputStyles.input}
                   onChange={(e) => setIsProperty(e.target.checked)}
                 />
                 Поле с максимальным значением
@@ -200,10 +196,8 @@ const TemplateFieldModal: React.FC<TemplateFieldModalProps> = ({
 
             {!isProperty && <div className={modalStyles.formGroup}>
               <label>
-                <input
-                  type="checkbox"
+                <Checkbox
                   checked={isModifier}
-                  className={inputStyles.input}
                   onChange={(e) => setIsModifier(e.target.checked)}
                 />
                 Поле с модификатором
@@ -215,12 +209,12 @@ const TemplateFieldModal: React.FC<TemplateFieldModalProps> = ({
         { isProperty && (
           <div className={modalStyles.formGroup}>
             <label>Максимальное значение по умолчанию:</label>
-            <input
+            <Input
+              variant="single-line"
               type="number"
               value={maxValue}
               onChange={(e) => handleChangeMaxValue(e)}
               onBlur={(e) => handleBlurMaxValue(e)}
-              className={inputStyles.input}
               required
             />
           </div>
@@ -229,32 +223,32 @@ const TemplateFieldModal: React.FC<TemplateFieldModalProps> = ({
         {isModifier && (
           <div className={modalStyles.formGroup}>
             <label>Формула модификатора:</label>
-            <input
+            <Input
+              variant="single-line"
               type='text'
               value={modifierFormula}
               onChange={(e) => setModifierFormula(e.target.value)}
-              className={inputStyles.input}
             />
           </div>
         )}
         {fullEditMode && <div className={modalStyles.formGroup}>
           <label>Описание поля:</label>
-          <textarea
+          <Textarea
+            variant="multiline"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            className={inputStyles.input}
             rows={3}
           />
         </div>}
 
         </div>
         <div className={modalStyles.buttons}>
-          <button type="button" onClick={onClose} className={buttonStyles.button}>
+          <Button type="button" onClick={onClose}>
             Отмена
-          </button>
-          <button type="submit" className={buttonStyles.button}>
+          </Button>
+          <Button type="submit">
             Сохранить
-          </button>
+          </Button>
         </div>
         </form>
     </ModalPortal>

@@ -1,6 +1,7 @@
 // components/Cards/SkillCard.tsx
 import React, { useState, useContext } from 'react';
 import { GroupSkill } from '../../../../types/groupSkills';
+import Button from '@tdn/shared/ui/Buttons/Button';
 import IconButton from '@tdn/shared/ui/Buttons/IconButton/IconButton';
 import cardStyles from '@tdn/shared/styles/card-item.module.css';
 import ReactMarkdown from 'react-markdown';
@@ -36,8 +37,9 @@ const SkillCard: React.FC<SkillCardProps> = ({
         }
       }}>
         {onRemoveFromDashboard && (
-          <button
+          <Button
             className={cardStyles.removeButton}
+            type="button"
             onClick={(e) => {
               e.stopPropagation();
               onRemoveFromDashboard();
@@ -45,7 +47,7 @@ const SkillCard: React.FC<SkillCardProps> = ({
             title="Убрать с главной"
           >
             ✕
-          </button>
+          </Button>
         )}
         <div className={cardStyles.titleSection}>
           <h3 className={cardStyles.name} title={skill.name}>{skill.name}</h3>
@@ -57,7 +59,8 @@ const SkillCard: React.FC<SkillCardProps> = ({
             ))}
           </div>
         </div>
-        <button 
+        <Button
+          type="button"
           className={cardStyles.expandButton}
           onClick={(e) => {
             e.stopPropagation();
@@ -65,7 +68,7 @@ const SkillCard: React.FC<SkillCardProps> = ({
           }}
         >
           {isExpanded ? '▲' : '▼'}
-        </button>
+        </Button>
       </div>
       
       {isExpanded && (
@@ -77,7 +80,8 @@ const SkillCard: React.FC<SkillCardProps> = ({
           {showActions && (
             <div className={cardStyles.actions}>
               {dashboardCtx && (
-                <button
+                <Button
+                  type="button"
                   className={cardStyles.dashboardAction}
                   onClick={(e) => {
                     e.stopPropagation();
@@ -86,7 +90,7 @@ const SkillCard: React.FC<SkillCardProps> = ({
                   title={dashboardCtx.isSkillPinned(skill.id) ? 'Убрать с главной' : 'Запомнить на главной'}
                 >
                   {dashboardCtx.isSkillPinned(skill.id) ? '📌✓' : '📌'}
-                </button>
+                </Button>
               )}
               {onEdit && (
                 <IconButton 

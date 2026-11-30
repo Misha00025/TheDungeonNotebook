@@ -1,11 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import MDEditor from '@uiw/react-md-editor';
 import modalStyles from '@tdn/shared/styles/modal.module.css';
-import buttonStyles from '@tdn/shared/styles/components/Button.module.css';
-import inputStyles from '@tdn/shared/styles/components/Input.module.css';
 import { useTheme, getEditorColorMode } from '@tdn/shared/theme/ThemeContext';
 import { GroupNote, CreateGroupNoteRequest } from '../../../../types/groupNotes';
 import ModalPortal from '@tdn/shared/ui/ModalPortal/ModalPortal';
+import Button from '@tdn/shared/ui/Buttons/Button';
+import Input from '@tdn/shared/ui/Form/Input';
 
 interface GroupNoteModalProps {
   isOpen: boolean;
@@ -91,9 +91,8 @@ const GroupNoteModal: React.FC<GroupNoteModalProps> = ({
       <div className={modalStyles.modalBody}>
         <div className={modalStyles.formGroup}>
           <label>Заголовок</label>
-          <input
+          <Input
             type="text"
-            className={inputStyles.input}
             value={header}
             onChange={e => setHeader(e.target.value)}
             placeholder="Введите заголовок заметки"
@@ -104,9 +103,8 @@ const GroupNoteModal: React.FC<GroupNoteModalProps> = ({
         
         <div className={modalStyles.formGroup}>
           <label>Краткое описание</label>
-          <input
+          <Input
             type="text"
-            className={inputStyles.input}
             value={shortDescription}
             onChange={e => setShortDescription(e.target.value)}
             placeholder="Краткое описание заметки"
@@ -129,22 +127,20 @@ const GroupNoteModal: React.FC<GroupNoteModalProps> = ({
         <div className={modalStyles.formGroup}>
           <label>Ключевые слова</label>
           <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.5rem' }}>
-            <input
+            <Input
               type="text"
-              className={inputStyles.input}
               value={keywordsInput}
               onChange={e => setKeywordsInput(e.target.value)}
               onKeyDown={handleKeyDown}
               placeholder="Введите ключевое слово и нажмите Enter"
               style={{ flex: 1 }}
             />
-            <button
+            <Button
               type="button"
-              className={buttonStyles.button}
               onClick={handleAddKeyword}
             >
               Добавить
-            </button>
+            </Button>
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
             {keywords.map((keyword, idx) => (
@@ -162,7 +158,7 @@ const GroupNoteModal: React.FC<GroupNoteModalProps> = ({
                 }}
               >
                 {keyword}
-                <button
+                <Button
                   type="button"
                   onClick={() => handleRemoveKeyword(keyword)}
                   style={{
@@ -176,7 +172,7 @@ const GroupNoteModal: React.FC<GroupNoteModalProps> = ({
                   }}
                 >
                   ×
-                </button>
+                </Button>
               </span>
             ))}
           </div>
@@ -184,21 +180,19 @@ const GroupNoteModal: React.FC<GroupNoteModalProps> = ({
         
         </div>
         <div className={modalStyles.buttons}>
-          <button
+          <Button
             type="button"
-            className={buttonStyles.button}
             onClick={onClose}
             style={{ backgroundColor: 'var(--text-secondary)' }}
           >
             Отмена
-          </button>
-          <button
+          </Button>
+          <Button
             type="submit"
-            className={buttonStyles.button}
             disabled={saving || !header.trim()}
           >
             {saving ? 'Сохранение...' : 'Сохранить'}
-          </button>
+          </Button>
         </div>
         </form>
     </ModalPortal>

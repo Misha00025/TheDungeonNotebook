@@ -8,6 +8,7 @@ import { useCharacter } from '../../../../contexts/CharacterContext';
 import commonStyles from '@tdn/shared/styles/common.module.css';
 import modalStyles from '@tdn/shared/styles/modal.module.css';
 import buttonStyles from '@tdn/shared/styles/components/Button.module.css';
+import Button from '@tdn/shared/ui/Buttons/Button';
 import EvaluatedInput from '@tdn/shared/ui/EvaluatedInput/EvaluatedInput';
 import { useActionPermissions } from '../../../../hooks/useActionPermissions';
 import { useDashboardSettingsContext } from '../../../../contexts/DashboardSettingsContext';
@@ -98,13 +99,14 @@ const CharacterDashboard: React.FC = () => {
         </div>
       ) : (
         <div style={{ position: 'relative' }}>
-          <button
+          <Button
+            type="button"
             className={styles.settingsButton}
             onClick={() => setIsSortModalOpen(true)}
             title="Настроить порядок"
           >
             ⚙️
-          </button>
+          </Button>
           <div className={styles.dashboardGrid}>
             {/* Первая колонка: Поля + Предметы */}
             <div className={styles.column}>
@@ -294,22 +296,24 @@ const ItemResourceRow: React.FC<ItemResourceRowProps> = ({ item, editable, onUpd
       <td className={styles.valueCell}>
         <div className={styles.itemControls}>
           {editable && (
-            <button
+            <Button
+              type="button"
               className={styles.itemButton}
               onClick={() => onUpdateAmount(Math.max(0, item.amount - 5))}
               disabled={item.amount <= 0}
             >
               -5
-            </button>
+            </Button>
           )}
           {editable && (
-            <button
+            <Button
+              type="button"
               className={styles.itemButton}
               onClick={() => onUpdateAmount(Math.max(0, item.amount - 1))}
               disabled={item.amount <= 0}
             >
               -1
-            </button>
+            </Button>
           )}
           {isEditing && editable ? (
             <EvaluatedInput
@@ -332,20 +336,22 @@ const ItemResourceRow: React.FC<ItemResourceRowProps> = ({ item, editable, onUpd
             </span>
           )}
           {editable && (
-            <button
+            <Button
+              type="button"
               className={styles.itemButton}
               onClick={() => onUpdateAmount(item.amount + 1)}
             >
               +1
-            </button>
+            </Button>
           )}
           {editable && (
-            <button
+            <Button
+              type="button"
               className={styles.itemButton}
               onClick={() => onUpdateAmount(item.amount + 5)}
             >
               +5
-            </button>
+            </Button>
           )}
         </div>
       </td>

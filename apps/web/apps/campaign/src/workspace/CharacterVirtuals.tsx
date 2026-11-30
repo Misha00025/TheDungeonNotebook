@@ -5,9 +5,10 @@ import { ApiError } from './Feedback';
 import { VirtualFieldsEditor } from './VirtualFieldsEditor';
 import type { ComputedField, EffectiveBaseField, FormulaMetadata, Revision, VirtualField, VirtualFieldInput } from './types';
 import { stringifyJson } from './json';
-import buttonStyles from '@tdn/shared/styles/components/Button.module.css';
-import inputStyles from '@tdn/shared/styles/components/Input.module.css';
 import commonStyles from '@tdn/shared/styles/common.module.css';
+import Button from '@tdn/shared/ui/Buttons/Button';
+import FieldSet from '@tdn/shared/ui/Form/FieldSet';
+import Textarea from '@tdn/shared/ui/Form/Textarea';
 
 type Props = { campaignId: number; characterId: string; baseFields: EffectiveBaseField[]; virtualFields: ComputedField[]; canWrite: boolean; busy: boolean; blocked: boolean; write: <T extends { contentRevision: Revision }>(operation: (revision: Revision) => Promise<T>, confirmed: (result: T) => void) => Promise<void> };
 const CharacterVirtuals: React.FC<Props> = ({ campaignId, characterId, baseFields, virtualFields, canWrite, busy, blocked, write }) => {
@@ -76,15 +77,15 @@ const CharacterVirtuals: React.FC<Props> = ({ campaignId, characterId, baseField
       setOverrideBaseline(current => { const next = { ...current }; delete next[id]; return next; });
     });
   };
-  if (!open) return <button type="button" className={buttonStyles.button} disabled={busy} onClick={() => setOpen(true)}>Индивидуальные формулы</button>;
-  return <section className={commonStyles.card}><h2>Индивидуальные формулы</h2><button type="button" className={buttonStyles.button} disabled={busy} onClick={() => { if (dirty && !window.confirm('Отменить черновики индивидуальных формул?')) return; setDraft(baseline); setOverrideDrafts(overrideBaseline); setOpen(false); }}>Закрыть</button>
+  if (!open) return <Button type="button" disabled={busy} onClick={() => setOpen(true)}>Индивидуальные формулы</Button>;
+  return <section className={commonStyles.card}><h2>Индивидуальные формулы</h2><Button type="button" disabled={busy} onClick={() => { if (dirty && !window.confirm('Отменить черновики индивидуальных формул?')) return; setDraft(baseline); setOverrideDrafts(overrideBaseline); setOpen(false); }}>Закрыть</Button>
     {custom.loading && <p>Загрузка индивидуальных полей…</p>}{Boolean(custom.error) && <ApiError error={custom.error} onRetry={custom.reload} />}
     {definitionError.map((error, index) => <ApiError key={index} error={error} />)}
     {initialized && <><VirtualFieldsEditor campaignId={campaignId} fields={draft} onChange={setDraft} formulas={formulas} baseFields={baseFields} templateVirtualFields={templateFields} disabled={!canWrite || busy || blocked || Boolean(custom.error)} onValidityChange={setValid} />
-      <button type="button" className={buttonStyles.button} disabled={!canWrite || busy || blocked || !customDirty || !valid || Boolean(custom.error)} onClick={saveCustom}>Сохранить индивидуальные поля</button>
+      <Button type="button" disabled={!canWrite || busy || blocked || !customDirty || !valid || Boolean(custom.error)} onClick={saveCustom}>Сохранить индивидуальные поля</Button>
     </>}
     {overrides.loading && <p>Загрузка переопределений…</p>}{Boolean(overrides.error) && <ApiError error={overrides.error} onRetry={overrides.reload} />}
-      {targets.map(field => { const id = field.id; const baselineExpression = overrideBaseline[id]; const expression = overrideDrafts[id] ?? baselineExpression ?? ''; const hasOverride = Object.prototype.hasOwnProperty.call(overrideBaseline, id); const canEdit = Boolean(overrides.data && !overrides.loading && !overrides.error); return <fieldset key={id} aria-label={`Переопределение ${field.title}`} className={commonStyles.card} disabled={!canWrite || busy || blocked || !canEdit}><legend>{field.title}</legend><label>Формула<textarea className={`${inputStyles.input} ${inputStyles.multiline}`} value={expression} onChange={event => setOverrideDrafts(current => ({ ...current, [id]: event.target.value }))} /></label><button type="button" className={buttonStyles.button} disabled={!canEdit || expression === baselineExpression} onClick={() => saveOverride(id)}>Сохранить формулу</button>{hasOverride && <button type="button" className={buttonStyles.button} disabled={!canEdit} onClick={() => resetOverride(id)}>Сбросить формулу</button>}</fieldset>; })}
+      {targets.map(field => { const id = field.id; const baselineExpression = overrideBaseline[id]; const expression = overrideDrafts[id] ?? baselineExpression ?? ''; const hasOverride = Object.prototype.hasOwnProperty.call(overrideBaseline, id); const canEdit = Boolean(overrides.data && !overrides.loading && !overrides.error); return <FieldSet key={id} legend={field.title} aria-label={`Переопределение ${field.title}`} className={commonStyles.card} disabled={!canWrite || busy || blocked || !canEdit}><label>Формула<Textarea variant="multiline" value={expression} onChange={event => setOverrideDrafts(current => ({ ...current, [id]: event.target.value }))} /></label><Button type="button" disabled={!canEdit || expression === baselineExpression} onClick={() => saveOverride(id)}>Сохранить формулу</Button>{hasOverride && <Button type="button" disabled={!canEdit} onClick={() => resetOverride(id)}>Сбросить формулу</Button>}</FieldSet>; })}
   </section>;
 };
 export { CharacterVirtuals };

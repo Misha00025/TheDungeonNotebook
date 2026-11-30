@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import buttonStyles from '@tdn/shared/styles/components/Button.module.css';
-import inputStyles from '@tdn/shared/styles/components/Input.module.css';
 import modalStyles from '@tdn/shared/styles/modal.module.css';
 import { TemplateCategory } from '../../../../../types/groupSchemas';
 import ModalPortal from '@tdn/shared/ui/ModalPortal/ModalPortal';
+import Button from '@tdn/shared/ui/Buttons/Button';
+import Input from '@tdn/shared/ui/Form/Input';
 
 interface CategoryModalProps {
   isOpen: boolean;
@@ -45,23 +45,22 @@ const CategoryModal: React.FC<CategoryModalProps> = ({
       <div className={modalStyles.modalBody}>
         <div className={modalStyles.formGroup}>
           <label>Название категории:</label>
-          <input
+          <Input
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            className={inputStyles.input}
             required
           />
         </div>
 
         </div>
         <div className={modalStyles.buttons}>
-          <button type="button" onClick={onClose} className={buttonStyles.button}>
+          <Button type="button" onClick={onClose}>
             Отмена
-          </button>
-          <button type="submit" className={buttonStyles.button}>
+          </Button>
+          <Button type="submit">
             Сохранить
-          </button>
+          </Button>
         </div>
         </form>
     </ModalPortal>

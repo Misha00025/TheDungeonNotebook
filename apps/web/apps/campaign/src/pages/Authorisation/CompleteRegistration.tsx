@@ -1,9 +1,7 @@
 import React, { useState } from 'react';
-import { Notification } from '@tdn/shared';
+import { Button, Input, Notification } from '@tdn/shared';
 import { useAuth } from '@tdn/shared/auth/useAuth';
 import { userAPI } from '../../services/api';
-import buttonStyles from '@tdn/shared/styles/components/Button.module.css';
-import inputStyles from '@tdn/shared/styles/components/Input.module.css';
 import commonStyles from '@tdn/shared/styles/common.module.css';
 
 type CompleteRegistrationProps = { onCompleted: () => Promise<void> };
@@ -52,40 +50,40 @@ const CompleteRegistration: React.FC<CompleteRegistrationProps> = ({ onCompleted
       <form onSubmit={handleSubmit} className={commonStyles.form}>
         <div className={commonStyles.formGroup}>
           <label>Никнейм:</label>
-          <input
+          <Input
             type="text"
             value={nickname}
             onChange={(e) => setNickname(e.target.value)}
-            className={`${inputStyles.input} ${inputStyles['single-line']}`}
+            variant="single-line"
             required
           />
         </div>
 
         <div className={commonStyles.formGroup}>
           <label>Видимое имя:</label>
-          <input
+          <Input
             type="text"
             value={visibleName}
             onChange={(e) => setVisibleName(e.target.value)}
-            className={`${inputStyles.input} ${inputStyles['single-line']}`}
+            variant="single-line"
             required
           />
         </div>
 
         <div className={commonStyles.formGroup}>
           <label>Ссылка на изображение (опционально):</label>
-          <input
+          <Input
             type="text"
             value={imageLink}
             onChange={(e) => setImageLink(e.target.value)}
-            className={`${inputStyles.input} ${inputStyles['single-line']}`}
+            variant="single-line"
           />
         </div>
 
         <div className={commonStyles.formActions}>
-          <button type="submit" className={buttonStyles.button} disabled={loading}>
+          <Button type="submit" disabled={loading}>
             {loading ? 'Создание...' : 'Создать профиль'}
-          </button>
+          </Button>
         </div>
       </form>
     </div>

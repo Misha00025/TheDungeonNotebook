@@ -1,8 +1,7 @@
 import React, { useState } from 'react';
+import { Button, Input, Textarea } from '@tdn/shared';
 import { CreateGroupRequest, Group } from '../../../types/group';
 import { groupAPI } from '../../../services/api';
-import buttonStyles from '@tdn/shared/styles/components/Button.module.css';
-import inputStyles from '@tdn/shared/styles/components/Input.module.css';
 import modalStyles from '@tdn/shared/styles/modal.module.css';
 import ModalPortal from '@tdn/shared/ui/ModalPortal/ModalPortal';
 
@@ -58,43 +57,40 @@ const CreateGroupModal: React.FC<CreateGroupModalProps> = ({ isOpen, onClose, on
         
           <div className={modalStyles.formGroup}>
             <label>Название группы:</label>
-            <input
+            <Input
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className={inputStyles.input}
               required
             />
           </div>
           
           <div className={modalStyles.formGroup}>
             <label>Описание (опционально):</label>
-            <textarea
+            <Textarea
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className={inputStyles.input}
               rows={3}
             />
           </div>
           
           <div className={modalStyles.formGroup}>
             <label>Ссылка на иконку (опционально):</label>
-            <input
+            <Input
               type="text"
               value={icon}
               onChange={(e) => setIcon(e.target.value)}
-              className={inputStyles.input}
             />
           </div>
           
           </div>
           <div className={modalStyles.buttons}>
-            <button type="button" onClick={onClose} className={buttonStyles.button}>
+            <Button type="button" onClick={onClose}>
               Отмена
-            </button>
-            <button type="submit" className={buttonStyles.button} disabled={loading}>
+            </Button>
+            <Button type="submit" disabled={loading}>
               {loading ? 'Создание...' : 'Создать'}
-            </button>
+            </Button>
           </div>
           </form>
 

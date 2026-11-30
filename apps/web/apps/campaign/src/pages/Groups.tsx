@@ -5,8 +5,8 @@ import { useGroup } from '../contexts/GroupContext';
 import CreateGroupModal from '../components/Modals/CreateGroupModal/CreateGroupModal';
 import GroupCard from '../components/Cards/GroupCard';
 import { useCampaignNavigate } from '../navigation';
+import Button from '@tdn/shared/ui/Buttons/Button';
 import List from '@tdn/shared/ui/List/List';
-import buttonStyles from '@tdn/shared/styles/components/Button.module.css';
 import commonStyles from '@tdn/shared/styles/common.module.css';
 
 const Groups: React.FC = () => {
@@ -53,12 +53,12 @@ const Groups: React.FC = () => {
       <h1>Мои группы</h1>
 
       <div className={commonStyles.actions}>
-        <button 
-          className={buttonStyles.button}
+        <Button
+          type="button"
           onClick={() => setIsCreateModalOpen(true)}
         >
           Создать группу
-        </button>
+        </Button>
       </div>
 
       <List layout="grid" gap="large">

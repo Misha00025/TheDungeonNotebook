@@ -1,10 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { CharacterTemplate } from '../../../../../types/characterTemplates';
 import { CreateCharacterRequest } from '../../../../../types/characters';
-import buttonStyles from '@tdn/shared/styles/components/Button.module.css';
-import inputStyles from '@tdn/shared/styles/components/Input.module.css';
 import modalStyles from '@tdn/shared/styles/modal.module.css';
 import ModalPortal from '@tdn/shared/ui/ModalPortal/ModalPortal';
+import { Button, Input, Select, Textarea } from '@tdn/shared';
 
 interface CharacterModalProps {
   isOpen: boolean;
@@ -67,21 +66,21 @@ const CharacterModal: React.FC<CharacterModalProps> = ({
       
         <div className={modalStyles.formGroup}>
           <label>Название персонажа:</label>
-          <input
+          <Input
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            className={inputStyles.input}
+            variant="single-line"
             required
           />
         </div>
 
         <div className={modalStyles.formGroup}>
           <label>Описание персонажа:</label>
-          <textarea
+          <Textarea
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            className={inputStyles.input}
+            variant="multiline"
             rows={3}
             required
           />
@@ -89,10 +88,10 @@ const CharacterModal: React.FC<CharacterModalProps> = ({
 
         <div className={modalStyles.formGroup}>
           <label>Шаблон персонажа:</label>
-          <select
+          <Select
             value={templateId}
             onChange={(e) => setTemplateId(parseInt(e.target.value))}
-            className={inputStyles.input}
+            variant="single-line"
             required
           >
             <option value={0}>Выберите шаблон</option>
@@ -101,17 +100,17 @@ const CharacterModal: React.FC<CharacterModalProps> = ({
                 {template.name}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
 
           </div>
         <div className={modalStyles.buttons}>
-          <button type="button" onClick={onClose} className={buttonStyles.button}>
+          <Button type="button" onClick={onClose}>
             Отмена
-          </button>
-          <button type="submit" className={buttonStyles.button} disabled={loading || templateId === 0}>
+          </Button>
+          <Button type="submit" disabled={loading || templateId === 0}>
             {loading ? 'Создание...' : 'Создать'}
-          </button>
+          </Button>
         </div>
       </form>
     </ModalPortal>

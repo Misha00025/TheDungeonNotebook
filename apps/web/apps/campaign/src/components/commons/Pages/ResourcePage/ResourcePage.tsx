@@ -3,7 +3,7 @@ import React, { useState, useMemo } from 'react';
 import List from '@tdn/shared/ui/List/List';
 import SearchBar from '@tdn/shared/ui/Search/SearchBar';
 import CollapsibleGroup from '@tdn/shared/ui/CollapsibleGroup/CollapsibleGroup';
-import buttonStyles from '@tdn/shared/styles/components/Button.module.css';
+import Button from '@tdn/shared/ui/Buttons/Button';
 import commonStyles from '@tdn/shared/styles/common.module.css';
 import modalStyles from '@tdn/shared/styles/modal.module.css';
 import styles from './ResourcePage.module.css';
@@ -112,19 +112,19 @@ const ResourcePage = <T extends {
         )}
         <div className={styles.headerButtons}>
           {canConfigureSchema && onConfigureSchema && (
-            <button
-              className={`${buttonStyles.button} ${styles.schemaButton}`}
+            <Button
+              className={styles.schemaButton}
               onClick={onConfigureSchema}
               title="Настройка схемы группировки"
               type="button"
             >
               <span className={styles.gearIcon}>⚙️</span>
               <span className={styles.schemaText}>Схема</span>
-            </button>
+            </Button>
           )}
           {canCreate && (
-            <button 
-              className={`${buttonStyles.button} ${styles.createButton}`}
+            <Button
+              className={styles.createButton}
               onClick={onCreate}
               aria-label={config.titles.create !== undefined ? config.titles.create : "Создать"}
               title={config.titles.create !== undefined ? config.titles.create : "Создать"}
@@ -132,7 +132,7 @@ const ResourcePage = <T extends {
             >
               <span className={styles.plusIcon}>+</span>
               <span className={styles.createText}>{config.titles.create !== undefined ? config.titles.create : "Создать"}</span>
-            </button>
+            </Button>
           )}
         </div>
       </div>
@@ -175,13 +175,12 @@ const ResourcePage = <T extends {
                   : 'Нет данных для отображения'}
               </p>
               {searchTerm && (
-                <button 
-                  className={buttonStyles.button}
+                <Button
                   onClick={handleClearSearch}
                   type="button"
                 >
                   Очистить поиск
-                </button>
+                </Button>
               )}
             </div>
           )}
@@ -210,13 +209,12 @@ const ResourcePage = <T extends {
                   : 'Нет данных для отображения'}
               </p>
               {searchTerm && (
-                <button 
-                  className={buttonStyles.button}
+                <Button
                   onClick={handleClearSearch}
                   type="button"
                 >
                   Очистить поиск
-                </button>
+                </Button>
               )}
             </div>
           )}

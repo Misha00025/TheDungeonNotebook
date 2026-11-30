@@ -5,7 +5,7 @@ import { CharacterTemplate } from '../../../types/characterTemplates';
 import { charactersAPI, characterTemplatesAPI } from '../../../services/api';
 import CharacterModal from './Modals/CharacterModal/CharacterModal';
 import { useCampaignNavigate } from '../../../navigation';
-import buttonStyles from '@tdn/shared/styles/components/Button.module.css';
+import Button from '@tdn/shared/ui/Buttons/Button';
 import commonStyles from '@tdn/shared/styles/common.module.css';
 import modalStyles from '@tdn/shared/styles/modal.module.css';
 import List from '@tdn/shared/ui/List/List';
@@ -71,13 +71,13 @@ const Characters: React.FC = () => {
       {error && <div className={modalStyles.error}>{error}</div>}
       {canEditGroup && (
         <div className={commonStyles.actions}>
-          <button 
-            className={buttonStyles.button}
+          <Button
+            type="button"
             onClick={() => setIsModalOpen(true)}
             disabled={templates.length === 0}
           >
             Создать персонажа
-          </button>
+          </Button>
           {templates.length === 0 && (
             <p style={{ color: 'var(--text-secondary)', marginTop: '0.5rem' }}>
               Для создания персонажа сначала создайте хотя бы один шаблон

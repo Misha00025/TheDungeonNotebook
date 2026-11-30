@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import { GroupItem, CreateGroupItemRequest, UpdateGroupItemRequest } from '../../../../types/groupItems';
-import buttonStyles from '@tdn/shared/styles/components/Button.module.css';
 import inputStyles from '@tdn/shared/styles/components/Input.module.css';
 import modalStyles from '@tdn/shared/styles/modal.module.css';
 import ModalPortal from '@tdn/shared/ui/ModalPortal/ModalPortal';
@@ -8,6 +7,7 @@ import { SkillAttribute } from '../../../../types/groupSkills';
 import { generateKey } from '@tdn/shared/utils/generateKey';
 import IconButton from '@tdn/shared/ui/Buttons/IconButton/IconButton';
 import EvaluatedInput from '@tdn/shared/ui/EvaluatedInput/EvaluatedInput';
+import { Button, Input, Textarea } from '@tdn/shared';
 
 interface GroupItemModalProps {
   isOpen: boolean;
@@ -111,7 +111,7 @@ const GroupItemModal: React.FC<GroupItemModalProps> = ({
       return (
         <div className={modalStyles.attributeValueContainer}>
             <div className={modalStyles.customInputContainer}>
-              <input
+              <Input
                 type="text"
                 value={customValues[attr.key] || currentValue}
                 onChange={(e) => {
@@ -124,10 +124,10 @@ const GroupItemModal: React.FC<GroupItemModalProps> = ({
                     handleUpdateAttribute(index, { value: customValue });
                   }
                 }}
-                className={inputStyles.input}
+                variant="single-line"
                 placeholder="Введите своё значение"
               />
-              <button
+              <Button
                 type="button"
                 onClick={() => {
                   setCustomValues(prev => {
@@ -141,10 +141,9 @@ const GroupItemModal: React.FC<GroupItemModalProps> = ({
                     handleUpdateAttribute(index, { value: '' });
                   }
                 }}
-                className={buttonStyles.button}
               >
                 ×
-              </button>
+              </Button>
 
             </div>
         </div>
@@ -163,21 +162,21 @@ const GroupItemModal: React.FC<GroupItemModalProps> = ({
         
           <div className={modalStyles.formGroup}>
             <label>Название:</label>
-            <input
+            <Input
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className={inputStyles.input}
+              variant="single-line"
               required
             />
           </div>
 
           <div className={modalStyles.formGroup}>
             <label>Описание:</label>
-            <textarea
+            <Textarea
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className={inputStyles.input}
+              variant="multiline"
               rows={3}
               required
             />
@@ -196,11 +195,11 @@ const GroupItemModal: React.FC<GroupItemModalProps> = ({
 
           <div className={modalStyles.formGroup}>
             <label>Ссылка на изображение (в разработке):</label>
-            <input
+            <Input
               type="text"
               value={imageLink}
               onChange={(e) => setImageLink(e.target.value)}
-              className={inputStyles.input}
+              variant="single-line"
             />
           </div>
 
@@ -229,30 +228,30 @@ const GroupItemModal: React.FC<GroupItemModalProps> = ({
 
           <div className={modalStyles.addAttribute}>
               <h4>Добавить атрибут</h4>
-              <input
+              <Input
                 type="text"
                 value={newAttribute.name || ''}
                 onChange={(e) => setNewAttribute(prev => ({ ...prev, name: e.target.value }))}
-                className={inputStyles.input}
+                variant="single-line"
                 placeholder="Название"
               />
               {renderAttributeValueInput(newAttribute as SkillAttribute, -1, true)}
 
               <div className={modalStyles.attributeActions}>
-                  <button type="button" onClick={handleCreateNewAttribute} className={buttonStyles.button}>
+                  <Button type="button" onClick={handleCreateNewAttribute}>
                     Создать новый атрибут
-                  </button>
+                  </Button>
               </div>
             </div>
 
           </div>
           <div className={modalStyles.buttons}>
-            <button type="button" onClick={onClose} className={buttonStyles.button}>
+            <Button type="button" onClick={onClose}>
               Отмена
-            </button>
-            <button type="submit" className={buttonStyles.button} disabled={loading}>
+            </Button>
+            <Button type="submit" disabled={loading}>
               {loading ? 'Сохранение...' : 'Сохранить'}
-            </button>
+            </Button>
           </div>
           </form>
 

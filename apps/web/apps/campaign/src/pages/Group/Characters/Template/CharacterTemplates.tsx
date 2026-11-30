@@ -5,8 +5,6 @@ import { CharacterTemplate, TemplateField, UpdateTemplateRequest } from '../../.
 import { characterTemplatesAPI, groupAPI } from '../../../../services/api';
 import commonStyles from '@tdn/shared/styles/common.module.css';
 import modalStyles from '@tdn/shared/styles/modal.module.css';
-import buttonStyles from '@tdn/shared/styles/components/Button.module.css';
-import inputStyles from '@tdn/shared/styles/components/Input.module.css'; // Добавляем импорт стилей для input
 import uiStyles from '@tdn/shared/styles/ui.module.css';
 import { useActionPermissions } from '../../../../hooks/useActionPermissions';
 import { TemplateCategory, TemplateSchema } from '../../../../types/groupSchemas';
@@ -16,6 +14,7 @@ import { TemplateEditProvider } from '../../../../contexts/TemplateEditContext';
 import TemplatePreview from './TemplatePreview/TemplatePreview';
 import CategoryModal from '../Modals/CharacterModal/CategoryModal';
 import TemplateFieldModal from '../Modals/CharacterFieldModal/TemplateFieldModal';
+import { Button, Input, Textarea } from '@tdn/shared';
 
 const CharacterTemplates: React.FC = () => {
   const { groupId } = useParams<{ groupId: string }>();
@@ -453,11 +452,11 @@ const CharacterTemplates: React.FC = () => {
       <div className={uiStyles.actions} style={{ marginBottom: '1.5rem' }}>
         {editMode ? (
           <div style={{ display: 'flex', gap: '1rem', width: '100%', alignItems: 'center' }}>
-            <input
+            <Input
+              variant="single-line"
               type="text"
               value={editingTemplate?.name || ''}
               onChange={(e) => handleUpdateTemplateInfo({ name: e.target.value })}
-              className={inputStyles.input}
               style={{ 
                 flex: 1, 
                 fontSize: '1.5rem', 
@@ -466,13 +465,12 @@ const CharacterTemplates: React.FC = () => {
               }}
             />
             <div style={{ display: 'flex', gap: '0.5rem' }}>
-              <button 
-                className={buttonStyles.button}
+              <Button 
                 onClick={handleSaveAllChanges}
                 disabled={saving}
               >
                 {saving ? 'Сохранение...' : 'Сохранить'}
-              </button>
+              </Button>
               <IconButton 
                 title="Отменить редактирование"
                 icon="close"
@@ -498,10 +496,10 @@ const CharacterTemplates: React.FC = () => {
 
       {editMode && editingTemplate && (
         <div style={{ marginBottom: '1rem' }}>
-          <textarea
+          <Textarea
+            variant="multiline"
             value={editingTemplate.description}
             onChange={(e) => handleUpdateTemplateInfo({ description: e.target.value })}
-            className={`${inputStyles.input}`}
             style={{ 
               width: '100%', 
               minHeight: '120px', 
@@ -518,18 +516,16 @@ const CharacterTemplates: React.FC = () => {
       {/* Кнопка добавления корневой категории */}
       {editMode && (
         <div style={{ marginBottom: '1rem', display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
-          <button 
-            className={buttonStyles.button}
+          <Button 
             onClick={handleAddRootCategory}
           >
             + Добавить корневую категорию
-          </button>
-          <button 
-            className={buttonStyles.button}
+          </Button>
+          <Button 
             onClick={() => handleAddField()}
           >
             + Добавить поле (без категории)
-          </button>
+          </Button>
         </div>
       )}
 
@@ -544,12 +540,11 @@ const CharacterTemplates: React.FC = () => {
         <div className={commonStyles.card}>
           <p>Шаблон ещё не создан</p>
           {canEditTemplates && (
-            <button 
-              className={buttonStyles.button}
+            <Button 
               onClick={handleCreateTemplate}
             >
               Создать шаблон
-            </button>
+            </Button>
           )}
         </div>
       )}

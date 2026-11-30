@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { TemplateField } from '../../../../../types/characterTemplates';
-import buttonStyles from '@tdn/shared/styles/components/Button.module.css';
 import modalStyles from '@tdn/shared/styles/modal.module.css';
 import styles from './AddFieldModal.module.css';
 import IconButton from '@tdn/shared/ui/Buttons/IconButton/IconButton';
+import Button from '@tdn/shared/ui/Buttons/Button';
 
 interface AddFieldModalProps {
   isOpen: boolean;
@@ -66,13 +66,12 @@ const AddFieldModal: React.FC<AddFieldModalProps> = ({
         )}
 
         <div className={modalStyles.buttons}>
-          <button
+          <Button
             type="button"
             onClick={onClose}
-            className={buttonStyles.button}
           >
             Отмена
-          </button>
+          </Button>
         </div>
       </div>
     </div>

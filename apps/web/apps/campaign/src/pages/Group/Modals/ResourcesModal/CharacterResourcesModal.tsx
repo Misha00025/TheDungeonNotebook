@@ -1,10 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { CharacterTemplate } from '../../../../types/characterTemplates';
 import { groupAPI } from '../../../../services/api';
-import buttonStyles from '@tdn/shared/styles/components/Button.module.css';
 import modalStyles from '@tdn/shared/styles/modal.module.css';
 import styles from './CharacterResourcesModal.module.css';
 import ModalPortal from '@tdn/shared/ui/ModalPortal/ModalPortal';
+import Button from '@tdn/shared/ui/Buttons/Button';
 
 interface CharacterResourcesModalProps {
   isOpen: boolean;
@@ -159,20 +159,23 @@ const CharacterResourcesModal: React.FC<CharacterResourcesModalProps> = ({
                     <span className={styles.fieldName}>{getFieldName(fieldKey)}</span>
                     <span className={styles.fieldKey}>{fieldKey}</span>
                     <div className={styles.fieldActions}>
-                      <button
+                      <Button
+                        type="button"
                         className={styles.moveBtn}
                         disabled={index === 0}
                         onClick={() => setSelectedFields(moveInArray(selectedFields, index, index - 1))}
-                      >▲</button>
-                      <button
+                      >▲</Button>
+                      <Button
+                        type="button"
                         className={styles.moveBtn}
                         disabled={index === selectedFields.length - 1}
                         onClick={() => setSelectedFields(moveInArray(selectedFields, index, index + 1))}
-                      >▼</button>
-                      <button
+                      >▼</Button>
+                      <Button
+                        type="button"
                         className={styles.removeBtn}
                         onClick={() => removeField(fieldKey)}
-                      >✕</button>
+                      >✕</Button>
                     </div>
                   </div>
                 ))}
@@ -190,12 +193,13 @@ const CharacterResourcesModal: React.FC<CharacterResourcesModalProps> = ({
                   <div key={fieldKey} className={styles.availableItem}>
                     <span className={styles.fieldName}>{getFieldName(fieldKey)}</span>
                     <span className={styles.fieldKey}>{fieldKey}</span>
-                    <button
-                      className={`${buttonStyles.button} ${buttonStyles.small}`}
+                    <Button
+                      type="button"
+                      size="small"
                       onClick={() => addField(fieldKey)}
                     >
                       Добавить
-                    </button>
+                    </Button>
                   </div>
                 ))}
               </div>
@@ -206,16 +210,16 @@ const CharacterResourcesModal: React.FC<CharacterResourcesModalProps> = ({
 
       </div>
       <div className={modalStyles.buttons}>
-        <button className={buttonStyles.button} onClick={onClose}>
+        <Button type="button" onClick={onClose}>
           Отмена
-        </button>
-        <button
-          className={buttonStyles.button}
+        </Button>
+        <Button
+          type="button"
           onClick={handleSave}
           disabled={loading || allFieldKeys.length === 0}
         >
           {loading ? 'Сохранение...' : 'Сохранить'}
-        </button>
+        </Button>
       </div>
     </ModalPortal>
   );

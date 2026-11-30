@@ -3,8 +3,8 @@ import ReactMarkdown from 'react-markdown';
 import { GroupNote } from '../../../../types/groupNotes';
 import IconButton from '@tdn/shared/ui/Buttons/IconButton/IconButton';
 import modalStyles from '@tdn/shared/styles/modal.module.css';
-import buttonStyles from '@tdn/shared/styles/components/Button.module.css';
 import ModalPortal from '@tdn/shared/ui/ModalPortal/ModalPortal';
+import Button from '@tdn/shared/ui/Buttons/Button';
 import { usePlatform } from '../../../../hooks/usePlatform';
 
 interface GroupNoteViewModalProps {
@@ -49,9 +49,9 @@ const GroupNoteViewModal: React.FC<GroupNoteViewModalProps> = ({
     <ModalPortal isOpen={!!note} onClose={onClose}>
       {isMobile && (
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '0.5rem' }}>
-          <button className={buttonStyles.button} onClick={onClose} type="button">
+          <Button onClick={onClose} type="button">
             ✕ Закрыть
-          </button>
+          </Button>
         </div>
       )}
 
@@ -111,9 +111,9 @@ const GroupNoteViewModal: React.FC<GroupNoteViewModalProps> = ({
           {canDelete && onDelete && (
             <IconButton icon="delete" onClick={onDelete} title="Удалить" size="medium" variant="danger" />
           )}
-          <button type="button" className={buttonStyles.button} onClick={onClose} style={{ marginLeft: 'auto' }}>
+          <Button type="button" onClick={onClose} style={{ marginLeft: 'auto' }}>
             Закрыть
-          </button>
+          </Button>
         </div>
       )}
 
@@ -128,9 +128,9 @@ const GroupNoteViewModal: React.FC<GroupNoteViewModalProps> = ({
               <IconButton icon="delete" onClick={onDelete} title="Удалить" size="small" variant="danger" />
             )}
           </div>
-          <button type="button" className={buttonStyles.button} onClick={onClose}>
+          <Button type="button" onClick={onClose}>
             Закрыть
-          </button>
+          </Button>
         </div>
       )}
     </ModalPortal>

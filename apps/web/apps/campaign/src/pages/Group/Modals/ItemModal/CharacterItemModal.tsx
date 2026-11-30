@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { CharacterItem, CreateCharacterItemRequest, UpdateCharacterItemRequest } from '../../../../types/characterItems';
 import { GroupItem } from '../../../../types/groupItems';
-import buttonStyles from '@tdn/shared/styles/components/Button.module.css';
 import inputStyles from '@tdn/shared/styles/components/Input.module.css';
 import modalStyles from '@tdn/shared/styles/modal.module.css';
 import ModalPortal from '@tdn/shared/ui/ModalPortal/ModalPortal';
@@ -9,6 +8,7 @@ import uiStyles from '@tdn/shared/styles/ui.module.css';
 import EvaluatedInput from '@tdn/shared/ui/EvaluatedInput/EvaluatedInput';
 import SearchBar from '@tdn/shared/ui/Search/SearchBar';
 import ItemCard from '../../Cards/ItemCard/ItemCard';
+import { Button, Input, Textarea } from '@tdn/shared';
 
 interface CharacterItemModalProps {
   isOpen: boolean;
@@ -200,20 +200,20 @@ const CharacterItemModal: React.FC<CharacterItemModalProps> = ({
           <form id="new-item-form" onSubmit={handleSubmit}>
             <div className={modalStyles.formGroup}>
               <label>Название:</label>
-              <input
+              <Input
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className={inputStyles.input}
+                variant="single-line"
                 required
               />
             </div>
             <div className={modalStyles.formGroup}>
               <label>Описание:</label>
-              <textarea
+              <Textarea
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                className={inputStyles.input}
+                variant="multiline"
                 rows={3}
                 required
               />
@@ -261,15 +261,15 @@ const CharacterItemModal: React.FC<CharacterItemModalProps> = ({
       </div>
       <div className={modalStyles.buttons}>
         {creationMode === 'existing' && step === 'select' && !editingItem && (
-          <button type="button" onClick={onClose} className={buttonStyles.button}>
+          <Button type="button" onClick={onClose}>
             Отмена
-          </button>
+          </Button>
         )}
         {creationMode === 'existing' && step === 'details' && !editingItem && (
           <>
-            <button type="button" onClick={handleBackToSelect} className={buttonStyles.button}>
+            <Button type="button" onClick={handleBackToSelect}>
               ← Назад
-            </button>
+            </Button>
             <div className={modalStyles.formGroup} style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem', flex: 1 }}>
               <label style={{ whiteSpace: 'nowrap', margin: 0 }}>Количество:</label>
               <span style={{ width: '80px' }}>
@@ -282,34 +282,33 @@ const CharacterItemModal: React.FC<CharacterItemModalProps> = ({
               />
               </span>
             </div>
-            <button
+            <Button
               type="button"
-              className={buttonStyles.button}
               onClick={handleSubmit}
               disabled={loading}
             >
               {loading ? 'Сохранение...' : 'Сохранить'}
-            </button>
+            </Button>
           </>
         )}
         {creationMode === 'new' && (
           <>
-            <button type="button" onClick={onClose} className={buttonStyles.button}>
+            <Button type="button" onClick={onClose}>
               Отмена
-            </button>
-            <button type="submit" form="new-item-form" className={buttonStyles.button} disabled={loading}>
+            </Button>
+            <Button type="submit" form="new-item-form" disabled={loading}>
               {loading ? 'Сохранение...' : 'Сохранить'}
-            </button>
+            </Button>
           </>
         )}
         {editingItem && (
           <>
-            <button type="button" onClick={onClose} className={buttonStyles.button}>
+            <Button type="button" onClick={onClose}>
               Отмена
-            </button>
-            <button type="button" className={buttonStyles.button} onClick={handleSubmit} disabled={loading}>
+            </Button>
+            <Button type="button" onClick={handleSubmit} disabled={loading}>
               {loading ? 'Сохранение...' : 'Сохранить'}
-            </button>
+            </Button>
           </>
         )}
       </div>

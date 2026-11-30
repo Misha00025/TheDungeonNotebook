@@ -1,11 +1,12 @@
 // components/Modals/SkillAttributesModal.tsx
 import React, { useState, useEffect } from 'react';
 import { SkillAttributeDefinition } from '../../../../types/groupSkills';
-import buttonStyles from '@tdn/shared/styles/components/Button.module.css';
-import inputStyles from '@tdn/shared/styles/components/Input.module.css';
 import modalStyles from '@tdn/shared/styles/modal.module.css';
 import styles from './SkillAttributesModal.module.css';
 import IconButton from '@tdn/shared/ui/Buttons/IconButton/IconButton';
+import Button from '@tdn/shared/ui/Buttons/Button';
+import Input from '@tdn/shared/ui/Form/Input';
+import Checkbox from '@tdn/shared/ui/Form/Checkbox';
 
 interface SkillAttributesModalProps {
   isOpen: boolean;
@@ -134,36 +135,32 @@ const SkillAttributesModal: React.FC<SkillAttributesModalProps> = ({
                   </div>
                 </div>
                 <div className={styles.columnKey}>
-                  <input
+                  <Input
                     type="text"
                     value={attr.key}
                     onChange={(e) => handleUpdateAttribute(index, 'key', e.target.value)}
-                    className={inputStyles.input}
                     placeholder="Ключ"
                   />
                 </div>
                 <div className={styles.columnName}>
-                  <input
+                  <Input
                     type="text"
                     value={attr.name}
                     onChange={(e) => handleUpdateAttribute(index, 'name', e.target.value)}
-                    className={inputStyles.input}
                     placeholder="Название"
                   />
                 </div>
                 <div className={styles.columnDescription}>
-                  <input
+                  <Input
                     type="text"
                     value={attr.description || ''}
                     onChange={(e) => handleUpdateAttribute(index, 'description', e.target.value)}
-                    className={inputStyles.input}
                     placeholder="Описание"
                   />
                 </div>
                 <div className={styles.columnFiltered}>
                   <label className={styles.checkboxLabel}>
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       checked={attr.isFiltered}
                       onChange={(e) => handleUpdateAttribute(index, 'isFiltered', e.target.checked)}
                     />
@@ -187,42 +184,38 @@ const SkillAttributesModal: React.FC<SkillAttributesModalProps> = ({
         <div className={styles.addAttribute}>
           <h3>Добавить атрибут</h3>
           <div className={styles.newAttributeForm}>
-            <input
+            <Input
               type="text"
               value={newAttribute.key || ''}
               onChange={(e) => setNewAttribute(prev => ({ ...prev, key: e.target.value }))}
-              className={inputStyles.input}
               placeholder="Ключ"
             />
-            <input
+            <Input
               type="text"
               value={newAttribute.name || ''}
               onChange={(e) => setNewAttribute(prev => ({ ...prev, name: e.target.value }))}
-              className={inputStyles.input}
               placeholder="Название"
             />
-            <button
+            <Button
               type="button"
               onClick={handleAddAttribute}
-              className={buttonStyles.button}
             >
               Добавить
-            </button>
+            </Button>
           </div>
         </div>
 
         <div className={modalStyles.buttons}>
-          <button type="button" onClick={onClose} className={buttonStyles.button}>
+          <Button type="button" onClick={onClose}>
             Отмена
-          </button>
-          <button 
+          </Button>
+          <Button 
             type="button" 
             onClick={handleSubmit}
-            className={buttonStyles.button}
             disabled={loading}
           >
             {loading ? 'Сохранение...' : 'Сохранить'}
-          </button>
+          </Button>
         </div>
       </div>
     </div>

@@ -1,10 +1,10 @@
 // components/Modals/SchemaModal/SchemaModal.tsx
 import React, { useState, useEffect } from 'react';
-import buttonStyles from '@tdn/shared/styles/components/Button.module.css';
 import modalStyles from '@tdn/shared/styles/modal.module.css';
 import ModalPortal from '@tdn/shared/ui/ModalPortal/ModalPortal';
 import styles from './SchemaModal.module.css';
 import IconButton from '@tdn/shared/ui/Buttons/IconButton/IconButton';
+import Button from '@tdn/shared/ui/Buttons/Button';
 
 interface SchemaModalProps {
   isOpen: boolean;
@@ -154,13 +154,13 @@ const SchemaModal: React.FC<SchemaModalProps> = ({
               {availableToAdd.map(attribute => (
                 <div key={attribute} className={styles.availableItem}>
                   <span className={styles.attributeName}>{attribute}</span>
-                  <button
+                  <Button
                     type="button"
                     onClick={() => handleAddAttribute(attribute)}
-                    className={`${buttonStyles.button} ${buttonStyles.small}`}
+                    size="small"
                   >
                     Добавить
-                  </button>
+                  </Button>
                 </div>
               ))}
               
@@ -194,12 +194,12 @@ const SchemaModal: React.FC<SchemaModalProps> = ({
 
           </div>
           <div className={modalStyles.buttons}>
-            <button type="button" onClick={onClose} className={buttonStyles.button}>
+            <Button type="button" onClick={onClose}>
               Отмена
-            </button>
-            <button type="submit" className={buttonStyles.button} disabled={loading}>
+            </Button>
+            <Button type="submit" disabled={loading}>
               {loading ? 'Сохранение...' : 'Сохранить схему'}
-            </button>
+            </Button>
           </div>
           </form>
 

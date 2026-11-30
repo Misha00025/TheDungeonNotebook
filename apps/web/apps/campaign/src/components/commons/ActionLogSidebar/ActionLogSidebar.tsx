@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { charactersAPI, characterItemsAPI, characterSkillsAPI, characterLogAPI, groupUsersAPI, groupItemsAPI } from '../../../services/api';
 import { ActionLogEntry, ActionLogResponse } from '../../../types/actionLog';
 import { GroupUser } from '../../../types/groupUsers';
+import Button from '@tdn/shared/ui/Buttons/Button';
 import styles from './ActionLogSidebar.module.css';
 
 interface ActionLogSidebarProps {
@@ -165,13 +166,14 @@ const ActionLogSidebar: React.FC<ActionLogSidebarProps> = ({ groupId, characterI
 
   return (
     <div className={styles.container}>
-      <button
+      <Button
+        type="button"
         className={`${styles.toggleTab} ${isOpen ? styles.toggleTabActive : ''}`}
         onClick={toggle}
         title="Журнал действий"
       >
         📋
-      </button>
+      </Button>
 
       {isOpen && <div className={styles.overlay} onClick={close} />}
 
@@ -179,7 +181,7 @@ const ActionLogSidebar: React.FC<ActionLogSidebarProps> = ({ groupId, characterI
         <div className={styles.panelInner}>
           <div className={styles.header}>
             <h3 className={styles.title}>Журнал действий</h3>
-            <button className={styles.closeBtn} onClick={close}>✕</button>
+            <Button type="button" className={styles.closeBtn} onClick={close}>✕</Button>
           </div>
 
           <div className={styles.body}>
@@ -236,13 +238,14 @@ const ActionLogSidebar: React.FC<ActionLogSidebarProps> = ({ groupId, characterI
 
                 {hasMore && (
                   <div className={styles.loadMoreWrap}>
-                    <button
+                    <Button
+                      type="button"
                       className={styles.loadMoreBtn}
                       onClick={handleLoadMore}
                       disabled={loading}
                     >
                       {loading ? 'Загрузка...' : `Загрузить ещё (${entries.length} из ${total})`}
-                    </button>
+                    </Button>
                   </div>
                 )}
               </>

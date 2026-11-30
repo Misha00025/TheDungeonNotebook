@@ -2,9 +2,8 @@ import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { isLosslessNumber } from 'lossless-json';
 import type { JsonValue, ViewNode, WidgetNode, WidgetSource } from './types';
 import { parseJson, stringifyJson } from './json';
+import { Button, FieldSet, Input, Select, Textarea } from '@tdn/shared';
 import commonStyles from '@tdn/shared/styles/common.module.css';
-import buttonStyles from '@tdn/shared/styles/components/Button.module.css';
-import inputStyles from '@tdn/shared/styles/components/Input.module.css';
 import styles from './Workspace.module.css';
 import { useDirtyDraft } from './Workspace';
 
@@ -62,36 +61,36 @@ export const ViewTreeEditor: React.FC<Props> = ({ roots, onChange, disabled = fa
     };
     const addSource = () => update({ sources: [...(node.kind === 'widget' ? node.sources : []), { kind: 'Base', fieldId: '' }] } as Partial<WidgetNode>);
      return <section className={commonStyles.card} key={row.id} aria-label={nodeGroupLabel}>
-       <fieldset disabled={disabled} className={styles.nodeFields} aria-label={`Поля узла ${nodeLabel}`}>
-        <label className={commonStyles.formGroup}>Тип<select className={`${inputStyles.input} ${inputStyles['single-line']}`} value={node.kind} onChange={event => {
+        <FieldSet disabled={disabled} className={styles.nodeFields} aria-label={`Поля узла ${nodeLabel}`}>
+         <label className={commonStyles.formGroup}>Тип<Select variant="single-line" value={node.kind} onChange={event => {
           const kind = event.target.value as 'layout' | 'widget'; if (kind === node.kind) return;
           if (node.kind === 'widget' && !window.confirm('Преобразовать в Layout и удалить источники и формат?')) return;
           const converted: ViewNode = kind === 'layout' ? { kind, nodeKey: node.nodeKey, title: node.title, params: node.params, children: node.children } : { kind, nodeKey: node.nodeKey, title: node.title, params: node.params, children: node.children, sources: [], format: '' };
           replaceNode(converted);
-        }}><option value="layout">Layout</option><option value="widget">Widget</option></select></label>
-        <label className={commonStyles.formGroup}>nodeKey<input className={`${inputStyles.input} ${inputStyles['single-line']}`} value={node.nodeKey} onChange={event => update({ nodeKey: event.target.value })} /></label>
-        <label className={commonStyles.formGroup}>Заголовок<input className={`${inputStyles.input} ${inputStyles['single-line']}`} value={node.title} onChange={event => update({ title: event.target.value })} /></label>
-        <label className={commonStyles.formGroup}>Параметры (JSON)<textarea className={`${inputStyles.input} ${inputStyles.multiline}`} value={row.paramsText} onChange={event => paramChange(event.target.value)} /></label>
+         }}><option value="layout">Layout</option><option value="widget">Widget</option></Select></label>
+         <label className={commonStyles.formGroup}>nodeKey<Input variant="single-line" value={node.nodeKey} onChange={event => update({ nodeKey: event.target.value })} /></label>
+         <label className={commonStyles.formGroup}>Заголовок<Input variant="single-line" value={node.title} onChange={event => update({ title: event.target.value })} /></label>
+         <label className={commonStyles.formGroup}>Параметры (JSON)<Textarea variant="multiline" value={row.paramsText} onChange={event => paramChange(event.target.value)} /></label>
          {row.paramsError && <p role="alert">Некорректный JSON. Проверьте параметры.</p>}
-         {node.params !== null && typeof node.params === 'object' && !Array.isArray(node.params) && !isLosslessNumber(node.params) && !row.paramsError && <label className={commonStyles.formGroup}>Направление<select className={`${inputStyles.input} ${inputStyles['single-line']}`} value={(node.params as Record<string, JsonValue>).direction === 'row' ? 'row' : 'column'} onChange={event => { try { const current = parseJson(row.paramsText); if (!current || typeof current !== 'object' || Array.isArray(current) || isLosslessNumber(current)) return; paramChange(stringifyJson({ ...current, direction: event.target.value }, 2)); } catch { return; } }}><option value="column">Колонка</option><option value="row">Строка</option></select></label>}
+          {node.params !== null && typeof node.params === 'object' && !Array.isArray(node.params) && !isLosslessNumber(node.params) && !row.paramsError && <label className={commonStyles.formGroup}>Направление<Select variant="single-line" value={(node.params as Record<string, JsonValue>).direction === 'row' ? 'row' : 'column'} onChange={event => { try { const current = parseJson(row.paramsText); if (!current || typeof current !== 'object' || Array.isArray(current) || isLosslessNumber(current)) return; paramChange(stringifyJson({ ...current, direction: event.target.value }, 2)); } catch { return; } }}><option value="column">Колонка</option><option value="row">Строка</option></Select></label>}
         {node.kind === 'widget' && <>
-           <label className={commonStyles.formGroup}>Формат<textarea className={`${inputStyles.input} ${inputStyles.multiline}`} value={node.format} onChange={event => update({ format: event.target.value } as Partial<WidgetNode>)} /></label>
+            <label className={commonStyles.formGroup}>Формат<Textarea variant="multiline" value={node.format} onChange={event => update({ format: event.target.value } as Partial<WidgetNode>)} /></label>
           <p>Формат сохраняется как непрозрачный текст; синтаксис проверяется только в предпросмотре.</p>
           {node.sources.map((source, sourceIndex) => <div className={styles.grid} role="group" aria-label={`Источник ${sourceIndex + 1}`} key={`${row.id}-source-${sourceIndex}`}>
-             <label>Вид<select className={`${inputStyles.input} ${inputStyles['single-line']}`} value={source.kind} onChange={event => { const sources = node.sources.map((item, i) => i === sourceIndex ? { ...item, kind: event.target.value as WidgetSource['kind'] } : item); update({ sources } as Partial<WidgetNode>); }}><option value="Base">Base</option><option value="Virtual">Virtual</option></select></label>
-             <label>Field ID<input className={`${inputStyles.input} ${inputStyles['single-line']}`} value={source.fieldId} onChange={event => { const sources = node.sources.map((item, i) => i === sourceIndex ? { ...item, fieldId: event.target.value } : item); update({ sources } as Partial<WidgetNode>); }} /></label>
-            <button type="button" className={buttonStyles.button} onClick={() => update({ sources: node.sources.filter((_, i) => i !== sourceIndex) } as Partial<WidgetNode>)}>Удалить источник</button>
-            <button type="button" aria-label={`Источник ${sourceIndex + 1}: вверх`} disabled={sourceIndex === 0} className={buttonStyles.button} onClick={() => { const sources = node.sources.slice(); [sources[sourceIndex - 1], sources[sourceIndex]] = [sources[sourceIndex], sources[sourceIndex - 1]]; update({ sources } as Partial<WidgetNode>); }}>↑</button>
-            <button type="button" aria-label={`Источник ${sourceIndex + 1}: вниз`} disabled={sourceIndex === node.sources.length - 1} className={buttonStyles.button} onClick={() => { const sources = node.sources.slice(); [sources[sourceIndex + 1], sources[sourceIndex]] = [sources[sourceIndex], sources[sourceIndex + 1]]; update({ sources } as Partial<WidgetNode>); }}>↓</button>
-          </div>)}<button type="button" className={buttonStyles.button} onClick={addSource}>Добавить источник</button>
+              <label>Вид<Select variant="single-line" value={source.kind} onChange={event => { const sources = node.sources.map((item, i) => i === sourceIndex ? { ...item, kind: event.target.value as WidgetSource['kind'] } : item); update({ sources } as Partial<WidgetNode>); }}><option value="Base">Base</option><option value="Virtual">Virtual</option></Select></label>
+              <label>Field ID<Input variant="single-line" value={source.fieldId} onChange={event => { const sources = node.sources.map((item, i) => i === sourceIndex ? { ...item, fieldId: event.target.value } : item); update({ sources } as Partial<WidgetNode>); }} /></label>
+             <Button type="button" onClick={() => update({ sources: node.sources.filter((_, i) => i !== sourceIndex) } as Partial<WidgetNode>)}>Удалить источник</Button>
+             <Button type="button" aria-label={`Источник ${sourceIndex + 1}: вверх`} disabled={sourceIndex === 0} onClick={() => { const sources = node.sources.slice(); [sources[sourceIndex - 1], sources[sourceIndex]] = [sources[sourceIndex], sources[sourceIndex - 1]]; update({ sources } as Partial<WidgetNode>); }}>↑</Button>
+             <Button type="button" aria-label={`Источник ${sourceIndex + 1}: вниз`} disabled={sourceIndex === node.sources.length - 1} onClick={() => { const sources = node.sources.slice(); [sources[sourceIndex + 1], sources[sourceIndex]] = [sources[sourceIndex], sources[sourceIndex + 1]]; update({ sources } as Partial<WidgetNode>); }}>↓</Button>
+           </div>)}<Button type="button" onClick={addSource}>Добавить источник</Button>
         </>}
-      </fieldset>
-       <div className={styles.actions}><button type="button" aria-label={`${nodeGroupLabel}: вверх`} disabled={disabled || index === 0} className={buttonStyles.button} onClick={() => mutate(at, (items, i) => { const next = items.slice(); [next[i - 1], next[i]] = [next[i], next[i - 1]]; return next; })}>↑</button><button type="button" aria-label={`${nodeGroupLabel}: вниз`} disabled={disabled || index === list.length - 1} className={buttonStyles.button} onClick={() => mutate(at, (items, i) => { const next = items.slice(); [next[i + 1], next[i]] = [next[i], next[i + 1]]; return next; })}>↓</button><button type="button" disabled={disabled} className={buttonStyles.button} onClick={() => { if (window.confirm('Удалить узел и всё его содержимое?')) mutate(at, (items, i) => items.filter((_, n) => n !== i)); }}>Удалить</button></div>
+       </FieldSet>
+        <div className={styles.actions}><Button type="button" aria-label={`${nodeGroupLabel}: вверх`} disabled={disabled || index === 0} onClick={() => mutate(at, (items, i) => { const next = items.slice(); [next[i - 1], next[i]] = [next[i], next[i - 1]]; return next; })}>↑</Button><Button type="button" aria-label={`${nodeGroupLabel}: вниз`} disabled={disabled || index === list.length - 1} onClick={() => mutate(at, (items, i) => { const next = items.slice(); [next[i + 1], next[i]] = [next[i], next[i + 1]]; return next; })}>↓</Button><Button type="button" disabled={disabled} onClick={() => { if (window.confirm('Удалить узел и всё его содержимое?')) mutate(at, (items, i) => items.filter((_, n) => n !== i)); }}>Удалить</Button></div>
       <h4>Дочерние узлы</h4>{renderRows(row.children, at)}
-      <button type="button" disabled={disabled} className={buttonStyles.button} onClick={() => mutate(at, (items, i) => items.map((item, n) => n === i ? { ...item, children: [...item.children, makeNode('layout')] } : item))}>Добавить Layout</button>
-      <button type="button" disabled={disabled} className={buttonStyles.button} onClick={() => mutate(at, (items, i) => items.map((item, n) => n === i ? { ...item, children: [...item.children, makeNode('widget')] } : item))}>Добавить Widget</button>
+       <Button type="button" disabled={disabled} onClick={() => mutate(at, (items, i) => items.map((item, n) => n === i ? { ...item, children: [...item.children, makeNode('layout')] } : item))}>Добавить Layout</Button>
+       <Button type="button" disabled={disabled} onClick={() => mutate(at, (items, i) => items.map((item, n) => n === i ? { ...item, children: [...item.children, makeNode('widget')] } : item))}>Добавить Widget</Button>
     </section>;
   });
-  return <div><h3>Дерево представления</h3>{duplicate && <p role="alert">nodeKey должен быть уникален во всём дереве.</p>}<div aria-live="polite" data-valid={valid} />{renderRows(rows)}<button type="button" disabled={disabled} className={buttonStyles.button} onClick={() => publish([...rows, makeNode('layout')])}>Добавить корневой Layout</button><button type="button" disabled={disabled} className={buttonStyles.button} onClick={() => publish([...rows, makeNode('widget')])}>Добавить корневой Widget</button></div>;
+  return <div><h3>Дерево представления</h3>{duplicate && <p role="alert">nodeKey должен быть уникален во всём дереве.</p>}<div aria-live="polite" data-valid={valid} />{renderRows(rows)}<Button type="button" disabled={disabled} onClick={() => publish([...rows, makeNode('layout')])}>Добавить корневой Layout</Button><Button type="button" disabled={disabled} onClick={() => publish([...rows, makeNode('widget')])}>Добавить корневой Widget</Button></div>;
 };
 export default ViewTreeEditor;

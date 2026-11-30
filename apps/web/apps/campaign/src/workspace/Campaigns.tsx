@@ -5,10 +5,8 @@ import { useMutation, useResource } from './hooks';
 import { runCreation, CampaignApiError } from './api';
 import type { Campaign, Permissions } from './types';
 import { ApiError } from './Feedback';
-import { Badge, Button, List, Panel } from '@tdn/shared';
+import { Badge, Button, Input, List, Panel } from '@tdn/shared';
 import commonStyles from '@tdn/shared/styles/common.module.css';
-import buttonStyles from '@tdn/shared/styles/components/Button.module.css';
-import inputStyles from '@tdn/shared/styles/components/Input.module.css';
 import styles from './Workspace.module.css';
 import cardStyles from './Campaigns.module.css';
 
@@ -106,14 +104,14 @@ const CampaignCreateForm: React.FC<{ onClose: () => void; requestId: string; onN
 
   return <form className={`${commonStyles.form} ${styles.page}`} onSubmit={submit}>
     <h2>Создать кампанию</h2>
-    <label className={commonStyles.formGroup}>Название<input className={`${inputStyles.input} ${inputStyles['single-line']}`} required value={name} disabled={uncertain || creation.busy} onChange={event => setName(event.target.value)} /></label>
-    <label className={commonStyles.formGroup}>ID администратора (необязательно)<input className={`${inputStyles.input} ${inputStyles['single-line']}`} value={administratorUserId} disabled={uncertain || creation.busy} onChange={event => setAdministratorUserId(event.target.value)} inputMode="numeric" /></label>
+    <label className={commonStyles.formGroup}>Название<Input variant="single-line" required value={name} disabled={uncertain || creation.busy} onChange={event => setName(event.target.value)} /></label>
+    <label className={commonStyles.formGroup}>ID администратора (необязательно)<Input variant="single-line" value={administratorUserId} disabled={uncertain || creation.busy} onChange={event => setAdministratorUserId(event.target.value)} inputMode="numeric" /></label>
     {Boolean(createError) && <ApiError error={createError} />}
     {Boolean(checkError) && <ApiError error={checkError} />}
     <div className={commonStyles.formActions}>
-      {!uncertain && <button className={buttonStyles.button} disabled={creation.busy || !name.trim()}>{creation.busy ? 'Создание…' : 'Создать'}</button>}
-      {uncertain && <button className={buttonStyles.button} type="button" disabled={creation.busy} onClick={() => void checkCreation()}>Проверить создание</button>}
-      <button className={buttonStyles.button} type="button" disabled={creation.busy} onClick={uncertain ? abandon : cancel}>{uncertain ? 'Отказаться от операции' : 'Отмена'}</button>
+      {!uncertain && <Button type="submit" disabled={creation.busy || !name.trim()}>{creation.busy ? 'Создание…' : 'Создать'}</Button>}
+      {uncertain && <Button type="button" disabled={creation.busy} onClick={() => void checkCreation()}>Проверить создание</Button>}
+      <Button type="button" disabled={creation.busy} onClick={uncertain ? abandon : cancel}>{uncertain ? 'Отказаться от операции' : 'Отмена'}</Button>
     </div>
   </form>;
 };

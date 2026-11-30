@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
+import { Button, Input } from '@tdn/shared';
 import { User } from '../../types/groupUsers';
-import buttonStyles from '@tdn/shared/styles/components/Button.module.css';
-import inputStyles from '@tdn/shared/styles/components/Input.module.css';
 import styles from '@tdn/shared/styles/common.module.css';
 import stylesUi from '@tdn/shared/styles/ui.module.css';
 import defaultAvatar from '../../assets/default-avatar.png';
@@ -42,16 +41,15 @@ const UserSearch: React.FC<UserSearchProps> = ({
     <div className={styles.section}>
       <h2>{title}</h2>
       <div className={styles.searchBox}>
-        <input
+        <Input
           type="text"
           placeholder="Введите никнейм пользователя"
           value={searchNickname}
           onChange={(e) => setSearchNickname(e.target.value)}
-          className={inputStyles.input}
         />
-        <button onClick={handleSearch} className={buttonStyles.button}>
+        <Button onClick={handleSearch} type="button">
           Поиск
-        </button>
+        </Button>
       </div>
 
       {searchResults.length > 0 && (
@@ -66,13 +64,13 @@ const UserSearch: React.FC<UserSearchProps> = ({
               </div>
               <div className={stylesUi.actionsTop}>
                 {permissionOptions.map(option => (
-                  <button
+                  <Button
                     key={option.label}
                     onClick={() => onAddUser(user, option.value)}
-                    className={buttonStyles.button}
+                    type="button"
                   >
                     Добавить ({option.label})
-                  </button>
+                  </Button>
                 ))}
               </div>
             </div>

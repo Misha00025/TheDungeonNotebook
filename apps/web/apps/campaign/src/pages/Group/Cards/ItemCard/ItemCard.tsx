@@ -1,6 +1,7 @@
 import React, { useState, useContext } from 'react';
 import { GroupItem } from '../../../../types/groupItems';
 import { CharacterItem } from '../../../../types/characterItems';
+import Button from '@tdn/shared/ui/Buttons/Button';
 import styles from './ItemCard.module.css';
 import cardStyles from '@tdn/shared/styles/card-item.module.css';
 import ReactMarkdown from 'react-markdown';
@@ -73,8 +74,9 @@ const ItemCard: React.FC<ItemCardProps> = ({
         }
       }}>
         {onRemoveFromDashboard && (
-          <button
+          <Button
             className={cardStyles.removeButton}
+            type="button"
             onClick={(e) => {
               e.stopPropagation();
               onRemoveFromDashboard();
@@ -82,7 +84,7 @@ const ItemCard: React.FC<ItemCardProps> = ({
             title="Убрать с главной"
           >
             ✕
-          </button>
+          </Button>
         )}
         {item.image_link && (
           <img src={item.image_link} alt={item.name} className={styles.itemImage} />
@@ -97,7 +99,8 @@ const ItemCard: React.FC<ItemCardProps> = ({
             ))}
           </div>
         </div>
-        <button 
+        <Button
+          type="button"
           className={cardStyles.expandButton}
           onClick={(e) => {
             e.stopPropagation();
@@ -105,7 +108,7 @@ const ItemCard: React.FC<ItemCardProps> = ({
           }}
         >
           {isExpanded ? '▲' : '▼'}
-        </button>
+        </Button>
       </div>
       {isExpanded && (
         <div className={cardStyles.expandedContent}>
@@ -116,7 +119,8 @@ const ItemCard: React.FC<ItemCardProps> = ({
             <div className={cardStyles.actions}>
               {isCharacterItem && dashboardCtx && (
                 <>
-                  <button
+                  <Button
+                    type="button"
                     className={cardStyles.dashboardAction}
                     onClick={(e) => {
                       e.stopPropagation();
@@ -125,8 +129,9 @@ const ItemCard: React.FC<ItemCardProps> = ({
                     title={dashboardCtx.isItemResource(item.id) ? 'Убрать с главной' : 'Добавить как ресурс на главную'}
                   >
                     {dashboardCtx.isItemResource(item.id) ? '📦✓' : '📦'}
-                  </button>
-                  <button
+                  </Button>
+                  <Button
+                    type="button"
                     className={`${cardStyles.dashboardAction} ${dashboardCtx.isItemEquipped(item.id) ? cardStyles.equipped : ''}`}
                     onClick={(e) => {
                       e.stopPropagation();
@@ -135,7 +140,7 @@ const ItemCard: React.FC<ItemCardProps> = ({
                     title={dashboardCtx.isItemEquipped(item.id) ? 'Снять экипировку' : 'Экипировать'}
                   >
                     {dashboardCtx.isItemEquipped(item.id) ? '⚔️✓' : '⚔️'}
-                  </button>
+                  </Button>
                 </>
               )}
               {onEdit && (

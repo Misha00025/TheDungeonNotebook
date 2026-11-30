@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useId } from 'react';
-import { Checkbox, DataTable, DataTableCell, Field, Select, StatePanel } from '@tdn/shared';
+import { Checkbox, DataTable, DataTableCell, Field, FieldSet, Select, StatePanel } from '@tdn/shared';
 import type { CatalogGroupCondition, CatalogKind } from './catalogTypes';
 import { CharacterCatalogProvider, CharacterCatalogScope } from './CharacterCatalogContext';
 import type { CharacterCatalogProviderProps } from './CharacterCatalogContext';
@@ -127,8 +127,7 @@ export const PresentationCatalogSettings: React.FC<{
     {schema.loading && !schema.data && <StatePanel kind="loading">Загрузка схемы характеристик…</StatePanel>}
     {Boolean(schema.error) && <ApiError error={schema.error} onRetry={schema.reload} />}
     {schema.data && !schema.error && <>
-      <fieldset>
-        <legend>Атрибуты</legend>
+      <FieldSet legend="Атрибуты">
         {schema.data.data.definitions.map(definition => {
           const selected = (attributeIds ?? []).includes(definition.id);
           return <label key={definition.id}><Checkbox disabled={disabled} checked={selected} onChange={event => {
@@ -138,7 +137,7 @@ export const PresentationCatalogSettings: React.FC<{
               : current.filter(id => id !== definition.id) });
           }} />{definition.title}</label>;
         })}
-      </fieldset>
+      </FieldSet>
       {compiled?.error && <p role="status">{compiled.error}</p>}
       <CatalogConditionEditor key={kind} definitions={schema.data.data.definitions} condition={condition} onChange={next => onChange({ condition: next })} disabled={disabled} onValidityChange={onValidityChange} />
     </>}

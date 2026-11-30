@@ -1,9 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import ReactMarkdown from 'react-markdown';
-import buttonStyles from '@tdn/shared/styles/components/Button.module.css';
-import inputStyles from '@tdn/shared/styles/components/Input.module.css';
 import modalStyles from '@tdn/shared/styles/modal.module.css';
 import ModalPortal from '@tdn/shared/ui/ModalPortal/ModalPortal';
+import { Button, Input, Select } from '@tdn/shared';
 import MDEditor from '@uiw/react-md-editor';
 import { useTheme, getEditorColorMode } from '@tdn/shared/theme/ThemeContext';
 import { usePlatform } from '../../../../hooks/usePlatform';
@@ -205,7 +204,7 @@ const QuestViewModal: React.FC<QuestViewModalProps> = ({
       }`}
     >
       {editingObjectiveKey === obj.key ? (
-        <input
+        <Input
           ref={editInputRef}
           type="text"
           value={editingObjectiveValue}
@@ -215,7 +214,6 @@ const QuestViewModal: React.FC<QuestViewModalProps> = ({
             if (e.key === 'Enter') { e.preventDefault(); handleFinishEditObjective(); }
             if (e.key === 'Escape') { setEditingObjectiveKey(null); }
           }}
-          className={inputStyles.input}
           style={{ flex: 1 }}
           onClick={e => e.stopPropagation()}
         />
@@ -229,17 +227,17 @@ const QuestViewModal: React.FC<QuestViewModalProps> = ({
           {obj.description || 'Введите описание цели...'}
         </span>
       )}
-      <select
+      <Select
         value={obj.status}
         onChange={e => onObjectiveStatusChange(quest!.id, obj.key, e.target.value as any)}
-        className={`${inputStyles.input} ${viewStyles.objectiveSelect}`}
+        className={viewStyles.objectiveSelect}
       >
         {OBJECTIVE_STATUS_OPTIONS.map(opt => (
           <option key={opt.value} value={opt.value}>
             {opt.label}
           </option>
         ))}
-      </select>
+      </Select>
     </div>
   );
 
@@ -263,7 +261,7 @@ const QuestViewModal: React.FC<QuestViewModalProps> = ({
     <ModalPortal isOpen={isOpen} onClose={onClose}>
       <div className={viewStyles.viewHeader}>
         {editingHeader ? (
-          <input
+          <Input
             ref={headerInputRef}
             type="text"
             value={editingHeaderValue}
@@ -273,7 +271,6 @@ const QuestViewModal: React.FC<QuestViewModalProps> = ({
               if (e.key === 'Enter') { e.preventDefault(); handleFinishEditHeader(); }
               if (e.key === 'Escape') { setEditingHeader(false); }
             }}
-            className={inputStyles.input}
             style={{ flex: 1, fontSize: '1.25rem', fontWeight: 700 }}
           />
         ) : (
@@ -286,7 +283,7 @@ const QuestViewModal: React.FC<QuestViewModalProps> = ({
           </h2>
         )}
         {canEdit ? (
-          <select
+          <Select
             value={quest.status}
             onChange={e => {
               if (!quest || !onQuestUpdate) return;
@@ -301,7 +298,6 @@ const QuestViewModal: React.FC<QuestViewModalProps> = ({
                 assignedCharacters: quest.assignedCharacters,
               });
             }}
-            className={inputStyles.input}
             style={{ width: 'auto', padding: '0.25rem 0.5rem', fontSize: '0.85rem' }}
           >
             {STATUS_OPTIONS.map(opt => (
@@ -309,7 +305,7 @@ const QuestViewModal: React.FC<QuestViewModalProps> = ({
                 {opt.label}
               </option>
             ))}
-          </select>
+          </Select>
         ) : (
           <span
             className={viewStyles.viewStatusBadge}
@@ -390,12 +386,12 @@ const QuestViewModal: React.FC<QuestViewModalProps> = ({
               />
             </div>
             <div className={modalStyles.buttons} style={isMobile ? { flexDirection: 'row' } : undefined}>
-<button type="button" onClick={handleCancelDescription} className={buttonStyles.button} style={isMobile ? { flex: 1, padding: '0.5rem', fontSize: '0.85rem' } : undefined}>
+<Button type="button" onClick={handleCancelDescription} style={isMobile ? { flex: 1, padding: '0.5rem', fontSize: '0.85rem' } : undefined}>
   Отмена
-</button>
-<button type="button" onClick={handleSaveDescription} className={buttonStyles.button} style={isMobile ? { flex: 1, padding: '0.5rem', fontSize: '0.85rem' } : undefined}>
+</Button>
+<Button type="button" onClick={handleSaveDescription} style={isMobile ? { flex: 1, padding: '0.5rem', fontSize: '0.85rem' } : undefined}>
   Сохранить
-</button>
+</Button>
             </div>
           </div>
         )}
@@ -449,15 +445,15 @@ const QuestViewModal: React.FC<QuestViewModalProps> = ({
 
       {isMobile ? (
         <div style={{ display: 'flex', gap: '0.5rem', marginTop: '1rem' }}>
-          <button type="button" className={buttonStyles.button} style={{ flex: 1, padding: '0.5rem', fontSize: '0.85rem' }} onClick={onClose}>
+          <Button type="button" style={{ flex: 1, padding: '0.5rem', fontSize: '0.85rem' }} onClick={onClose}>
             ✕ Закрыть
-          </button>
+          </Button>
         </div>
       ) : (
         <div className={modalStyles.buttons}>
-          <button type="button" className={buttonStyles.button} onClick={onClose}>
+          <Button type="button" onClick={onClose}>
             Закрыть
-          </button>
+          </Button>
         </div>
       )}
       {/* Mini modal for characters */}
@@ -480,20 +476,20 @@ const QuestViewModal: React.FC<QuestViewModalProps> = ({
                       return (
                         <div key={charId} className={viewStyles.characterListItem}>
                           <span>{char?.name || `ID: ${charId}`}</span>
-                          <button
+                          <Button
                             type="button"
                             className={viewStyles.characterRemoveBtn}
                             onClick={() => handleToggleCharacter(charId)}
                           >
                             ✕
-                          </button>
+                          </Button>
                         </div>
                       );
                     })
                   )}
                 </div>
                 <div className={viewStyles.rewardInputRow}>
-                  <select
+                  <Select
                     value=""
                     onChange={e => {
                       const val = parseInt(e.target.value);
@@ -501,7 +497,6 @@ const QuestViewModal: React.FC<QuestViewModalProps> = ({
                         handleToggleCharacter(val);
                       }
                     }}
-                    className={inputStyles.input}
                   >
                     <option value="">Выберите персонажа...</option>
                     {characters
@@ -511,15 +506,15 @@ const QuestViewModal: React.FC<QuestViewModalProps> = ({
                           {char.name}
                         </option>
                       ))}
-                  </select>
+                   </Select>
                 </div>
               </>
             )}
           </div>
           <div className={modalStyles.buttons}>
-            <button type="button" className={buttonStyles.button} onClick={() => setCharactersModalOpen(false)}>
+            <Button type="button" onClick={() => setCharactersModalOpen(false)}>
               Закрыть
-            </button>
+            </Button>
           </div>
         </ModalPortal>
       )}
