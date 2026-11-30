@@ -9,16 +9,10 @@ import Campaigns from './workspace/Campaigns';
 import Shell, { useCampaignWorkspace } from './workspace/Shell';
 import { PlayerCharactersEntry } from './workspace/Characters';
 import CampaignOverview from './workspace/CampaignOverview';
-import Members from './workspace/Members';
-import CampaignSettings from './workspace/CampaignSettings';
-import CampaignManagement from './workspace/CampaignManagement';
-import CharacterSheetSections from './workspace/CharacterSheetSections';
-import Templates from './workspace/Templates';
-import Formulas from './workspace/Formulas';
-import Views from './workspace/Views';
+import CampaignManagement, { campaignManagementRouteElements } from './workspace/CampaignManagement';
+import CharacterSheetSections, { characterSheetSectionRouteElements } from './workspace/CharacterSheetSections';
 import { CatalogRoute, catalogRouteElements } from './workspace/Catalog';
 import World, { WorldCharactersPage, WorldCreatePage } from './workspace/World';
-import LegacyExportDiscovery from './workspace/LegacyExportDiscovery';
 import CharacterSheet from './workspace/CharacterSheet';
 import type { WorldKind, WorldMaterial, WorldMaterialBody } from './workspace/types';
 import '@tdn/shared/styles/globals.css';
@@ -112,9 +106,7 @@ const GuardedRoutes: React.FC = () => {
       <Route path="gm/overview" element={<CampaignOverview />} />
       <Route path="gm/character-sheet" element={<CharacterSheetSections />}>
         <Route index element={<Navigate to="templates" replace />} />
-        <Route path="templates" element={<Templates />} />
-        <Route path="formulas" element={<Formulas />} />
-        <Route path="views" element={<Views />} />
+        {characterSheetSectionRouteElements()}
       </Route>
       <Route path="gm/templates" element={<LegacyCharacterSheetSection section="templates" />} />
       <Route path="gm/formulas" element={<LegacyCharacterSheetSection section="formulas" />} />
@@ -146,9 +138,7 @@ const GuardedRoutes: React.FC = () => {
       <Route path="gm/characters/:characterId/:pageKey" element={<CharacterSheetRoute />} />
       <Route path="gm/members" element={<LegacyMembersEntry />} />
       <Route path="gm/settings" element={<CampaignManagement />}>
-        <Route index element={<CampaignSettings />} />
-        <Route path="members" element={<Members />} />
-        <Route path="export" element={<LegacyExportDiscovery />} />
+        {campaignManagementRouteElements()}
       </Route>
       <Route path="users" element={<LegacySectionEntry target="members" />} />
       <Route path="settings" element={<LegacySectionEntry target="settings" />} />

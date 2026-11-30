@@ -21,12 +21,17 @@ export interface TabBarProps {
 const TabBar: React.FC<TabBarProps> = ({ tabs, basePath, activeTabId, orientation = 'top', 'aria-label': ariaLabel = 'Разделы', hideOnMobile = false }) => {
   const isMobile = useMediaQuery('(max-width: 768px)');
   const location = useLocation();
-  const route = (tabPath: string) => `${basePath.replace(/\/+$/, '')}/${tabPath.replace(/^\/+/, '')}` || '/';
+  const route = (tabPath: string) => {
+    const base = basePath.replace(/\/+$/, '');
+    const relative = tabPath.replace(/^\/+/, '');
+    return relative ? `${base}/${relative}` || '/' : base || '/';
+  };
 
   const isActive = (tab: TabItem) => {
     if (activeTabId !== undefined) return tab.id === activeTabId;
     const tabPath = tab.path;
     const fullPath = route(tabPath).replace(/\/$/, '');
+    if (!tabPath) return location.pathname.replace(/\/+$/, '') === fullPath;
     return location.pathname === fullPath || location.pathname.endsWith(`/${tabPath}`);
   };
 
