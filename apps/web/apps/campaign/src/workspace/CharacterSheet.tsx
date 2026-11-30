@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { ActionRow, Badge, Button, FieldSet, IconButton, Input, LinkButton, List, Notification, PageHeader, Select, StatePanel, Textarea } from '@tdn/shared';
+import { ActionRow, Badge, Button, Checkbox, FieldSet, IconButton, Input, LinkButton, List, Notification, PageHeader, Select, StatePanel, Textarea } from '@tdn/shared';
 import type { NotificationKind } from '@tdn/shared';
 import { useWorkspace, useDirtyDraft } from './Workspace';
 import { useOptionalCampaignWorkspace } from './Shell';
@@ -281,7 +281,11 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
     if (Object.prototype.hasOwnProperty.call(fieldFingerprintsRef.current, field.id)) return;
     updateFingerprints(current => Object.prototype.hasOwnProperty.call(current, field.id) ? current : { ...current, [field.id]: fieldFingerprint(field) });
   };
-  useDirtyDraft(`${variant === 'card' ? 'character-card' : 'character-sheet'}-${scope}`, contentDirty || (variant === 'sheet' && metadataDirty));
+  const explicitDraftDirty = Boolean(
+    (descriptionDraft !== undefined && descriptionDraft !== sheet?.description) ||
+    (variant === 'sheet' && metadataDirty)
+  );
+  useDirtyDraft(`${variant === 'card' ? 'character-card' : 'character-sheet'}-${scope}`, explicitDraftDirty);
 
   const acceptFreshSheet = (fresh: ComputedSheet) => {
     const currentSheet = sheetRef.current;
@@ -592,7 +596,7 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
 
   const retrySnapshot = () => { if (!snapshotBusyRef.current) void refreshAll(); };
 
-  const renderValue = (reference: FieldReference, label: string, display?: React.ReactNode): React.ReactNode => {
+  const renderValue = (reference: FieldReference, label: string, display?: React.ReactNode, numericPrefix = ''): React.ReactNode => {
     if (reference.kind !== 'Base' || !editorAllowed || permissionError) return undefined;
     const field = sheetRef.current?.baseFields.find(item => item.id === reference.fieldId);
     if (!field) return <span role="status">Характеристика недоступна.</span>;
@@ -605,12 +609,31 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
     const fieldIssue = validity[field.id] ?? (fingerprintMismatch ? 'Тип характеристики изменился; проверьте или отмените черновик.' : undefined);
     const inputFingerprint = fingerprintMismatch ? fingerprint! : fingerprint ?? fieldFingerprint(field);
     const inline = display !== undefined;
+    const inlineNumeric = inline && (inputFingerprint.valueType === 'Integer' || inputFingerprint.valueType === 'Number');
+    const inlineString = inline && inputFingerprint.valueType === 'String';
+    if (field.valueType === 'Boolean' && display !== undefined) {
+      return <Checkbox
+        aria-label={label}
+        checked={field.effectiveValue === true}
+        disabled={inlineDisabled}
+        aria-invalid={Boolean(fieldIssue)}
+        title={fieldIssue}
+        onChange={event => {
+          if (inlineDisabled || !canWriteRef.current || blockedRef.current || contentBusyRef.current || computedReadBusyRef.current || snapshotBusyRef.current) return;
+          captureFingerprint(field);
+          updateDrafts(current => ({ ...current, [field.id]: event.currentTarget.checked }));
+          updateValidity(current => { const next = { ...current }; delete next[field.id]; return next; });
+          setWriteStatus('');
+          saveField(field.id);
+        }}
+      />;
+    }
     const editor = <div className={`${characterStyles.valueEditor} ${inline ? characterStyles.inlineValueEditor : ''}`} onKeyDown={event => {
       if (display !== undefined || event.key !== 'Enter' || event.nativeEvent.isComposing || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLButtonElement) return;
       event.preventDefault(); saveField(field.id);
     }}>
       <FieldSet className={`${characterStyles.valueField} ${inline ? characterStyles.inlineValueField : ''}`} disabled={permissionPending || !canWrite || sheetBlocked || snapshotBusy || contentBusy || computedReadBusy}>
-        <ValueInput key={`${field.id}:${resetCounters[field.id] ?? 0}`} variant="embedded" label={label} compact inline={inline} field={{ valueType: inputFingerprint.valueType, options: inputFingerprint.options }} value={value} controlledNumericDraft={raw} onRawChange={inputFingerprint.valueType === 'Integer' || inputFingerprint.valueType === 'Number' ? next => {
+        <ValueInput key={`${field.id}:${resetCounters[field.id] ?? 0}`} variant="embedded" label={label} compact inline={inline} inlineNumeric={inlineNumeric} numericPrefix={numericPrefix} onInlineNumericBlur={() => { if (Object.prototype.hasOwnProperty.call(fieldDraftsRef.current, field.id) || Object.prototype.hasOwnProperty.call(rawDraftsRef.current, field.id)) saveField(field.id); }} field={{ valueType: inputFingerprint.valueType, options: inputFingerprint.options }} value={value} controlledNumericDraft={raw} onRawChange={inputFingerprint.valueType === 'Integer' || inputFingerprint.valueType === 'Number' ? next => {
           captureFingerprint(field); updateRawDrafts(current => ({ ...current, [field.id]: next })); setWriteStatus('');
         } : undefined} onChange={next => { captureFingerprint(field); updateDrafts(current => ({ ...current, [field.id]: next })); setWriteStatus(''); }} onValidityChange={error => {
           if (validityRef.current[field.id] === error) return;
@@ -628,6 +651,20 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
         <Button variant="secondary" type="button" disabled={contentBusy || computedReadBusy} onClick={() => cancelField(field.id)}>Отменить</Button>
       </ActionRow>}
     </div>;
+    if (inlineString) return <ValueInput key={`${field.id}:${resetCounters[field.id] ?? 0}`} variant="embedded" label={label} compact inline inlineString field={{ valueType: inputFingerprint.valueType, options: inputFingerprint.options }} value={value} disabled={inlineDisabled} onChange={next => { captureFingerprint(field); updateDrafts(current => ({ ...current, [field.id]: next })); setWriteStatus(''); }} onValidityChange={error => {
+      if (validityRef.current[field.id] === error) return;
+      if (!Object.prototype.hasOwnProperty.call(fieldDraftsRef.current, field.id) && !Object.prototype.hasOwnProperty.call(rawDraftsRef.current, field.id)) return;
+      updateValidity(current => ({ ...current, [field.id]: error }));
+      if (error) pendingFieldWritesRef.current.delete(field.id);
+    }} onInlineStringBlur={() => { if (Object.prototype.hasOwnProperty.call(fieldDraftsRef.current, field.id) || Object.prototype.hasOwnProperty.call(rawDraftsRef.current, field.id)) saveField(field.id); }} />;
+    if (inlineNumeric) return <ValueInput key={`${field.id}:${resetCounters[field.id] ?? 0}`} variant="embedded" label={label} compact inline inlineNumeric numericPrefix={numericPrefix} field={{ valueType: inputFingerprint.valueType, options: inputFingerprint.options }} value={value} controlledNumericDraft={raw} disabled={inlineDisabled} onRawChange={next => {
+      captureFingerprint(field); updateRawDrafts(current => ({ ...current, [field.id]: next })); setWriteStatus('');
+    }} onChange={next => { captureFingerprint(field); updateDrafts(current => ({ ...current, [field.id]: next })); setWriteStatus(''); }} onValidityChange={error => {
+      if (validityRef.current[field.id] === error) return;
+      if (!Object.prototype.hasOwnProperty.call(fieldDraftsRef.current, field.id) && !Object.prototype.hasOwnProperty.call(rawDraftsRef.current, field.id)) return;
+      updateValidity(current => ({ ...current, [field.id]: error }));
+      if (error) pendingFieldWritesRef.current.delete(field.id);
+    }} onInlineNumericBlur={() => { if (Object.prototype.hasOwnProperty.call(fieldDraftsRef.current, field.id) || Object.prototype.hasOwnProperty.call(rawDraftsRef.current, field.id)) saveField(field.id); }} />;
     if (display !== undefined) return <InlineValueEditor display={display} label={label} disabled={inlineDisabled} issue={fieldIssue} onCommit={() => { if (Object.prototype.hasOwnProperty.call(fieldDraftsRef.current, field.id) || Object.prototype.hasOwnProperty.call(rawDraftsRef.current, field.id)) saveField(field.id); }}>{editor}</InlineValueEditor>;
     return editor;
   };
@@ -638,7 +675,7 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
     setHeaderVisibleFieldIds(current => current.length === next.length && current.every((id, index) => id === next[index]) ? current : next);
   }, []);
   const visibleFieldIds = variant === 'card' ? cardVisibleFieldIds : [...new Set([...headerVisibleFieldIds, ...pageVisibleFieldIds])];
-  const recoveryFields = useMemo(() => [...new Set([...Object.keys(fieldDrafts), ...Object.keys(rawDrafts), ...Object.keys(validity)])].filter(id => !visibleFieldIds.includes(id) || !editorAllowed), [fieldDrafts, rawDrafts, validity, visibleFieldIds, editorAllowed]);
+  const recoveryFields = useMemo(() => [...new Set([...Object.keys(fieldDrafts), ...Object.keys(rawDrafts), ...Object.keys(validity)])].filter(id => !visibleFieldIds.includes(id) || !editorAllowed || (sheetBlocked && sheetRef.current?.baseFields.some(field => field.id === id && field.valueType === 'Boolean'))), [fieldDrafts, rawDrafts, validity, visibleFieldIds, editorAllowed, sheetBlocked]);
   const loadServerSheet = () => {
     if (!serverSheetSnapshot || (hasUnconfirmedDrafts() && !window.confirm('Заменить актуальные данные листа серверной версией? Несохранённые значения будут отменены.'))) return;
     updateSheet(() => serverSheetSnapshot); contentRevisionRef.current = serverSheetSnapshot.contentRevision; setServerSheetSnapshot(undefined); blockedRef.current = false; setSheetBlocked(false);

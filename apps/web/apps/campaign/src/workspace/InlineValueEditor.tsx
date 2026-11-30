@@ -1,10 +1,9 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import styles from './InlineValueEditor.module.css';
-import Button from '@tdn/shared/ui/Buttons/Button';
+import EditableValue from './EditableValue';
 
 const InlineValueEditor: React.FC<{ display: React.ReactNode; label: string; disabled: boolean; issue?: string; onCommit: () => void; children: React.ReactNode }> = ({ display, label, disabled, issue, onCommit, children }) => {
   const [editing, setEditing] = useState(false);
-  const [sessionDisplay, setSessionDisplay] = useState<React.ReactNode>(display);
   const editingRef = useRef(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const finishingRef = useRef(false);
@@ -36,7 +35,22 @@ const InlineValueEditor: React.FC<{ display: React.ReactNode; label: string; dis
       event.preventDefault(); event.stopPropagation(); finish(true);
     }
   }}>
-    {editing ? <><span className={styles.sizer} aria-hidden="true" inert>{sessionDisplay}</span><div className={styles.inputLayer}>{children}</div></> : <Button className={styles.display} type="button" aria-label={`Изменить показатель ${label}`} aria-invalid={Boolean(issue)} title={issue} disabled={disabled} onClick={event => { event.stopPropagation(); finishingRef.current = false; editingRef.current = true; setSessionDisplay(displayContent); setEditing(true); }} onKeyDown={event => event.stopPropagation()}>{displayContent}</Button>}
+     <EditableValue
+       className={editing ? styles.hiddenTrigger : undefined}
+       hidden={editing}
+       label={`Изменить показатель ${label}`}
+       issue={issue}
+       disabled={disabled}
+       onOpen={() => {
+         if (editing) return;
+         finishingRef.current = false;
+         editingRef.current = true;
+         setEditing(true);
+       }}
+     >
+       {displayContent}
+     </EditableValue>
+     {editing && <div className={styles.inputLayer}>{children}</div>}
   </div>;
 };
 

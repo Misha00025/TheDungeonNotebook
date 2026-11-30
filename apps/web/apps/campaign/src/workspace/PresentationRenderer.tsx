@@ -18,7 +18,7 @@ export type PresentationRendererProps = {
   sheet?: ComputedSheet;
   conditionSheet?: ComputedSheet;
   sample?: boolean;
-  renderValue?: (reference: FieldReference, label: string, display?: React.ReactNode) => React.ReactNode;
+  renderValue?: (reference: FieldReference, label: string, display?: React.ReactNode, numericPrefix?: string) => React.ReactNode;
   onDropNode?: (targetKey: string, placement: PresentationDropPlacement, event: React.DragEvent) => void;
   renderNodeActions?: (node: PresentationNode) => React.ReactNode;
   surface?: PresentationSurface;
@@ -53,7 +53,7 @@ function displayResolved(resolved: ResolvedField, sample: boolean): React.ReactN
   }
   if (resolved.status === 'missing') return <span className={styles.placeholder}>{resolved.message}</span>;
   if (resolved.status === 'diagnostic') return <span className={styles.diagnostic}>{resolved.message}</span>;
-  return <span className={styles.value}>{resolved.value === '' ? "''" : displayValue(resolved.value)}</span>;
+  return <span className={styles.value}>{resolved.valueType === 'String' && resolved.value === '' ? '' : displayValue(resolved.value)}</span>;
 }
 
 function valueForPart(part: FieldPart, sheet: ComputedSheet | undefined, sample: boolean): { text?: string; label?: string; error?: string } {
@@ -67,7 +67,7 @@ function valueForPart(part: FieldPart, sheet: ComputedSheet | undefined, sample:
     return { label: result.label, text: text.startsWith('-') || text.startsWith('+') ? text : `+${text}` };
   }
   if (sample) return { label: result.label, text: sampleText(result) };
-  return { label: result.label, text: result.value === '' ? "''" : displayValue(result.value) };
+  return { label: result.label, text: result.valueType === 'String' && result.value === '' ? '' : displayValue(result.value) };
 }
 
 const NodeContent: React.FC<{ node: PresentationNode; sheet?: ComputedSheet; conditionSheet?: ComputedSheet; sample: boolean; surface: PresentationSurface; renderValue?: PresentationRendererProps['renderValue']; onDropNode?: PresentationRendererProps['onDropNode']; onDropMarker?: DropMarker; renderNodeActions?: PresentationRendererProps['renderNodeActions']; orientation?: 'row' | 'column' }> = React.memo(({ node, sheet, conditionSheet, sample, surface, renderValue, onDropNode, onDropMarker, renderNodeActions, orientation }) => {
@@ -99,16 +99,23 @@ const NodeContent: React.FC<{ node: PresentationNode; sheet?: ComputedSheet; con
   } else if (params?.type === 'composite') {
     const primary = params.primary && params.primary.kind === 'Base' && params.parts.some(part => 'source' in part && part.source.kind === 'Base' && part.source.fieldId === params.primary?.fieldId) ? params.primary : null;
     const primaryResult = primary ? resolveField(sheet, primary) : undefined;
-    const renderEditable = Boolean(primary && primaryResult?.status === 'value' && renderValue && params.parts.some(part => 'source' in part && part.source.kind === 'Base' && part.source.fieldId === primary.fieldId));
+    const primaryPartIndex = primary ? params.parts.findIndex(part => 'source' in part && part.source.kind === 'Base' && part.source.fieldId === primary.fieldId) : -1;
+    const renderEditable = Boolean(primary && primaryResult?.status === 'value' && renderValue && primaryPartIndex >= 0);
     const partsContent = params.parts.map((part, index) => {
-        const value = valueForPart(part, sheet, sample);
-        if ('text' in part) return <React.Fragment key={`text-${index}`}>{part.text}</React.Fragment>;
-        return <span key={`source-${index}`} className={value.error ? styles.diagnostic : styles.compositeValue}>{value.text !== undefined ? <>{value.text}{sample && <span className={styles.sampleMark}>Образец</span>}</> : sample ? <span className={styles.placeholder}>Выберите характеристику</span> : value.error}</span>;
-      });
-    const formattedParts = <span className={styles.compositeParts}>{partsContent}</span>;
+         const value = valueForPart(part, sheet, sample);
+         if ('text' in part) return <React.Fragment key={`text-${index}`}>{part.text}</React.Fragment>;
+         const displayed = <span className={value.error ? styles.diagnostic : styles.compositeValue}>{value.text !== undefined ? <>{value.text}{sample && <span className={styles.sampleMark}>Образец</span>}</> : sample ? <span className={styles.placeholder}>Выберите характеристику</span> : value.error}</span>;
+         if (renderEditable && !sample && index === primaryPartIndex && primary && primaryResult?.status === 'value') {
+            return <React.Fragment key={`source-${index}`}>{renderValue!(primary, primaryResult.label, displayed, part.signed && !String(primaryResult.value).startsWith('-') && !String(primaryResult.value).startsWith('+') ? '+' : '')}</React.Fragment>;
+         }
+         return <React.Fragment key={`source-${index}`}>{displayed}</React.Fragment>;
+       });
+     const formattedParts = renderEditable && primaryResult?.status === 'value' && primaryResult.valueType === 'String'
+       ? <div className={`${styles.compositeParts} ${styles.compositeStringParts}`}>{partsContent}</div>
+       : <span className={styles.compositeParts}>{partsContent}</span>;
      content = <div className={styles.composite}>
-      {renderEditable && !sample && primary && primaryResult ? renderValue!(primary, primaryResult.label, formattedParts) : formattedParts}
-    </div>;
+       {formattedParts}
+     </div>;
   } else if (params?.type === 'resource') {
     const current = params.current ? resolveField(sheet, params.current) : undefined;
     const maximum = params.maximum ? resolveField(sheet, params.maximum) : undefined;
@@ -142,7 +149,7 @@ const NodeContent: React.FC<{ node: PresentationNode; sheet?: ComputedSheet; con
         return;
       }
       const sourceValue = sample ? field.sampleValue : field.value;
-      const displayText = sample ? sampleText(field) : field.value === '' ? "''" : displayValue(field.value);
+       const displayText = sample ? sampleText(field) : field.valueType === 'String' && field.value === '' ? '' : displayValue(field.value);
       const formatted = statFormat?.render(sourceValue, displayText) ?? { text: displayText };
       const valueDisplay = 'error' in formatted ? <span className={styles.diagnostic}>{formatted.error}</span> : <span className={styles.value}>{formatted.text}{sample && <span className={styles.sampleMark}>Образец</span>}</span>;
       const predicate = sample ? statCondition?.test(sourceValue) : conditionField.status === 'value' ? statCondition?.test(conditionField.value) : undefined;

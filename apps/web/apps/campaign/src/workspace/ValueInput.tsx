@@ -46,8 +46,11 @@ export function validateFieldValue(field: Field, value: JsonValue, raw?: string)
   }
 }
 
-export const ValueInput: React.FC<{ field: Field; value: JsonValue; onChange: (value: JsonValue) => void; onValidityChange?: (error: string | undefined) => void; disabled?: boolean; label?: string; compact?: boolean; inline?: boolean; controlledNumericDraft?: string; onRawChange?: (raw: string) => void; variant?: FormControlVariant }> = ({ field, value, onChange, onValidityChange, disabled = false, label, compact = false, inline = false, controlledNumericDraft, onRawChange, variant }) => {
+export const ValueInput: React.FC<{ field: Field; value: JsonValue; onChange: (value: JsonValue) => void; onValidityChange?: (error: string | undefined) => void; disabled?: boolean; label?: string; compact?: boolean; inline?: boolean; controlledNumericDraft?: string; onRawChange?: (raw: string) => void; variant?: FormControlVariant; inlineNumeric?: boolean; numericPrefix?: string; onInlineNumericBlur?: () => void; inlineString?: boolean; onInlineStringBlur?: () => void }> = ({ field, value, onChange, onValidityChange, disabled = false, label, compact = false, inline = false, controlledNumericDraft, onRawChange, variant, inlineNumeric = false, numericPrefix = '', onInlineNumericBlur, inlineString = false, onInlineStringBlur }) => {
   const numeric = field.valueType === 'Integer' || field.valueType === 'Number';
+  const [inlineEditing, setInlineEditing] = useState(false);
+  const cancelInlineCommit = useRef(false);
+  const cancelStringCommit = useRef(false);
   const [localDraft, setLocalDraft] = useState(() => numeric ? rawNumber(value) : '');
   const draft = controlledNumericDraft ?? localDraft;
   const validityCallback = useRef(onValidityChange);
@@ -55,13 +58,39 @@ export const ValueInput: React.FC<{ field: Field; value: JsonValue; onChange: (v
   useEffect(() => { if (numeric && controlledNumericDraft === undefined) setLocalDraft(rawNumber(value)); }, [numeric, value, controlledNumericDraft]);
   const error = validateFieldValue(field, value, numeric ? draft : undefined);
   useEffect(() => { validityCallback.current?.(error); }, [error]);
-  if (disabled) return <output aria-label={label}>{displayValue(value)}</output>;
-    if (field.valueType === 'String') return <Textarea variant={variant} className={inline ? styles.inlineTextarea : undefined} aria-label={label} rows={compact ? 1 : undefined} value={typeof value === 'string' ? value : ''} onChange={event => onChange(event.target.value)} />;
+  if (disabled && !inlineNumeric && !inlineString) return <output aria-label={label}>{displayValue(value)}</output>;
+    if (field.valueType === 'String') {
+      const textarea = <Textarea variant={variant} className={[inline ? styles.inlineTextarea : undefined, inlineString ? styles.inlineControl : undefined].filter(Boolean).join(' ')} aria-label={label} rows={compact ? 1 : undefined} readOnly={inlineString && !inlineEditing} disabled={disabled} value={typeof value === 'string' ? value : ''} onFocus={() => { if (inlineString) setInlineEditing(true); }} onChange={event => onChange(event.target.value)} onKeyDown={event => {
+      if (inlineString && event.key === 'Escape') { event.preventDefault(); cancelStringCommit.current = true; setInlineEditing(false); event.currentTarget.blur(); }
+    }} onBlur={() => {
+      if (!inlineString) return;
+      setInlineEditing(false);
+      if (cancelStringCommit.current) cancelStringCommit.current = false;
+      else onInlineStringBlur?.();
+      }} />;
+      return inlineString ? <div className={styles.inlineStringContainer}>{textarea}</div> : textarea;
+    }
    if (field.valueType === 'Boolean') return <Checkbox aria-label={label} checked={value === true} onChange={event => onChange(event.target.checked)} />;
-   if (field.valueType === 'SingleChoice') return <Select variant={variant} aria-label={label} value={typeof value === 'string' ? value : ''} onChange={event => onChange(event.target.value)}><option value="">Выберите вариант</option>{field.options.map(option => <option key={option.optionKey} value={option.optionKey}>{option.title}</option>)}</Select>;
+    if (field.valueType === 'SingleChoice') return <Select className={styles.choiceControl} variant={variant} aria-label={label} value={typeof value === 'string' ? value : ''} onChange={event => onChange(event.target.value)}><option value="">Выберите вариант</option>{field.options.map(option => <option key={option.optionKey} value={option.optionKey}>{option.title}</option>)}</Select>;
   if (field.valueType === 'MultiChoice') {
     const selected = Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
      return <FieldSet legend={label} className={inline ? styles.compactChoices : undefined}>{field.options.map(option => <label key={option.optionKey}><Checkbox checked={selected.includes(option.optionKey)} onChange={event => onChange(event.target.checked ? [...new Set([...selected, option.optionKey])] : selected.filter(item => item !== option.optionKey))} />{option.title}</label>)}</FieldSet>;
   }
-   return <div className={inline ? styles.compactNumeric : undefined}><Input variant={variant} aria-label={label} inputMode="decimal" value={draft} onChange={event => { const next = event.target.value; if (controlledNumericDraft === undefined) setLocalDraft(next); onRawChange?.(next); try { const parsed = parseFieldValue(field, next); const issue = validateFieldValue(field, parsed, next); validityCallback.current?.(issue); if (!issue) onChange(parsed); } catch { validityCallback.current?.(field.valueType === 'Integer' ? 'Введите целое число.' : 'Введите конечное число.'); } }} />{error && <span role="alert">{error}</span>}</div>;
+    const shownNumeric = inlineNumeric && !inlineEditing ? rawNumber(value) : draft;
+    return <div className={inline ? styles.compactNumeric : undefined}>{inlineNumeric && numericPrefix && !shownNumeric.startsWith('-') && <span aria-hidden="true">{numericPrefix}</span>}<Input className={inlineNumeric ? styles.inlineControl : undefined} variant={variant} aria-label={label} inputMode="decimal" disabled={disabled} readOnly={inlineNumeric && !inlineEditing} value={shownNumeric} onFocus={event => {
+      if (!inlineNumeric || inlineEditing) return;
+      setInlineEditing(true);
+      if (controlledNumericDraft === undefined) setLocalDraft(rawNumber(value));
+      onRawChange?.(rawNumber(value));
+      const input = event.currentTarget;
+      requestAnimationFrame(() => input.select());
+    }} onChange={event => { const next = event.target.value; if (controlledNumericDraft === undefined) setLocalDraft(next); onRawChange?.(next); try { const parsed = parseFieldValue(field, next); const issue = validateFieldValue(field, parsed, next); validityCallback.current?.(issue); if (!issue) onChange(parsed); } catch { validityCallback.current?.(field.valueType === 'Integer' ? 'Введите целое число.' : 'Введите конечное число.'); } }} onKeyDown={event => {
+      if (inlineNumeric && event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); }
+      if (inlineNumeric && event.key === 'Escape') { event.preventDefault(); cancelInlineCommit.current = true; setInlineEditing(false); event.currentTarget.blur(); }
+    }} onBlur={() => {
+      if (!inlineNumeric) return;
+      setInlineEditing(false);
+      if (cancelInlineCommit.current) cancelInlineCommit.current = false;
+      else onInlineNumericBlur?.();
+    }} />{error && <span role="alert">{error}</span>}</div>;
 };

@@ -4,6 +4,32 @@ textarea.inlineTextarea {
   resize: none;
 }
 
+.inlineStringContainer {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.inlineControl.inlineControl.inlineControl {
+  padding-block-end: .15em;
+  border: 0;
+  border-block-end: 2px solid var(--accent-color);
+  border-radius: 0;
+  background: transparent;
+  box-sizing: border-box;
+  text-align: center;
+}
+
+.choiceControl {
+  text-align: center;
+}
+
+.inlineControl:focus-visible {
+  box-shadow: none;
+  border-color: var(--accent-color);
+}
+
 .compactNumeric {
   width: 100%;
   height: 100%;

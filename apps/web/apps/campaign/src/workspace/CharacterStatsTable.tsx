@@ -24,6 +24,7 @@ const baseDisplay = (field: ComputedSheet['baseFields'][number], value: JsonValu
     if (value.length === 0) return 'Не выбрано';
     return value.map(item => field.options.find(option => option.optionKey === item)?.title ?? 'Неизвестный вариант').join(', ');
   }
+  if (field.valueType === 'String') return typeof value === 'string' ? value : displayValue(value);
   return value === '' ? "''" : displayValue(value);
 };
 

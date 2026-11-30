@@ -80,6 +80,13 @@
   overflow-wrap: anywhere;
 }
 
+.compositeStringParts {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
 .compositeValue,
 .value {
   font-weight: 650;
