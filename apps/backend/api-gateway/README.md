@@ -32,4 +32,6 @@ Virtual-field requests use ordinary `bindings` only; separate parent-field prope
 
 View deletion is available at `DELETE /api/campaigns/{campaignId}/views/{viewId}?expectedRevision={revision}`. The verified subject and revision query are forwarded unchanged; the service enforces administrator access and can reject Views still selected by presentation defaults.
 
+Formula deletion uses `DELETE /api/campaigns/{campaignId}/formulas/{formulaId}?expectedRevision={revision}` on the existing formula route. Gateway forwards the verified subject and query unchanged; the service requires admin access and rejects deletion while virtual-field references remain.
+
 **Внимание:** root-команда `make test` очищает тестовые данные баз данных перед запуском интеграционных тестов.

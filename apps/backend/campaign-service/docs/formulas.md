@@ -11,7 +11,7 @@ X-Subject: {"Type":"User","Id":42}
 
 ## Formula definitions
 
-Metadata is `{id,key,campaignId,name,metadataRevision}`. `key` is derived from the GUID `id` in `N` format. Metadata revision begins at 1. Formula content is `{campaignId,resourceId,contentRevision,data:{expression,parameters}}`; revisions are independent. There is no formula deletion endpoint.
+Metadata is `{id,key,campaignId,name,metadataRevision}`. `key` is derived from the GUID `id` in `N` format. Metadata revision begins at 1. Formula content is `{campaignId,resourceId,contentRevision,data:{expression,parameters}}`; revisions are independent.
 
 | Method and path | Request | Rights | Success |
 | --- | --- | --- | --- |
@@ -19,10 +19,13 @@ Metadata is `{id,key,campaignId,name,metadataRevision}`. `key` is derived from t
 | `POST /formulas` | `{requestId: GUID, name: string, expression: string, parameters: string[]}` | admin | `201` metadata plus `contentRevision:1`; `Location: /api/campaigns/{campaignId}/formulas/{id}` |
 | `GET /formulas/{formulaId:guid}` | none | definition read | `200` metadata |
 | `PUT /formulas/{formulaId:guid}` | `{name: string, expectedRevision: int64 >= 1}` | admin | `200` metadata with incremented metadata revision; SQL only |
+| `DELETE /formulas/{formulaId:guid}?expectedRevision={revision}` | required query `expectedRevision:int64 >= 1` | admin | `204`; formula must not be referenced by template or custom virtual fields |
 | `GET /formulas/{formulaId:guid}/content` | none | definition read | `200` formula content envelope |
 | `PUT /formulas/{formulaId:guid}/content` | `{expression: string, parameters: string[], expectedRevision: int64 >= 1}` | admin | `200` updated envelope with incremented content revision; Mongo CAS only |
 
 `requestId` is a non-empty GUID and becomes the immutable formula ID. Creation checks for published SQL metadata, inserts Mongo `formulaContents`, then publishes SQL metadata. A known published ID is `409 already_published`; an existing prepared Mongo document is `409 content_already_prepared`; uncertain SQL publication is `503 publication_outcome_unknown` with the resource ID. Prepared content is not deleted and publication is not retried automatically. A published formula whose content document is unavailable returns `503 content_unavailable`. SQL metadata rename never changes formula content.
+
+Formula deletion requires administrators to remove or replace every reference in template virtual fields and character custom virtual fields first. While any such field references the formula, DELETE returns `409 formula_in_use` without changing formula content or fields. Overrides alone are not formula references for this check. After references are removed, successful deletion removes formula content and metadata; it does not alter any virtual fields or unrelated formulas. Mongo and SQL do not share a transaction; an unconfirmed deletion write returns `503 deletion_outcome_unknown`.
 
 `expression` must be non-whitespace and parse as NCalc; `parameters` is a required array (empty is valid) of unique, non-empty, case-sensitive names. Every parameter referenced by the expression must be declared. Saving validates syntax and declarations but does not evaluate the expression. Invalid formula input returns `400 invalid_formula` with a safe message. Formula contents have no application value-size limits.
 

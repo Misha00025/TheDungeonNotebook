@@ -19,14 +19,18 @@ public sealed class VirtualFieldService(IResourceStore resources, IContentStore 
     public async Task<VirtualFieldsEnvelope> UpdateTemplateFieldsAsync(Subject? subject, int campaignId, TemplateVirtualFieldsUpdateRequest request, CancellationToken cancellationToken)
     {
         await sheets.EnsureAdminAsync(subject, campaignId, cancellationToken);
-        var current = await sheets.GetTemplateDocumentAsync(campaignId, cancellationToken);
-        var expected = RequireNonnegativeRevision(request.ExpectedRevision);
-        if (current.ContentRevision != expected) throw RevisionConflict(campaignId);
-        var fields = await ValidateFields(campaignId, request.VirtualFields!, current.Data.VirtualFields, current.Data.BaseFields,
-            current.Data.VirtualFields, [], true, cancellationToken);
-        var updated = current.Data with { VirtualFields = fields };
-        var result = await sheets.ReplaceTemplateDocumentAsync(campaignId, expected, updated, cancellationToken);
-        return new VirtualFieldsEnvelope(result.ContentRevision, result.Data.VirtualFields);
+        var formulaIds = GetSubmittedFormulaIds(request.VirtualFields);
+        return await resources.WithFormulaLocksAsync(campaignId, formulaIds, async () =>
+        {
+            var current = await sheets.GetTemplateDocumentAsync(campaignId, cancellationToken);
+            var expected = RequireNonnegativeRevision(request.ExpectedRevision);
+            if (current.ContentRevision != expected) throw RevisionConflict(campaignId);
+            var fields = await ValidateFields(campaignId, request.VirtualFields!, current.Data.VirtualFields, current.Data.BaseFields,
+                current.Data.VirtualFields, [], true, cancellationToken);
+            var updated = current.Data with { VirtualFields = fields };
+            var result = await sheets.ReplaceTemplateDocumentAsync(campaignId, expected, updated, cancellationToken);
+            return new VirtualFieldsEnvelope(result.ContentRevision, result.Data.VirtualFields);
+        }, cancellationToken);
     }
 
     public async Task<VirtualFieldsEnvelope> GetCustomFieldsAsync(Subject? subject, int campaignId, Guid characterId, CancellationToken cancellationToken)
@@ -38,15 +42,19 @@ public sealed class VirtualFieldService(IResourceStore resources, IContentStore 
     public async Task<VirtualFieldsEnvelope> UpdateCustomFieldsAsync(Subject? subject, int campaignId, Guid characterId, VirtualFieldsUpdateRequest request, CancellationToken cancellationToken)
     {
         await sheets.EnsureCharacterAccessAsync(subject, campaignId, characterId, true, cancellationToken);
-        var inputs = await sheets.GetCalculationInputsAsync(subject, campaignId, characterId, cancellationToken);
-        var expected = RequireRevision(request.ExpectedRevision);
-        if (inputs.Sheet.ContentRevision != expected) throw RevisionConflict(characterId);
-        var fields = await ValidateFields(campaignId, request.VirtualFields!, inputs.Sheet.Data.CustomVirtualFields,
-            inputs.Template.Data.BaseFields, inputs.Template.Data.VirtualFields, inputs.Sheet.Data.CustomVirtualFields, false, cancellationToken);
-        var result = await content.ReplaceAsync(CharacterCollection, campaignId, characterId, expected,
-            inputs.Sheet.Data with { CustomVirtualFields = fields }, cancellationToken);
-        if (result is null) throw RevisionConflict(characterId);
-        return new VirtualFieldsEnvelope(result.ContentRevision, result.Data.CustomVirtualFields);
+        var formulaIds = GetSubmittedFormulaIds(request.VirtualFields);
+        return await resources.WithFormulaLocksAsync(campaignId, formulaIds, async () =>
+        {
+            var inputs = await sheets.GetCalculationInputsAsync(subject, campaignId, characterId, cancellationToken);
+            var expected = RequireRevision(request.ExpectedRevision);
+            if (inputs.Sheet.ContentRevision != expected) throw RevisionConflict(characterId);
+            var fields = await ValidateFields(campaignId, request.VirtualFields!, inputs.Sheet.Data.CustomVirtualFields,
+                inputs.Template.Data.BaseFields, inputs.Template.Data.VirtualFields, inputs.Sheet.Data.CustomVirtualFields, false, cancellationToken);
+            var result = await content.ReplaceAsync(CharacterCollection, campaignId, characterId, expected,
+                inputs.Sheet.Data with { CustomVirtualFields = fields }, cancellationToken);
+            if (result is null) throw RevisionConflict(characterId);
+            return new VirtualFieldsEnvelope(result.ContentRevision, result.Data.CustomVirtualFields);
+        }, cancellationToken);
     }
 
     public async Task<OverridesEnvelope> GetOverridesAsync(Subject? subject, int campaignId, Guid characterId, CancellationToken cancellationToken)
@@ -158,6 +166,9 @@ public sealed class VirtualFieldService(IResourceStore resources, IContentStore 
         var document = await content.GetAsync<FormulaContent>(FormulaCollection, campaignId, formulaId, cancellationToken);
         return document ?? throw new DomainException(503, "content_unavailable", "The content store does not contain the published resource.", formulaId);
     }
+
+    private static Guid[] GetSubmittedFormulaIds(VirtualFieldInput[]? fields) =>
+        fields?.Where(x => x?.FormulaId is { } id && id != Guid.Empty).Select(x => x!.FormulaId!.Value).Distinct().ToArray() ?? [];
 
     private static VirtualField ToModel(VirtualFieldInput input) => new(input.Id!.Value, input.Key!, input.Title!, input.Description!, input.ResultType!.Value, input.FormulaId!.Value, input.Bindings!);
     private static long RequireRevision(long? revision) => revision is > 0 ? revision.Value : throw BadRequest("invalid_revision", "expectedRevision must be at least 1.");

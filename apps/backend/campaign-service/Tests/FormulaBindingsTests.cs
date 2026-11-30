@@ -157,6 +157,55 @@ public class FormulaBindingsTests
     }
 
     [Fact]
+    public async Task FormulaDeletionSucceedsAfterReferencesAreRemovedAndPreservesUnrelatedData()
+    {
+        var fixture = SheetServiceTests.CreateFixture();
+        await fixture.Sheets.UpdateTemplateContentAsync(Admin, 7,
+            new TemplateContentUpdateRequest { ExpectedRevision = 0, Description = "", BaseFields = [] }, default);
+        var targetFormula = await CreateFormula(fixture, "1", []);
+        var unrelatedFormula = await CreateFormula(fixture, "2", []);
+        var virtualFields = new VirtualFieldService(fixture.Resources, fixture.Content, fixture.Sheets);
+        VirtualFieldInput Input(string key, Guid formulaId) => new()
+        {
+            Key = key, Title = key, Description = "", ResultType = NumericResultType.Integer,
+            FormulaId = formulaId, Bindings = new()
+        };
+        var templateSet = await virtualFields.UpdateTemplateFieldsAsync(Admin, 7, new TemplateVirtualFieldsUpdateRequest
+        {
+            ExpectedRevision = 1,
+            VirtualFields = [Input("target-template", targetFormula.Id), Input("keep-template", unrelatedFormula.Id)]
+        }, default);
+        var character = await fixture.Sheets.CreateCharacterAsync(Admin, 7,
+            new CharacterCreateRequest { RequestId = Guid.NewGuid(), Name = "Character" }, default);
+        var customSet = await virtualFields.UpdateCustomFieldsAsync(Admin, 7, character.Id, new VirtualFieldsUpdateRequest
+        {
+            ExpectedRevision = 1,
+            VirtualFields = [Input("target-custom", targetFormula.Id), Input("keep-custom", unrelatedFormula.Id)]
+        }, default);
+
+        await virtualFields.UpdateTemplateFieldsAsync(Admin, 7, new TemplateVirtualFieldsUpdateRequest
+        {
+            ExpectedRevision = templateSet.ContentRevision,
+            VirtualFields = [Input("keep-template", unrelatedFormula.Id) with { Id = templateSet.VirtualFields.Single(x => x.Key == "keep-template").Id }]
+        }, default);
+        await virtualFields.UpdateCustomFieldsAsync(Admin, 7, character.Id, new VirtualFieldsUpdateRequest
+        {
+            ExpectedRevision = customSet.ContentRevision,
+            VirtualFields = [Input("keep-custom", unrelatedFormula.Id) with { Id = customSet.VirtualFields.Single(x => x.Key == "keep-custom").Id }]
+        }, default);
+
+        await new FormulaService(fixture.Resources, fixture.Content, fixture.Sheets)
+            .DeleteAsync(Admin, 7, targetFormula.Id, targetFormula.MetadataRevision, default);
+
+        Assert.Null(await fixture.Resources.GetFormulaAsync(7, targetFormula.Id, default));
+        Assert.Null(await fixture.Content.GetAsync<FormulaContent>("formulaContents", 7, targetFormula.Id, default));
+        Assert.NotNull(await fixture.Resources.GetFormulaAsync(7, unrelatedFormula.Id, default));
+        Assert.NotNull(await fixture.Content.GetAsync<FormulaContent>("formulaContents", 7, unrelatedFormula.Id, default));
+        Assert.Equal("keep-template", Assert.Single(fixture.Content.GetData<TemplateContent>("campaignTemplates", 7, Guid.Empty).VirtualFields).Key);
+        Assert.Equal("keep-custom", Assert.Single(fixture.Content.GetData<CharacterSheet>("characterSheets", 7, character.Id).CustomVirtualFields).Key);
+    }
+
+    [Fact]
     public async Task OverrideCannotIntroduceAnUnboundFormulaParameter()
     {
         var fixture = SheetServiceTests.CreateFixture();

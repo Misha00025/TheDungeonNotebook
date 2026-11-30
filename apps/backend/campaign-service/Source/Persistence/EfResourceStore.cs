@@ -136,6 +136,27 @@ public sealed class EfResourceStore(CampaignDbContext db) : IResourceStore
         await db.FormulaMetadata.Where(x => x.CampaignId == campaignId && x.Id == formulaId && x.MetadataRevision == expectedRevision)
             .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Name, name).SetProperty(x => x.MetadataRevision, x => x.MetadataRevision + 1), cancellationToken) == 1;
 
+    public async Task<bool> DeleteFormulaAsync(int campaignId, Guid formulaId, long expectedRevision, CancellationToken cancellationToken) =>
+        await db.FormulaMetadata.Where(x => x.CampaignId == campaignId && x.Id == formulaId && x.MetadataRevision == expectedRevision)
+            .ExecuteDeleteAsync(cancellationToken) == 1;
+
+    public async Task<T> WithFormulaLocksAsync<T>(int campaignId, IReadOnlyCollection<Guid> formulaIds, Func<Task<T>> action, CancellationToken cancellationToken)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        foreach (var formulaId in formulaIds.Where(x => x != Guid.Empty).Distinct().OrderBy(x => x))
+        {
+            await using var command = db.Database.GetDbConnection().CreateCommand();
+            command.Transaction = transaction.GetDbTransaction();
+            command.CommandText = "SELECT 1 FROM `FormulaMetadata` WHERE `CampaignId` = @campaignId AND `Id` = @id FOR UPDATE";
+            var campaign = command.CreateParameter(); campaign.ParameterName = "@campaignId"; campaign.Value = campaignId; command.Parameters.Add(campaign);
+            var id = command.CreateParameter(); id.DbType = DbType.String; id.ParameterName = "@id"; id.Value = formulaId.ToString("D"); command.Parameters.Add(id);
+            await command.ExecuteScalarAsync(cancellationToken);
+        }
+        var result = await action();
+        await transaction.CommitAsync(cancellationToken);
+        return result;
+    }
+
     public async Task<IReadOnlyList<ViewMetadata>> ListViewsAsync(int campaignId, CancellationToken cancellationToken) =>
         await db.ViewMetadata.AsNoTracking().Where(x => x.CampaignId == campaignId).OrderBy(x => x.Name).ToArrayAsync(cancellationToken);
 

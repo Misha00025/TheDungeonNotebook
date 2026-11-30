@@ -78,6 +78,45 @@ public sealed class FormulaService(IResourceStore resources, IContentStore conte
         return new FormulaMetadataDto(current.Id, current.Id.ToString("N"), current.CampaignId, request.Name!, expected + 1);
     }
 
+    public async Task DeleteAsync(Subject? subject, int campaignId, Guid formulaId, long expectedRevision, CancellationToken cancellationToken)
+    {
+        await sheets.EnsureAdminAsync(subject, campaignId, cancellationToken);
+        var expected = expectedRevision > 0 ? expectedRevision : throw BadRequest("invalid_revision", "expectedRevision must be at least 1.");
+        try
+        {
+            await resources.WithFormulaLocksAsync(campaignId, [formulaId], async () =>
+            {
+                var metadata = await RequireFormula(campaignId, formulaId, cancellationToken);
+                if (metadata.MetadataRevision != expected) throw RevisionConflict(formulaId);
+
+                var template = await sheets.GetTemplateDocumentAsync(campaignId, cancellationToken);
+                if (template.Data.VirtualFields.Any(x => x.FormulaId == formulaId))
+                    throw FormulaInUse(formulaId);
+                foreach (var character in await resources.ListCharactersAsync(campaignId, cancellationToken))
+                {
+                    var sheet = await content.GetAsync<CharacterSheet>("characterSheets", campaignId, character.Id, cancellationToken);
+                    if (sheet?.Data.CustomVirtualFields.Any(x => x.FormulaId == formulaId) == true)
+                        throw FormulaInUse(formulaId);
+                }
+
+                await DeleteContentAsync(campaignId, formulaId, cancellationToken);
+                if (!await resources.DeleteFormulaAsync(campaignId, formulaId, expected, cancellationToken))
+                {
+                    if (await resources.GetFormulaAsync(campaignId, formulaId, cancellationToken) is null) throw NotFound();
+                    throw RevisionConflict(formulaId);
+                }
+                return true;
+            }, cancellationToken);
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (DomainException) { throw; }
+        catch (Exception exception) when (exception is DbException or DbUpdateException or ResourceStoreException or CampaignStoreException ||
+                                          exception is ContentStoreException { WriteOutcomeUnknown: true })
+        {
+            throw new DomainException(503, "deletion_outcome_unknown", "The formula deletion outcome could not be confirmed.", formulaId);
+        }
+    }
+
     public async Task<FormulaContentEnvelope> UpdateContentAsync(Subject? subject, int campaignId, Guid formulaId, FormulaContentUpdateRequest request, CancellationToken cancellationToken)
     {
         await sheets.EnsureAdminAsync(subject, campaignId, cancellationToken);
@@ -116,6 +155,16 @@ public sealed class FormulaService(IResourceStore resources, IContentStore conte
         return contentEnvelope is null ? throw new DomainException(503, "content_unavailable", "The content store does not contain the published resource.", id) : ToEnvelope(contentEnvelope);
     }
 
+    private async Task DeleteContentAsync(int campaignId, Guid id, CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            var current = await content.GetAsync<FormulaContent>(Collection, campaignId, id, cancellationToken);
+            if (current is null) return;
+            if (await content.DeleteAsync(Collection, campaignId, id, current.ContentRevision, cancellationToken)) return;
+        }
+    }
+
     private static FormulaMetadataDto ToDto(FormulaMetadata metadata) => new(metadata.Id, metadata.Id.ToString("N"), metadata.CampaignId, metadata.Name, metadata.MetadataRevision);
     private static FormulaContentEnvelope ToEnvelope(ContentEnvelope<FormulaContent> envelope) => new(envelope.CampaignId, envelope.ResourceId, envelope.ContentRevision, envelope.Data);
     private static void ValidateName(string? name) { if (string.IsNullOrWhiteSpace(name)) throw BadRequest("invalid_name", "A non-whitespace name is required."); }
@@ -123,4 +172,5 @@ public sealed class FormulaService(IResourceStore resources, IContentStore conte
     private static DomainException BadRequest(string code, string message) => new(400, code, message);
     private static DomainException NotFound() => new(404, "not_found", "The requested resource was not found.");
     private static DomainException RevisionConflict(Guid id, string code = "revision_conflict") => new(409, code, "The resource revision no longer matches.", id);
+    private static DomainException FormulaInUse(Guid id) => new(409, "formula_in_use", "The formula is still referenced by virtual fields.", id);
 }

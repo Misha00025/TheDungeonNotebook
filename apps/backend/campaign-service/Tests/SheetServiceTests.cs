@@ -778,6 +778,15 @@ public class SheetServiceTests
             formula.MetadataRevision++;
             return Task.FromResult(true);
         }
+        public Task<bool> DeleteFormulaAsync(int campaignId, Guid formulaId, long expectedRevision, CancellationToken cancellationToken)
+        {
+            var formula = Formulas.SingleOrDefault(x => x.CampaignId == campaignId && x.Id == formulaId && x.MetadataRevision == expectedRevision);
+            if (formula is null) return Task.FromResult(false);
+            Formulas.Remove(formula);
+            return Task.FromResult(true);
+        }
+        public Task<T> WithFormulaLocksAsync<T>(int campaignId, IReadOnlyCollection<Guid> formulaIds, Func<Task<T>> action, CancellationToken cancellationToken) =>
+            action();
         public Task<IReadOnlyList<ViewMetadata>> ListViewsAsync(int campaignId, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<ViewMetadata>>(Views.Where(x => x.CampaignId == campaignId).ToArray());
         public Task<ViewMetadata?> GetViewAsync(int campaignId, Guid viewId, CancellationToken cancellationToken) => Task.FromResult(Views.SingleOrDefault(x => x.CampaignId == campaignId && x.Id == viewId));
         public Task<ViewMetadata> CreateViewAsync(ViewMetadata view, CancellationToken cancellationToken)
