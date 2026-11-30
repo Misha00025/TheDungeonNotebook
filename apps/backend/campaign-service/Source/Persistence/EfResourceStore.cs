@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using MySqlConnector;
+using System.Data;
+using Microsoft.EntityFrameworkCore.Storage;
 using Tdn.Campaigns.Campaigns;
 using Tdn.Campaigns.Sheets;
 
@@ -45,6 +47,31 @@ public sealed class EfResourceStore(CampaignDbContext db) : IResourceStore
     public async Task<bool> UpdateCharacterAsync(int campaignId, Guid characterId, string name, Importance importance, long expectedRevision, CancellationToken cancellationToken) =>
         await db.CharacterMetadata.Where(x => x.CampaignId == campaignId && x.Id == characterId && x.MetadataRevision == expectedRevision)
             .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Name, name).SetProperty(x => x.Importance, importance).SetProperty(x => x.MetadataRevision, x => x.MetadataRevision + 1), cancellationToken) == 1;
+
+    public async Task<bool> DeleteCharacterAsync(int campaignId, Guid characterId, long expectedRevision, Func<Task> cleanup, CancellationToken cancellationToken)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await using (var command = db.Database.GetDbConnection().CreateCommand())
+        {
+            command.Transaction = transaction.GetDbTransaction();
+            command.CommandText = "SELECT `MetadataRevision` FROM `CharacterMetadata` WHERE `CampaignId` = @campaignId AND `Id` = @id FOR UPDATE";
+            var campaign = command.CreateParameter(); campaign.ParameterName = "@campaignId"; campaign.Value = campaignId; command.Parameters.Add(campaign);
+            var id = command.CreateParameter(); id.ParameterName = "@id"; id.DbType = DbType.String; id.Value = characterId.ToString("D"); command.Parameters.Add(id);
+            var revision = await command.ExecuteScalarAsync(cancellationToken);
+            if (revision is null) return false;
+            if (Convert.ToInt64(revision) != expectedRevision) return false;
+        }
+
+        await cleanup();
+        await db.CharacterAssignments.Where(x => x.CampaignId == campaignId && x.CharacterId == characterId).ExecuteDeleteAsync(cancellationToken);
+        await db.CharacterItems.Where(x => x.CampaignId == campaignId && x.CharacterId == characterId).ExecuteDeleteAsync(cancellationToken);
+        await db.CharacterSkills.Where(x => x.CampaignId == campaignId && x.CharacterId == characterId).ExecuteDeleteAsync(cancellationToken);
+        await db.ItemAdditionReceipts.Where(x => x.CampaignId == campaignId && x.CharacterId == characterId).ExecuteDeleteAsync(cancellationToken);
+        await db.SkillAdditionReceipts.Where(x => x.CampaignId == campaignId && x.CharacterId == characterId).ExecuteDeleteAsync(cancellationToken);
+        var deleted = await db.CharacterMetadata.Where(x => x.CampaignId == campaignId && x.Id == characterId && x.MetadataRevision == expectedRevision).ExecuteDeleteAsync(cancellationToken) == 1;
+        if (deleted) await transaction.CommitAsync(cancellationToken);
+        return deleted;
+    }
 
     public async Task<IReadOnlyList<CharacterAssignment>> ListAssignmentsAsync(int campaignId, Guid characterId, CancellationToken cancellationToken) =>
         await db.CharacterAssignments.AsNoTracking().Where(x => x.CampaignId == campaignId && x.CharacterId == characterId).OrderBy(x => x.UserId).ToArrayAsync(cancellationToken);

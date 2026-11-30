@@ -8,6 +8,8 @@ Item routes are explicitly proxied one-to-one under `/api/campaigns/{campaignId}
 
 World-material routes are explicitly proxied under `/api/campaigns/{campaignId}/world/{kind}` for list/create, individual metadata read/update/delete, and individual `/body` read/update. They use the existing campaign upstream and response hooks and forward the verified subject, query, and body unchanged. The service recognizes only `locations`, `organizations`, and `lore`; see [world-content.md](world-content.md).
 
+Character deletion is proxied on the existing character metadata route as `DELETE /api/campaigns/{campaignId}/characters/{characterId}?expectedRevision={revision}`. Gateway forwards the verified subject and query unchanged; campaign-service enforces administrator access and returns `204`, `404`, `409`, or an explicit `503` unknown deletion outcome.
+
 View deletion is proxied one-to-one as `DELETE /api/campaigns/{campaignId}/views/{viewId}`. The required `expectedRevision` query is forwarded unchanged with the verified subject; campaign-service performs the administrator check and returns `204`, `409 view_in_use`/revision conflict, or an explicit `503` for an unknown or partial cleanup outcome.
 
 Full group configuration and group deletion are administrator-only in campaign-service; Gateway applies no group-specific access hook or parameter injection. Group DELETE forwards the required `expectedRevision` query unchanged; the service removes the group subtree by Mongo CAS while preserving catalog definitions and instances. The two scopes have separate group configuration and revisions.

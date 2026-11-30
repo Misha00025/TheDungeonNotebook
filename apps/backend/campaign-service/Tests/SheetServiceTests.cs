@@ -676,6 +676,7 @@ public class SheetServiceTests
         public int CharacterCreates { get; private set; }
         public Exception? ViewCreateFailure { get; set; }
         public int ViewCreates { get; private set; }
+        public Action<int, Guid>? DeleteCharacterDependents { get; set; }
 
         public void SeedMember(int campaignId, int userId) => _members.Add((campaignId, userId));
         public Task<TemplateMetadata?> GetTemplateAsync(int campaignId, CancellationToken cancellationToken) => Task.FromResult(Templates.SingleOrDefault(x => x.CampaignId == campaignId));
@@ -713,6 +714,17 @@ public class SheetServiceTests
             character.Importance = importance;
             character.MetadataRevision++;
             return Task.FromResult(true);
+        }
+
+        public async Task<bool> DeleteCharacterAsync(int campaignId, Guid characterId, long expectedRevision, Func<Task> cleanup, CancellationToken cancellationToken)
+        {
+            var character = Characters.SingleOrDefault(x => x.CampaignId == campaignId && x.Id == characterId && x.MetadataRevision == expectedRevision);
+            if (character is null) return false;
+            await cleanup();
+            Assignments.RemoveAll(x => x.CampaignId == campaignId && x.CharacterId == characterId);
+            DeleteCharacterDependents?.Invoke(campaignId, characterId);
+            Characters.Remove(character);
+            return true;
         }
 
         public Task<IReadOnlyList<CharacterAssignment>> ListAssignmentsAsync(int campaignId, Guid characterId, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<CharacterAssignment>>(Assignments.Where(x => x.CampaignId == campaignId && x.CharacterId == characterId).ToArray());
@@ -812,7 +824,15 @@ public class SheetServiceTests
         {
             ReadCount++;
             var key = (collection, campaignId, resourceId);
-            return Task.FromResult(_documents.TryGetValue(key, out var value) ? (ContentEnvelope<T>?)value : null);
+            if (!_documents.TryGetValue(key, out var value))
+                return Task.FromResult<ContentEnvelope<T>?>(null);
+            if (typeof(T) == typeof(object))
+            {
+                var stored = (dynamic)value;
+                var envelope = new ContentEnvelope<object>(stored.CampaignId, stored.ResourceId, stored.ContentRevision, stored.Data);
+                return Task.FromResult((ContentEnvelope<T>?)(object)envelope);
+            }
+            return Task.FromResult((ContentEnvelope<T>?)value);
         }
 
         public Task<ContentEnvelope<T>> CreateAsync<T>(string collection, int campaignId, Guid resourceId, T data, CancellationToken cancellationToken)

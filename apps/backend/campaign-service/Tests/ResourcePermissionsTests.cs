@@ -128,7 +128,8 @@ public sealed class ResourcePermissionsTests
         var character = SeedCharacter(fixture, 7);
         fixture.Resources.Assignments.Add(new CharacterAssignment { CampaignId = 7, CharacterId = character.Id, UserId = 200, CanWrite = false });
         var campaignController = new CampaignsController(fixture.CampaignsService());
-        var characterController = new CharactersController(fixture.Sheets, null!, null!);
+        var computedSheets = new ComputedSheetService(fixture.Resources, fixture.Content, fixture.Sheets);
+        var characterController = new CharactersController(fixture.Sheets, null!, null!, computedSheets);
         SetSubject(campaignController, Member);
         SetSubject(characterController, Member);
 

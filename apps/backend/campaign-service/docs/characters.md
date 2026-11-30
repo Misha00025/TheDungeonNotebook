@@ -32,6 +32,10 @@ Read the current subject's effective character permissions with [`GET /api/campa
 
 Admin or an assigned User with `canWrite=true`. Body requires `name` (non-whitespace), `importance` (known enum), and `expectedRevision` (int64 >= 1). Success is `200` metadata with incremented `metadataRevision`; stale revision is `409`; missing character is `404`; missing write permission is `403`. This is SQL-only and does not change Mongo content revision.
 
+## `DELETE /api/campaigns/{campaignId}/characters/{characterId:guid}?expectedRevision={revision}`
+
+Admin only. `expectedRevision` is required int64 >= 1 and is compared with character `metadataRevision`. Success is `204`; missing character is `404`; stale revision is `409`; non-admin is `403`. Deletion removes the character's sheet, assignments, item/skill instances, local item/skill content, and add receipts, while preserving shared item/skill definitions and all other characters. Mongo content is removed by revision CAS before SQL dependents and character metadata are deleted in one SQL transaction under the character row lock. SQL and Mongo do not share a transaction; if an outcome cannot be confirmed the service returns `503 deletion_outcome_unknown`, leaves SQL metadata available for retry where SQL rolled back, and treats already-absent Mongo documents as cleaned.
+
 ## `GET /api/campaigns/{campaignId}/characters/{characterId:guid}/sheet`
 
 Admin or directly assigned User, regardless of `canWrite`. Returns `200` effective sheet only; it never returns the stored raw `BaseValues` array. The response contains character `contentRevision`, current campaign `templateContentRevision`, character `description`, and active base-field definitions from the campaign's single template with `effectiveValue` and `isExplicit`.
@@ -64,7 +68,7 @@ Admin only. The path `userId` must identify a current member of this campaign; a
 
 Admin only. `expectedRevision` is required int64 >= 1. Success is `204`; missing assignment/character is `404`; stale revision is `409`; non-admin is `403`.
 
-Character assignments use restrictive foreign keys to campaign membership. Explicitly delete a member's character assignments before deleting that campaign membership; otherwise membership deletion returns `409` (`member_has_assignments`). The API does not cascade assignments. There is no character deletion endpoint.
+Character assignments use restrictive foreign keys to campaign membership. Explicitly delete a member's character assignments before deleting that campaign membership; otherwise membership deletion returns `409` (`member_has_assignments`). Character deletion explicitly removes only assignments owned by that character.
 
 ## Publication, revisions, and failures
 

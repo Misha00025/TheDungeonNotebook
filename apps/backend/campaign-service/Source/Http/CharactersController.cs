@@ -7,8 +7,16 @@ namespace Tdn.Campaigns.Http;
 
 [ApiController]
 [Route("api/campaigns/{campaignId:int}/characters")]
-public sealed class CharactersController(SheetService sheets, VirtualFieldService virtualFields, ComputedSheetService computedSheets) : ControllerBase
+public sealed class CharactersController(SheetService sheets, CharacterDeletionService deletion, VirtualFieldService virtualFields, ComputedSheetService computedSheets) : ControllerBase
 {
+    [HttpDelete("{characterId:guid}")]
+    public async Task<IActionResult> Delete(int campaignId, Guid characterId,
+        [FromQuery, System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.Range(1, long.MaxValue)] long? expectedRevision,
+        CancellationToken cancellationToken)
+    {
+        await deletion.DeleteAsync(ReadSubject(), campaignId, characterId, expectedRevision!.Value, cancellationToken);
+        return NoContent();
+    }
     [HttpGet]
     public async Task<ActionResult<IReadOnlyList<CharacterMetadataDto>>> List(int campaignId, CancellationToken cancellationToken) =>
         Ok(await sheets.ListCharactersAsync(ReadSubject(), campaignId, cancellationToken));

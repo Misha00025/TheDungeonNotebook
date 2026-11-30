@@ -93,4 +93,4 @@ dotnet ef database update
 
 `config/appsettings.example.json` is a reference for root appsettings, not an automatically loaded additional file. Its empty connection strings/database are placeholders, not usable credentials. Supply actual local settings through standard appsettings files, environment variables, or command-line arguments; no custom file loader is added.
 
-There are no campaign, template, or character deletion endpoints. Delete a member's character assignments explicitly before deleting their campaign membership; restrictive foreign keys reject membership deletion while assignments remain. HTTPS can be configured through standard Kestrel settings; this service does not require certificates or add an HTTPS redirect.
+There are no campaign or template deletion endpoints. Campaign admins can delete a character with its character-owned resources; shared catalog definitions are preserved. Delete a member's remaining character assignments explicitly before deleting their campaign membership. HTTPS can be configured through standard Kestrel settings; this service does not require certificates or add an HTTPS redirect.

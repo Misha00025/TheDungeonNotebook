@@ -219,6 +219,12 @@ internal sealed class FakeCharacterCatalogStore<TCatalog> : ICharacterCatalogSto
     public Task<T> WithNewDefinitionCharacterLockAsync<T>(int campaignId, Guid characterId, Func<Task<T>> action, CancellationToken cancellationToken) =>
         InTransaction(async () => { LockOrder.Add($"character:{characterId}"); if (!hasCharacter(campaignId, characterId)) throw new DomainException(404, "not_found", "The requested resource was not found.", characterId); return await action(); });
 
+    public void DeleteCharacterOwnedRows(int campaignId, Guid characterId)
+    {
+        Entries.RemoveAll(x => x.CampaignId == campaignId && x.CharacterId == characterId);
+        Receipts.RemoveAll(x => x.CampaignId == campaignId && x.CharacterId == characterId);
+    }
+
     public object CaptureState() => new State(Entries.Select(Clone).ToList(), Receipts.Select(Clone).ToList());
 
     public void RestoreState(object state)

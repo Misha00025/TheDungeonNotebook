@@ -102,6 +102,7 @@ public static class CampaignApplication
         builder.Services.AddScoped(typeof(CharacterCatalogService<>));
         builder.Services.AddScoped(typeof(CatalogGroupService<>));
         builder.Services.AddScoped<SheetService>();
+        builder.Services.AddScoped<CharacterDeletionService>();
         builder.Services.AddScoped<FormulaService>();
         builder.Services.AddScoped<VirtualFieldService>();
         builder.Services.AddScoped<ComputedSheetService>();
