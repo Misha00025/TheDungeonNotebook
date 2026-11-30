@@ -9,7 +9,7 @@ using Tdn.Campaigns.Sheets;
 
 namespace Tdn.Campaigns.Views;
 
-public sealed class ViewService(IResourceStore resources, IContentStore content, SheetService sheets, ComputedSheetService computed)
+public sealed class ViewService(IResourceStore resources, IContentStore content, SheetService sheets, ComputedSheetService computed, PresentationDeletionFence deletionFence)
 {
     private const string ViewCollection = "viewContents";
 
@@ -76,6 +76,52 @@ public sealed class ViewService(IResourceStore resources, IContentStore content,
             throw RevisionConflict(viewId);
         }
         return new ViewMetadataDto(metadata.Id, metadata.Id.ToString("N"), campaignId, request.Name!, expected + 1);
+    }
+
+    public async Task DeleteAsync(Subject? subject, int campaignId, Guid viewId, long? expectedRevision, CancellationToken cancellationToken)
+    {
+        await sheets.EnsureAdminAsync(subject, campaignId, cancellationToken);
+        var expected = RequireRevision(expectedRevision);
+        var initialMetadata = await resources.GetViewAsync(campaignId, viewId, cancellationToken);
+        if (initialMetadata is null && !await deletionFence.IsReservedAsync(campaignId, viewId, cancellationToken))
+            throw NotFound();
+        if (initialMetadata is not null && initialMetadata.MetadataRevision != expected)
+            throw RevisionConflict(viewId);
+        bool reserved;
+        try
+        {
+            reserved = await deletionFence.ReserveAsync(campaignId, viewId, cancellationToken);
+        }
+        catch (Exception exception) when (exception is ContentStoreException)
+        {
+            throw DeletionOutcomeUnknown(viewId);
+        }
+        if (!reserved)
+            throw new DomainException(409, "view_in_use", "The View is selected by presentation defaults.");
+
+        try
+        {
+            var metadata = await resources.GetViewAsync(campaignId, viewId, cancellationToken);
+            if (metadata is not null && metadata.MetadataRevision != expected)
+                throw RevisionConflict(viewId);
+            var stored = await content.GetAsync<ViewContent>(ViewCollection, campaignId, viewId, cancellationToken);
+            if (stored is not null && !await content.DeleteAsync(ViewCollection, campaignId, viewId, stored.ContentRevision, cancellationToken))
+            {
+                if (await content.GetAsync<ViewContent>(ViewCollection, campaignId, viewId, cancellationToken) is not null)
+                    throw DeletionOutcomeUnknown(viewId);
+            }
+            if (metadata is not null && !await resources.DeleteViewAsync(campaignId, viewId, expected, cancellationToken))
+            {
+                if (await resources.GetViewAsync(campaignId, viewId, cancellationToken) is not null)
+                    throw RevisionConflict(viewId);
+            }
+            await deletionFence.ReleaseAsync(campaignId, viewId, cancellationToken);
+        }
+        catch (DomainException) { throw; }
+        catch (Exception)
+        {
+            throw DeletionOutcomeUnknown(viewId);
+        }
     }
 
     public async Task<ViewContentEnvelope> GetContentAsync(Subject? subject, int campaignId, Guid viewId, CancellationToken cancellationToken)
@@ -236,6 +282,7 @@ public sealed class ViewService(IResourceStore resources, IContentStore content,
     private static DomainException InvalidSource() => BadRequest("invalid_source", "A source must identify an active field in the campaign template.");
     private static DomainException AlreadyPublished(Guid id) => new(409, "already_published", "The resource has already been published.", id, id);
     private static DomainException PublicationOutcomeUnknown(Guid id) => new(503, "publication_outcome_unknown", "The metadata publication outcome could not be confirmed.", id, id);
+    private static DomainException DeletionOutcomeUnknown(Guid id) => new(503, "deletion_outcome_unknown", "View deletion has an unknown or partial outcome; retry with the same expectedRevision.", id);
     private static DomainException ContentRevisionConflict(Guid id) => new(409, "content_revision_conflict", "The content revision no longer matches.", id);
     private static DomainException RevisionConflict(Guid id) => new(409, "revision_conflict", "The resource revision no longer matches.", id);
     private static DomainException ContentMissing(Guid id) => new(503, "content_unavailable", "The content store does not contain the published resource.", id);

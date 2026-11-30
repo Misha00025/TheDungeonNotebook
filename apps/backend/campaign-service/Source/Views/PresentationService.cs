@@ -64,6 +64,9 @@ public sealed class PresentationService(IResourceStore resources, IContentStore 
         var current = await content.GetAsync<PresentationConfig>(PresentationCollection, campaignId, PresentationResourceId, cancellationToken);
         if (current is null || current.ContentRevision != expected)
             throw RevisionConflict();
+        if (defaults.Values.Any(value => current.Data.DeletingViewIds?.Contains(Guid.ParseExact(value, "N")) == true))
+            throw new DomainException(409, "view_in_use", "A View pending deletion cannot be assigned.");
+        data = data with { DeletingViewIds = current.Data.DeletingViewIds ?? [] };
         var updated = await content.ReplaceAsync(PresentationCollection, campaignId, PresentationResourceId, expected, data, cancellationToken);
         if (updated is null)
             throw RevisionConflict();
@@ -80,6 +83,8 @@ public sealed class PresentationService(IResourceStore resources, IContentStore 
             throw new DomainException(404, "view_not_configured", "No view is configured for this context.");
         if (!TryParseViewKey(key, out var viewId))
             throw InvalidViewReference();
+        if (stored.Data.DeletingViewIds?.Contains(viewId) == true)
+            throw new DomainException(404, "view_not_configured", "No view is configured for this context.");
 
         var metadata = await views.RequireMetadataAsync(campaignId, viewId, cancellationToken);
         var viewContent = await views.GetContentAsync(subject, campaignId, viewId, cancellationToken);

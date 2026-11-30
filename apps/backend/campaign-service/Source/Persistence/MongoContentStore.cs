@@ -70,6 +70,21 @@ public sealed class MongoContentStore(IMongoDatabase database) : IContentStore
         }
     }
 
+    public async Task<bool> DeleteAsync(string collection, int campaignId, Guid resourceId, long expectedRevision, CancellationToken cancellationToken)
+    {
+        var filter = Builders<BsonDocument>.Filter.Eq("_id", DocumentId(campaignId, resourceId)) &
+                     Builders<BsonDocument>.Filter.Eq("campaignId", campaignId) &
+                     Builders<BsonDocument>.Filter.Eq("resourceId", resourceId.ToString("D")) &
+                     Builders<BsonDocument>.Filter.Eq("contentRevision", expectedRevision);
+        try
+        {
+            return (await database.GetCollection<BsonDocument>(collection).DeleteOneAsync(filter, cancellationToken)).DeletedCount == 1;
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (MongoException) when (cancellationToken.IsCancellationRequested) { throw new OperationCanceledException(cancellationToken); }
+        catch (MongoException) { throw new ContentStoreException(true); }
+    }
+
     private static string DocumentId(int campaignId, Guid resourceId) => $"{campaignId}:{resourceId:N}";
 
     private static BsonDocument ToDocument<T>(ContentEnvelope<T> envelope)

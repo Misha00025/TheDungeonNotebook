@@ -44,7 +44,7 @@ public sealed class ViewContentUpdateRequest
     [Required] public ViewNode[]? Roots { get; init; }
 }
 
-public sealed record PresentationConfig(Dictionary<string, string> Defaults, Dictionary<string, JsonElement> ContextParams);
+public sealed record PresentationConfig(Dictionary<string, string> Defaults, Dictionary<string, JsonElement> ContextParams, Guid[]? DeletingViewIds = null);
 public sealed record PresentationEnvelope(long ContentRevision, Dictionary<string, string> Defaults, Dictionary<string, JsonElement> ContextParams);
 public sealed record ResolvedPresentationDto(string ContextKey, ViewMetadataDto ViewMetadata, ViewContentEnvelope ViewContent, JsonElement? ContextParams, long ContentRevision);
 public sealed record ViewSourceDiagnostic(string Code);

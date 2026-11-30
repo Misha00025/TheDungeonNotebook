@@ -28,6 +28,13 @@ public sealed class ViewsController(ViewService views) : ControllerBase
     public async Task<ActionResult<ViewMetadataDto>> Rename(int campaignId, Guid viewId, [FromBody] ViewMetadataUpdateRequest request, CancellationToken cancellationToken) =>
         Ok(await views.RenameAsync(ReadSubject(), campaignId, viewId, request, cancellationToken));
 
+    [HttpDelete("{viewId:guid}")]
+    public async Task<IActionResult> Delete(int campaignId, Guid viewId, [FromQuery, Required, Range(1, long.MaxValue)] long? expectedRevision, CancellationToken cancellationToken)
+    {
+        await views.DeleteAsync(ReadSubject(), campaignId, viewId, expectedRevision, cancellationToken);
+        return NoContent();
+    }
+
     [HttpGet("{viewId:guid}/content")]
     public async Task<ActionResult<ViewContentEnvelope>> GetContent(int campaignId, Guid viewId, CancellationToken cancellationToken) =>
         Ok(await views.GetContentAsync(ReadSubject(), campaignId, viewId, cancellationToken));

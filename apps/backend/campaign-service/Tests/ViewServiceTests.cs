@@ -279,8 +279,58 @@ public class ViewServiceTests
         Assert.Equal(404, missing.StatusCode);
     }
 
+    [Fact]
+    public async Task ViewDeletionRequiresExplicitUnassignmentAndPreservesPresentationSettings()
+    {
+        var fixture = SheetServiceTests.CreateFixture();
+        var fence = new PresentationDeletionFence(fixture.Content);
+        var views = new ViewService(fixture.Resources, fixture.Content, fixture.Sheets,
+            new ComputedSheetService(fixture.Resources, fixture.Content, fixture.Sheets), fence);
+        var presentation = new PresentationService(fixture.Resources, fixture.Content, fixture.Sheets, views);
+        var view = await views.CreateAsync(Admin, 7,
+            new ViewCreateRequest { RequestId = Guid.NewGuid(), Name = "Assigned", Roots = [] }, default);
+        var otherView = await views.CreateAsync(Admin, 7,
+            new ViewCreateRequest { RequestId = Guid.NewGuid(), Name = "Other", Roots = [] }, default);
+        var configuration = await presentation.UpdateAsync(Admin, 7, new PresentationUpdateRequest
+        {
+            ExpectedRevision = 0,
+            Defaults = new Dictionary<string, string>
+            {
+                ["selected"] = view.Id.ToString("N"),
+                ["other"] = otherView.Id.ToString("N")
+            },
+            ContextParams = new Dictionary<string, JsonElement> { ["selected"] = Json("{\"density\":\"compact\"}") }
+        }, default);
+
+        var assigned = await Assert.ThrowsAsync<DomainException>(() => views.DeleteAsync(Admin, 7, view.Id, view.MetadataRevision, default));
+        Assert.Equal(409, assigned.StatusCode);
+        Assert.Equal("view_in_use", assigned.Code);
+        Assert.NotNull(await fixture.Resources.GetViewAsync(7, view.Id, default));
+        Assert.True(fixture.Content.Contains("viewContents", 7, view.Id));
+        var unchanged = await presentation.GetAsync(Admin, 7, default);
+        Assert.Equal(configuration.Defaults, unchanged.Defaults);
+        Assert.Equal(configuration.ContextParams["selected"].GetRawText(), unchanged.ContextParams["selected"].GetRawText());
+
+        await presentation.UpdateAsync(Admin, 7, new PresentationUpdateRequest
+        {
+            ExpectedRevision = unchanged.ContentRevision,
+            Defaults = new Dictionary<string, string> { ["other"] = otherView.Id.ToString("N") },
+            ContextParams = unchanged.ContextParams
+        }, default);
+        var unassigned = await presentation.GetAsync(Admin, 7, default);
+        await views.DeleteAsync(Admin, 7, view.Id, view.MetadataRevision, default);
+
+        Assert.Null(await fixture.Resources.GetViewAsync(7, view.Id, default));
+        Assert.False(fixture.Content.Contains("viewContents", 7, view.Id));
+        var remaining = await presentation.GetAsync(Admin, 7, default);
+        Assert.Equal(unassigned.Defaults, remaining.Defaults);
+        Assert.Equal(unassigned.ContextParams["selected"].GetRawText(), remaining.ContextParams["selected"].GetRawText());
+        Assert.DoesNotContain("DeletingViewIds", JsonSerializer.Serialize(remaining));
+    }
+
     private static ViewService CreateViewService(SheetServiceTests.Fixture fixture) =>
-        new(fixture.Resources, fixture.Content, fixture.Sheets, new ComputedSheetService(fixture.Resources, fixture.Content, fixture.Sheets));
+        new(fixture.Resources, fixture.Content, fixture.Sheets, new ComputedSheetService(fixture.Resources, fixture.Content, fixture.Sheets),
+            new PresentationDeletionFence(fixture.Content));
 
     private static Task<TemplateContentEnvelope> CreateTemplate(SheetServiceTests.Fixture fixture)
     {

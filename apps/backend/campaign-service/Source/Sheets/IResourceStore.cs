@@ -24,6 +24,7 @@ public interface IResourceStore
     Task<ViewMetadata?> GetViewAsync(int campaignId, Guid viewId, CancellationToken cancellationToken);
     Task<ViewMetadata> CreateViewAsync(ViewMetadata view, CancellationToken cancellationToken);
     Task<bool> RenameViewAsync(int campaignId, Guid viewId, string name, long expectedRevision, CancellationToken cancellationToken);
+    Task<bool> DeleteViewAsync(int campaignId, Guid viewId, long expectedRevision, CancellationToken cancellationToken);
 }
 
 public sealed class DuplicateResourceException : Exception

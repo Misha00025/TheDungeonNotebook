@@ -134,6 +134,10 @@ public sealed class EfResourceStore(CampaignDbContext db) : IResourceStore
         await db.ViewMetadata.Where(x => x.CampaignId == campaignId && x.Id == viewId && x.MetadataRevision == expectedRevision)
             .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Name, name).SetProperty(x => x.MetadataRevision, x => x.MetadataRevision + 1), cancellationToken) == 1;
 
+    public async Task<bool> DeleteViewAsync(int campaignId, Guid viewId, long expectedRevision, CancellationToken cancellationToken) =>
+        await db.ViewMetadata.Where(x => x.CampaignId == campaignId && x.Id == viewId && x.MetadataRevision == expectedRevision)
+            .ExecuteDeleteAsync(cancellationToken) == 1;
+
     private static bool IsMySqlDuplicate(Exception exception)
     {
         for (Exception? current = exception; current is not null; current = current.InnerException)

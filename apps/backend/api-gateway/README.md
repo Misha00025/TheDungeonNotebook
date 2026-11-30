@@ -28,4 +28,6 @@ Item and skill groups use separate route families under `/api/campaigns/{campaig
 
 Virtual-field requests use ordinary `bindings` only; separate parent-field properties are not part of the service contract. Existing template/custom virtual-field and override routes pass bodies through without rewrites.
 
+View deletion is available at `DELETE /api/campaigns/{campaignId}/views/{viewId}?expectedRevision={revision}`. The verified subject and revision query are forwarded unchanged; the service enforces administrator access and can reject Views still selected by presentation defaults.
+
 **Внимание:** root-команда `make test` очищает тестовые данные баз данных перед запуском интеграционных тестов.

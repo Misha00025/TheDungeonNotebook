@@ -101,6 +101,17 @@ Parameters and format are opaque to this service: it preserves JSON values and s
 - **200:** updated metadata; `metadataRevision` is `expectedRevision + 1`.
 - **Errors:** `400` invalid body, `403` absent/invalid subject or access denied, `404` campaign/View not found (a malformed GUID does not match the constrained route), `409` metadata revision conflict, `503` SQL unavailable.
 
+### `DELETE /views/{id}?expectedRevision={integer}`
+
+- **Headers:** required `X-Subject`.
+- **Path:** required integer `campaignId` and GUID `id`.
+- **Query:** required `expectedRevision`, at least `1`.
+- **Access:** campaign administrator.
+- **204:** View content and metadata are deleted.
+- **Errors:** `400` missing or invalid revision, `403` absent/invalid subject or access denied, `404` campaign/View not found, `409` metadata revision conflict or `view_in_use` when a presentation default selects the View, `503` `deletion_outcome_unknown` when Mongo/SQL cleanup has an unknown or partial outcome. Retry with the same revision; pending cleanup is fenced against new assignments.
+
+Deletion first reserves the View ID in the persisted presentation configuration using its content-revision CAS. This internal marker is not exposed by GET or resolve. Defaults and context parameters are not changed automatically. A PUT started before reservation conflicts; later PUTs cannot assign a marked View and preserve markers during unrelated updates. After reservation, Mongo View content is deleted with its observed content revision, then SQL metadata with the required metadata revision; only after both are confirmed is the marker removed. The stores do not share a transaction.
+
 ### `GET /views/{id}/content`
 
 - **Headers:** required `X-Subject`.

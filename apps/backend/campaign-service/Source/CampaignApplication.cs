@@ -107,6 +107,7 @@ public static class CampaignApplication
         builder.Services.AddScoped<ComputedSheetService>();
         builder.Services.AddScoped<ViewService>();
         builder.Services.AddScoped<PresentationService>();
+        builder.Services.AddScoped<PresentationDeletionFence>();
         builder.Services.AddScoped<ILegacyCatalogCleanup, LegacyCatalogCleanup>();
         if (applyMigrations) builder.Services.AddHostedService<DatabaseMigrationService>();
         builder.Services.AddHostedService<LegacyCatalogCleanupService>();

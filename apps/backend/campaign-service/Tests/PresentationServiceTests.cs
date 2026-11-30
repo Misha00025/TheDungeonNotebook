@@ -15,7 +15,7 @@ public class PresentationServiceTests
     {
         var fixture = SheetServiceTests.CreateFixture(membersCanReadDefinitions: false);
         var views = new ViewService(fixture.Resources, fixture.Content, fixture.Sheets,
-            new ComputedSheetService(fixture.Resources, fixture.Content, fixture.Sheets));
+            new ComputedSheetService(fixture.Resources, fixture.Content, fixture.Sheets), new PresentationDeletionFence(fixture.Content));
         var service = new PresentationService(fixture.Resources, fixture.Content, fixture.Sheets, views);
 
         var denied = await Assert.ThrowsAsync<DomainException>(() => service.GetAsync(new Subject(SubjectType.User, 200), 7, default));
@@ -29,7 +29,7 @@ public class PresentationServiceTests
     {
         var fixture = SheetServiceTests.CreateFixture();
         var views = new ViewService(fixture.Resources, fixture.Content, fixture.Sheets,
-            new ComputedSheetService(fixture.Resources, fixture.Content, fixture.Sheets));
+            new ComputedSheetService(fixture.Resources, fixture.Content, fixture.Sheets), new PresentationDeletionFence(fixture.Content));
         var service = new PresentationService(fixture.Resources, fixture.Content, fixture.Sheets, views);
         var before = fixture.Content.WriteCount;
 
@@ -68,7 +68,7 @@ public class PresentationServiceTests
     {
         var fixture = SheetServiceTests.CreateFixture();
         var views = new ViewService(fixture.Resources, fixture.Content, fixture.Sheets,
-            new ComputedSheetService(fixture.Resources, fixture.Content, fixture.Sheets));
+            new ComputedSheetService(fixture.Resources, fixture.Content, fixture.Sheets), new PresentationDeletionFence(fixture.Content));
         var service = new PresentationService(fixture.Resources, fixture.Content, fixture.Sheets, views);
         var foreignId = Guid.NewGuid();
         fixture.Resources.Views.Add(new Tdn.Campaigns.Sheets.ViewMetadata { Id = foreignId, CampaignId = 8, Name = "Foreign" });

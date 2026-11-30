@@ -784,6 +784,13 @@ public class SheetServiceTests
             view.MetadataRevision++;
             return Task.FromResult(true);
         }
+        public Task<bool> DeleteViewAsync(int campaignId, Guid viewId, long expectedRevision, CancellationToken cancellationToken)
+        {
+            var view = Views.SingleOrDefault(x => x.CampaignId == campaignId && x.Id == viewId && x.MetadataRevision == expectedRevision);
+            if (view is null) return Task.FromResult(false);
+            Views.Remove(view);
+            return Task.FromResult(true);
+        }
     }
 
     internal sealed class FakeContentStore : IContentStore
@@ -799,6 +806,7 @@ public class SheetServiceTests
 
         public T GetData<T>(string collection, int campaignId, Guid id) =>
             ((ContentEnvelope<T>)_documents[(collection, campaignId, id)]).Data;
+        public bool Contains(string collection, int campaignId, Guid id) => _documents.ContainsKey((collection, campaignId, id));
 
         public Task<ContentEnvelope<T>?> GetAsync<T>(string collection, int campaignId, Guid resourceId, CancellationToken cancellationToken)
         {
@@ -833,6 +841,16 @@ public class SheetServiceTests
             _documents[key] = envelope;
             _revisions[key] = envelope.ContentRevision;
             return Task.FromResult<ContentEnvelope<T>?>(envelope);
+        }
+
+        public Task<bool> DeleteAsync(string collection, int campaignId, Guid resourceId, long expectedRevision, CancellationToken cancellationToken)
+        {
+            var key = (collection, campaignId, resourceId);
+            if (!_documents.TryGetValue(key, out var current) || _revisions[key] != expectedRevision)
+                return Task.FromResult(false);
+            _documents.Remove(key);
+            _revisions.Remove(key);
+            return Task.FromResult(true);
         }
     }
 }
