@@ -372,7 +372,7 @@ routes:
     pre_request_handler: campaign_upstream
     response_handler: campaign_response
     auth: required
-    methods: [GET, PUT]
+    methods: [GET, PUT, DELETE]
 
   - path: /api/campaigns/{campaignId}/catalog/items/{entryId}/content
     proxy:
@@ -471,7 +471,7 @@ routes:
     pre_request_handler: campaign_upstream
     response_handler: campaign_response
     auth: required
-    methods: [GET, PUT]
+    methods: [GET, PUT, DELETE]
 
   - path: /api/campaigns/{campaignId}/catalog/skills/{entryId}/content
     proxy:

@@ -22,6 +22,11 @@ public sealed class EfCharacterCatalogStore<TCatalog>(CampaignDbContext db) : IC
 
     public async Task<bool> UpdateQuantityAsync(int campaignId, Guid characterId, Guid entryId, decimal? quantity, long expectedRevision, CancellationToken ct) => await db.Set<CharacterCatalogEntry<TCatalog>>().Where(x => x.CampaignId == campaignId && x.CharacterId == characterId && x.Id == entryId && x.MetadataRevision == expectedRevision).ExecuteUpdateAsync(s => s.SetProperty(x => x.Quantity, quantity).SetProperty(x => x.MetadataRevision, x => x.MetadataRevision + 1), ct) == 1;
     public async Task<bool> DeleteAsync(int campaignId, Guid characterId, Guid entryId, long expectedRevision, CancellationToken ct) => await db.Set<CharacterCatalogEntry<TCatalog>>().Where(x => x.CampaignId == campaignId && x.CharacterId == characterId && x.Id == entryId && x.MetadataRevision == expectedRevision).ExecuteDeleteAsync(ct) == 1;
+    public async Task DeleteByCatalogEntryAsync(int campaignId, Guid catalogEntryId, CancellationToken ct)
+    {
+        await db.Set<CharacterCatalogEntry<TCatalog>>().Where(x => x.CampaignId == campaignId && x.CatalogEntryId == catalogEntryId).ExecuteDeleteAsync(ct);
+        await db.Set<CatalogAdditionReceipt<TCatalog>>().Where(x => x.CampaignId == campaignId && x.CatalogEntryId == catalogEntryId).ExecuteDeleteAsync(ct);
+    }
     public Task<CatalogAdditionReceipt<TCatalog>?> GetAdditionAsync(int campaignId, Guid characterId, Guid requestId, CancellationToken ct) => db.Set<CatalogAdditionReceipt<TCatalog>>().AsNoTracking().SingleOrDefaultAsync(x => x.CampaignId == campaignId && x.CharacterId == characterId && x.RequestId == requestId, ct);
 
     public async Task<CatalogAdditionReceipt<TCatalog>> CreateAdditionAsync(CatalogAdditionReceipt<TCatalog> receipt, CancellationToken ct)

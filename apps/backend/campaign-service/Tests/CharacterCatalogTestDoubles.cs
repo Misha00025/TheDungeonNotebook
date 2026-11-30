@@ -115,6 +115,14 @@ internal sealed class FakeCatalogStore<TCatalog> : ICatalogStore<TCatalog>, IFak
         return Task.FromResult(true);
     }
 
+    public Task<bool> DeleteAsync(int campaignId, Guid id, long expectedRevision, CancellationToken cancellationToken)
+    {
+        var entry = Entries.SingleOrDefault(x => x.CampaignId == campaignId && x.Id == id && x.MetadataRevision == expectedRevision);
+        if (entry is null) return Task.FromResult(false);
+        Entries.Remove(entry);
+        return Task.FromResult(true);
+    }
+
     public object CaptureState() => Entries.Select(Clone).ToList();
 
     public void RestoreState(object state)
@@ -189,6 +197,14 @@ internal sealed class FakeCharacterCatalogStore<TCatalog> : ICharacterCatalogSto
         if (entry is null) return Task.FromResult(false);
         Entries.Remove(entry);
         return Task.FromResult(true);
+    }
+
+    public Task DeleteByCatalogEntryAsync(int campaignId, Guid catalogEntryId, CancellationToken cancellationToken)
+    {
+        RequireTransaction();
+        Entries.RemoveAll(x => x.CampaignId == campaignId && x.CatalogEntryId == catalogEntryId);
+        Receipts.RemoveAll(x => x.CampaignId == campaignId && x.CatalogEntryId == catalogEntryId);
+        return Task.CompletedTask;
     }
 
     public Task<CatalogAdditionReceipt<TCatalog>?> GetAdditionAsync(int campaignId, Guid characterId, Guid requestId, CancellationToken cancellationToken) =>

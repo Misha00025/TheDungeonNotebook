@@ -24,6 +24,15 @@ public sealed class CatalogController(CatalogService<ItemCatalog> catalog) : Con
     [HttpPut("{entryId:guid}")]
     public async Task<ActionResult<CatalogEntryDto>> Update(int campaignId, Guid entryId, [FromBody] CatalogMetadataUpdateRequest request, CancellationToken ct) => Ok(await catalog.UpdateMetadataAsync(ReadSubject(), campaignId, entryId, request, ct));
 
+    [HttpDelete("{entryId:guid}")]
+    public async Task<IActionResult> Delete(int campaignId, Guid entryId,
+        [FromQuery, System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.Range(1, long.MaxValue)] long? expectedRevision,
+        CancellationToken ct)
+    {
+        await catalog.DeleteAsync(ReadSubject(), campaignId, entryId, expectedRevision!.Value, ct);
+        return NoContent();
+    }
+
     [HttpGet("{entryId:guid}/content")]
     public async Task<ActionResult<CatalogContentEnvelope>> GetContent(int campaignId, Guid entryId, CancellationToken ct) => Ok(await catalog.GetContentAsync(ReadSubject(), campaignId, entryId, ct));
 

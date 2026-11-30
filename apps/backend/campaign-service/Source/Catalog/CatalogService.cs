@@ -111,6 +111,42 @@ public sealed class CatalogService<TCatalog>(CampaignService campaigns, ICatalog
         }, ct);
     }
 
+    public async Task DeleteAsync(Subject? subject, int campaignId, Guid id, long expectedRevision, CancellationToken ct)
+    {
+        var access = await campaigns.GetAccessAsync(subject, campaignId, ct);
+        EnsureAdmin(access);
+        if (expectedRevision < 1) throw BadRequest("invalid_revision", "expectedRevision must be at least 1.");
+        try
+        {
+            await characterCatalog.WithDefinitionLockAsync(campaignId, id, async () =>
+            {
+                var current = await RequireEntry(campaignId, id, ct);
+                if (current.MetadataRevision != expectedRevision) throw Conflict(id, "revision_conflict");
+
+                var attached = await characterCatalog.ListByCatalogEntryAsync(campaignId, id, ct);
+                foreach (var instance in attached)
+                    await DeleteLocalContentAsync(TCatalog.CharacterContentsCollection, campaignId, instance.Id, ct);
+
+                await RemoveGroupReferencesAsync(campaignId, id, ct);
+                await DeleteSharedContentAsync(campaignId, id, ct);
+                await characterCatalog.DeleteByCatalogEntryAsync(campaignId, id, ct);
+                if (!await store.DeleteAsync(campaignId, id, expectedRevision, ct))
+                {
+                    if (await store.GetAsync(campaignId, id, ct) is null) throw NotFound();
+                    throw Conflict(id, "revision_conflict");
+                }
+                return true;
+            }, ct);
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (DomainException) { throw; }
+        catch (Exception exception) when (exception is DbException or DbUpdateException or ResourceStoreException ||
+                                          exception is ContentStoreException { WriteOutcomeUnknown: true })
+        {
+            throw new DomainException(503, "deletion_outcome_unknown", "The catalog definition deletion outcome could not be confirmed.", id);
+        }
+    }
+
     public async Task<CatalogContentEnvelope> GetContentAsync(Subject? subject, int campaignId, Guid id, CancellationToken ct)
     {
         var access = await campaigns.GetAccessAsync(subject, campaignId, ct);
@@ -171,6 +207,38 @@ public sealed class CatalogService<TCatalog>(CampaignService campaigns, ICatalog
         var data = CatalogAttributeValues.FilterReadable(current.Data, schema.Data);
         if (data.Attributes.Length != current.Data.Attributes.Length)
             if (await content.ReplaceAsync(ContentCollection, campaignId, id, current.ContentRevision, data, ct) is null) throw Conflict(id, "content_revision_conflict");
+    }
+    private async Task DeleteLocalContentAsync(string collection, int campaignId, Guid resourceId, CancellationToken ct)
+    {
+        while (true)
+        {
+            var current = await content.GetAsync<CharacterCatalogContent>(collection, campaignId, resourceId, ct);
+            if (current is null) return;
+            if (await content.DeleteAsync(collection, campaignId, resourceId, current.ContentRevision, ct)) return;
+        }
+    }
+    private async Task DeleteSharedContentAsync(int campaignId, Guid id, CancellationToken ct)
+    {
+        while (true)
+        {
+            var current = await content.GetAsync<CatalogContent>(ContentCollection, campaignId, id, ct);
+            if (current is null) return;
+            if (await content.DeleteAsync(ContentCollection, campaignId, id, current.ContentRevision, ct)) return;
+        }
+    }
+    private async Task RemoveGroupReferencesAsync(int campaignId, Guid id, CancellationToken ct)
+    {
+        while (true)
+        {
+            var current = await content.GetAsync<CatalogGroupConfiguration>(TCatalog.GroupsCollection, campaignId, Guid.Empty, ct);
+            if (current is null) return;
+            var groups = current.Data.Groups
+                .Select(group => group.EntryIds.Contains(id) ? group with { EntryIds = group.EntryIds.Where(entryId => entryId != id).ToArray() } : group)
+                .ToArray();
+            if (groups.Zip(current.Data.Groups).All(pair => ReferenceEquals(pair.First, pair.Second) || pair.First == pair.Second)) return;
+            if (await content.ReplaceAsync(TCatalog.GroupsCollection, campaignId, Guid.Empty, current.ContentRevision,
+                    new CatalogGroupConfiguration(groups), ct) is not null) return;
+        }
     }
     private async Task<CatalogAttributeSchemaEnvelope> ReadSchema(int campaignId, CancellationToken ct)
     {

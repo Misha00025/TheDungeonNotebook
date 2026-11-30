@@ -199,6 +199,81 @@ public sealed class CatalogServiceTests
         Assert.Equal(404, (await Error(() => f.Service.GetAsync(new Subject(SubjectType.Group, 8), 7, created.Entry.Id, default))).StatusCode);
     }
 
+    [Fact]
+    public async Task CatalogDefinitionDeletionRemovesInstancesAndGroupReferencesWhilePreservingOtherDefinitions()
+    {
+        var f = Create<ItemCatalog>();
+        var characters = CharacterCatalogTestFixture<ItemCatalog>.Create(f.Sheets);
+        var characterA = await characters.AddCharacterAsync();
+        var characterB = await characters.AddCharacterAsync();
+        var unrelatedCharacter = await characters.AddCharacterAsync();
+        var doomedId = Guid.NewGuid();
+        var keptId = Guid.NewGuid();
+        await f.Service.CreateAsync(GlobalAdmin, 7, CreateRequest(doomedId, "Doomed", QuantityUnit.Single, false, []), default);
+        await f.Service.CreateAsync(GlobalAdmin, 7, CreateRequest(keptId, "Kept", QuantityUnit.Single, false, []), default);
+        var characterCatalog = new CharacterCatalogService<ItemCatalog>(f.Sheets.Sheets, f.Service, f.Store, f.Records, f.Sheets.Content);
+
+        async Task<CharacterCatalogAddResponse> Attach(Guid characterId, Guid definitionId)
+        {
+            var added = await characterCatalog.AddAsync(GlobalAdmin, 7, characterId, new CharacterCatalogAddRequest
+            {
+                RequestId = Guid.NewGuid(), CatalogEntryId = definitionId, Quantity = 1, Attributes = []
+            }, default);
+            return added.Result;
+        }
+
+        var instanceA = await Attach(characterA, doomedId);
+        var instanceB = await Attach(characterB, doomedId);
+        var keptInstance = await Attach(unrelatedCharacter, keptId);
+        var attribute = (await f.Service.UpdateAttributesAsync(GlobalAdmin, 7, SchemaRequest(0, Def(null, "trait", "string")), default)).Data.Definitions.Single();
+        var condition = new CatalogGroupCondition { Operator = "exists", AttributeId = attribute.Id };
+        var group = await f.Groups.UpdateConfigurationAsync(GlobalAdmin, 7, new CatalogGroupsUpdateRequest
+        {
+            ExpectedRevision = 0,
+            Groups =
+            [
+                new() { Title = "Parent", EntryIds = [doomedId, keptId], Condition = condition },
+                new() { Title = "Child", EntryIds = [keptId] }
+            ]
+        }, default);
+        var parent = group.Data.Groups[0];
+        var child = group.Data.Groups[1];
+        await f.Groups.UpdateConfigurationAsync(GlobalAdmin, 7, new CatalogGroupsUpdateRequest
+        {
+            ExpectedRevision = group.ContentRevision,
+            Groups =
+            [
+                new() { Id = parent.Id, Title = parent.Title, EntryIds = [doomedId, keptId], Condition = condition },
+                new() { Id = child.Id, Title = child.Title, ParentId = parent.Id, EntryIds = [keptId] }
+            ]
+        }, default);
+
+        await f.Service.DeleteAsync(GlobalAdmin, 7, doomedId, 1, default);
+
+        Assert.Null(await f.Store.GetAsync(7, doomedId, default));
+        Assert.Null(await f.Sheets.Content.GetAsync<CatalogContent>(ItemCatalog.ContentsCollection, 7, doomedId, default));
+        Assert.DoesNotContain(f.Records.Entries, x => x.CatalogEntryId == doomedId);
+        Assert.DoesNotContain(f.Records.Receipts, x => x.CatalogEntryId == doomedId);
+        Assert.False(f.Sheets.Content.Contains(ItemCatalog.CharacterContentsCollection, 7, instanceA.Entry.Record.Id));
+        Assert.False(f.Sheets.Content.Contains(ItemCatalog.CharacterContentsCollection, 7, instanceB.Entry.Record.Id));
+
+        var remainingConfiguration = f.Sheets.Content.GetData<CatalogGroupConfiguration>(ItemCatalog.GroupsCollection, 7, Guid.Empty);
+        Assert.Equal(parent.Id, remainingConfiguration.Groups[0].Id);
+        Assert.Equal(parent.Title, remainingConfiguration.Groups[0].Title);
+        Assert.Equal(parent.Condition!.Operator, remainingConfiguration.Groups[0].Condition!.Operator);
+        Assert.Equal(attribute.Id, remainingConfiguration.Groups[0].Condition!.AttributeId);
+        Assert.Equal(new[] { keptId }, remainingConfiguration.Groups[0].EntryIds);
+        Assert.Equal(child.Id, remainingConfiguration.Groups[1].Id);
+        Assert.Equal(parent.Id, remainingConfiguration.Groups[1].ParentId);
+        Assert.Equal(new[] { keptId }, remainingConfiguration.Groups[1].EntryIds);
+
+        Assert.NotNull(await f.Store.GetAsync(7, keptId, default));
+        Assert.NotNull(await f.Sheets.Content.GetAsync<CatalogContent>(ItemCatalog.ContentsCollection, 7, keptId, default));
+        Assert.Contains(f.Records.Entries, x => x.Id == keptInstance.Entry.Record.Id);
+        Assert.Contains(f.Records.Receipts, x => x.CatalogEntryId == keptId);
+        Assert.True(f.Sheets.Content.Contains(ItemCatalog.CharacterContentsCollection, 7, keptInstance.Entry.Record.Id));
+    }
+
     private static Fixture<T> Create<T>(SheetServiceTests.Fixture? shared = null) where T : ICatalogType
     {
         var sheets = shared ?? SheetServiceTests.CreateFixture();

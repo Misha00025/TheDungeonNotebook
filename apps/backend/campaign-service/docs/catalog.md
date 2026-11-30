@@ -11,7 +11,7 @@ The item catalog routes are:
 | Method | Path |
 | --- | --- |
 | `GET`, `POST` | `/api/campaigns/{campaignId}/catalog/items` |
-| `GET`, `PUT` | `/api/campaigns/{campaignId}/catalog/items/{entryId}` |
+| `GET`, `PUT`, `DELETE` | `/api/campaigns/{campaignId}/catalog/items/{entryId}` |
 | `GET`, `PUT` | `/api/campaigns/{campaignId}/catalog/items/{entryId}/content` |
 | `GET`, `PUT` | `/api/campaigns/{campaignId}/catalog/items/attributes` |
 | `DELETE` | `/api/campaigns/{campaignId}/catalog/items/attributes/{attributeId}?expectedRevision=...` |
@@ -51,6 +51,8 @@ Creating a shared definition is administrator-only. `POST /catalog/items` and `P
 The definition content is prepared in its scope's Mongo collection before SQL metadata is published. `409 already_published` means the SQL definition exists; `409 content_already_prepared` means content for that resource ID already exists without a confirmed publication. SQL publication uncertainty returns `503 publication_outcome_unknown`; use the same ID to query the definition before deciding what to do. Mongo and SQL do not share a transaction.
 
 Visible definitions can be read by campaign members; hidden definitions are visible only to an administrator or their creator User. Administrators and the creator User may update metadata/content, subject to the existing visibility and ownership checks. A metadata update uses `expectedRevision` from `metadataRevision`; content PUT uses `expectedRevision` from `contentRevision`. Successful conditional writes increment the corresponding revision. Stale writes return `409`.
+
+Definition deletion is available at `DELETE /api/campaigns/{campaignId}/catalog/items/{entryId}?expectedRevision={revision}` and the equivalent skill path. It is admin-only and requires a positive metadata revision. Success is `204`; absent definition is `404`; stale revision is `409`. While holding the definition row lock, deletion removes each attached instance's local content, removes explicit references from group configurations while preserving groups and conditions, removes the shared definition content, and then deletes its instance rows, add receipts, and definition metadata in one SQL transaction. Other definitions and characters are preserved. SQL and MongoDB do not share a transaction; an unconfirmed write outcome returns `503 deletion_outcome_unknown`, and a retry treats already-absent Mongo documents as cleaned.
 
 For content PUT, `description` and the complete `attributes` array are supplied. Omitting an occurrence removes it. An unchanged stored occurrence is allowed even if it is invalid under the current schema; a changed occurrence must be valid under the current schema. Unknown new attribute references return `400`. Public content reads return only occurrences whose `attributeId` remains in the current schema; reads do not mutate Mongo documents.
 
