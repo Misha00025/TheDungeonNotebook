@@ -12,45 +12,11 @@ import CampaignOverview from './workspace/CampaignOverview';
 import CampaignManagement, { campaignManagementRouteElements } from './workspace/CampaignManagement';
 import CharacterSheetSections, { characterSheetSectionRouteElements } from './workspace/CharacterSheetSections';
 import { CatalogRoute, catalogRouteElements } from './workspace/Catalog';
-import World, { WorldCharactersPage, WorldCreatePage } from './workspace/World';
+import { WorldTabbedScreen, worldTabRouteElements } from './workspace/World';
 import CharacterSheet from './workspace/CharacterSheet';
-import type { WorldKind, WorldMaterial, WorldMaterialBody } from './workspace/types';
 import '@tdn/shared/styles/globals.css';
 
 const NotFound: React.FC = () => { const { path } = useWorkspace(); return <section><h2>Страница не найдена</h2><Link to={path('/')}>К кампаниям</Link></section>; };
-const WorldRoute: React.FC = () => {
-  const { groupId = '', kind = '', materialId } = useParams();
-  const { sessionKey } = useWorkspace();
-  const { mode } = useCampaignWorkspace();
-  const location = useLocation();
-  if (!['locations', 'organizations', 'lore'].includes(kind) || materialId === 'new') return <NotFound />;
-  const state = location.state as { worldMaterial?: WorldMaterial; worldBody?: WorldMaterialBody } | null;
-  const candidate = state?.worldMaterial;
-  const initialMaterial = mode === 'gm' && materialId && candidate?.id === materialId && candidate.campaignId === Number(groupId) && candidate.kind === kind ? candidate : undefined;
-  const initialBody = initialMaterial && state?.worldBody ? state.worldBody : undefined;
-  return <World key={`${sessionKey}:${groupId}:${mode}:${kind}:${materialId ?? ''}`} kind={kind as WorldKind} materialId={materialId} initialMaterial={initialMaterial} initialBody={initialBody} />;
-};
-const WorldCreateRoute: React.FC = () => {
-  const { groupId = '', kind = '' } = useParams();
-  const { path, navigate, sessionKey } = useWorkspace();
-  const { mode, permissions, permissionsLoading = false } = useCampaignWorkspace();
-  const location = useLocation();
-  if (!['locations', 'organizations', 'lore'].includes(kind) || mode !== 'gm') return <NotFound />;
-  const campaignId = Number(groupId);
-  const returnState = location.state as { worldReturnTag?: string } | null;
-  const returnTag = typeof returnState?.worldReturnTag === 'string' ? returnState.worldReturnTag : '';
-  const listPath = path(`/${campaignId}/gm/world/${kind}`);
-  const canWrite = permissions.canWrite && !permissionsLoading;
-  return <WorldCreatePage
-    campaignId={campaignId}
-    kind={kind as WorldKind}
-    sessionKey={sessionKey}
-    canWrite={canWrite}
-    permissionsLoading={permissionsLoading}
-    onCancel={() => navigate(listPath, { replace: true, state: { worldReturnTag: returnTag } })}
-    onCreated={material => navigate(listPath, { replace: true, state: { worldReturnTag: returnTag, worldMaterial: material } })}
-  />;
-};
 const ModeEntry: React.FC = () => {
   const { groupId = '' } = useParams();
   const { api, path, sessionKey } = useWorkspace();
@@ -115,22 +81,17 @@ const GuardedRoutes: React.FC = () => {
         <Route index element={<Navigate to="items" replace />} />
         <Route element={<CatalogRoute />} >{catalogRouteElements()}</Route>
       </Route>
-      <Route path="gm/world">
+      <Route path="gm/world" element={<WorldTabbedScreen />}>
         <Route index element={<Navigate to="locations" replace />} />
-        <Route path="characters" element={<WorldCharactersPage />} />
-        <Route path=":kind/new" element={<WorldCreateRoute />} />
-        <Route path=":kind" element={<WorldRoute />} />
-        <Route path=":kind/:materialId" element={<WorldRoute />} />
+        {worldTabRouteElements('gm')}
       </Route>
       <Route path="player/catalog">
         <Route index element={<Navigate to="items" replace />} />
         <Route element={<CatalogRoute />} >{catalogRouteElements()}</Route>
       </Route>
-      <Route path="player/world">
+      <Route path="player/world" element={<WorldTabbedScreen />}>
         <Route index element={<Navigate to="locations" replace />} />
-        <Route path="characters" element={<WorldCharactersPage />} />
-        <Route path=":kind" element={<WorldRoute />} />
-        <Route path=":kind/:materialId" element={<WorldRoute />} />
+        {worldTabRouteElements('player')}
       </Route>
       <Route path="templates" element={<LegacySectionEntry target="templates" />} />
       <Route path="gm/characters" element={<LegacyGmCharactersEntry />} />

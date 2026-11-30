@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useState } from 'react';
-import { useLocation, useParams } from 'react-router-dom';
-import { ActionRow, Button, IconButton, Input, List, NavigationListItem, PageHeader, StatePanel, TabBar, Toolbar } from '@tdn/shared';
+import { Link, Outlet, useLocation, useParams } from 'react-router-dom';
+import { ActionRow, Button, IconButton, Input, List, NavigationListItem, PageHeader, StatePanel, Toolbar } from '@tdn/shared';
 import { useCampaignWorkspace } from './Shell';
 import { useWorkspace } from './Workspace';
 import Characters from './Characters';
@@ -8,15 +8,9 @@ import { useResource } from './hooks';
 import { CampaignApiError } from './api';
 import type { WorldKind, WorldMaterial, WorldMaterialBody } from './types';
 import { CreateWorldMaterialPage, WorldErrorPanel, WorldMaterialDetail } from './WorldManagement';
+import { CampaignTabbedScreen, tabRoutes } from './TabbedScreen';
+import type { CampaignTab } from './TabbedScreen';
 import styles from './World.module.css';
-
-const tabs = [
-  { id: 'lore', label: 'Лор', path: 'lore' },
-  { id: 'locations', label: 'Локации', path: 'locations' },
-  { id: 'organizations', label: 'Организации', path: 'organizations' },
-];
-const getWorldTabs = (_mode: 'gm' | 'player') =>
-  [...tabs, { id: 'characters', label: 'Персонажи', path: 'characters' }];
 
 type WorldRouteState = {
   worldMaterial?: WorldMaterial;
@@ -27,13 +21,19 @@ type WorldRouteState = {
   worldReturnTag?: string;
 };
 
-const World: React.FC<{ kind: WorldKind; materialId?: string; initialMaterial?: WorldMaterial; initialBody?: WorldMaterialBody }> = ({ kind, materialId, initialMaterial, initialBody }) => {
+const worldKinds: WorldKind[] = ['lore', 'locations', 'organizations'];
+
+const WorldNotFound: React.FC = () => {
+  const { path } = useWorkspace();
+  return <section><h2>Страница не найдена</h2><Link to={path('/')}>К кампаниям</Link></section>;
+};
+
+const WorldContent: React.FC<{ kind: WorldKind; materialId?: string; initialMaterial?: WorldMaterial; initialBody?: WorldMaterialBody }> = ({ kind, materialId, initialMaterial, initialBody }) => {
   const { groupId = '' } = useParams();
   const location = useLocation();
   const campaignId = Number(groupId);
-  const { api, path, sessionKey, navigate } = useWorkspace();
+  const { path, sessionKey, navigate } = useWorkspace();
   const { mode, permissions, permissionsLoading = false } = useCampaignWorkspace();
-  const basePath = path(`/${campaignId}/${mode}/world`);
   const scope = `${sessionKey}:${campaignId}:${mode}:${kind}`;
   const canWrite = mode === 'gm' && permissions.canWrite && !permissionsLoading;
   const routeState = location.state as WorldRouteState | null;
@@ -58,10 +58,7 @@ const World: React.FC<{ kind: WorldKind; materialId?: string; initialMaterial?: 
     });
   }, [campaignId, hasEditIntent, kind, materialId, mode, navigate, path, routeState]);
 
-  return <>
-    <PageHeader title="Мир" />
-    <TabBar aria-label="Разделы мира" basePath={basePath} tabs={getWorldTabs(mode)} />
-    {materialId === undefined
+  return materialId === undefined
       ? <WorldList key={`${scope}:list`} campaignId={campaignId} kind={kind} mode={mode} scope={scope} canWrite={canWrite} permissionsLoading={permissionsLoading} initialTag={routeState?.worldReturnTag ?? ''} createdMaterial={routeState?.worldMaterial} />
       : <WorldMaterialDetail
           campaignId={campaignId}
@@ -75,20 +72,29 @@ const World: React.FC<{ kind: WorldKind; materialId?: string; initialMaterial?: 
           initialMaterial={initialMaterial}
           initialBody={initialBody}
           initialEditRequested={initialEditRequested}
-        />}
-  </>;
+        />;
 };
 
-export const WorldCharactersPage: React.FC = () => {
-  const { groupId = '' } = useParams();
-  const { path } = useWorkspace();
+const WorldMaterialRoute: React.FC<{ kind: WorldKind }> = ({ kind }) => {
+  const { groupId = '', materialId } = useParams();
+  const { sessionKey } = useWorkspace();
   const { mode } = useCampaignWorkspace();
-  return <>
-    <PageHeader title="Мир" />
-    <TabBar aria-label="Разделы мира" basePath={path(`/${groupId}/${mode}/world`)} tabs={getWorldTabs(mode)} />
-    <Characters worldTab />
-  </>;
+  const location = useLocation();
+  if (!worldKinds.includes(kind) || materialId === 'new') return <WorldNotFound />;
+  const state = location.state as WorldRouteState | null;
+  const candidate = state?.worldMaterial;
+  const initialMaterial = mode === 'gm'
+    && materialId
+    && candidate?.id === materialId
+    && candidate.campaignId === Number(groupId)
+    && candidate.kind === kind
+    ? candidate
+    : undefined;
+  const initialBody = initialMaterial && state?.worldBody ? state.worldBody : undefined;
+  return <WorldContent key={`${sessionKey}:${groupId}:${mode}:${kind}:${materialId ?? ''}`} kind={kind} materialId={materialId} initialMaterial={initialMaterial} initialBody={initialBody} />;
 };
+
+export const WorldCharactersPage: React.FC = () => <Characters worldTab />;
 
 export const WorldCreatePage: React.FC<{
   campaignId: number;
@@ -99,13 +105,9 @@ export const WorldCreatePage: React.FC<{
   onCancel: () => void;
   onCreated: (material: WorldMaterial, body?: WorldMaterialBody) => void;
 }> = ({ campaignId, kind, sessionKey, canWrite, permissionsLoading, onCancel, onCreated }) => {
-  const { path } = useWorkspace();
   const { mode } = useCampaignWorkspace();
   const scope = `${sessionKey}:${campaignId}:${mode}:${kind}`;
-  return <>
-    <PageHeader title="Мир" subtitle="Создание материала" />
-    <TabBar aria-label="Разделы мира" basePath={path(`/${campaignId}/${mode}/world`)} tabs={getWorldTabs(mode)} />
-    <CreateWorldMaterialPage
+  return <CreateWorldMaterialPage
       key={`${scope}:create`}
       campaignId={campaignId}
       kind={kind}
@@ -114,8 +116,73 @@ export const WorldCreatePage: React.FC<{
       permissionsLoading={permissionsLoading}
       onCancel={onCancel}
       onCreated={onCreated}
-    />
-  </>;
+    />;
+};
+
+const WorldCreateRoute: React.FC<{ kind: WorldKind }> = ({ kind }) => {
+  const { groupId = '' } = useParams();
+  const { path, navigate, sessionKey } = useWorkspace();
+  const { mode, permissions, permissionsLoading = false } = useCampaignWorkspace();
+  const location = useLocation();
+  if (!worldKinds.includes(kind) || mode !== 'gm') return <WorldNotFound />;
+  const campaignId = Number(groupId);
+  const returnState = location.state as WorldRouteState | null;
+  const returnTag = typeof returnState?.worldReturnTag === 'string' ? returnState.worldReturnTag : '';
+  const listPath = path(`/${campaignId}/gm/world/${kind}`);
+  const canWrite = permissions.canWrite && !permissionsLoading;
+  return <WorldCreatePage
+    campaignId={campaignId}
+    kind={kind}
+    sessionKey={sessionKey}
+    canWrite={canWrite}
+    permissionsLoading={permissionsLoading}
+    onCancel={() => navigate(listPath, { replace: true, state: { worldReturnTag: returnTag } })}
+    onCreated={material => navigate(listPath, { replace: true, state: { worldReturnTag: returnTag, worldMaterial: material } })}
+  />;
+};
+
+export const getWorldTabs = (mode: 'gm' | 'player'): CampaignTab[] => [
+  ...worldKinds.map(kind => ({
+    id: kind,
+    label: kind === 'lore' ? 'Лор' : kind === 'locations' ? 'Локации' : 'Организации',
+    path: kind,
+    element: <Outlet />,
+    children: [
+      { path: '', element: <WorldMaterialRoute kind={kind} /> },
+      { path: ':materialId', element: <WorldMaterialRoute kind={kind} /> },
+      ...(mode === 'gm'
+        ? [{ path: 'new', element: <WorldCreateRoute kind={kind} />, headerSubtitle: 'Создание материала' }]
+        : []),
+    ],
+  })),
+  { id: 'characters', label: 'Персонажи', path: 'characters', element: <WorldCharactersPage /> },
+];
+
+export const worldTabRouteElements = (mode: 'gm' | 'player') => tabRoutes(getWorldTabs(mode));
+
+export const WorldTabbedScreen: React.FC = () => {
+  const { groupId = '' } = useParams();
+  const { mode } = useCampaignWorkspace();
+  const { path } = useWorkspace();
+  return <CampaignTabbedScreen
+    renderHeader={(_actions, routeMeta) => <PageHeader title="Мир" subtitle={routeMeta?.headerSubtitle} />}
+    basePath={path(`/${groupId}/${mode}/world`)}
+    ariaLabel="Разделы мира"
+    tabs={getWorldTabs(mode)}
+  />;
+};
+
+const World: React.FC<{ kind: WorldKind; materialId?: string; initialMaterial?: WorldMaterial; initialBody?: WorldMaterialBody }> = props => {
+  const { groupId = '' } = useParams();
+  const { mode } = useCampaignWorkspace();
+  const { path } = useWorkspace();
+  return <CampaignTabbedScreen
+    renderHeader={(_actions, routeMeta) => <PageHeader title="Мир" subtitle={routeMeta?.headerSubtitle} />}
+    basePath={path(`/${groupId}/${mode}/world`)}
+    ariaLabel="Разделы мира"
+    tabs={getWorldTabs(mode)}
+    content={<WorldContent {...props} />}
+  />;
 };
 
 const WorldList: React.FC<{
