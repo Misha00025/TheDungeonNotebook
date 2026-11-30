@@ -12,17 +12,20 @@ export interface TabItem {
 export interface TabBarProps {
   tabs: TabItem[];
   basePath: string;
+  activeTabId?: string;
   orientation?: 'top' | 'bottom';
   'aria-label'?: string;
   hideOnMobile?: boolean;
 }
 
-const TabBar: React.FC<TabBarProps> = ({ tabs, basePath, orientation = 'top', 'aria-label': ariaLabel = 'Разделы', hideOnMobile = false }) => {
+const TabBar: React.FC<TabBarProps> = ({ tabs, basePath, activeTabId, orientation = 'top', 'aria-label': ariaLabel = 'Разделы', hideOnMobile = false }) => {
   const isMobile = useMediaQuery('(max-width: 768px)');
   const location = useLocation();
   const route = (tabPath: string) => `${basePath.replace(/\/+$/, '')}/${tabPath.replace(/^\/+/, '')}` || '/';
 
-  const isActive = (tabPath: string) => {
+  const isActive = (tab: TabItem) => {
+    if (activeTabId !== undefined) return tab.id === activeTabId;
+    const tabPath = tab.path;
     const fullPath = route(tabPath).replace(/\/$/, '');
     return location.pathname === fullPath || location.pathname.endsWith(`/${tabPath}`);
   };
@@ -38,8 +41,8 @@ const TabBar: React.FC<TabBarProps> = ({ tabs, basePath, orientation = 'top', 'a
         <Link
           key={tab.id}
           to={route(tab.path)}
-          aria-current={isActive(tab.path) ? 'page' : undefined}
-          className={`${styles.tabItem}${isActive(tab.path) ? ` ${styles.tabItemActive}` : ''}${orientation === 'bottom' ? ` ${styles.tabItemBottom}` : ''}`}
+          aria-current={isActive(tab) ? 'page' : undefined}
+          className={`${styles.tabItem}${isActive(tab) ? ` ${styles.tabItemActive}` : ''}${orientation === 'bottom' ? ` ${styles.tabItemBottom}` : ''}`}
         >
           {tab.label}
         </Link>

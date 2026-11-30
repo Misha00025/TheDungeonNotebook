@@ -16,7 +16,7 @@ import CharacterSheetSections from './workspace/CharacterSheetSections';
 import Templates from './workspace/Templates';
 import Formulas from './workspace/Formulas';
 import Views from './workspace/Views';
-import Catalog from './workspace/Catalog';
+import { CatalogRoute, catalogRouteElements } from './workspace/Catalog';
 import World, { WorldCharactersPage, WorldCreatePage } from './workspace/World';
 import LegacyExportDiscovery from './workspace/LegacyExportDiscovery';
 import CharacterSheet from './workspace/CharacterSheet';
@@ -121,8 +121,7 @@ const GuardedRoutes: React.FC = () => {
       <Route path="gm/views" element={<LegacyCharacterSheetSection section="views" />} />
       <Route path="gm/catalog">
         <Route index element={<Navigate to="items" replace />} />
-        <Route path="items" element={<Catalog key="items" kind="Item" />} />
-        <Route path="skills" element={<Catalog key="skills" kind="Skill" />} />
+        <Route element={<CatalogRoute />} >{catalogRouteElements()}</Route>
       </Route>
       <Route path="gm/world">
         <Route index element={<Navigate to="locations" replace />} />
@@ -133,8 +132,7 @@ const GuardedRoutes: React.FC = () => {
       </Route>
       <Route path="player/catalog">
         <Route index element={<Navigate to="items" replace />} />
-        <Route path="items" element={<Catalog key="items" kind="Item" />} />
-        <Route path="skills" element={<Catalog key="skills" kind="Skill" />} />
+        <Route element={<CatalogRoute />} >{catalogRouteElements()}</Route>
       </Route>
       <Route path="player/world">
         <Route index element={<Navigate to="locations" replace />} />

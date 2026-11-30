@@ -12,10 +12,11 @@ import CatalogSections from './CatalogSections';
 import { buildCatalogBrowseModel } from './catalogBrowseModel';
 import type { CatalogMembershipResult } from './catalogBrowseModel';
 import type { CatalogAttributeSchemaEnvelope, CatalogContentEnvelope, CatalogGroupConfigurationEnvelope, CatalogGroupSummary, CatalogKind, CatalogMetadata } from './catalogTypes';
+import type { DefinitionDialogState } from './CatalogDialogState';
+import { useCatalogCreateDialog } from './CatalogCreate';
 
 export { CatalogAttributeValuesEditor };
 
-type DefinitionDialogState = { entryId?: string; initialKind: CatalogKind; initialMode?: 'view' | 'edit' };
 type SearchExpansion = { scope: string; searching: boolean; previousKeys: Set<string> };
 const emptyGroups: CatalogGroupSummary[] = [];
 
@@ -37,11 +38,14 @@ const CatalogBrowser: React.FC<CatalogBrowserProps> = ({ campaignId, kind, audie
   const browseScope = `${identity}:${kind}`;
   const canManage = audience === 'gm' && !permissionsPending && canManageProp;
   const canKeepManagementDialogs = audience === 'gm' && (permissionsPending || canManage) && !onSelectEntry;
+  const createDialog = useCatalogCreateDialog();
 
   const [search, setSearch] = useState('');
   const [expanded, setExpanded] = useState<{ scope: string; keys: Set<string> }>({ scope: browseScope, keys: new Set() });
   const searchExpansion = useRef<SearchExpansion>({ scope: browseScope, searching: false, previousKeys: new Set() });
-  const [definitionDialog, setDefinitionDialog] = useState<DefinitionDialogState>();
+  const [localDefinitionDialog, setLocalDefinitionDialog] = useState<DefinitionDialogState>();
+  const definitionDialog = createDialog ? createDialog.dialog : localDefinitionDialog;
+  const setDefinitionDialog = createDialog ? createDialog.setDialog : setLocalDefinitionDialog;
   const [attributesOpen, setAttributesOpen] = useState(false);
   const [groupsOpen, setGroupsOpen] = useState(false);
   const [previewVersions, setPreviewVersions] = useState<Record<string, number>>({});
@@ -138,11 +142,6 @@ const CatalogBrowser: React.FC<CatalogBrowserProps> = ({ campaignId, kind, audie
   const editEntry = (entry: CatalogMetadata) => setDefinitionDialog({ entryId: entry.id, initialKind: entry.kind, initialMode: 'edit' });
   const canEditEntry = (entry: CatalogMetadata) => !onSelectEntry && !permissionsPending
     && (canManage || entry.creatorUserId !== null && entry.creatorUserId === Number(auth.userId));
-  const startCreate = () => {
-    if (!canManage) return;
-    setDefinitionDialog({ initialKind: kind });
-  };
-
   const acceptSavedMetadata = (saved: CatalogMetadata, content?: CatalogContentEnvelope) => {
     const previewKey = `${schemaRevision}:${saved.id}`;
     if (content) previewPromises.set(previewKey, Promise.resolve(content));
@@ -185,7 +184,6 @@ const CatalogBrowser: React.FC<CatalogBrowserProps> = ({ campaignId, kind, audie
       <ActionRow style={{ gap: '0.5rem' }}>
         <IconButton icon={allSectionsOpen ? 'collapse-all' : 'expand-all'} size="small" variant="secondary" title={allSectionsOpen ? 'Свернуть всё' : 'Развернуть всё'} ariaLabel={allSectionsOpen ? 'Свернуть всё' : 'Развернуть всё'} disabled={!model?.sectionKeys.length} onClick={toggleAll} />
         {canManage && <>
-          <Button type="button" size="small" onClick={startCreate}>{kind === 'Item' ? 'Создать предмет' : 'Создать навык'}</Button>
           <IconButton icon="edit" size="small" variant="secondary" title="Атрибуты каталога" ariaLabel="Атрибуты каталога" onClick={() => setAttributesOpen(true)} />
           <IconButton icon="sort" size="small" variant="secondary" title="Группы каталога" ariaLabel="Группы каталога" onClick={() => setGroupsOpen(true)} />
         </>}
