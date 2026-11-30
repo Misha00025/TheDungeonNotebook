@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { ActionRow, Badge, Button, FieldSet, IconButton, Input, LinkButton, List, Notification, PageHeader, Select, StatePanel, TabBar, Textarea } from '@tdn/shared';
+import { ActionRow, Badge, Button, FieldSet, IconButton, Input, LinkButton, List, Notification, PageHeader, Select, StatePanel, Textarea } from '@tdn/shared';
 import type { NotificationKind } from '@tdn/shared';
 import { useWorkspace, useDirtyDraft } from './Workspace';
 import { useOptionalCampaignWorkspace } from './Shell';
@@ -23,6 +23,8 @@ import { CharacterCatalogScope } from './CharacterCatalogContext';
 import CharacterCatalogPanel from './CharacterCatalogPanel';
 import { PresentationCatalogProvider } from './PresentationCatalog';
 import { PlayerCharacterChooser, playerSelectionKey, useConfirmedPlayerCharacterSelection } from './PlayerCharacterChooser';
+import { CampaignTabbedScreen } from './TabbedScreen';
+import type { CampaignTabItem, CampaignTabGroup } from './TabbedScreen';
 
 const importanceLabel: Record<string, string> = { Background: 'Фоновый', Secondary: 'Второстепенный', Key: 'Ключевой' };
 type MetadataDraft = { name: string; importance: CharacterMetadata['importance'] };
@@ -245,6 +247,16 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
     return () => notify(characterId, { dirty: false, busy: false });
   }, [variant, characterId, onCardStateChange]);
   const pageBase = path(`/${campaignId}/${mode}/characters/${encodeURIComponent(characterId)}`);
+  const pageTabs: CampaignTabItem[] = pages.map(page => ({ id: page.key, label: page.title, path: page.key }));
+  const toolTabs: CampaignTabItem[] = [
+    { id: 'all-stats', label: 'Все характеристики', path: 'all-stats' },
+    { id: 'inventory', label: 'Инвентарь', path: 'inventory' },
+    { id: 'skills', label: 'Навыки', path: 'skills' },
+  ];
+  const characterTabGroups: CampaignTabGroup[] = [
+    { ariaLabel: 'Страницы персонажа', tabs: pageTabs },
+    ...(mode === 'gm' ? [{ ariaLabel: 'Инструменты мастера', tabs: toolTabs, wrapperClassName: characterStyles.toolTabs }] : []),
+  ];
   const routeDirty = contentDirty || metadataDirty;
   const canManageViews = Boolean(campaignWorkspace?.permissions.canWrite && !campaignWorkspace.permissionsLoading);
   canWriteRef.current = canWrite;
@@ -754,48 +766,58 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
     <Textarea variant="multiline" aria-label="Описание" autoFocus value={descriptionDraft} disabled={descriptionControlsDisabled} onChange={event => { setWriteStatus(''); setDescriptionDraft(event.target.value); }} onKeyDown={handleDescriptionEscape} />
     <ActionRow><IconButton icon="check" title="Сохранить описание" ariaLabel="Сохранить описание" size="small" variant="secondary" disabled={descriptionDraft === sheet.description || descriptionControlsDisabled} busy={contentBusy} onClick={saveDescription} /><IconButton icon="close" title="Отменить изменения описания" ariaLabel="Отменить изменения описания" size="small" variant="secondary" disabled={contentBusy || computedReadBusy} onClick={cancelDescription} /></ActionRow>
   </List> : readAllowed && !sheetInaccessible && sheet && (sheet.description || canWrite) ? <List layout="vertical" gap="small" stretch className={characterStyles.description}><List layout="horizontal" gap="small">{sheet.description && <span className={characterStyles.descriptionText}>{sheet.description}</span>}{canWrite && <IconButton icon="edit" title="Изменить описание" ariaLabel="Изменить описание" size="small" variant="secondary" disabled={descriptionControlsDisabled} onClick={() => { setDescriptionDraft(sheet.description); setWriteStatus(''); }} />}</List></List> : undefined;
-  const identityActions = <ActionRow justify="end">
+  const identityActionItems = <>
     {mode === 'player' && <PlayerCharacterChooser campaignId={campaignId} characterId={characterId} onChoose={choosePlayerCharacter} availableCharacters={playerScreen?.availableCharacters ?? []} />}
     {currentPermissions && !currentPermissions.canWrite && <Badge>Только чтение</Badge>}
     {metadataDraft === undefined && metadataReadAllowed && canWrite && <IconButton icon="edit" title="Изменить сведения персонажа" ariaLabel="Изменить сведения персонажа" size="small" variant="secondary" disabled={metadataControlsDisabled} onClick={ensureMetadataDraft} />}
     {metadataDraft !== undefined && <><IconButton icon="check" title="Сохранить сведения персонажа" ariaLabel="Сохранить сведения персонажа" size="small" variant="secondary" disabled={!metadataDirty || metadataControlsDisabled} busy={metadataMutation.busy} onClick={() => void saveMetadata()} /><IconButton icon="close" title="Отменить изменения сведений персонажа" ariaLabel="Отменить изменения сведений персонажа" size="small" variant="secondary" disabled={metadataMutation.busy} onClick={cancelMetadata} /></>}
-  </ActionRow>;
-  const characterIdentity = headerViewKey
-    ? <PresentationSurfaceFrame surface="header" title={identityTitle} titleAside={identityAside} description={identityDescription} actions={identityActions} headingLevel={2}>
+  </>;
+  const renderCharacterHeader = (actions: React.ReactNode) => {
+    const identityActions = <ActionRow justify="end">{identityActionItems}{actions}</ActionRow>;
+    const identity = headerViewKey
+      ? <PresentationSurfaceFrame surface="header" title={identityTitle} titleAside={identityAside} description={identityDescription} actions={identityActions} headingLevel={2}>
         {readAllowed && presentationSheet && !sheetInaccessible && <CharacterPresentation campaignId={campaignId} characterId={characterId} pageKey={surfaceContextKeys.header} surface="header" sheet={presentationSheet} conditionSheet={sheet} refreshKey={presentationRefreshKey} resolvedPresentation={playerScreen?.resolvedPresentations[surfaceContextKeys.header]} onRetryResolved={playerScreenMode ? () => void refreshAll() : undefined} renderValue={editorAllowed ? renderValue : undefined} onVisibleFieldsChange={onHeaderVisibleFieldsChange} />}
       </PresentationSurfaceFrame>
-    : <PageHeader title={identityTitle} headingLevel={2} titleAside={identityAside} subtitle={identityDescription} actions={identityActions} />;
+      : <PageHeader title={identityTitle} headingLevel={2} titleAside={identityAside} subtitle={identityDescription} actions={identityActions} />;
+    return <>
+      {identity}
+      {presentationUnavailable && <ApiError error={presentationError ?? presentationResource.error} onRetry={() => { if (playerScreenMode) void refreshAll(); else presentationResource.reload(); setPresentationError(undefined); }} />}
+    </>;
+  };
   const openCurrentPage = () => { if (pages[0]) goToPage(pages[0].key); };
   const baseEntryWithDraft = Boolean(!gmStatsPage && !gmCatalogPage && !pageKey && pages[0] && (routeDirty || hasUnconfirmedDrafts()));
   const displayedPageKey = pageKey ?? (baseEntryWithDraft ? pages[0]?.key : undefined);
   const visiblePage = Boolean(displayedPageKey && pages.some(page => page.key === displayedPageKey));
-    const shellBusy = (!gmStatsPage && !gmCatalogPage && presentationPending) || snapshotBusy || computedReadBusy || (permissionResource.loading && !permissionSnapshot);
+  const shellBusy = (!gmStatsPage && !gmCatalogPage && presentationPending) || snapshotBusy || computedReadBusy || (permissionResource.loading && !permissionSnapshot);
+  const activePageContent = <>
+    {gmCatalogPage && catalogCanRead && <CharacterCatalogScope kind={pageKey === 'inventory' ? 'Item' : 'Skill'}><CharacterCatalogPanel kind={pageKey === 'inventory' ? 'Item' : 'Skill'} canPublishDefinition={canManageViews} audience="gm" characterName={metadata.name} definitionPermissionsPending={campaignWorkspace?.permissionsLoading ?? false} onDefinitionForbidden={() => campaignWorkspace?.reloadPermissions()} /></CharacterCatalogScope>}
+    {gmCatalogPage && Boolean(sheetResource.error) && <ApiError error={sheetResource.error} onRetry={sheetResource.reload} />}
+    {gmCatalogPage && !sheet && !sheetResource.error && <StatePanel kind="loading">Загрузка характеристик…</StatePanel>}
+    {baseEntryWithDraft && pages.length > 0 && <div className={characterStyles.pageConflict}><Notification kind="info" eventKey={`${scope}:base-entry`}>Черновые значения сохранены. Сейчас показана первая доступная страница без смены адреса.</Notification><Button variant="secondary" type="button" onClick={() => goToPage(pages[0].key)}>Открыть страницу «{pages[0].title}»</Button></div>}
+    {!gmServicePage && !presentationUnavailable && pages.length === 0 && <StatePanel kind="empty" title="Страницы кампании">Для кампании ещё не настроены страницы.{canManageViews && <LinkButton to={path(`/${campaignId}/gm/views`)}>Настроить страницы</LinkButton>}</StatePanel>}
+    {!gmServicePage && !presentationUnavailable && pageRefreshConflict && <div className={characterStyles.pageConflict}><Notification kind="warning" eventKey={`${scope}:${pageKey ?? ''}`}>Текущая страница больше не назначена. Неподтверждённые значения сохранены ниже.</Notification>{pages.length > 0 && <Button type="button" onClick={openCurrentPage}>Перейти к доступной странице «{pages[0].title}»</Button>}</div>}
+    {serverSheetSnapshot ? <div className={characterStyles.pageConflict}><Notification kind="warning" eventKey={String(serverSheetSnapshot.contentRevision)}>Лист изменился на сервере. Черновые значения сохранены и не отправлены.</Notification><ActionRow><Button type="button" onClick={useServerSheetAsBase}>Использовать актуальную ревизию</Button><Button variant="secondary" type="button" onClick={loadServerSheet}>Загрузить серверную версию</Button></ActionRow></div> : null}
+    {serverMetadataSnapshot ? <div className={characterStyles.pageConflict}><Notification kind="warning" eventKey={String(serverMetadataSnapshot.metadataRevision)}>Метаданные персонажа изменились на сервере.</Notification><ActionRow><Button type="button" onClick={useServerMetadataAsBase}>Использовать актуальную ревизию</Button><Button variant="secondary" type="button" onClick={loadServerMetadata}>Загрузить серверную версию</Button></ActionRow></div> : null}
+    {(sheetBlocked || metadataBlocked) && !serverSheetSnapshot && !serverMetadataSnapshot && <div className={characterStyles.pageConflict}><Notification kind="warning" eventKey={`${sheetBlocked}:${metadataBlocked}`}>Проверяем результат сохранения. Повторная запись автоматически не выполняется.</Notification><Button variant="secondary" type="button" disabled={snapshotBusy} onClick={retrySnapshot}>Проверить данные и права</Button></div>}
+    {Boolean(snapshotError) && <ApiError error={snapshotError} onRetry={retrySnapshot} />}
+    {Boolean(computedReadError) && <><ApiError error={computedReadError} /><Button variant="secondary" type="button" disabled={computedReadBusy || contentBusy || snapshotBusy} onClick={() => void refreshComputedSheet()}>Повторить обновление расчётов</Button></>}
+    {gmStatsPage && readAllowed && presentationSheet && <CharacterStatsTable sheet={presentationSheet} renderValue={editorAllowed ? renderValue : undefined} onVisibleFieldsChange={onPageVisibleFieldsChange} />}
+    {pageNavigable && visiblePage && !pageRefreshConflict && presentationSheet && <CharacterPresentation campaignId={campaignId} characterId={characterId} pageKey={displayedPageKey!} surface="page" sheet={presentationSheet} conditionSheet={sheet} refreshKey={presentationRefreshKey} resolvedPresentation={playerScreen?.resolvedPresentations[displayedPageKey!]} onRetryResolved={playerScreenMode ? () => void refreshAll() : undefined} renderValue={editorAllowed ? renderValue : undefined} onVisibleFieldsChange={onPageVisibleFieldsChange} />}
+    {Boolean(writeError) && <ApiError error={writeError} onRetry={() => void refreshAll()} />}{Boolean(metadataError) && <ApiError error={metadataError} onRetry={() => void refreshAll()} />}
+    {writeStatus && <Notification kind={writeStatusKind} eventKey={writeStatusEvent}>{writeStatus}</Notification>}
+  </>;
   return withCatalogs(<section className={characterStyles.sheetSection} aria-busy={shellBusy}>
-       {!(gmCatalogPage ? catalogCanRead : readAllowed) ? <div className={characterStyles.accessState}>
-      {Boolean(permissionError || snapshotError) ? <><ApiError error={permissionError ?? snapshotError} onRetry={() => void refreshAll()} /><Button variant="secondary" type="button" onClick={() => void refreshAll()}>Проверить доступ и данные</Button></> : <Notification kind="warning" eventKey={`${scope}:permission`}>Доступ к актуальным данным персонажа не подтверждён.</Notification>}
-      {Boolean(writeError) && <ApiError error={writeError} onRetry={() => void refreshAll()} />}{Boolean(metadataError) && <ApiError error={metadataError} onRetry={() => void refreshAll()} />}
-     </div> : <List layout="vertical" stretch>
-       {characterIdentity}
-        {presentationUnavailable && <ApiError error={presentationError ?? presentationResource.error} onRetry={() => { if (playerScreenMode) void refreshAll(); else presentationResource.reload(); setPresentationError(undefined); }} />}
-       <div className={characterStyles.tabNavigation}>
-        <TabBar basePath={pageBase} aria-label="Страницы персонажа" tabs={pages.map(page => ({ id: page.key, label: page.title, path: page.key }))} />
-         {mode === 'gm' && <div className={characterStyles.toolTabs}><TabBar basePath={pageBase} aria-label="Инструменты мастера" tabs={[{ id: 'all-stats', label: 'Все характеристики', path: 'all-stats' }, { id: 'inventory', label: 'Инвентарь', path: 'inventory' }, { id: 'skills', label: 'Навыки', path: 'skills' }]} /></div>}
-       </div>
-        {gmCatalogPage && catalogCanRead && <CharacterCatalogScope kind={pageKey === 'inventory' ? 'Item' : 'Skill'}><CharacterCatalogPanel kind={pageKey === 'inventory' ? 'Item' : 'Skill'} canPublishDefinition={canManageViews} audience="gm" characterName={metadata.name} definitionPermissionsPending={campaignWorkspace?.permissionsLoading ?? false} onDefinitionForbidden={() => campaignWorkspace?.reloadPermissions()} /></CharacterCatalogScope>}
-        {gmCatalogPage && Boolean(sheetResource.error) && <ApiError error={sheetResource.error} onRetry={sheetResource.reload} />}
-        {gmCatalogPage && !sheet && !sheetResource.error && <StatePanel kind="loading">Загрузка характеристик…</StatePanel>}
-      {baseEntryWithDraft && pages.length > 0 && <div className={characterStyles.pageConflict}><Notification kind="info" eventKey={`${scope}:base-entry`}>Черновые значения сохранены. Сейчас показана первая доступная страница без смены адреса.</Notification><Button variant="secondary" type="button" onClick={() => goToPage(pages[0].key)}>Открыть страницу «{pages[0].title}»</Button></div>}
-       {!gmServicePage && !presentationUnavailable && pages.length === 0 && <StatePanel kind="empty" title="Страницы кампании">Для кампании ещё не настроены страницы.{canManageViews && <LinkButton to={path(`/${campaignId}/gm/views`)}>Настроить страницы</LinkButton>}</StatePanel>}
-       {!gmServicePage && !presentationUnavailable && pageRefreshConflict && <div className={characterStyles.pageConflict}><Notification kind="warning" eventKey={`${scope}:${pageKey ?? ''}`}>Текущая страница больше не назначена. Неподтверждённые значения сохранены ниже.</Notification>{pages.length > 0 && <Button type="button" onClick={openCurrentPage}>Перейти к доступной странице «{pages[0].title}»</Button>}</div>}
-      {serverSheetSnapshot ? <div className={characterStyles.pageConflict}><Notification kind="warning" eventKey={String(serverSheetSnapshot.contentRevision)}>Лист изменился на сервере. Черновые значения сохранены и не отправлены.</Notification><ActionRow><Button type="button" onClick={useServerSheetAsBase}>Использовать актуальную ревизию</Button><Button variant="secondary" type="button" onClick={loadServerSheet}>Загрузить серверную версию</Button></ActionRow></div> : null}
-      {serverMetadataSnapshot ? <div className={characterStyles.pageConflict}><Notification kind="warning" eventKey={String(serverMetadataSnapshot.metadataRevision)}>Метаданные персонажа изменились на сервере.</Notification><ActionRow><Button type="button" onClick={useServerMetadataAsBase}>Использовать актуальную ревизию</Button><Button variant="secondary" type="button" onClick={loadServerMetadata}>Загрузить серверную версию</Button></ActionRow></div> : null}
-      {(sheetBlocked || metadataBlocked) && !serverSheetSnapshot && !serverMetadataSnapshot && <div className={characterStyles.pageConflict}><Notification kind="warning" eventKey={`${sheetBlocked}:${metadataBlocked}`}>Проверяем результат сохранения. Повторная запись автоматически не выполняется.</Notification><Button variant="secondary" type="button" disabled={snapshotBusy} onClick={retrySnapshot}>Проверить данные и права</Button></div>}
-      {Boolean(snapshotError) && <ApiError error={snapshotError} onRetry={retrySnapshot} />}
-      {Boolean(computedReadError) && <><ApiError error={computedReadError} /><Button variant="secondary" type="button" disabled={computedReadBusy || contentBusy || snapshotBusy} onClick={() => void refreshComputedSheet()}>Повторить обновление расчётов</Button></>}
-        {gmStatsPage && readAllowed && presentationSheet && <CharacterStatsTable sheet={presentationSheet} renderValue={editorAllowed ? renderValue : undefined} onVisibleFieldsChange={onPageVisibleFieldsChange} />}
-        {pageNavigable && visiblePage && !pageRefreshConflict && presentationSheet && <CharacterPresentation campaignId={campaignId} characterId={characterId} pageKey={displayedPageKey!} surface="page" sheet={presentationSheet} conditionSheet={sheet} refreshKey={presentationRefreshKey} resolvedPresentation={playerScreen?.resolvedPresentations[displayedPageKey!]} onRetryResolved={playerScreenMode ? () => void refreshAll() : undefined} renderValue={editorAllowed ? renderValue : undefined} onVisibleFieldsChange={onPageVisibleFieldsChange} />}
-      {Boolean(writeError) && <ApiError error={writeError} onRetry={() => void refreshAll()} />}{Boolean(metadataError) && <ApiError error={metadataError} onRetry={() => void refreshAll()} />}
-      {writeStatus && <Notification kind={writeStatusKind} eventKey={writeStatusEvent}>{writeStatus}</Notification>}
+    {!(gmCatalogPage ? catalogCanRead : readAllowed) ? <div className={characterStyles.accessState}>
+       {Boolean(permissionError || snapshotError) ? <><ApiError error={permissionError ?? snapshotError} onRetry={() => void refreshAll()} /><Button variant="secondary" type="button" onClick={() => void refreshAll()}>Проверить доступ и данные</Button></> : <Notification kind="warning" eventKey={`${scope}:permission`}>Доступ к актуальным данным персонажа не подтверждён.</Notification>}
+       {Boolean(writeError) && <ApiError error={writeError} onRetry={() => void refreshAll()} />}{Boolean(metadataError) && <ApiError error={metadataError} onRetry={() => void refreshAll()} />}
+      </div> : <List layout="vertical" stretch>
+      <CampaignTabbedScreen
+        renderHeader={renderCharacterHeader}
+        basePath={pageBase}
+        containerClassName={characterStyles.tabNavigation}
+        tabGroups={characterTabGroups}
+        content={activePageContent}
+      />
     </List>}
     {loadedRecovery.length > 0 && <section className={characterStyles.recoveryTray} aria-label="Неподтверждённые значения"><h2>Неподтверждённые значения</h2>{loadedRecovery}</section>}
   </section>);

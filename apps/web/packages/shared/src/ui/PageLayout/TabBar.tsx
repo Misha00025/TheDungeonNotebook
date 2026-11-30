@@ -12,7 +12,7 @@ export interface TabItem {
 export interface TabBarProps {
   tabs: TabItem[];
   basePath: string;
-  activeTabId?: string;
+  activeTabId?: string | null;
   orientation?: 'top' | 'bottom';
   'aria-label'?: string;
   hideOnMobile?: boolean;

@@ -3,7 +3,20 @@ import { matchRoutes, Outlet, Route, useLocation } from 'react-router-dom';
 import type { ComponentType, PropsWithChildren, ReactElement, ReactNode } from 'react';
 import type { RouteObject } from 'react-router-dom';
 import { TabBar } from '@tdn/shared';
-import type { TabItem } from '@tdn/shared';
+
+export type CampaignTabItem = {
+  id: string;
+  label: string;
+  path: string;
+  actions?: ReactNode;
+  scope?: ComponentType<PropsWithChildren>;
+};
+
+export type CampaignTabGroup = {
+  ariaLabel: string;
+  tabs: CampaignTabItem[];
+  wrapperClassName?: string;
+};
 
 export type CampaignRoute = {
   path?: string;
@@ -13,10 +26,7 @@ export type CampaignRoute = {
   headerSubtitle?: ReactNode;
 };
 
-export type CampaignTab = TabItem & CampaignRoute & {
-  actions?: ReactNode;
-  scope?: ComponentType<PropsWithChildren>;
-};
+export type CampaignTab = CampaignTabItem & CampaignRoute;
 
 type CampaignRouteTree = { routes: RouteObject[]; metadata: Map<string, { headerSubtitle?: ReactNode }> };
 
@@ -65,19 +75,34 @@ export const tabRoutes = (tabs: CampaignTab[]) => tabs.map(tab => {
 
 export const CampaignTabbedScreen: React.FC<{
   renderHeader: (actions: ReactNode, routeMeta?: { headerSubtitle?: ReactNode }) => ReactNode;
-  ariaLabel: string;
+  ariaLabel?: string;
   basePath: string;
-  tabs: CampaignTab[];
+  tabs?: CampaignTab[];
+  tabGroups?: CampaignTabGroup[];
   content?: ReactNode;
-}> = ({ renderHeader, ariaLabel, basePath, tabs, content = <Outlet /> }) => {
+  containerClassName?: string;
+}> = ({ renderHeader, ariaLabel = 'Разделы', basePath, tabs = [], tabGroups, content = <Outlet />, containerClassName }) => {
   const location = useLocation();
   const normalizedBasePath = basePath.replace(/\/+$/, '') || '/';
+  const groups = tabGroups ?? [{ ariaLabel, tabs }];
   const routeTree = buildRouteTree(tabs);
   const matchingRoutes: RouteObject[] = [{ path: normalizedBasePath, children: routeTree.routes }];
   const matchedRoutes = matchRoutes(matchingRoutes, location);
-  const activeTab = matchedRoutes
+  const routeActiveTab = matchedRoutes
     ?.map(match => tabs.find(tab => tab.id === match.route.id))
     .find(tab => tab !== undefined);
+  const activeGroupTabs = tabGroups
+    ? groups.map((group, groupIndex) => {
+      const children: RouteObject[] = group.tabs.map(tab => tab.path === ''
+        ? { id: `${groupIndex}:${tab.id}`, index: true }
+        : { id: `${groupIndex}:${tab.id}`, path: tab.path.replace(/^\/+/, '') });
+      const groupMatchRoutes: RouteObject[] = [{ path: normalizedBasePath, children }];
+      const groupMatches = matchRoutes(groupMatchRoutes, location);
+      const activeId = groupMatches?.[groupMatches.length - 1]?.route.id;
+      return group.tabs.find(tab => tab.id === activeId?.slice(`${groupIndex}:`.length));
+    })
+    : [routeActiveTab];
+  const activeTab = tabGroups ? activeGroupTabs.find(tab => tab !== undefined) : routeActiveTab;
   let routeMeta: { headerSubtitle?: ReactNode } | undefined;
   if (matchedRoutes) {
     for (let index = matchedRoutes.length - 1; index >= 0; index -= 1) {
@@ -88,9 +113,19 @@ export const CampaignTabbedScreen: React.FC<{
       }
     }
   }
+  const tabBars = groups.map((group, index) => {
+    const activeGroupTab = activeGroupTabs[index];
+    const bar = <TabBar key={group.ariaLabel} aria-label={group.ariaLabel} basePath={basePath} tabs={group.tabs} activeTabId={activeGroupTab?.id ?? null} />;
+    return group.wrapperClassName
+      ? <div key={`wrapper:${group.ariaLabel}`} className={group.wrapperClassName}>{bar}</div>
+      : bar;
+  });
+  const groupedTabBars = containerClassName
+    ? <div className={containerClassName}>{tabBars}</div>
+    : <>{tabBars}</>;
   const screen = <>
     {renderHeader(activeTab?.actions, routeMeta)}
-    <TabBar aria-label={ariaLabel} basePath={basePath} tabs={tabs} activeTabId={activeTab?.id} />
+    {groupedTabBars}
     {content}
   </>;
   const Scope = activeTab?.scope;
