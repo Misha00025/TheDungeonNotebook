@@ -99,20 +99,27 @@ const NodeContent: React.FC<{ node: PresentationNode; sheet?: ComputedSheet; con
   } else if (params?.type === 'composite') {
     const primary = params.primary && params.primary.kind === 'Base' && params.parts.some(part => 'source' in part && part.source.kind === 'Base' && part.source.fieldId === params.primary?.fieldId) ? params.primary : null;
     const primaryResult = primary ? resolveField(sheet, primary) : undefined;
-    const primaryPartIndex = primary ? params.parts.findIndex(part => 'source' in part && part.source.kind === 'Base' && part.source.fieldId === primary.fieldId) : -1;
-    const renderEditable = Boolean(primary && primaryResult?.status === 'value' && renderValue && primaryPartIndex >= 0);
-    const partsContent = params.parts.map((part, index) => {
+     const primaryPartIndex = primary ? params.parts.findIndex(part => 'source' in part && part.source.kind === 'Base' && part.source.fieldId === primary.fieldId) : -1;
+     const renderEditable = Boolean(primary && primaryResult?.status === 'value' && renderValue && primaryPartIndex >= 0);
+     let primaryEditor: React.ReactNode = undefined;
+     const partsContent = params.parts.map((part, index) => {
          const value = valueForPart(part, sheet, sample);
          if ('text' in part) return <React.Fragment key={`text-${index}`}>{part.text}</React.Fragment>;
-         const displayed = <span className={value.error ? styles.diagnostic : styles.compositeValue}>{value.text !== undefined ? <>{value.text}{sample && <span className={styles.sampleMark}>Образец</span>}</> : sample ? <span className={styles.placeholder}>Выберите характеристику</span> : value.error}</span>;
-         if (renderEditable && !sample && index === primaryPartIndex && primary && primaryResult?.status === 'value') {
-            return <React.Fragment key={`source-${index}`}>{renderValue!(primary, primaryResult.label, displayed, part.signed && !String(primaryResult.value).startsWith('-') && !String(primaryResult.value).startsWith('+') ? '+' : '')}</React.Fragment>;
-         }
-         return <React.Fragment key={`source-${index}`}>{displayed}</React.Fragment>;
-       });
-     const formattedParts = renderEditable && primaryResult?.status === 'value' && primaryResult.valueType === 'String'
-       ? <div className={`${styles.compositeParts} ${styles.compositeStringParts}`}>{partsContent}</div>
-       : <span className={styles.compositeParts}>{partsContent}</span>;
+          const displayed = <span className={value.error ? styles.diagnostic : styles.compositeValue}>{value.text !== undefined ? <>{value.text}{sample && <span className={styles.sampleMark}>Образец</span>}</> : sample ? <span className={styles.placeholder}>Выберите характеристику</span> : value.error}</span>;
+          if (renderEditable && !sample && index === primaryPartIndex && primary && primaryResult?.status === 'value') {
+             primaryEditor = renderValue!(primary, primaryResult.label, displayed, part.signed && !String(primaryResult.value).startsWith('-') && !String(primaryResult.value).startsWith('+') ? '+' : '');
+             return <React.Fragment key={`source-${index}`}>{primaryEditor ?? displayed}</React.Fragment>;
+          }
+          return <React.Fragment key={`source-${index}`}>{displayed}</React.Fragment>;
+        });
+      const hasPrimaryEditor = primaryEditor !== undefined && primaryEditor !== null;
+      const formattedParts = renderEditable && hasPrimaryEditor && primaryResult?.status === 'value' && primaryResult.valueType !== 'Boolean'
+        ? <div className={`${styles.compositeParts} ${styles.compositeEditableParts}`}>
+            {primaryPartIndex > 0 && <span className={styles.compositeAdjacentParts}>{partsContent.slice(0, primaryPartIndex)}</span>}
+            <div className={styles.compositePrimary}>{primaryEditor}</div>
+            {primaryPartIndex < partsContent.length - 1 && <span className={styles.compositeAdjacentParts}>{partsContent.slice(primaryPartIndex + 1)}</span>}
+          </div>
+        : <span className={styles.compositeParts}>{partsContent}</span>;
      content = <div className={styles.composite}>
        {formattedParts}
      </div>;
@@ -129,9 +136,13 @@ const NodeContent: React.FC<{ node: PresentationNode; sheet?: ComputedSheet; con
     const numericMaximum = maximumValue !== undefined && isNumeric(maximumValue) ? Number(String(maximumValue)) : undefined;
     const hasValidMaximum = currentNumeric && maximumNumeric && numericCurrent !== undefined && numericMaximum !== undefined && Number.isFinite(numericCurrent) && Number.isFinite(numericMaximum) && numericMaximum > 0;
     const barWidth = hasValidMaximum && numericCurrent !== undefined && numericMaximum !== undefined ? Math.max(0, Math.min(100, numericCurrent / numericMaximum * 100)) : undefined;
-    content = <div className={styles.resource}>
-       <div className={styles.resourceValues}><div className={styles.resourceCurrent}>{current?.status === 'value' && !currentNumeric ? <span className={styles.diagnostic}>Для ресурса нужна числовая характеристика.</span> : currentEditable && params.current && current?.status === 'value' ? renderValue!(params.current, current.label, displayResolved(current, sample)) : current ? displayResolved(current, sample) : <span className={styles.placeholder}>Выберите характеристику</span>}</div>
-          {params.maximum ? <><span className={styles.resourceSeparator} aria-hidden="true">/</span><div className={styles.resourceMaximum}>{maximum?.status === 'value' && !maximumNumeric ? <span className={styles.diagnostic}>Максимум должен быть числовым.</span> : maximumEditable && maximum?.status === 'value' ? renderValue!(params.maximum, maximum.label, displayResolved(maximum, sample)) : maximum ? displayResolved(maximum, sample) : <span className={styles.placeholder}>Максимум недоступен</span>}</div></> : null}</div>
+     const currentEditor = currentEditable && params.current && current?.status === 'value' ? renderValue!(params.current, current.label, displayResolved(current, sample)) : undefined;
+     const maximumEditor = maximumEditable && params.maximum && maximum?.status === 'value' ? renderValue!(params.maximum, maximum.label, displayResolved(maximum, sample)) : undefined;
+     const hasCurrentEditor = currentEditor !== undefined && currentEditor !== null;
+     const hasMaximumEditor = maximumEditor !== undefined && maximumEditor !== null;
+     content = <div className={styles.resource}>
+        <div className={styles.resourceValues}><div className={hasCurrentEditor ? styles.resourceEditable : styles.resourceCurrent}>{current?.status === 'value' && !currentNumeric ? <span className={styles.diagnostic}>Для ресурса нужна числовая характеристика.</span> : hasCurrentEditor ? currentEditor : current ? displayResolved(current, sample) : <span className={styles.placeholder}>Выберите характеристику</span>}</div>
+           {params.maximum ? <><span className={styles.resourceSeparator} aria-hidden="true">/</span><div className={hasMaximumEditor ? styles.resourceEditable : styles.resourceMaximum}>{maximum?.status === 'value' && !maximumNumeric ? <span className={styles.diagnostic}>Максимум должен быть числовым.</span> : hasMaximumEditor ? maximumEditor : maximum ? displayResolved(maximum, sample) : <span className={styles.placeholder}>Максимум недоступен</span>}</div></> : null}</div>
       {params.showBar && hasValidMaximum && <div className={styles.progressTrack} role="img" aria-label={sample ? 'Образец соотношения текущего значения и максимума' : 'Соотношение текущего значения и максимума'}><span style={{ width: `${barWidth}%` }} /></div>}
     </div>;
    } else if (params?.type === 'catalog') {

@@ -61,9 +61,9 @@ export const ValueInput: React.FC<{ field: Field; value: JsonValue; onChange: (v
   if (disabled && !inlineNumeric && !inlineString) return <output aria-label={label}>{displayValue(value)}</output>;
     if (field.valueType === 'String') {
       const textarea = <Textarea variant={variant} className={[inline ? styles.inlineTextarea : undefined, inlineString ? styles.inlineControl : undefined].filter(Boolean).join(' ')} aria-label={label} rows={compact ? 1 : undefined} readOnly={inlineString && !inlineEditing} disabled={disabled} value={typeof value === 'string' ? value : ''} onFocus={() => { if (inlineString) setInlineEditing(true); }} onChange={event => onChange(event.target.value)} onKeyDown={event => {
-      if (inlineString && event.key === 'Escape') { event.preventDefault(); cancelStringCommit.current = true; setInlineEditing(false); event.currentTarget.blur(); }
-    }} onBlur={() => {
-      if (!inlineString) return;
+      if (inlineString && !inline && event.key === 'Escape') { event.preventDefault(); cancelStringCommit.current = true; setInlineEditing(false); event.currentTarget.blur(); }
+     }} onBlur={() => {
+       if (!inlineString || inline) return;
       setInlineEditing(false);
       if (cancelStringCommit.current) cancelStringCommit.current = false;
       else onInlineStringBlur?.();
@@ -77,18 +77,14 @@ export const ValueInput: React.FC<{ field: Field; value: JsonValue; onChange: (v
      return <FieldSet legend={label} className={inline ? styles.compactChoices : undefined}>{field.options.map(option => <label key={option.optionKey}><Checkbox checked={selected.includes(option.optionKey)} onChange={event => onChange(event.target.checked ? [...new Set([...selected, option.optionKey])] : selected.filter(item => item !== option.optionKey))} />{option.title}</label>)}</FieldSet>;
   }
     const shownNumeric = inlineNumeric && !inlineEditing ? rawNumber(value) : draft;
-    return <div className={inline ? styles.compactNumeric : undefined}>{inlineNumeric && numericPrefix && !shownNumeric.startsWith('-') && <span aria-hidden="true">{numericPrefix}</span>}<Input className={inlineNumeric ? styles.inlineControl : undefined} variant={variant} aria-label={label} inputMode="decimal" disabled={disabled} readOnly={inlineNumeric && !inlineEditing} value={shownNumeric} onFocus={event => {
+    return <div className={inline ? styles.compactNumeric : undefined}>{inlineNumeric && numericPrefix && !shownNumeric.startsWith('-') && <span aria-hidden="true">{numericPrefix}</span>}<Input className={inlineNumeric ? styles.inlineControl : undefined} variant={variant} aria-label={label} inputMode="decimal" disabled={disabled} readOnly={inlineNumeric && !inlineEditing} value={shownNumeric} onFocus={() => {
       if (!inlineNumeric || inlineEditing) return;
       setInlineEditing(true);
-      if (controlledNumericDraft === undefined) setLocalDraft(rawNumber(value));
-      onRawChange?.(rawNumber(value));
-      const input = event.currentTarget;
-      requestAnimationFrame(() => input.select());
     }} onChange={event => { const next = event.target.value; if (controlledNumericDraft === undefined) setLocalDraft(next); onRawChange?.(next); try { const parsed = parseFieldValue(field, next); const issue = validateFieldValue(field, parsed, next); validityCallback.current?.(issue); if (!issue) onChange(parsed); } catch { validityCallback.current?.(field.valueType === 'Integer' ? 'Введите целое число.' : 'Введите конечное число.'); } }} onKeyDown={event => {
-      if (inlineNumeric && event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); }
-      if (inlineNumeric && event.key === 'Escape') { event.preventDefault(); cancelInlineCommit.current = true; setInlineEditing(false); event.currentTarget.blur(); }
-    }} onBlur={() => {
-      if (!inlineNumeric) return;
+      if (inlineNumeric && !inline && event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); }
+      if (inlineNumeric && !inline && event.key === 'Escape') { event.preventDefault(); cancelInlineCommit.current = true; setInlineEditing(false); event.currentTarget.blur(); }
+     }} onBlur={() => {
+      if (!inlineNumeric || inline) return;
       setInlineEditing(false);
       if (cancelInlineCommit.current) cancelInlineCommit.current = false;
       else onInlineNumericBlur?.();

@@ -633,7 +633,7 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
       event.preventDefault(); saveField(field.id);
     }}>
       <FieldSet className={`${characterStyles.valueField} ${inline ? characterStyles.inlineValueField : ''}`} disabled={permissionPending || !canWrite || sheetBlocked || snapshotBusy || contentBusy || computedReadBusy}>
-        <ValueInput key={`${field.id}:${resetCounters[field.id] ?? 0}`} variant="embedded" label={label} compact inline={inline} inlineNumeric={inlineNumeric} numericPrefix={numericPrefix} onInlineNumericBlur={() => { if (Object.prototype.hasOwnProperty.call(fieldDraftsRef.current, field.id) || Object.prototype.hasOwnProperty.call(rawDraftsRef.current, field.id)) saveField(field.id); }} field={{ valueType: inputFingerprint.valueType, options: inputFingerprint.options }} value={value} controlledNumericDraft={raw} onRawChange={inputFingerprint.valueType === 'Integer' || inputFingerprint.valueType === 'Number' ? next => {
+        <ValueInput key={`${field.id}:${resetCounters[field.id] ?? 0}`} variant="embedded" label={label} compact inline={inline} inlineNumeric={inlineNumeric} inlineString={inlineString} numericPrefix={numericPrefix} onInlineNumericBlur={!inline ? () => { if (Object.prototype.hasOwnProperty.call(fieldDraftsRef.current, field.id) || Object.prototype.hasOwnProperty.call(rawDraftsRef.current, field.id)) saveField(field.id); } : undefined} onInlineStringBlur={!inline ? () => { if (Object.prototype.hasOwnProperty.call(fieldDraftsRef.current, field.id) || Object.prototype.hasOwnProperty.call(rawDraftsRef.current, field.id)) saveField(field.id); } : undefined} field={{ valueType: inputFingerprint.valueType, options: inputFingerprint.options }} value={value} controlledNumericDraft={raw} onRawChange={inputFingerprint.valueType === 'Integer' || inputFingerprint.valueType === 'Number' ? next => {
           captureFingerprint(field); updateRawDrafts(current => ({ ...current, [field.id]: next })); setWriteStatus('');
         } : undefined} onChange={next => { captureFingerprint(field); updateDrafts(current => ({ ...current, [field.id]: next })); setWriteStatus(''); }} onValidityChange={error => {
           if (validityRef.current[field.id] === error) return;
@@ -651,20 +651,6 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
         <Button variant="secondary" type="button" disabled={contentBusy || computedReadBusy} onClick={() => cancelField(field.id)}>Отменить</Button>
       </ActionRow>}
     </div>;
-    if (inlineString) return <ValueInput key={`${field.id}:${resetCounters[field.id] ?? 0}`} variant="embedded" label={label} compact inline inlineString field={{ valueType: inputFingerprint.valueType, options: inputFingerprint.options }} value={value} disabled={inlineDisabled} onChange={next => { captureFingerprint(field); updateDrafts(current => ({ ...current, [field.id]: next })); setWriteStatus(''); }} onValidityChange={error => {
-      if (validityRef.current[field.id] === error) return;
-      if (!Object.prototype.hasOwnProperty.call(fieldDraftsRef.current, field.id) && !Object.prototype.hasOwnProperty.call(rawDraftsRef.current, field.id)) return;
-      updateValidity(current => ({ ...current, [field.id]: error }));
-      if (error) pendingFieldWritesRef.current.delete(field.id);
-    }} onInlineStringBlur={() => { if (Object.prototype.hasOwnProperty.call(fieldDraftsRef.current, field.id) || Object.prototype.hasOwnProperty.call(rawDraftsRef.current, field.id)) saveField(field.id); }} />;
-    if (inlineNumeric) return <ValueInput key={`${field.id}:${resetCounters[field.id] ?? 0}`} variant="embedded" label={label} compact inline inlineNumeric numericPrefix={numericPrefix} field={{ valueType: inputFingerprint.valueType, options: inputFingerprint.options }} value={value} controlledNumericDraft={raw} disabled={inlineDisabled} onRawChange={next => {
-      captureFingerprint(field); updateRawDrafts(current => ({ ...current, [field.id]: next })); setWriteStatus('');
-    }} onChange={next => { captureFingerprint(field); updateDrafts(current => ({ ...current, [field.id]: next })); setWriteStatus(''); }} onValidityChange={error => {
-      if (validityRef.current[field.id] === error) return;
-      if (!Object.prototype.hasOwnProperty.call(fieldDraftsRef.current, field.id) && !Object.prototype.hasOwnProperty.call(rawDraftsRef.current, field.id)) return;
-      updateValidity(current => ({ ...current, [field.id]: error }));
-      if (error) pendingFieldWritesRef.current.delete(field.id);
-    }} onInlineNumericBlur={() => { if (Object.prototype.hasOwnProperty.call(fieldDraftsRef.current, field.id) || Object.prototype.hasOwnProperty.call(rawDraftsRef.current, field.id)) saveField(field.id); }} />;
     if (display !== undefined) return <InlineValueEditor display={display} label={label} disabled={inlineDisabled} issue={fieldIssue} onCommit={() => { if (Object.prototype.hasOwnProperty.call(fieldDraftsRef.current, field.id) || Object.prototype.hasOwnProperty.call(rawDraftsRef.current, field.id)) saveField(field.id); }}>{editor}</InlineValueEditor>;
     return editor;
   };

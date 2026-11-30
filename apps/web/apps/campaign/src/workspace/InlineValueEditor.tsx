@@ -7,6 +7,7 @@ const InlineValueEditor: React.FC<{ display: React.ReactNode; label: string; dis
   const editingRef = useRef(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const finishingRef = useRef(false);
+  const [height, setHeight] = useState<number>();
   const displayContent = <>{display}{issue && <span className={styles.issue} aria-hidden="true">!</span>}</>;
 
   useLayoutEffect(() => {
@@ -24,7 +25,7 @@ const InlineValueEditor: React.FC<{ display: React.ReactNode; label: string; dis
     if (commit && !disabled) onCommit();
   };
 
-  return <div ref={rootRef} className={styles.editor} onBlur={event => {
+  return <div ref={rootRef} className={styles.editor} style={editing && height !== undefined ? { height } : undefined} onBlur={event => {
     if (!editingRef.current) return;
     if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
     finish(true);
@@ -35,22 +36,21 @@ const InlineValueEditor: React.FC<{ display: React.ReactNode; label: string; dis
       event.preventDefault(); event.stopPropagation(); finish(true);
     }
   }}>
-     <EditableValue
-       className={editing ? styles.hiddenTrigger : undefined}
-       hidden={editing}
-       label={`Изменить показатель ${label}`}
-       issue={issue}
-       disabled={disabled}
-       onOpen={() => {
-         if (editing) return;
-         finishingRef.current = false;
-         editingRef.current = true;
-         setEditing(true);
-       }}
-     >
-       {displayContent}
-     </EditableValue>
-     {editing && <div className={styles.inputLayer}>{children}</div>}
+      {editing ? <div className={styles.inputLayer}>{children}</div> : <EditableValue
+        label={`Изменить показатель ${label}`}
+        issue={issue}
+        disabled={disabled}
+        onOpen={() => {
+          if (editing) return;
+          const bounds = rootRef.current?.querySelector('button')?.getBoundingClientRect();
+          if (bounds) setHeight(bounds.height);
+          finishingRef.current = false;
+          editingRef.current = true;
+          setEditing(true);
+        }}
+      >
+        {displayContent}
+      </EditableValue>}
   </div>;
 };
 

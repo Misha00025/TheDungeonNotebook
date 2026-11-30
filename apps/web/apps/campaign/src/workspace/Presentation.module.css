@@ -80,11 +80,26 @@
   overflow-wrap: anywhere;
 }
 
-.compositeStringParts {
-  display: block;
-  width: 100%;
+.compositeEditableParts {
+  display: flex;
   min-width: 0;
+  min-inline-size: 0;
+  max-width: 100%;
   box-sizing: border-box;
+}
+
+.compositeAdjacentParts {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.compositePrimary {
+  flex: 1 1 0;
+  min-width: 0;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
 }
 
 .compositeValue,
@@ -145,6 +160,15 @@
   inline-size: max-content;
   max-inline-size: 50%;
   min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.resourceValues > .resourceEditable {
+  flex: 1 1 0;
+  inline-size: auto;
+  max-inline-size: 50%;
+  min-width: 0;
+  min-inline-size: 0;
   overflow-wrap: anywhere;
 }
 
