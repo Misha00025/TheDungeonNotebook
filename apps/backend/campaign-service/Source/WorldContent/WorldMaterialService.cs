@@ -15,6 +15,16 @@ public sealed class WorldMaterialService(CampaignService campaigns, IWorldMateri
     private readonly string root = Path.GetFullPath(options.Value.RootPath);
     private static readonly HashSet<string> Kinds = new(StringComparer.Ordinal) { "locations", "organizations", "lore" };
 
+    public Task DeleteCampaignBodiesAsync(int campaignId, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var campaignDirectory = Path.Combine(root, campaignId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        try { Directory.Delete(campaignDirectory, recursive: true); }
+        catch (DirectoryNotFoundException) { }
+        ct.ThrowIfCancellationRequested();
+        return Task.CompletedTask;
+    }
+
     public async Task<IReadOnlyList<WorldMaterialDto>> ListAsync(Subject? subject, int campaignId, string kind, string? tag, CancellationToken ct)
     {
         var access = await campaigns.GetAccessAsync(subject, campaignId, ct);

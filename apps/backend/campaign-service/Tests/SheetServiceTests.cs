@@ -661,6 +661,17 @@ public class SheetServiceTests
         public Task<bool> RenameAsync(int campaignId, string name, long expectedRevision, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<MemberUpdateResult> UpsertMemberAsync(int campaignId, int userId, bool isAdmin, long expectedRevision, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<bool> DeleteMemberAsync(int campaignId, int userId, long expectedRevision, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public async Task<CampaignDeletionResult> DeleteCampaignAsync(int campaignId, long expectedRevision, Func<Task> externalCleanup, CancellationToken cancellationToken)
+        {
+            var campaign = Campaigns.SingleOrDefault(x => x.Id == campaignId);
+            if (campaign is null) return CampaignDeletionResult.NotFound;
+            if (campaign.MetadataRevision != expectedRevision) return CampaignDeletionResult.RevisionConflict;
+            await externalCleanup();
+            Campaigns.Remove(campaign);
+            Members.RemoveAll(x => x.CampaignId == campaignId);
+            _resources.DeleteCampaign(campaignId);
+            return CampaignDeletionResult.Deleted;
+        }
     }
 
     internal sealed class FakeResourceStore : IResourceStore
@@ -679,6 +690,15 @@ public class SheetServiceTests
         public Action<int, Guid>? DeleteCharacterDependents { get; set; }
 
         public void SeedMember(int campaignId, int userId) => _members.Add((campaignId, userId));
+        public void DeleteCampaign(int campaignId)
+        {
+            Templates.RemoveAll(x => x.CampaignId == campaignId);
+            Characters.RemoveAll(x => x.CampaignId == campaignId);
+            Assignments.RemoveAll(x => x.CampaignId == campaignId);
+            Formulas.RemoveAll(x => x.CampaignId == campaignId);
+            Views.RemoveAll(x => x.CampaignId == campaignId);
+            _members.RemoveWhere(x => x.CampaignId == campaignId);
+        }
         public Task<TemplateMetadata?> GetTemplateAsync(int campaignId, CancellationToken cancellationToken) => Task.FromResult(Templates.SingleOrDefault(x => x.CampaignId == campaignId));
 
         public Task<bool> RenameTemplateAsync(int campaignId, string name, long expectedRevision, CancellationToken cancellationToken)
@@ -880,6 +900,16 @@ public class SheetServiceTests
             _documents.Remove(key);
             _revisions.Remove(key);
             return Task.FromResult(true);
+        }
+
+        public Task DeleteCampaignAsync(int campaignId, CancellationToken cancellationToken)
+        {
+            foreach (var key in _documents.Keys.Where(x => x.CampaignId == campaignId).ToArray())
+            {
+                _documents.Remove(key);
+                _revisions.Remove(key);
+            }
+            return Task.CompletedTask;
         }
     }
 }

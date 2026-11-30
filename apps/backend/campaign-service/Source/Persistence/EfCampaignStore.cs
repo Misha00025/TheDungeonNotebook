@@ -1,5 +1,7 @@
 using System.Data.Common;
+using System.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using MySqlConnector;
 using Tdn.Campaigns.Access;
 using Tdn.Campaigns.Campaigns;
@@ -146,6 +148,46 @@ public sealed class EfCampaignStore(CampaignDbContext db) : ICampaignStore
         {
             throw new CampaignStoreException(true);
         }
+    }
+
+    public async Task<CampaignDeletionResult> DeleteCampaignAsync(int campaignId, long expectedRevision, Func<Task> externalCleanup, CancellationToken cancellationToken)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await using (var command = db.Database.GetDbConnection().CreateCommand())
+        {
+            command.Transaction = transaction.GetDbTransaction();
+            command.CommandText = "SELECT `MetadataRevision` FROM `Campaigns` WHERE `Id` = @campaignId FOR UPDATE";
+            var id = command.CreateParameter(); id.ParameterName = "@campaignId"; id.DbType = DbType.Int32; id.Value = campaignId; command.Parameters.Add(id);
+            var revision = await command.ExecuteScalarAsync(cancellationToken);
+            if (revision is null) return CampaignDeletionResult.NotFound;
+            if (Convert.ToInt64(revision) != expectedRevision) return CampaignDeletionResult.RevisionConflict;
+        }
+
+        try
+        {
+            await externalCleanup();
+            await db.CharacterAssignments.Where(x => x.CampaignId == campaignId).ExecuteDeleteAsync(cancellationToken);
+            await db.ItemAdditionReceipts.Where(x => x.CampaignId == campaignId).ExecuteDeleteAsync(cancellationToken);
+            await db.SkillAdditionReceipts.Where(x => x.CampaignId == campaignId).ExecuteDeleteAsync(cancellationToken);
+            await db.CharacterItems.Where(x => x.CampaignId == campaignId).ExecuteDeleteAsync(cancellationToken);
+            await db.CharacterSkills.Where(x => x.CampaignId == campaignId).ExecuteDeleteAsync(cancellationToken);
+            await db.CharacterMetadata.Where(x => x.CampaignId == campaignId).ExecuteDeleteAsync(cancellationToken);
+            await db.FormulaMetadata.Where(x => x.CampaignId == campaignId).ExecuteDeleteAsync(cancellationToken);
+            await db.ViewMetadata.Where(x => x.CampaignId == campaignId).ExecuteDeleteAsync(cancellationToken);
+            await db.ItemDefinitions.Where(x => x.CampaignId == campaignId).ExecuteDeleteAsync(cancellationToken);
+            await db.SkillDefinitions.Where(x => x.CampaignId == campaignId).ExecuteDeleteAsync(cancellationToken);
+            await db.WorldMaterials.Where(x => x.CampaignId == campaignId).ExecuteDeleteAsync(cancellationToken);
+            await db.CampaignMembers.Where(x => x.CampaignId == campaignId).ExecuteDeleteAsync(cancellationToken);
+            await db.TemplateMetadata.Where(x => x.CampaignId == campaignId).ExecuteDeleteAsync(cancellationToken);
+            var deleted = await db.Campaigns.Where(x => x.Id == campaignId && x.MetadataRevision == expectedRevision).ExecuteDeleteAsync(cancellationToken);
+            if (deleted != 1) throw new DbUpdateException("The locked campaign row could not be deleted.");
+            await transaction.CommitAsync(cancellationToken);
+            return CampaignDeletionResult.Deleted;
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (CampaignStoreException) { throw; }
+        catch (DbUpdateException) { throw new CampaignStoreException(true); }
+        catch (DbException) { throw new CampaignStoreException(true); }
     }
 
     private static async Task<T> ExecuteWriteAsync<T>(Func<Task<T>> action)

@@ -71,6 +71,7 @@ public static class CampaignApplication
         });
         builder.Services.AddScoped<ICampaignStore, EfCampaignStore>();
         builder.Services.AddScoped<CampaignService>();
+        builder.Services.AddScoped<CampaignDeletionService>();
         builder.Services.AddOptions<SheetOptions>()
             .Configure(options =>
             {

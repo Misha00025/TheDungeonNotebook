@@ -266,5 +266,8 @@ public class CampaignServiceTests
             Members.Remove(member);
             return Task.FromResult(true);
         }
+
+        public Task<CampaignDeletionResult> DeleteCampaignAsync(int campaignId, long expectedRevision, Func<Task> externalCleanup, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
     }
 }

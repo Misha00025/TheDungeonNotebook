@@ -6,7 +6,7 @@ namespace Tdn.Campaigns.Http;
 
 [ApiController]
 [Route("api/campaigns")]
-public sealed class CampaignsController(CampaignService campaigns) : ControllerBase
+public sealed class CampaignsController(CampaignService campaigns, CampaignDeletionService deletion) : ControllerBase
 {
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateCampaignRequest request, CancellationToken cancellationToken)
@@ -35,6 +35,16 @@ public sealed class CampaignsController(CampaignService campaigns) : ControllerB
     [HttpPut("{campaignId:int}")]
     public async Task<ActionResult<CampaignDto>> Rename(int campaignId, [FromBody] RenameCampaignRequest request, CancellationToken cancellationToken) =>
         Ok(await campaigns.RenameAsync(ReadSubject(), campaignId, request, cancellationToken));
+
+    [HttpDelete("{campaignId:int}")]
+    public async Task<IActionResult> Delete(
+        int campaignId,
+        [FromQuery, System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.Range(1, long.MaxValue)] long? expectedRevision,
+        CancellationToken cancellationToken)
+    {
+        await deletion.DeleteAsync(ReadSubject(), campaignId, expectedRevision!.Value, cancellationToken);
+        return NoContent();
+    }
 
     [HttpGet("{campaignId:int}/members")]
     public async Task<ActionResult<IReadOnlyList<CampaignMemberDto>>> Members(int campaignId, CancellationToken cancellationToken) =>

@@ -13,6 +13,8 @@ public interface ICampaignStore
     Task<bool> RenameAsync(int campaignId, string name, long expectedRevision, CancellationToken cancellationToken);
     Task<MemberUpdateResult> UpsertMemberAsync(int campaignId, int userId, bool isAdmin, long expectedRevision, CancellationToken cancellationToken);
     Task<bool> DeleteMemberAsync(int campaignId, int userId, long expectedRevision, CancellationToken cancellationToken);
+    Task<CampaignDeletionResult> DeleteCampaignAsync(int campaignId, long expectedRevision, Func<Task> externalCleanup, CancellationToken cancellationToken);
 }
 
 public sealed record MemberUpdateResult(long? Revision, bool Exists);
+public enum CampaignDeletionResult { Deleted, NotFound, RevisionConflict }

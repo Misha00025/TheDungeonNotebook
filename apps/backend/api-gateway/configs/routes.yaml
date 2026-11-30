@@ -779,7 +779,7 @@ routes:
     pre_request_handler: campaign_upstream
     response_handler: campaign_response
     auth: required
-    methods: [GET, PUT]
+    methods: [GET, PUT, DELETE]
 
   # ============================================================
   # Game Systems & Sync — вынесены в configs/game-systems.yaml

@@ -85,6 +85,28 @@ public sealed class MongoContentStore(IMongoDatabase database) : IContentStore
         catch (MongoException) { throw new ContentStoreException(true); }
     }
 
+    public async Task DeleteCampaignAsync(int campaignId, CancellationToken cancellationToken)
+    {
+        string[] collections =
+        [
+            "campaignTemplates", "characterSheets", "formulaContents", "viewContents", "campaignPresentationConfigs",
+            "itemAttributeDefinitions", "itemContents", "characterItemContents", "itemGroups",
+            "skillAttributeDefinitions", "skillContents", "characterSkillContents", "skillGroups"
+        ];
+        try
+        {
+            foreach (var collection in collections)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                await database.GetCollection<BsonDocument>(collection)
+                    .DeleteManyAsync(Builders<BsonDocument>.Filter.Eq("campaignId", campaignId), cancellationToken);
+            }
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (MongoException) when (cancellationToken.IsCancellationRequested) { throw new OperationCanceledException(cancellationToken); }
+        catch (MongoException) { throw new ContentStoreException(true); }
+    }
+
     private static string DocumentId(int campaignId, Guid resourceId) => $"{campaignId}:{resourceId:N}";
 
     private static BsonDocument ToDocument<T>(ContentEnvelope<T> envelope)
