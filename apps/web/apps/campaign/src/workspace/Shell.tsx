@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Navigate, Outlet, useLocation, useParams } from 'react-router-dom';
-import { BottomNavigation, Breadcrumbs, Field, NavigationIcon, Notification, SectionNav, Select, StatePanel, WorkspaceLayout } from '@tdn/shared';
+import { BottomNavigation, Field, NavigationIcon, Notification, SectionNav, Select, StatePanel, WorkspaceLayout } from '@tdn/shared';
 import type { BottomNavigationItem, NavigationIconName } from '@tdn/shared';
 import type { Campaign, Permissions } from './types';
 import { useWorkspace } from './Workspace';
@@ -90,8 +90,6 @@ const CampaignShell: React.FC = () => {
     finally { if (mounted.current && sequence.current === current) { busy.current = false; setSwitchBusy(false); } }
   };
   const nav: [string, string][] = mode === 'gm' ? [['Обзор', 'gm/overview'], ['Мир', 'gm/world'], ['Каталог', 'gm/catalog'], ['Лист персонажа', 'gm/character-sheet'], ['Управление', 'gm/settings']] : [['Мой персонаж', 'player/characters'], ['Мир', 'player/world'], ['Каталог', 'player/catalog']];
-  const inCharacterSheetSections = location.pathname.startsWith(`/${id}/gm/character-sheet`);
-  const title = inCharacterSheetSections ? 'Лист персонажа' : mode === 'gm' && location.pathname.includes(`/${id}/gm/settings`) ? 'Управление' : location.pathname.includes(`/${id}/${mode}/world`) ? 'Мир' : nav.find(([, suffix]) => location.pathname.endsWith(`/${suffix}`))?.[0] ?? campaign.data.name;
   const sectionIcons: Record<string, NavigationIconName> = {
     'gm/overview': 'home',
     'gm/world/characters': 'people',
@@ -138,8 +136,7 @@ const CampaignShell: React.FC = () => {
         return { label, to, active: location.pathname === to || location.pathname.startsWith(`${to}/`) };
       })} />
      </>} mobileNavigation={<BottomNavigation key={mobileNavigationKey} aria-label="Навигация кампании на телефоне" items={mobileItems} />}>
-      <Breadcrumbs items={[{ label: 'Кампании', path: path('/') }, { label: campaign.data.name, path: targetMode(mode) }, { label: title }]} />
-       {Boolean(permission.error) && <ApiError error={permission.error} onRetry={permission.reload} />}{Boolean(switchError) && <ApiError error={switchError} />}<Outlet />
+        {Boolean(permission.error) && <ApiError error={permission.error} onRetry={permission.reload} />}{Boolean(switchError) && <ApiError error={switchError} />}<Outlet />
     </WorkspaceLayout>
   </CampaignContext.Provider>;
 };
