@@ -16,19 +16,12 @@ public sealed class ValidationController : ControllerBase
     private readonly InternalServiceKey internalKey;
     private readonly PatService? pats;
 
-    public ValidationController(AuthenticationService authentication, IAccountStore store, InternalServiceKey internalKey, PatService pats)
+    public ValidationController(AuthenticationService authentication, IAccountStore store, InternalServiceKey internalKey, PatService? pats = null)
     {
         this.authentication = authentication;
         this.store = store;
         this.internalKey = internalKey;
         this.pats = pats;
-    }
-
-    public ValidationController(AuthenticationService authentication, IAccountStore store, InternalServiceKey internalKey)
-    {
-        this.authentication = authentication;
-        this.store = store;
-        this.internalKey = internalKey;
     }
 
     [HttpPost("/internal/auth/validate")]

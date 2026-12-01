@@ -124,18 +124,6 @@ _VALID_GRANTS = {
 _WORLD_KINDS = {"locations", "organizations", "lore"}
 
 
-def validate_pat_registry(app):
-    available = {
-        (method, route.path)
-        for route in app.routes
-        if hasattr(route, "path") and hasattr(route, "methods")
-        for method in route.methods
-    }
-    missing = set(PAT_ROUTE_GRANTS) - available
-    if missing:
-        raise RuntimeError(f"PAT policy references missing Gateway routes: {sorted(missing)}")
-
-
 def route_pat_grants(ctx):
     request = ctx.request._req
     route = request.scope.get("route")

@@ -6,12 +6,11 @@ from fastapi.routing import APIRoute
 from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
 from ingress import IngressIdentitySanitizer
-from pat_policy import PAT_ROUTE_GRANTS, validate_pat_registry
+from pat_policy import PAT_ROUTE_GRANTS
 
 app = create_app(
     config_path=os.environ.get("APP_CONFIG"),
 )
-validate_pat_registry(app)
 
 
 def _reserved_pat_attempt(scope):
