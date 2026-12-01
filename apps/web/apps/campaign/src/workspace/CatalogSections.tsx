@@ -14,6 +14,9 @@ export type CatalogSectionsProps = {
   onToggle: (key: string, open: boolean) => void;
   onEditEntry?: (metadata: CatalogMetadata) => void;
   canEditEntry?: (metadata: CatalogMetadata) => boolean;
+  onDeleteEntry?: (metadata: CatalogMetadata) => void;
+  canDeleteEntry?: (metadata: CatalogMetadata) => boolean;
+  deletingEntryId?: string;
   onSelectEntry?: (metadata: CatalogMetadata) => void;
   selectionDisabled?: boolean;
   onRetryMembership: (groupId: string) => void;
@@ -75,6 +78,16 @@ const EntryRow: React.FC<EntryRowProps> = ({ entry, sectionKey, props, expanded,
       title={`Редактировать ${entry.name}`}
       ariaLabel={`Редактировать ${entry.name}`}
       onClick={() => props.onEditEntry?.(entry)}
+    />}
+    {props.onDeleteEntry && props.canDeleteEntry?.(entry) && <IconButton
+      icon="delete"
+      size="small"
+      variant="danger"
+      title={`Удалить определение ${entry.name}`}
+      ariaLabel={`Удалить определение ${entry.name}`}
+      disabled={Boolean(props.deletingEntryId)}
+      busy={props.deletingEntryId === entry.id}
+      onClick={() => props.onDeleteEntry?.(entry)}
     />}
     {props.onSelectEntry && <IconButton
       icon="check"

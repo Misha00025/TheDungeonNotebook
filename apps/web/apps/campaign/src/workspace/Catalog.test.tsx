@@ -29,6 +29,7 @@ const state = vi.hoisted(() => ({
     getCatalogContent: vi.fn(),
     createCatalogEntry: vi.fn(),
     putCatalogMetadata: vi.fn(),
+    deleteCatalogDefinition: vi.fn(),
     putCatalogContent: vi.fn(),
     putCatalogAttributes: vi.fn(),
     getCatalogGroupConfiguration: vi.fn(),
@@ -123,6 +124,7 @@ function resetApi() {
   state.api.getCatalogContent.mockResolvedValue(content);
   state.api.createCatalogEntry.mockResolvedValue({ entry: metadata, content });
   state.api.putCatalogMetadata.mockResolvedValue({ ...metadata, metadataRevision: 2 });
+  state.api.deleteCatalogDefinition.mockResolvedValue(undefined);
   state.api.putCatalogContent.mockResolvedValue({ ...content, contentRevision: 2 });
   state.api.putCatalogAttributes.mockResolvedValue({ campaignId: 12, contentRevision: 1, data: { definitions: [] } });
   state.api.getCatalogGroupConfiguration.mockResolvedValue({ campaignId: 12, contentRevision: 0, data: { groups: [] }, diagnostics: [] });
@@ -307,6 +309,37 @@ describe('campaign catalog', () => {
     });
     expect(state.api.createCatalogEntry.mock.calls[1][1]).toBe('Skill');
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Новый навык' })).not.toBeInTheDocument());
+  });
+
+  it('lets a GM delete a shared item definition and keeps an unrelated definition after refresh', async () => {
+    state.mode = 'gm';
+    state.permissions = { canRead: true, canWrite: true, canManageAccess: false };
+    const independent = { ...metadata, id: 'entry-independent', name: 'Independent tonic' };
+    state.api.listCatalog
+      .mockResolvedValueOnce([metadata, independent])
+      .mockResolvedValueOnce([independent]);
+    state.api.getCatalogGroups
+      .mockResolvedValueOnce({ campaignId: 12, contentRevision: 7, groups: [] })
+      .mockResolvedValueOnce({ campaignId: 12, contentRevision: 8, groups: [] });
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    renderCatalog('/groups/12/gm/catalog/items');
+
+    await screen.findByText('Без группы');
+    fireEvent.click(screen.getByRole('button', { name: 'Развернуть всё' }));
+    expect(await screen.findByRole('button', { name: 'Public tonic' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Independent tonic' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Удалить определение Public tonic' }));
+
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('Все экземпляры этого определения у персонажей и их локальные значения будут удалены.'));
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('Явные ссылки на запись в группах будут обновлены; сами группы сохранятся.'));
+    expect(state.api.deleteCatalogDefinition).toHaveBeenCalledWith(12, 'Item', metadata.id, 1);
+    await waitFor(() => expect(state.api.listCatalog).toHaveBeenCalledTimes(2));
+    const search = screen.getByRole('textbox', { name: 'Поиск по названию' });
+    fireEvent.change(search, { target: { value: 'Public tonic' } });
+    expect(await screen.findByText('Ничего не найдено')).toBeInTheDocument();
+    fireEvent.change(search, { target: { value: 'Independent tonic' } });
+    expect(await screen.findByRole('button', { name: 'Independent tonic' })).toBeInTheDocument();
+    confirm.mockRestore();
   });
 
   it('shows grouped attribute tags once per branch and reuses lazy content reads across expansion', async () => {

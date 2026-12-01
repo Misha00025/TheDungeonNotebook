@@ -47,7 +47,7 @@ export function createCampaignApi(request: AuthenticatedRequest) {
       if (value.errors && typeof value.errors === 'object') p.errors = value.errors as Record<string, string[]>;
       if (value.resourceId !== undefined) p.resourceId = String(value.resourceId);
       if (value.requestId !== undefined) p.requestId = String(value.requestId);
-      const uncertainCode = ['write_outcome_unknown', 'publication_outcome_unknown', 'content_write_outcome_unknown', 'unknown_outcome'].includes(p.code);
+      const uncertainCode = ['write_outcome_unknown', 'publication_outcome_unknown', 'content_write_outcome_unknown', 'deletion_outcome_unknown', 'unknown_outcome'].includes(p.code);
       const uncertainGateway = response.status === 502 || response.status === 504;
       throw new CampaignApiError(response.status, p, method !== 'GET' && (uncertainCode || uncertainGateway));
     }
@@ -165,13 +165,14 @@ export function createCampaignApi(request: AuthenticatedRequest) {
       });
       return { ...result, entry: enrichMetadata(result.entry, kind) };
     },
-    putCatalogMetadata: async (id: number, kind: CatalogKind, entryId: Id, body: { name: string; expectedRevision: RevisionPayload['expectedRevision']; isHidden?: boolean; quantityUnit?: string | null; allowNegative?: boolean }) => enrichMetadata(await put<CatalogMetadataDto>(`${catalog(id, kind)}/${enc(entryId)}`, {
+     putCatalogMetadata: async (id: number, kind: CatalogKind, entryId: Id, body: { name: string; expectedRevision: RevisionPayload['expectedRevision']; isHidden?: boolean; quantityUnit?: string | null; allowNegative?: boolean }) => enrichMetadata(await put<CatalogMetadataDto>(`${catalog(id, kind)}/${enc(entryId)}`, {
       name: body.name,
       expectedRevision: body.expectedRevision,
       ...(body.isHidden === undefined ? {} : { isHidden: body.isHidden }),
       ...(body.quantityUnit === undefined ? {} : { quantityUnit: body.quantityUnit }),
       ...(body.allowNegative === undefined ? {} : { allowNegative: body.allowNegative }),
-    }), kind),
+     }), kind),
+    deleteCatalogDefinition: (id: number, kind: CatalogKind, entryId: Id, expectedRevision: RevisionPayload['expectedRevision']) => send<void>(`${catalog(id, kind)}/${enc(entryId)}`, 'DELETE', undefined, revQuery(expectedRevision)),
     putCatalogContent: (id: number, kind: CatalogKind, entryId: Id, body: { expectedRevision: RevisionPayload['expectedRevision']; description: string; attributes: import('./catalogTypes').CatalogAttributeOccurrence[] }) => put<CatalogContentEnvelope>(`${catalog(id, kind)}/${enc(entryId)}/content`, { expectedRevision: body.expectedRevision, description: body.description, attributes: wireOccurrences(body.attributes) }),
     getCatalogAttributes: (id: number, kind: CatalogKind) => send<CatalogAttributeSchemaEnvelope>(`${catalog(id, kind)}/attributes`),
     putCatalogAttributes: (id: number, kind: CatalogKind, body: { expectedRevision: RevisionPayload['expectedRevision']; definitions: import('./catalogTypes').CatalogAttributeInput[] }) => put<CatalogAttributeSchemaEnvelope>(`${catalog(id, kind)}/attributes`, { expectedRevision: body.expectedRevision, definitions: body.definitions.map(({ id: attributeId, title, typeKey, options }) => ({ ...(attributeId ? { id: attributeId } : {}), title, typeKey, options })) }),

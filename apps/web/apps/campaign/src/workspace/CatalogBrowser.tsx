@@ -11,7 +11,7 @@ import CatalogGroupsDialog from './CatalogGroupsDialog';
 import CatalogSections from './CatalogSections';
 import { buildCatalogBrowseModel } from './catalogBrowseModel';
 import type { CatalogMembershipResult } from './catalogBrowseModel';
-import type { CatalogAttributeSchemaEnvelope, CatalogContentEnvelope, CatalogGroupConfigurationEnvelope, CatalogGroupSummary, CatalogKind, CatalogMetadata } from './catalogTypes';
+import type { CatalogAttributeSchemaEnvelope, CatalogContentEnvelope, CatalogGroupConfigurationEnvelope, CatalogGroupsEnvelope, CatalogGroupSummary, CatalogKind, CatalogMetadata } from './catalogTypes';
 import type { DefinitionDialogState } from './CatalogDialogState';
 import { useCatalogCreateDialog } from './CatalogCreate';
 
@@ -49,6 +49,9 @@ const CatalogBrowser: React.FC<CatalogBrowserProps> = ({ campaignId, kind, audie
   const [attributesOpen, setAttributesOpen] = useState(false);
   const [groupsOpen, setGroupsOpen] = useState(false);
   const [previewVersions, setPreviewVersions] = useState<Record<string, number>>({});
+  const [deletingEntryId, setDeletingEntryId] = useState<string>();
+  const [deleteRecovery, setDeleteRecovery] = useState<'uncertain' | 'confirmed-refresh-failed'>();
+  const [deleteRecoveryBusy, setDeleteRecoveryBusy] = useState(false);
   const previewPromises = useMemo(() => new Map<string, Promise<CatalogContentEnvelope>>(), [api, identity]);
 
   const rootCatalog = useResource<CatalogMetadata[]>(`${identity}:catalog-browse`, () => api.listCatalog(campaignId, kind));
@@ -140,8 +143,58 @@ const CatalogBrowser: React.FC<CatalogBrowserProps> = ({ campaignId, kind, audie
   };
 
   const editEntry = (entry: CatalogMetadata) => setDefinitionDialog({ entryId: entry.id, initialKind: entry.kind, initialMode: 'edit' });
-  const canEditEntry = (entry: CatalogMetadata) => !onSelectEntry && !permissionsPending
+  const canEditEntry = (entry: CatalogMetadata) => !onSelectEntry && !permissionsPending && !deleteRecovery
     && (canManage || entry.creatorUserId !== null && entry.creatorUserId === Number(auth.userId));
+  const canDeleteEntry = () => canManage && !onSelectEntry && !deleteRecovery && !deletingEntryId;
+  const acceptCatalogSnapshot = (entries: CatalogMetadata[], groupEnvelope: CatalogGroupsEnvelope) => {
+    rootCatalog.setData(entries);
+    summaries.setData(groupEnvelope);
+    previewPromises.clear();
+    setPreviewVersions({});
+    memberships.reload();
+  };
+  const reconcileDeletion = async () => {
+    setDeleteRecoveryBusy(true);
+    try {
+      const [entries, groupEnvelope] = await Promise.all([
+        api.listCatalog(campaignId, kind),
+        api.getCatalogGroups(campaignId, kind),
+      ]);
+      acceptCatalogSnapshot(entries, groupEnvelope);
+      setDeleteRecovery(undefined);
+    } catch {
+      setDeleteRecoveryBusy(false);
+      return;
+    }
+    setDeleteRecoveryBusy(false);
+  };
+  const deleteEntry = async (entry: CatalogMetadata) => {
+    if (!canDeleteEntry()) return;
+    const label = kind === 'Item' ? 'предмет' : 'навык';
+    if (!window.confirm(`Удалить определение ${label} «${entry.name}»? Все экземпляры этого определения у персонажей и их локальные значения будут удалены. Явные ссылки на запись в группах будут обновлены; сами группы сохранятся.`)) return;
+    setDeletingEntryId(entry.id);
+    try {
+      await api.deleteCatalogDefinition(campaignId, kind, entry.id, entry.metadataRevision);
+      setDeleteRecovery('confirmed-refresh-failed');
+      try {
+        const [entries, groupEnvelope] = await Promise.all([
+          api.listCatalog(campaignId, kind),
+          api.getCatalogGroups(campaignId, kind),
+        ]);
+        acceptCatalogSnapshot(entries, groupEnvelope);
+        setDeleteRecovery(undefined);
+      } catch {
+      }
+    } catch (error) {
+      if (error instanceof CampaignApiError && error.status === 403) {
+        onForbidden();
+      } else {
+        setDeleteRecovery('uncertain');
+      }
+    } finally {
+      setDeletingEntryId(undefined);
+    }
+  };
   const acceptSavedMetadata = (saved: CatalogMetadata, content?: CatalogContentEnvelope) => {
     const previewKey = `${schemaRevision}:${saved.id}`;
     if (content) previewPromises.set(previewKey, Promise.resolve(content));
@@ -192,6 +245,14 @@ const CatalogBrowser: React.FC<CatalogBrowserProps> = ({ campaignId, kind, audie
     {Boolean(rootCatalog.error) && <ApiError error={rootCatalog.error} onRetry={rootCatalog.reload} />}
     {Boolean(summaries.error) && <ApiError error={summaries.error} onRetry={summaries.reload} />}
     {Boolean(schema.error) && <ApiError error={schema.error} onRetry={schema.reload} />}
+    {deleteRecovery && <div role="status">
+      <p>{deleteRecovery === 'confirmed-refresh-failed'
+        ? 'Удаление подтверждено, но каталог и группы не удалось обновить. Повторите чтение, прежде чем продолжать.'
+        : 'Не удалось подтвердить результат удаления. Каталог и группы могут быть устаревшими; проверьте актуальные данные перед новым действием.'}</p>
+      <Button type="button" size="small" variant="secondary" disabled={deleteRecoveryBusy || Boolean(deletingEntryId)} onClick={() => void reconcileDeletion()}>
+        {deleteRecoveryBusy ? 'Проверка…' : 'Перечитать каталог и группы'}
+      </Button>
+    </div>}
     {summaries.loading && !summaries.data && <StatePanel kind="loading">Загрузка групп каталога…</StatePanel>}
     {rootCatalog.loading && !rootEntriesUnavailable && <StatePanel kind="loading">Загрузка каталога…</StatePanel>}
     {!rootEntriesUnavailable && !rootCatalog.loading && !rootCatalog.error && <StatePanel kind="error">Каталог недоступен.</StatePanel>}
@@ -207,7 +268,7 @@ const CatalogBrowser: React.FC<CatalogBrowserProps> = ({ campaignId, kind, audie
         if (open) keys.add(key);
         else keys.delete(key);
         return { scope: browseScope, keys };
-      })} onEditEntry={editEntry} canEditEntry={canEditEntry} onSelectEntry={onSelectEntry} selectionDisabled={selectionDisabled} onRetryMembership={() => memberships.reload()} definitions={schemaForbidden ? undefined : schema.data?.data.definitions} attributeSchemaLoading={schema.loading && !schema.data && !schema.error} attributeSchemaError={schema.error} onRetryAttributeSchema={schema.reload} showVisibility={audience === 'gm'} loadContent={loadPreview} previewScope={`${identity}:${schemaRevision}`} previewVersions={previewVersions} />
+      })} onEditEntry={editEntry} canEditEntry={canEditEntry} onDeleteEntry={deleteEntry} canDeleteEntry={canDeleteEntry} deletingEntryId={deletingEntryId} onSelectEntry={onSelectEntry} selectionDisabled={selectionDisabled} onRetryMembership={() => memberships.reload()} definitions={schemaForbidden ? undefined : schema.data?.data.definitions} attributeSchemaLoading={schema.loading && !schema.data && !schema.error} attributeSchemaError={schema.error} onRetryAttributeSchema={schema.reload} showVisibility={audience === 'gm'} loadContent={loadPreview} previewScope={`${identity}:${schemaRevision}`} previewVersions={previewVersions} />
     </>}
     {definitionDialog && <CatalogDefinitionDialog key={`${identity}:${definitionDialog.entryId ?? `new-${definitionDialog.initialKind}`}`} campaignId={campaignId} entryId={definitionDialog.entryId} initialMode={definitionDialog.initialMode} initialKind={definitionDialog.initialKind} canAdmin={canManage} audience={audience} permissionsPending={permissionsPending} onClose={() => setDefinitionDialog(undefined)} onSaved={acceptSavedMetadata} onForbidden={onForbidden} />}
     {canKeepManagementDialogs && attributesOpen && <CatalogAttributesDialog key={`${identity}:attributes`} campaignId={campaignId} kind={kind} canManage={canManage} permissionsPending={permissionsPending} onClose={() => setAttributesOpen(false)} onSaved={acceptSavedSchema} onForbidden={onForbidden} />}
