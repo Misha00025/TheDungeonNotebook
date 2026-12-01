@@ -7,7 +7,7 @@ import type { CatalogKind } from './catalogTypes';
 import { PageHeader } from '@tdn/shared';
 import { CampaignTabbedScreen, tabRoutes } from './TabbedScreen';
 import type { CampaignTab } from './TabbedScreen';
-import { CatalogCreateAction, CatalogCreateProvider } from './CatalogCreate';
+import { CatalogCreateProvider } from './CatalogCreate';
 
 export { CatalogAttributeValuesEditor };
 
@@ -20,8 +20,8 @@ const CatalogBody: React.FC<{ kind: CatalogKind }> = ({ kind }) => {
 };
 
 export const catalogTabs: CampaignTab[] = [
-  { id: 'items', label: 'Предметы', path: 'items', scope: CatalogCreateProvider, element: <CatalogBody kind="Item" />, actions: <CatalogCreateAction label="Создать предмет" kind="Item" /> },
-  { id: 'skills', label: 'Навыки', path: 'skills', scope: CatalogCreateProvider, element: <CatalogBody kind="Skill" />, actions: <CatalogCreateAction label="Создать навык" kind="Skill" /> },
+  { id: 'items', label: 'Предметы', path: 'items', scope: CatalogCreateProvider, element: <CatalogBody kind="Item" /> },
+  { id: 'skills', label: 'Навыки', path: 'skills', scope: CatalogCreateProvider, element: <CatalogBody kind="Skill" /> },
 ];
 
 const CatalogScreen: React.FC<{ content?: React.ReactNode }> = ({ content }) => {

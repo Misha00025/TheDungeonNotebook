@@ -12,6 +12,7 @@ export interface SearchBarProps {
   autoFocus?: boolean;
   'aria-label'?: string;
   compact?: boolean;
+  disabled?: boolean;
 }
 
 const SearchBar: React.FC<SearchBarProps> = ({
@@ -23,6 +24,7 @@ const SearchBar: React.FC<SearchBarProps> = ({
   autoFocus = false,
   'aria-label': ariaLabel = 'Поиск',
   compact = false,
+  disabled = false,
 }) => {
   const [hasText, setHasText] = useState(false);
 
@@ -31,6 +33,7 @@ const SearchBar: React.FC<SearchBarProps> = ({
   }, [searchTerm]);
 
   const handleClear = () => {
+    if (disabled) return;
     onSearchChange('');
     if (onClear) {
       onClear();
@@ -56,6 +59,7 @@ const SearchBar: React.FC<SearchBarProps> = ({
           placeholder={placeholder}
           autoFocus={autoFocus}
           aria-label={ariaLabel}
+          disabled={disabled}
         />
         
         {showClearButton && hasText && (
@@ -64,6 +68,7 @@ const SearchBar: React.FC<SearchBarProps> = ({
             className={styles.clearButton}
             type="button"
             aria-label="Очистить поиск"
+            disabled={disabled}
           >
             <svg
               className={styles.clearIcon}

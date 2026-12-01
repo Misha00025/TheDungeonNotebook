@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState } from 'react';
 import type { Dispatch, PropsWithChildren, SetStateAction } from 'react';
-import { Button } from '@tdn/shared';
+import { IconButton } from '@tdn/shared';
 import { useCampaignWorkspace } from './Shell';
 import type { DefinitionDialogState } from './CatalogDialogState';
 
@@ -21,5 +21,5 @@ export const CatalogCreateAction: React.FC<{ label: string; kind: DefinitionDial
   const context = useContext(CatalogCreateContext);
   const { mode, permissions, permissionsLoading } = useCampaignWorkspace();
   if (!context || mode !== 'gm' || permissionsLoading || !permissions.canWrite) return null;
-  return <Button type="button" size="small" onClick={() => context.setDialog({ initialKind: kind })}>{label}</Button>;
+  return <IconButton icon="add" title={label} ariaLabel={label} size="small" variant="primary" onClick={() => context.setDialog({ initialKind: kind })} />;
 };

@@ -1,5 +1,6 @@
 import React, { useId, useMemo, useRef, useState } from 'react';
-import { ActionRow, Button, Checkbox, DataTable, DataTableCell, ModalPortal, SearchBar, StatePanel, Toolbar } from '@tdn/shared';
+import { ActionRow, Button, Checkbox, DataTable, DataTableCell, ModalPortal, StatePanel } from '@tdn/shared';
+import CampaignSearchToolbar from './CampaignSearchToolbar';
 import { useDirtyDraft } from './Workspace';
 import type { CatalogMetadata } from './catalogTypes';
 import { stringifyJson } from './json';
@@ -37,7 +38,7 @@ const CatalogGroupMembersDialog: React.FC<Props> = ({ groupLabel, initialEntryId
   };
 
   return <ModalPortal isOpen onClose={onClose} title={`Состав: ${groupLabel}`} size="wide">
-    <Toolbar><SearchBar searchTerm={search} onSearchChange={setSearch} compact aria-label="Поиск предметов и навыков" /></Toolbar>
+    <CampaignSearchToolbar search={{ searchTerm: search, onSearchChange: setSearch, 'aria-label': 'Поиск предметов и навыков' }} />
     <DataTable aria-label={`Состав группы ${groupLabel}`}>
       <thead><tr><DataTableCell as="th" scope="col" sizing="control">В группе</DataTableCell><DataTableCell as="th" scope="col">Предмет или навык</DataTableCell><DataTableCell as="th" scope="col" sizing="content">Тип</DataTableCell></tr></thead>
       <tbody>

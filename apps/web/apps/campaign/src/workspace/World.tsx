@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, Outlet, useLocation, useParams } from 'react-router-dom';
-import { ActionRow, IconButton, List, NavigationListItem, PageHeader, SearchBar, StatePanel, Toolbar } from '@tdn/shared';
+import { IconButton, List, NavigationListItem, PageHeader, StatePanel } from '@tdn/shared';
+import CampaignSearchToolbar from './CampaignSearchToolbar';
 import { useCampaignWorkspace } from './Shell';
 import { useWorkspace } from './Workspace';
 import Characters from './Characters';
@@ -226,13 +227,13 @@ const WorldList: React.FC<{
     {mode === 'gm' && permissionsLoading && <StatePanel kind="info">Проверяются права записи. Команды управления временно заблокированы.</StatePanel>}
     {mode === 'gm' && !permissionsLoading && !canWrite && <StatePanel kind="info">Право записи недоступно. Команды управления заблокированы.</StatePanel>}
     <form onSubmit={event => { event.preventDefault(); applySearch(); }}>
-      <Toolbar>
-        <SearchBar searchTerm={searchDraft} onSearchChange={changeSearchDraft} compact aria-label="Поиск материалов" placeholder="Поиск материалов…" />
-        <ActionRow>
+      <CampaignSearchToolbar
+        search={{ searchTerm: searchDraft, onSearchChange: changeSearchDraft, 'aria-label': 'Поиск материалов', placeholder: 'Поиск материалов…' }}
+        actions={<>
           <IconButton icon="search" title="Искать материалы" ariaLabel="Искать материалы" size="small" variant="secondary" onClick={applySearch} />
-          {mode === 'gm' && <IconButton icon="add" title="Создать материал" ariaLabel="Создать материал" size="small" variant="secondary" disabled={!canWrite} onClick={() => navigate(path(`/${campaignId}/gm/world/${kind}/new`), { state: { worldReturnSearch: search } })} />}
-        </ActionRow>
-      </Toolbar>
+          {mode === 'gm' && <IconButton icon="add" title="Создать материал" ariaLabel="Создать материал" size="small" variant="primary" disabled={!canWrite} onClick={() => navigate(path(`/${campaignId}/gm/world/${kind}/new`), { state: { worldReturnSearch: search } })} />}
+        </>}
+      />
     </form>
     {createdFilterMismatch && <StatePanel kind="info">
       Материал создан, но не соответствует поисковому запросу «{createdFilterMismatch}».

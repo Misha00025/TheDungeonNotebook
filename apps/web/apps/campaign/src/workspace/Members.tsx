@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { ActionRow, Button, DataTable, DataTableActions, DataTableCell, Field, IconButton, Input, List, ListItem, ModalPortal, Notification, Panel, Select } from '@tdn/shared';
+import { ActionRow, Button, DataTable, DataTableActions, DataTableCell, Field, IconButton, List, ListItem, ModalPortal, Notification, Panel, Select } from '@tdn/shared';
+import CampaignSearchToolbar from './CampaignSearchToolbar';
 import { useWorkspace } from './Workspace';
 import { useResource } from './hooks';
 import { ApiError } from './Feedback';
@@ -150,7 +151,6 @@ const AssignmentDialog: React.FC<{ member: Member; memberName: string; isOpen: b
 const MembersPage: React.FC<{ campaignId: number }> = ({ campaignId }) => {
   const { api, sessionKey } = useWorkspace();
   const access = useMembersAccess(campaignId);
-  const searchInputId = useId();
   const [nickname, setNickname] = useState('');
   const [searchResults, setSearchResults] = useState<User[] | undefined>();
   const [searchError, setSearchError] = useState<unknown>();
@@ -180,8 +180,8 @@ const MembersPage: React.FC<{ campaignId: number }> = ({ campaignId }) => {
     profileStatesRef.current = updated;
     setProfileStates(updated);
   }, []);
-  const search = async (event: React.FormEvent) => {
-    event.preventDefault();
+  const search = async (event?: React.FormEvent) => {
+    event?.preventDefault();
     if (!access.writable || access.isBusy) return;
     const sequence = ++searchSequence.current;
     setSearching(true); setSearchResults(undefined); setSearchError(undefined);
@@ -210,12 +210,17 @@ const MembersPage: React.FC<{ campaignId: number }> = ({ campaignId }) => {
     {sectionReadErrorsSettled && (assignmentErrors || profilesFailed) && <Notification kind="warning" eventKey={`members-section-read:${sessionKey}:${campaignId}`}>{assignmentErrors && profilesFailed ? 'Не все данные списка участников доступны.' : assignmentErrors ? 'Не все назначения доступны.' : 'Не все профили доступны.'}</Notification>}
     {!access.displayAllowed && <p>Список членства доступен только управляющим доступом.</p>}
     {access.displayAllowed && <>
-      <Panel title="Добавить участника" headingLevel={2} className={styles.addPanel} aria-busy={searching || undefined}>
+      <section aria-label="Добавить участника" aria-busy={searching || undefined}>
         <form className={styles.searchForm} aria-busy={searching || undefined} onSubmit={event => void search(event)}>
-          <Field label="Никнейм" htmlFor={searchInputId} className={styles.searchField}>
-            <Input variant="single-line" id={searchInputId} value={nickname} disabled={!access.writable || access.isBusy} onChange={event => { setNickname(event.target.value); searchSequence.current += 1; setSearching(false); setSearchResults(undefined); setSearchError(undefined); }} />
-          </Field>
-          <Button type="submit" variant="secondary" disabled={!access.writable || access.isBusy || searching} busy={searching}>Найти</Button>
+          <CampaignSearchToolbar
+            search={{
+              searchTerm: nickname,
+              onSearchChange: value => { setNickname(value); searchSequence.current += 1; setSearching(false); setSearchResults(undefined); setSearchError(undefined); },
+              disabled: !access.writable || access.isBusy,
+              'aria-label': 'Поиск по никнейму',
+            }}
+            actions={<IconButton icon="search" title="Найти" ariaLabel="Найти" size="small" variant="secondary" disabled={!access.writable || access.isBusy || searching} busy={searching} onClick={() => void search()} />}
+          />
         </form>
         {Boolean(searchError) && <ApiError error={searchError} />}
         {searchResults && searchResults.length === 0 && <p>Ничего не найдено.</p>}
@@ -232,7 +237,7 @@ const MembersPage: React.FC<{ campaignId: number }> = ({ campaignId }) => {
             </Panel>;
           })}
         </List>}
-      </Panel>
+      </section>
       {pendingMemberAdds.map(([key, op]) => <PendingAdd key={key} op={op} access={access} memberName={searchResults?.find(user => user.id === op.userId) ? userName(searchResults.find(user => user.id === op.userId)) : undefined} />)}
       {pendingAssignmentAdds.length > 0 && !dialogMember && pendingAssignmentAdds.map(([key, op]) => <PendingAdd key={key} op={op} access={access} memberName="Участник" characterName={access.characters.find(entry => entry.character.id === op.characterId)?.character.name} />)}
       {Boolean(access.listError) && <ApiError error={access.listError} onRetry={access.reload} />}

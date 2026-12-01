@@ -3,16 +3,3 @@
   gap: 1rem;
   min-width: 0;
 }
-
-.toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: .75rem;
-  min-width: 0;
-}
-
-.toolbar > * {
-  min-width: 0;
-  flex: 1 1 14rem;
-}

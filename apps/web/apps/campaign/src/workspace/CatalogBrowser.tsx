@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActionRow, Button, IconButton, SearchBar, StatePanel, Toolbar, useAuth } from '@tdn/shared';
+import { ActionRow, Button, IconButton, StatePanel, useAuth } from '@tdn/shared';
 import { useWorkspace } from './Workspace';
 import { useResource } from './hooks';
 import { ApiError } from './Feedback';
@@ -14,6 +14,8 @@ import type { CatalogMembershipResult } from './catalogBrowseModel';
 import type { CatalogAttributeSchemaEnvelope, CatalogContentEnvelope, CatalogGroupConfigurationEnvelope, CatalogGroupsEnvelope, CatalogGroupSummary, CatalogKind, CatalogMetadata } from './catalogTypes';
 import type { DefinitionDialogState } from './CatalogDialogState';
 import { useCatalogCreateDialog } from './CatalogCreate';
+import CampaignSearchToolbar from './CampaignSearchToolbar';
+import { CatalogCreateAction } from './CatalogCreate';
 
 export { CatalogAttributeValuesEditor };
 
@@ -232,16 +234,18 @@ const CatalogBrowser: React.FC<CatalogBrowserProps> = ({ campaignId, kind, audie
   const rootEntriesUnavailable = rootCatalogForbidden ? undefined : rootCatalog.data;
 
   return <>
-    <Toolbar sticky={!onSelectEntry}>
-      <SearchBar searchTerm={search} onSearchChange={changeSearch} compact aria-label="Поиск по названию" />
-      <ActionRow style={{ gap: '0.5rem' }}>
+    <CampaignSearchToolbar
+      sticky={!onSelectEntry}
+      search={{ searchTerm: search, onSearchChange: changeSearch, 'aria-label': 'Поиск по названию' }}
+      actions={<>
         <IconButton icon={allSectionsOpen ? 'collapse-all' : 'expand-all'} size="small" variant="secondary" title={allSectionsOpen ? 'Свернуть всё' : 'Развернуть всё'} ariaLabel={allSectionsOpen ? 'Свернуть всё' : 'Развернуть всё'} disabled={!model?.sectionKeys.length} onClick={toggleAll} />
         {canManage && <>
           <IconButton icon="edit" size="small" variant="secondary" title="Атрибуты каталога" ariaLabel="Атрибуты каталога" onClick={() => setAttributesOpen(true)} />
           <IconButton icon="sort" size="small" variant="secondary" title="Группы каталога" ariaLabel="Группы каталога" onClick={() => setGroupsOpen(true)} />
         </>}
-      </ActionRow>
-    </Toolbar>
+        {!onSelectEntry && <CatalogCreateAction label={kind === 'Item' ? 'Создать предмет' : 'Создать навык'} kind={kind} />}
+      </>}
+    />
     {Boolean(rootCatalog.error) && <ApiError error={rootCatalog.error} onRetry={rootCatalog.reload} />}
     {Boolean(summaries.error) && <ApiError error={summaries.error} onRetry={summaries.reload} />}
     {Boolean(schema.error) && <ApiError error={schema.error} onRetry={schema.reload} />}

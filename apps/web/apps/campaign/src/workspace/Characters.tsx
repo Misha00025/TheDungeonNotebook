@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { ActionRow, Badge, Button, ClampedText, Field, LinkButton, List, ListItem, Notification, PageHeader, Panel, SearchBar, Select, StatePanel, Toolbar } from '@tdn/shared';
+import { ActionRow, Badge, Button, ClampedText, Field, IconButton, LinkButton, List, ListItem, Notification, PageHeader, Panel, Select, StatePanel } from '@tdn/shared';
 import { useWorkspace } from './Workspace';
 import { useCampaignWorkspace } from './Shell';
 import { useResource } from './hooks';
@@ -9,6 +9,7 @@ import { ApiError } from './Feedback';
 import CreateCharacter from './CreateCharacter';
 import CharacterSheet from './CharacterSheet';
 import styles from './Characters.module.css';
+import CampaignSearchToolbar from './CampaignSearchToolbar';
 
 type CardState = { dirty: boolean; busy: boolean };
 type Access = Permissions | { error: unknown };
@@ -156,19 +157,12 @@ const Characters: React.FC<{ compact?: boolean; worldTab?: boolean }> = ({ compa
   const headingId = React.useId();
   if (resource.loading && !resource.data) return <StatePanel kind="loading">Загрузка персонажей…</StatePanel>;
   if (resource.error && !resource.data) return <ApiError error={resource.error} onRetry={resource.reload} />;
-  return <section aria-busy={resource.loading || !settled || (!compact && (presentationResource.loading || Boolean(hasCardAssignment && cardPresentationResource.loading))) || undefined}><List layout="vertical" stretch>
+  return <section aria-label={!compact ? (mode === 'gm' ? 'Персонажи кампании' : 'Мои персонажи') : undefined} aria-busy={resource.loading || !settled || (!compact && (presentationResource.loading || Boolean(hasCardAssignment && cardPresentationResource.loading))) || undefined}><List layout="vertical" stretch>
     {!compact && <>
-      {!worldTab && <PageHeader
-        title={mode === 'gm' ? 'Персонажи кампании' : 'Мои персонажи'}
-        headingLevel={2}
-        actions={mode === 'gm'
-          ? <Button type="button" disabled={!permissions.canWrite || permissionsLoading || createOpen} onClick={() => setCreateOpen(true)}>Создать персонажа</Button>
-          : undefined}
-      />}
-      <Toolbar>
-        <SearchBar searchTerm={search} onSearchChange={setSearch} placeholder="Поиск…" aria-label="Поиск персонажей" compact />
-        {worldTab && mode === 'gm' && <ActionRow><Button type="button" size="small" disabled={!permissions.canWrite || permissionsLoading || createOpen} onClick={() => setCreateOpen(true)}>Создать персонажа</Button></ActionRow>}
-      </Toolbar>
+      <CampaignSearchToolbar
+        search={{ searchTerm: search, onSearchChange: setSearch, placeholder: 'Поиск…', 'aria-label': 'Поиск персонажей' }}
+        actions={mode === 'gm' && <IconButton icon="add" title="Создать персонажа" ariaLabel="Создать персонажа" size="small" variant="primary" disabled={!permissions.canWrite || permissionsLoading || createOpen} onClick={() => setCreateOpen(true)} />}
+      />
     </>}
     {Boolean(resource.error) && <ApiError error={resource.error} onRetry={resource.reload} />}
     {Boolean(cardSetupError) && <div className={styles.presentationError}><ApiError error={cardSetupError} /><Button variant="secondary" type="button" disabled={presentationResource.loading || cardPresentationResource.loading} onClick={retryCardSetup}>Повторить загрузку назначения</Button></div>}

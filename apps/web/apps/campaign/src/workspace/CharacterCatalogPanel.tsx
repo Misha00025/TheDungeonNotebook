@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActionRow, Button, IconButton, SearchBar, StatePanel, Toolbar } from '@tdn/shared';
+import { ActionRow, Button, IconButton, StatePanel } from '@tdn/shared';
+import CampaignSearchToolbar from './CampaignSearchToolbar';
 import { ApiError } from './Feedback';
 import { useCharacterCatalog } from './CharacterCatalogContext';
 import type { CatalogGroupCondition, CatalogKind, CharacterCatalogEntryEnvelope } from './catalogTypes';
@@ -109,7 +110,7 @@ const CharacterCatalogPanel: React.FC<CharacterCatalogPanelProps> = ({ canPublis
   };
 
   if (layout) return <section ref={sectionRef} tabIndex={-1} aria-busy={catalog.loading}>
-    <Toolbar><SearchBar searchTerm={search} onSearchChange={setSearch} compact aria-label="Поиск по названию" />{canAdd && <IconButton icon="add" title={kind === 'Item' ? 'Добавить предмет' : 'Добавить навык'} ariaLabel={kind === 'Item' ? 'Добавить предмет' : 'Добавить навык'} size="small" variant="secondary" onClick={() => setAdding(true)} />}</Toolbar>
+    <CampaignSearchToolbar search={{ searchTerm: search, onSearchChange: setSearch, 'aria-label': 'Поиск по названию' }} actions={canAdd && <IconButton icon="add" title={kind === 'Item' ? 'Добавить предмет' : 'Добавить навык'} ariaLabel={kind === 'Item' ? 'Добавить предмет' : 'Добавить навык'} size="small" variant="primary" onClick={() => setAdding(true)} />} />
     {!catalog.canRead && !catalog.permissionsPending && <StatePanel kind="error">Доступ к записям этого персонажа не подтверждён.</StatePanel>}
     {catalog.canRead && catalog.loading && !catalog.entries && <StatePanel kind="loading">Загрузка записей персонажа…</StatePanel>}
     {catalog.canRead && condition && catalog.schemaLoading && !catalog.definitions && <StatePanel kind="loading">Загрузка схемы характеристик…</StatePanel>}
@@ -121,7 +122,7 @@ const CharacterCatalogPanel: React.FC<CharacterCatalogPanelProps> = ({ canPublis
          {mainEntries.map(entry => <CatalogEntryTableRow key={entry.record.id} name={entry.definition.name} onOpen={() => openEntry(entry)} openDisabled={activeQuantityIds.has(entry.record.id)} note={activeQuantityIds.has(entry.record.id) && !entries.some(item => item.record.id === entry.record.id) ? 'Вне текущего отбора' : undefined} definitions={catalog.definitions} values={entry.effectiveAttributes} attributesLoading={catalog.schemaLoading} attributesError={catalog.schemaError} onRetryAttributes={catalog.reload} quantity={quantityFor(entry)} attributeIds={selectedAttributeIds} />)}
       </CatalogEntryTable>}
     {catalog.entries && !catalog.entriesLoading && !catalog.entriesError && sourceEntries.length === 0 && <StatePanel kind="empty">У персонажа пока нет {kind === 'Item' ? 'предметов' : 'навыков'}.</StatePanel>}
-    {catalog.entries && !catalog.entriesLoading && !catalog.entriesError && sourceEntries.length > 0 && mainEntries.length === 0 && incompatibleEntries.length === 0 && search && <StatePanel kind="empty" actions={<Button type="button" size="small" variant="secondary" onClick={() => setSearch('')}>Очистить поиск</Button>}>Ничего не найдено</StatePanel>}
+    {catalog.entries && !catalog.entriesLoading && !catalog.entriesError && sourceEntries.length > 0 && mainEntries.length === 0 && incompatibleEntries.length === 0 && search && <StatePanel kind="empty">Ничего не найдено</StatePanel>}
     {catalog.entries && !catalog.entriesLoading && !catalog.entriesError && filterApplied && sourceEntries.length > 0 && mainEntries.length === 0 && incompatibleEntries.length === 0 && !search && <StatePanel kind="empty">Нет записей, соответствующих этому разделу</StatePanel>}
     {visibleIncompatibleEntries.length > 0 && <details><summary>Записи с несовместимыми характеристиками ({visibleIncompatibleEntries.length})</summary>
       <CatalogEntryTable label="Записи с несовместимыми характеристиками" attributeDefinitions={layoutAttributeDefinitions} showQuantity={kind === 'Item'}>
@@ -139,8 +140,7 @@ const CharacterCatalogPanel: React.FC<CharacterCatalogPanelProps> = ({ canPublis
   </section>;
 
   return <section aria-busy={catalog.loading}>
-    <Toolbar><SearchBar searchTerm={search} onSearchChange={setSearch} compact aria-label="Поиск по названию" /></Toolbar>
-    {canAdd && <Button type="button" onClick={() => setAdding(true)}>{kind === 'Item' ? 'Добавить предмет' : 'Добавить навык'}</Button>}
+    <CampaignSearchToolbar search={{ searchTerm: search, onSearchChange: setSearch, 'aria-label': 'Поиск по названию' }} actions={canAdd && <IconButton icon="add" title={kind === 'Item' ? 'Добавить предмет' : 'Добавить навык'} ariaLabel={kind === 'Item' ? 'Добавить предмет' : 'Добавить навык'} size="small" variant="primary" onClick={() => setAdding(true)} />} />
     {!catalog.canRead && !catalog.permissionsPending && <StatePanel kind="error">Доступ к записям этого персонажа не подтверждён.</StatePanel>}
     {catalog.canRead && catalog.loading && !catalog.entries && <StatePanel kind="loading">Загрузка записей персонажа…</StatePanel>}
     {catalog.canRead && condition && catalog.schemaLoading && !catalog.definitions && <StatePanel kind="loading">Загрузка схемы характеристик…</StatePanel>}

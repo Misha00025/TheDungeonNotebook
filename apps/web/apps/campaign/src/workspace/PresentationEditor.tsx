@@ -10,6 +10,7 @@ import IconButton from '@tdn/shared/ui/Buttons/IconButton/IconButton';
 import ModalPortal from '@tdn/shared/ui/ModalPortal/ModalPortal';
 import Checkbox from '@tdn/shared/ui/Form/Checkbox';
 import { Field, Input, Select, StatePanel } from '@tdn/shared';
+import CampaignSearchToolbar from './CampaignSearchToolbar';
 import { compileStatListCondition, compileStatListFormat } from './statListFormat';
 import PresentationSurfaceFrame from './PresentationSurfaceFrame';
 import type { PresentationSurface } from './presentationModel';
@@ -290,8 +291,7 @@ const PresentationEditor: React.FC<PresentationEditorProps> = React.memo(({ root
               /> : <StatePanel kind="info">Контекст кампании недоступен.</StatePanel>}
               {catalogSettingsInvalid && <p role="alert">Исправьте условие перед закрытием настроек.</p>}
             </> : <>
-             <h4>Характеристики</h4>
-              <label>Поиск характеристик<Input variant="single-line" value={statSearch} disabled={disabled} onChange={event => setStatSearch(event.target.value)} /></label>
+              <CampaignSearchToolbar search={{ searchTerm: statSearch, onSearchChange: setStatSearch, disabled, 'aria-label': 'Поиск характеристик' }} />
              <div className={styles.statChoices}>
                 {settingsRead.params.entries.filter(entry => !choices.some(option => referenceValue(option.reference) === referenceValue(entry.source))).map((entry, index) => <label key={`missing-${entry.source.kind}:${entry.source.fieldId}:${index}`}><Checkbox checked disabled={disabled} onChange={() => updateEntries(settingsRead.params.entries.filter(item => item.source.kind !== entry.source.kind || item.source.fieldId !== entry.source.fieldId))} />Характеристика недоступна</label>)}
                {choices.filter(option => option.label.toLocaleLowerCase().includes(statSearch.toLocaleLowerCase())).map(option => {
