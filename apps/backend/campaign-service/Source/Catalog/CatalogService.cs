@@ -36,19 +36,6 @@ public sealed class CatalogService<TCatalog>(CampaignService campaigns, ICatalog
         return result is null ? throw Conflict(campaignId, "content_revision_conflict") : new(campaignId, result.ContentRevision, result.Data);
     }
 
-    public async Task<CatalogAttributeSchemaEnvelope> DeleteAttributeAsync(Subject? subject, int campaignId, Guid attributeId, long expectedRevision, CancellationToken ct)
-    {
-        var access = await campaigns.GetAccessAsync(subject, campaignId, ct);
-        EnsureAdmin(access);
-        if (expectedRevision < 1) throw BadRequest("invalid_revision", "expectedRevision must be at least 1.");
-        var current = await ReadRawSchema(campaignId, ct);
-        if (current.ContentRevision != expectedRevision) throw Conflict(campaignId, "content_revision_conflict");
-        if (!current.Data.Definitions.Any(x => x.Id == attributeId)) throw new DomainException(404, "not_found", "The requested attribute was not found.", attributeId);
-        var replacement = new CatalogAttributeSchema(current.Data.Definitions.Where(x => x.Id != attributeId).ToArray());
-        var result = await content.ReplaceAsync(SchemaCollection, campaignId, Guid.Empty, expectedRevision, replacement, ct);
-        return result is null ? throw Conflict(campaignId, "content_revision_conflict") : new(campaignId, result.ContentRevision, result.Data);
-    }
-
     public async Task<IReadOnlyList<CatalogEntryDto>> ListAsync(Subject? subject, int campaignId, CancellationToken ct)
     {
         var access = await campaigns.GetAccessAsync(subject, campaignId, ct);

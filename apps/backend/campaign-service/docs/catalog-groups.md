@@ -11,11 +11,10 @@ Each scope has these routes under `/api/campaigns/{campaignId}/catalog/{scope}`,
 | `GET`, `PUT` | `/api/campaigns/{campaignId}/catalog/{scope}/groups` |
 | `GET` | `/api/campaigns/{campaignId}/catalog/{scope}/groups/configuration` |
 | `GET` | `/api/campaigns/{campaignId}/catalog/{scope}/groups/{groupId}/entries` |
-| `DELETE` | `/api/campaigns/{campaignId}/catalog/{scope}/groups/{groupId}?expectedRevision={revision}` |
 
-Campaign members may read group summaries and entries. Only campaign administrators may read or replace the full configuration or delete a group. The group singleton uses `Guid.Empty` as its resource ID; a missing document reads as revision zero with an empty group list. PUT is a full replacement using `expectedRevision` as a Mongo content compare-and-set token; it is not an attribute version or global snapshot. DELETE requires a positive `expectedRevision`; it removes the selected group and all descendants from the configuration using the same Mongo compare-and-set. Success is `204 No Content`; an absent group returns `404 not_found`, an invalid revision returns `400 invalid_revision`, and a stale revision or failed CAS returns `409 content_revision_conflict`.
+Campaign members may read group summaries and entries. Only campaign administrators may read or replace the full configuration. The group singleton uses `Guid.Empty` as its resource ID; a missing document reads as revision zero with an empty group list. PUT is a full replacement using `expectedRevision` as a Mongo content compare-and-set token; it is not an attribute version or global snapshot. Omitting a group removes it; to remove a subtree, omit its descendants as well. A stale revision or failed CAS returns `409 content_revision_conflict`.
 
-Deleting a group preserves catalog definitions and character instances. It does not alter explicit membership or conditions of groups outside the deleted subtree. The resulting group configuration is saved even when empty, preserving its incremented revision.
+Removing groups through full-configuration PUT preserves catalog definitions and character instances. Submitted groups retain their explicit membership and conditions; omitted groups are removed. The resulting group configuration is saved even when empty, preserving its incremented revision.
 
 Summary responses contain group IDs, titles, and parent IDs only. Full configuration returns `{campaignId, contentRevision, data:{groups:[...]}, diagnostics}`. Each group has `id`, `title`, nullable `parentId`, `entryIds`, and nullable `condition`. Entry responses contain `{campaignId, groupId, configurationRevision, entries, diagnostics}`; they do not expose an attribute-schema revision. Hidden explicit IDs are only available in administrator-only configuration.
 
@@ -48,4 +47,4 @@ The service does not persist historical schema/type snapshots for conditions. Cu
 
 An absent-attribute reference is filtered to `condition: null` without an `unknown_attribute` diagnostic. An invalid group condition disables automatic matching while explicit visible membership remains. For a valid condition, an entry with an invalid occurrence for a typed condition gets an `invalid_attribute_value` entry diagnostic and is skipped for automatic matching; it is not treated as false under `not`. Diagnostics are read-time only and do not repair or mutate catalog data.
 
-Group configuration revisions are independent for items and skills. Stale PUTs/DELETEs or a concurrent first-create race return `409 content_revision_conflict`. No group-specific data is written to SQL, and a group GET does not clean Mongo content.
+Group configuration revisions are independent for items and skills. Stale PUTs or a concurrent first-create race return `409 content_revision_conflict`. No group-specific data is written to SQL, and a group GET does not clean Mongo content.

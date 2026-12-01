@@ -396,17 +396,6 @@ routes:
     auth: required
     methods: [GET, PUT]
 
-  - path: /api/campaigns/{campaignId}/catalog/items/attributes/{attributeId}
-    proxy:
-      service: campaign
-      path: /api/campaigns/{campaignId}/catalog/items/attributes/{attributeId}
-      headers:
-        X-Subject: "{state.x_subject}"
-    pre_request_handler: campaign_upstream
-    response_handler: campaign_response
-    auth: required
-    methods: [DELETE]
-
   - path: /api/campaigns/{campaignId}/catalog/items/groups
     proxy:
       service: campaign
@@ -439,17 +428,6 @@ routes:
     response_handler: campaign_response
     auth: required
     methods: [GET]
-
-  - path: /api/campaigns/{campaignId}/catalog/items/groups/{groupId}
-    proxy:
-      service: campaign
-      path: /api/campaigns/{campaignId}/catalog/items/groups/{groupId}
-      headers:
-        X-Subject: "{state.x_subject}"
-    pre_request_handler: campaign_upstream
-    response_handler: campaign_response
-    auth: required
-    methods: [DELETE]
 
   - path: /api/campaigns/{campaignId}/catalog/skills
     proxy:
@@ -495,17 +473,6 @@ routes:
     auth: required
     methods: [GET, PUT]
 
-  - path: /api/campaigns/{campaignId}/catalog/skills/attributes/{attributeId}
-    proxy:
-      service: campaign
-      path: /api/campaigns/{campaignId}/catalog/skills/attributes/{attributeId}
-      headers:
-        X-Subject: "{state.x_subject}"
-    pre_request_handler: campaign_upstream
-    response_handler: campaign_response
-    auth: required
-    methods: [DELETE]
-
   - path: /api/campaigns/{campaignId}/catalog/skills/groups
     proxy:
       service: campaign
@@ -538,17 +505,6 @@ routes:
     response_handler: campaign_response
     auth: required
     methods: [GET]
-
-  - path: /api/campaigns/{campaignId}/catalog/skills/groups/{groupId}
-    proxy:
-      service: campaign
-      path: /api/campaigns/{campaignId}/catalog/skills/groups/{groupId}
-      headers:
-        X-Subject: "{state.x_subject}"
-    pre_request_handler: campaign_upstream
-    response_handler: campaign_response
-    auth: required
-    methods: [DELETE]
 
   - path: /api/campaigns/{campaignId}/characters/{characterId}/items
     proxy:

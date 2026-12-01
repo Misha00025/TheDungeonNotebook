@@ -13,7 +13,4 @@ public sealed class CatalogAttributesController(CatalogService<ItemCatalog> cata
 
     [HttpPut]
     public async Task<ActionResult<CatalogAttributeSchemaEnvelope>> Put(int campaignId, [FromBody] CatalogAttributesUpdateRequest request, CancellationToken ct) => Ok(await catalog.UpdateAttributesAsync(SubjectReader.Parse(Request.Headers["X-Subject"].FirstOrDefault()), campaignId, request, ct));
-
-    [HttpDelete("{attributeId:guid}")]
-    public async Task<ActionResult<CatalogAttributeSchemaEnvelope>> Delete(int campaignId, Guid attributeId, [FromQuery, System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.Range(1, long.MaxValue)] long? expectedRevision, CancellationToken ct) => Ok(await catalog.DeleteAttributeAsync(SubjectReader.Parse(Request.Headers["X-Subject"].FirstOrDefault()), campaignId, attributeId, expectedRevision!.Value, ct));
 }

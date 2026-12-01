@@ -93,7 +93,7 @@ public sealed class CatalogServiceTests
     }
 
     [Fact]
-    public async Task AttributeDeletionFiltersReadsWithoutWritesAndPrunesOnlyOnObjectWrites()
+    public async Task AttributeOmissionFiltersReadsWithoutWritesAndPrunesOnlyOnObjectWrites()
     {
         var f = CharacterCatalogTestFixture<ItemCatalog>.Create();
         var character = await f.AddCharacterAsync();
@@ -114,8 +114,12 @@ public sealed class CatalogServiceTests
 
         var rawSource = f.Sheets.Content.GetData<CatalogContent>("itemContents", 7, created.Entry.Id);
         var rawLocal = f.Sheets.Content.GetData<CharacterCatalogContent>("characterItemContents", 7, attachedGone.Result.Entry.Record.Id);
-        var delete = await f.Catalog.DeleteAttributeAsync(GlobalAdmin, 7, removed, schema.ContentRevision, default);
-        Assert.Equal(2, delete.ContentRevision);
+        var replacement = await f.Catalog.UpdateAttributesAsync(GlobalAdmin, 7,
+            SchemaRequest(schema.ContentRevision, schema.Data.Definitions
+                .Where(x => x.Id != removed)
+                .Select(x => Def(x.Id, x.Title, x.TypeKey, x.Options))
+                .ToArray()), default);
+        Assert.Equal(2, replacement.ContentRevision);
         var transactionsBeforeReads = f.Store.TransactionCount;
         var contentWritesBeforeReads = f.Sheets.Content.WriteCount;
         var read = await f.Catalog.GetContentAsync(Member, 7, created.Entry.Id, default);

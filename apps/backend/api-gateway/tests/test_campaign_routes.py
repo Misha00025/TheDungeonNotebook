@@ -118,16 +118,15 @@ class CampaignRouteTests(unittest.TestCase):
         routes = {route["path"]: route for route in config["routes"] if isinstance(route, dict)}
         expected_suffixes = {
             "": ["GET", "POST"],
-            "/{entryId}": ["GET", "PUT"],
+            "/{entryId}": ["GET", "PUT", "DELETE"],
             "/{entryId}/content": ["GET", "PUT"],
             "/attributes": ["GET", "PUT"],
-            "/attributes/{attributeId}": ["DELETE"],
             "/groups": ["GET", "PUT"],
             "/groups/configuration": ["GET"],
             "/groups/{groupId}/entries": ["GET"],
         }
         for scope in ("items", "skills"):
-            prefix = f"/api/campaigns/{{campaignId}}/{scope}"
+            prefix = f"/api/campaigns/{{campaignId}}/catalog/{scope}"
             expected = {prefix + suffix: methods for suffix, methods in expected_suffixes.items()}
             actual = {path: route for path, route in routes.items() if path == prefix or path.startswith(prefix + "/")}
             self.assertEqual(set(expected), set(actual))

@@ -58,58 +58,6 @@ public sealed class CatalogGroupServiceTests
     }
 
     [Fact]
-    public async Task DeletingGroupRemovesItsSubtreeFromItemAndSkillCatalogs()
-    {
-        var items = CharacterCatalogTestFixture<ItemCatalog>.Create();
-        var skills = CharacterCatalogTestFixture<SkillCatalog>.Create();
-
-        var itemParentEntry = await Create(items, "item parent", QuantityUnit.Whole);
-        var itemChildEntry = await Create(items, "item child", QuantityUnit.Whole);
-        var itemUnrelatedEntry = await Create(items, "item unrelated", QuantityUnit.Whole);
-        var itemInitial = await items.Groups.UpdateConfigurationAsync(Admin, 7, Request(0,
-            Input("child", [itemChildEntry]),
-            Input("parent", [itemParentEntry]),
-            Input("unrelated", [itemUnrelatedEntry])), default);
-        var itemChild = itemInitial.Data.Groups.Single(x => x.Title == "child");
-        var itemParent = itemInitial.Data.Groups.Single(x => x.Title == "parent");
-        var itemUnrelated = itemInitial.Data.Groups.Single(x => x.Title == "unrelated");
-        var itemConfiguration = await items.Groups.UpdateConfigurationAsync(Admin, 7, Request(1,
-            Existing(itemChild, "child", [itemChildEntry], itemParent.Id),
-            Existing(itemParent, "parent", [itemParentEntry]),
-            Existing(itemUnrelated, "unrelated", [itemUnrelatedEntry])), default);
-
-        var skillParentEntry = await Create(skills, "skill parent", null);
-        var skillChildEntry = await Create(skills, "skill child", null);
-        var skillUnrelatedEntry = await Create(skills, "skill unrelated", null);
-        var skillInitial = await skills.Groups.UpdateConfigurationAsync(Admin, 7, Request(0,
-            Input("child", [skillChildEntry]),
-            Input("parent", [skillParentEntry]),
-            Input("unrelated", [skillUnrelatedEntry])), default);
-        var skillChild = skillInitial.Data.Groups.Single(x => x.Title == "child");
-        var skillParent = skillInitial.Data.Groups.Single(x => x.Title == "parent");
-        var skillUnrelated = skillInitial.Data.Groups.Single(x => x.Title == "unrelated");
-        var skillConfiguration = await skills.Groups.UpdateConfigurationAsync(Admin, 7, Request(1,
-            Existing(skillChild, "child", [skillChildEntry], skillParent.Id),
-            Existing(skillParent, "parent", [skillParentEntry]),
-            Existing(skillUnrelated, "unrelated", [skillUnrelatedEntry])), default);
-
-        await items.Groups.DeleteAsync(Admin, 7, itemParent.Id, itemConfiguration.ContentRevision, default);
-        await skills.Groups.DeleteAsync(Admin, 7, skillParent.Id, skillConfiguration.ContentRevision, default);
-
-        var remainingItems = await items.Groups.GetConfigurationAsync(Admin, 7, default);
-        Assert.Equal(3, remainingItems.ContentRevision);
-        Assert.Equal(itemUnrelated.Id, Assert.Single(remainingItems.Data.Groups).Id);
-        Assert.Equal("item parent", (await items.Catalog.GetAsync(Admin, 7, itemParentEntry, default)).Name);
-        Assert.Equal("item child", (await items.Catalog.GetAsync(Admin, 7, itemChildEntry, default)).Name);
-
-        var remainingSkills = await skills.Groups.GetConfigurationAsync(Admin, 7, default);
-        Assert.Equal(3, remainingSkills.ContentRevision);
-        Assert.Equal(skillUnrelated.Id, Assert.Single(remainingSkills.Data.Groups).Id);
-        Assert.Equal("skill parent", (await skills.Catalog.GetAsync(Admin, 7, skillParentEntry, default)).Name);
-        Assert.Equal("skill child", (await skills.Catalog.GetAsync(Admin, 7, skillChildEntry, default)).Name);
-    }
-
-    [Fact]
     public async Task ConditionsSupportAndOrNotAndBasicNumericFilters()
     {
         var f = CharacterCatalogTestFixture<ItemCatalog>.Create();
@@ -126,7 +74,7 @@ public sealed class CatalogGroupServiceTests
     }
 
     [Fact]
-    public async Task DeletedConditionBindingReturnsNullAndNextPutClearsWholeCondition()
+    public async Task OmittedConditionBindingReturnsNullAndNextPutClearsWholeCondition()
     {
         var f = CharacterCatalogTestFixture<ItemCatalog>.Create();
         var schema = await f.DefineSchemaAsync(CharacterCatalogTestFixture<ItemCatalog>.Definition("removed", "integer"), CharacterCatalogTestFixture<ItemCatalog>.Definition("kept", "integer"));
@@ -136,7 +84,14 @@ public sealed class CatalogGroupServiceTests
         var condition = Node("not", children: [Node("all", children: [Node("exists", removed), Node("eq", kept, "4")])]);
         var groupResponse = await f.Groups.UpdateConfigurationAsync(Admin, 7, Request(0, Input("condition", [explicitEntry], condition: condition)), default);
         var group = Assert.Single(groupResponse.Data.Groups);
-        await f.Catalog.DeleteAttributeAsync(Admin, 7, removed, schema.ContentRevision, default);
+        await f.Catalog.UpdateAttributesAsync(Admin, 7, new CatalogAttributesUpdateRequest
+        {
+            ExpectedRevision = schema.ContentRevision,
+            Definitions = schema.Data.Definitions
+                .Where(x => x.Id != removed)
+                .Select(x => CharacterCatalogTestFixture<ItemCatalog>.Definition(x.Title, x.TypeKey, x.Options, x.Id))
+                .ToArray()
+        }, default);
         var writes = f.Sheets.Content.WriteCount;
         var rawResult = await f.Groups.GetConfigurationAsync(Admin, 7, default);
         Assert.Null(Assert.Single(rawResult.Data.Groups).Condition);

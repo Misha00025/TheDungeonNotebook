@@ -14,7 +14,6 @@ The item catalog routes are:
 | `GET`, `PUT`, `DELETE` | `/api/campaigns/{campaignId}/catalog/items/{entryId}` |
 | `GET`, `PUT` | `/api/campaigns/{campaignId}/catalog/items/{entryId}/content` |
 | `GET`, `PUT` | `/api/campaigns/{campaignId}/catalog/items/attributes` |
-| `DELETE` | `/api/campaigns/{campaignId}/catalog/items/attributes/{attributeId}?expectedRevision=...` |
 | `GET`, `PUT` | `/api/campaigns/{campaignId}/catalog/items/groups` |
 | `GET` | `/api/campaigns/{campaignId}/catalog/items/groups/configuration` |
 | `GET` | `/api/campaigns/{campaignId}/catalog/items/groups/{groupId}/entries` |
@@ -27,7 +26,7 @@ The skill catalog has the same methods and route shapes under `/api/campaigns/{c
 
 Any campaign member may read the scope's schema. If it does not exist, the response has `contentRevision: 0` and an empty `definitions` array. Only campaign administrators may replace it. Each definition is `{ "id", "title", "typeKey", "options" }`. `typeKey` is one of `integer`, `number`, `string`, `boolean`, `singleChoice`, or `multiChoice`; only choice types accept options, whose keys must be unique and non-empty.
 
-Schema replacement is a full replacement. Omitted definitions are deleted; `DELETE .../attributes/{attributeId}?expectedRevision=...` explicitly deletes one definition. Deletion takes effect immediately in all item/skill content, character entry, and group responses: occurrences referencing an attribute no longer in that scope's schema are omitted from reads. GETs do not write or clean documents. The next write to the corresponding object prunes known-deleted occurrences from its current document: catalog content PUT, catalog metadata PUT, character local-attributes PUT, or a Single-item quantity PUT. Stackable items have no local content document to prune. Pruning occurs as part of that subsequent write path; it is not a scan or a background migration.
+Schema PUT is a full replacement guarded by its existing `expectedRevision` Mongo content compare-and-set. Omitting a definition deletes it. Removal takes effect immediately in item/skill content, character entry, and group responses: occurrences referencing an attribute no longer in that scope's schema are omitted from reads. GETs do not write or clean documents. The next write to the corresponding object prunes known-deleted occurrences from its current document: catalog content PUT, catalog metadata PUT, character local-attributes PUT, or a Single-item quantity PUT. Stackable items have no local content document to prune. Pruning occurs as part of that subsequent write path; it is not a scan or a background migration.
 
 There is no attribute version/history or value conversion. `contentRevision` is a Mongo document compare-and-set revision; `metadataRevision` is a SQL metadata compare-and-set revision. Neither is an attribute type version. When an existing value is unchanged, its exact stored value may be retained even if it no longer validates against the current definition. Changed values are validated against the current type/options. A new value referring to an unknown/deleted attribute returns `400 unknown_attribute`. A stale full-replacement submission containing a previously stored occurrence bound to a now-deleted attribute is discarded rather than reintroduced.
 
