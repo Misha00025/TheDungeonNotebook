@@ -118,6 +118,7 @@ export function createCampaignApi(request: AuthenticatedRequest) {
     listPlayerScreenCharacters: (id: number) => sendPlayerScreen<PlayerCharactersResponse>(`/player/campaigns/${enc(id)}/characters`),
     getPlayerCharacterScreen: (id: number, charId: Id) => sendPlayerScreen<PlayerCharacterScreen>(`/player/campaigns/${enc(id)}/characters/${enc(charId)}`),
     getCharacter: (id: number, charId: Id) => send<CharacterMetadata>(`${characters(id)}/${enc(charId)}`),
+    deleteCharacter: (id: number, charId: Id, expectedRevision: RevisionPayload['expectedRevision']) => send<void>(`${characters(id)}/${enc(charId)}`, 'DELETE', undefined, revQuery(expectedRevision)),
     createCharacter: (id: number, body: { requestId: Id; name: string; importance?: Importance }) => create<CharacterMetadata>(characters(id), body),
     putCharacter: (id: number, charId: Id, body: { name: string; importance: Importance; expectedRevision: RevisionPayload['expectedRevision'] }) => put<CharacterMetadata>(`${characters(id)}/${enc(charId)}`, body),
     characterPermissions: (id: number, charId: Id) => send<Permissions>(`${characters(id)}/${enc(charId)}/permissions`, 'GET', undefined, undefined, true),

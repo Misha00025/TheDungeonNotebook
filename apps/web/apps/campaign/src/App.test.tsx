@@ -168,6 +168,48 @@ describe('campaign first iteration', () => {
     expect(screen.queryByRole('table', { name: 'Все характеристики' })).not.toBeInTheDocument();
   });
 
+  it('deletes a GM character with its current metadata revision and returns to the refreshed list', async () => {
+    const characterId = 'abcdef11-2345-6789-abcd-ef0123456789';
+    const otherCharacterId = 'abcdef12-2345-6789-abcd-ef0123456789';
+    const deletedCharacter = { id: characterId, campaignId: 12, name: 'Hero to delete', importance: 'Key', metadataRevision: 17 };
+    const otherCharacter = { id: otherCharacterId, campaignId: 12, name: 'Independent hero', importance: 'Key', metadataRevision: 3 };
+    let characterDeleted = false;
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const request = vi.fn(async (url: string, options?: RequestInit) => {
+      if (url === '/api/campaigns/12') return response(campaign());
+      if (url === '/api/campaigns/12/permissions') return response({ canRead: true, canWrite: true, canManageAccess: true });
+      if (url === '/api/campaigns/12/characters') return response(characterDeleted ? [otherCharacter] : [deletedCharacter, otherCharacter]);
+      if (url.startsWith(`/api/campaigns/12/characters/${characterId}?`) && options?.method === 'DELETE') {
+        characterDeleted = true;
+        return new Response(null, { status: 204 });
+      }
+      if (url === `/api/campaigns/12/characters/${characterId}`) return response(deletedCharacter);
+      if (url === `/api/campaigns/12/characters/${characterId}/permissions`) return response({ canRead: true, canWrite: true, canManageAccess: false });
+      if (url === `/api/campaigns/12/characters/${characterId}/computed-sheet`) return response({ contentRevision: 1, templateContentRevision: 1, description: '', baseFields: [], virtualFields: [], formulaContentRevisions: [] });
+      if (url === `/api/campaigns/12/characters/${characterId}/sheet` || url === `/api/campaigns/12/characters/${otherCharacterId}/sheet`) return response({ contentRevision: 1, templateContentRevision: 1, description: '', baseFields: [], virtualFields: [], formulaContentRevisions: [] });
+      if (url === `/api/campaigns/12/characters/${otherCharacterId}/permissions`) return response({ canRead: true, canWrite: true, canManageAccess: false });
+      if (url === '/api/campaigns/12/presentation') return response({ contentRevision: 1, defaults: {}, contextParams: {} });
+      return response([]);
+    });
+
+    renderApp(`/12/gm/characters/${characterId}/all-stats`, request);
+    const deleteButton = await screen.findByRole('button', { name: 'Удалить персонажа' });
+    await waitFor(() => expect(deleteButton).toBeEnabled());
+    fireEvent.click(deleteButton);
+
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining(deletedCharacter.name));
+    expect(confirm.mock.calls[0][0]).toMatch(/удалены его лист, личные данные/i);
+    expect(confirm.mock.calls[0][0]).toMatch(/общие определения и другие персонажи сохранятся/i);
+    const deletion = request.mock.calls.find(([url, requestOptions]) => url.startsWith(`/api/campaigns/12/characters/${characterId}?`) && requestOptions?.method === 'DELETE');
+    expect(deletion).toBeDefined();
+    expect(new URL(deletion![0], 'http://localhost').searchParams.get('expectedRevision')).toBe('17');
+
+    expect(await screen.findByRole('heading', { name: 'Мир' })).toBeInTheDocument();
+    expect(await screen.findByText(otherCharacter.name)).toBeInTheDocument();
+    expect(screen.queryByText(deletedCharacter.name)).not.toBeInTheDocument();
+    confirm.mockRestore();
+  });
+
   it('opens the singleton campaign template from GM navigation without plural API routes', async () => {
     const request = vi.fn(async (url: string) => {
       if (url === '/api/campaigns/12') return response(campaign());

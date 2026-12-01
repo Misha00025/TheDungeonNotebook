@@ -103,6 +103,14 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
   const [writeStatus, setWriteStatus] = useState('');
   const [writeStatusKind, setWriteStatusKind] = useState<NotificationKind>('success');
   const [writeStatusEvent, setWriteStatusEvent] = useState(0);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const deleteBusyRef = useRef(false);
+  const [deleteBlocked, setDeleteBlocked] = useState(false);
+  const [deleteForbidden, setDeleteForbidden] = useState(false);
+  const [deleteStatus, setDeleteStatus] = useState('');
+  const [deleteStatusKind, setDeleteStatusKind] = useState<NotificationKind>('warning');
+  const [deleteReconcileBusy, setDeleteReconcileBusy] = useState(false);
+  const [deleteMissing, setDeleteMissing] = useState(false);
   const [contentBusy, setContentBusy] = useState(false);
   const fieldDraftsRef = useRef(fieldDrafts);
   const rawDraftsRef = useRef(rawDrafts);
@@ -285,7 +293,7 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
     (descriptionDraft !== undefined && descriptionDraft !== sheet?.description) ||
     (variant === 'sheet' && metadataDirty)
   );
-  useDirtyDraft(`${variant === 'card' ? 'character-card' : 'character-sheet'}-${scope}`, explicitDraftDirty);
+  const clearCharacterDirty = useDirtyDraft(`${variant === 'card' ? 'character-card' : 'character-sheet'}-${scope}`, explicitDraftDirty);
 
   const acceptFreshSheet = (fresh: ComputedSheet) => {
     const currentSheet = sheetRef.current;
@@ -302,6 +310,68 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
     campaignWorkspace?.reloadPermissions();
     if (playerScreenMode) refreshAllRef.current?.();
     else permissionResource.reload();
+  };
+  const deletePermissionAllowed = Boolean(mode === 'gm' && variant === 'sheet' && campaignWorkspace?.mode === 'gm' && !campaignWorkspace.permissionsLoading && campaignWorkspace.permissions.canWrite && campaignWorkspace.permissions.canManageAccess);
+  const deleteOperationBusy = deleteBusy || contentBusy || contentBusyRef.current || metadataBusyRef.current || snapshotBusy || snapshotBusyRef.current || computedReadBusy || computedReadBusyRef.current || processorBusyRef.current || pendingFieldWritesRef.current.size > 0;
+  const reconcileDeletion = async () => {
+    if (deleteReconcileBusy || deleteBusyRef.current || !deleteBlocked) return;
+    setDeleteReconcileBusy(true);
+    setDeleteStatus('Проверяем актуальное состояние персонажа…');
+    try {
+      const fresh = await api.getCharacter(campaignId, characterId);
+      if (!activeRef.current) return;
+      setMetadata(fresh);
+      metadataResource.setData(fresh);
+      setServerMetadataSnapshot(undefined);
+      setDeleteBlocked(false);
+      setDeleteMissing(false);
+      setDeleteStatus('Персонаж найден. Данные обновлены; для удаления потребуется новое подтверждение.');
+      setDeleteStatusKind('info');
+    } catch (error) {
+      if (!activeRef.current) return;
+      const status = error instanceof CampaignApiError ? error.status : undefined;
+      setDeleteBlocked(true);
+      setDeleteMissing(status === 404);
+      setDeleteStatus(status === 404
+        ? 'Персонаж отсутствует. Результат предыдущего действия не подтверждён; можно открыть свежий список.'
+        : 'Не удалось проверить персонажа. Удаление остаётся заблокированным; повторите только проверку.');
+      setDeleteStatusKind(status === 404 ? 'info' : 'error');
+    } finally {
+      if (activeRef.current) setDeleteReconcileBusy(false);
+    }
+  };
+  const deleteCharacter = async () => {
+    if (!deletePermissionAllowed || deleteBlocked || deleteOperationBusy || !metadata || !metadataConfirmed || !currentPermissions || permissionPending || deleteBusyRef.current) return;
+    const hasDrafts = routeDirty || hasUnconfirmedDrafts();
+    const warning = `Удалить персонажа «${metadata.name}»? Будут удалены его лист, личные данные, назначения, экземпляры предметов и навыков и локальные данные. Общие определения и другие персонажи сохранятся.${hasDrafts ? ' Текущие локальные несохранённые изменения и черновики будут потеряны.' : ''}`;
+    if (!window.confirm(warning)) return;
+    if (!deletePermissionAllowed || permissionPending || deleteOperationBusy || deleteBusyRef.current) return;
+    deleteBusyRef.current = true;
+    setDeleteBusy(true);
+    setDeleteStatus('');
+    try {
+      await api.deleteCharacter(campaignId, characterId, metadata.metadataRevision);
+      if (!activeRef.current) return;
+      clearCharacterDirty();
+      navigate(path(`/${campaignId}/gm/characters`), { replace: true });
+    } catch (error) {
+      if (!activeRef.current) return;
+      const status = error instanceof CampaignApiError ? error.status : undefined;
+      setDeleteBlocked(true);
+      if (status === 403) {
+        setDeleteForbidden(true);
+        campaignWorkspace?.reloadPermissions();
+        setDeleteStatus('Недостаточно прав для удаления. Права кампании обновляются; действие заблокировано.');
+      } else {
+        setDeleteStatus(status === 409 || status === 404 || Boolean(error instanceof CampaignApiError && error.unknownOutcome) || status === 502 || status === 504
+          ? 'Результат удаления не подтверждён. Проверьте актуальное состояние персонажа перед новым действием.'
+          : 'Не удалось подтвердить удаление. Проверьте актуальное состояние персонажа перед новым действием.');
+      }
+      setDeleteStatusKind('error');
+    } finally {
+      deleteBusyRef.current = false;
+      if (activeRef.current) setDeleteBusy(false);
+    }
   };
   const refreshComputedSheet = useCallback(async (duringContentWrite = false) => {
     if (!activeRef.current || computedReadBusyRef.current || (!duringContentWrite && contentBusyRef.current) || snapshotBusyRef.current) return;
@@ -794,6 +864,8 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
     {currentPermissions && !currentPermissions.canWrite && <Badge>Только чтение</Badge>}
     {metadataDraft === undefined && metadataReadAllowed && canWrite && <IconButton icon="edit" title="Изменить сведения персонажа" ariaLabel="Изменить сведения персонажа" size="small" variant="secondary" disabled={metadataControlsDisabled} onClick={ensureMetadataDraft} />}
     {metadataDraft !== undefined && <><IconButton icon="check" title="Сохранить сведения персонажа" ariaLabel="Сохранить сведения персонажа" size="small" variant="secondary" disabled={!metadataDirty || metadataControlsDisabled} busy={metadataMutation.busy} onClick={() => void saveMetadata()} /><IconButton icon="close" title="Отменить изменения сведений персонажа" ariaLabel="Отменить изменения сведений персонажа" size="small" variant="secondary" disabled={metadataMutation.busy} onClick={cancelMetadata} /></>}
+    {mode === 'gm' && variant === 'sheet' && deletePermissionAllowed && <Button variant="secondary" type="button" disabled={deleteBlocked || deleteOperationBusy || permissionPending || !metadataConfirmed} aria-busy={deleteBusy || undefined} onClick={() => void deleteCharacter()}>{deleteBusy ? 'Удаление…' : 'Удалить персонажа'}</Button>}
+    {deleteStatus && <div role="status"><Notification kind={deleteStatusKind} eventKey={`${scope}:${deleteStatus}`}>{deleteStatus}</Notification>{deleteBlocked && !deleteForbidden && <ActionRow><Button variant="secondary" type="button" disabled={deleteReconcileBusy || deleteBusy} aria-busy={deleteReconcileBusy || undefined} onClick={() => void reconcileDeletion()}>{deleteReconcileBusy ? 'Проверка…' : 'Проверить состояние'}</Button>{deleteMissing && <Button type="button" disabled={deleteReconcileBusy || deleteBusy} onClick={() => navigate(path(`/${campaignId}/gm/characters`), { replace: true })}>Открыть список персонажей</Button>}</ActionRow>}</div>}
   </>;
   const renderCharacterHeader = (actions: React.ReactNode) => {
     const identityActions = <ActionRow justify="end">{identityActionItems}{actions}</ActionRow>;
