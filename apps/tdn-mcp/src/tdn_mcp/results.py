@@ -20,6 +20,7 @@ def error_result(
     resource_id: str | None = None,
     request_id: str | None = None,
     outcome_unknown: bool = False,
+    read_tool_name: str = "get_world_material",
 ) -> CallToolResult:
     error: dict[str, Any] = {"code": code, "message": message}
     if status is not None:
@@ -33,7 +34,7 @@ def error_result(
         identity = resource_id or request_id
         if identity:
             error["message"] = (
-                f"{message} Check known resource UUID {identity} with get_world_material if read access is available; "
+                f"{message} Check known resource UUID {identity} with {read_tool_name} if read access is available; "
                 "a 404 does not prove that retrying is safe."
             )
         else:

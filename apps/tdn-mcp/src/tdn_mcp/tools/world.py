@@ -4,35 +4,16 @@ from uuid import UUID
 
 from mcp.server.mcpserver.context import Context
 from mcp_types import CallToolResult
-from pydantic import AfterValidator, Field
+from pydantic import Field
 
-from tdn_mcp.gateway import GatewayClient, GatewayError, parse_revision
+from tdn_mcp.contracts import CampaignId, MaterialUUID, Revision, WorldKind
+from tdn_mcp.gateway import GatewayError, parse_revision
 from tdn_mcp.results import error_result, success_result
+from tdn_mcp.tools.common import call_gateway, client_for, tool_arguments
 
 _MAX_INT32 = 2147483647
 _KIND = re.compile(r"^(locations|organizations|lore)$")
 _HEX_SHA256 = re.compile(r"^[0-9a-f]{64}$")
-CampaignId = Annotated[int, Field(strict=True, ge=1, le=_MAX_INT32)]
-WorldKind = Annotated[str, Field(pattern=_KIND.pattern)]
-
-
-def _validate_material_uuid(value: UUID) -> UUID:
-    if value.int == 0:
-        raise ValueError("UUID must be non-zero.")
-    return value
-
-
-def _validate_revision(value: str) -> str:
-    parse_revision(value)
-    return value
-
-
-MaterialUUID = Annotated[UUID, AfterValidator(_validate_material_uuid)]
-Revision = Annotated[str, Field(pattern=r"^[0-9]+$"), AfterValidator(_validate_revision)]
-
-
-def _client(ctx: Context[Any, Any]) -> GatewayClient:
-    return ctx.request_context.lifespan_context["gateway"]
 
 
 def _campaign_id(value: int) -> int:
@@ -53,67 +34,6 @@ def _kind(value: str) -> str:
     return value
 
 
-async def _call(
-    ctx: Context[Any, Any],
-    method: str,
-    path: str,
-    *,
-    params: dict[str, Any] | None = None,
-    body: dict[str, Any] | None = None,
-    write: bool = False,
-    request_id: str | None = None,
-    resource_id: str | None = None,
-    expected: str | None = None,
-) -> CallToolResult:
-    try:
-        status, data = await _client(ctx).request(
-            method, path, params=params, json_body=body, write=write, request_id=request_id
-        )
-        valid = (
-            expected is None
-            or expected == "array"
-            and isinstance(data, list)
-            and all(isinstance(item, dict) and isinstance(item.get("metadataRevision"), str) for item in data)
-            or expected == "metadata"
-            and isinstance(data, dict)
-            and isinstance(data.get("metadataRevision"), str)
-            or expected == "created"
-            and isinstance(data, dict)
-            and isinstance(data.get("material"), dict)
-            and isinstance(data.get("material", {}).get("id"), str)
-            and isinstance(data.get("material", {}).get("metadataRevision"), str)
-            and isinstance(data.get("bodyVersion"), str)
-            or expected == "body"
-            and isinstance(data, dict)
-            and isinstance(data.get("body"), str)
-            and isinstance(data.get("bodyVersion"), str)
-            or expected == "null" and data is None
-        )
-        if not valid:
-            return error_result(
-                "invalid_gateway_response",
-                "Gateway returned an invalid response.",
-                status,
-                resource_id,
-                request_id,
-                write,
-            )
-        return success_result(status, data)
-    except GatewayError as exc:
-        return error_result(
-            exc.code,
-            exc.message,
-            exc.status,
-            exc.resource_id or resource_id,
-            exc.request_id,
-            exc.outcome_unknown,
-        )
-    except (ValueError, TypeError):
-        return error_result("invalid_gateway_response", "Gateway returned an invalid response.", None, request_id=request_id)
-    except Exception:
-        return error_result("tool_execution_failed", "The operation could not be completed.", None, request_id=request_id)
-
-
 def register_world_tools(server: Any) -> None:
     @server.tool(
         name="list_world_materials",
@@ -128,7 +48,7 @@ def register_world_tools(server: Any) -> None:
     ) -> CallToolResult:
         campaign_id = _campaign_id(campaign_id)
         kind = _kind(kind)
-        return await _call(
+        return await call_gateway(
             ctx,
             "GET",
             f"/api/campaigns/{campaign_id}/world/{kind}",
@@ -150,7 +70,7 @@ def register_world_tools(server: Any) -> None:
         campaign_id = _campaign_id(campaign_id)
         kind = _kind(kind)
         material_id = _material_id(material_id)
-        return await _call(ctx, "GET", f"/api/campaigns/{campaign_id}/world/{kind}/{material_id}", expected="metadata")
+        return await call_gateway(ctx, "GET", f"/api/campaigns/{campaign_id}/world/{kind}/{material_id}", expected="metadata")
 
     @server.tool(
         name="create_world_material",
@@ -170,7 +90,7 @@ def register_world_tools(server: Any) -> None:
         campaign_id = _campaign_id(campaign_id)
         kind = _kind(kind)
         request_id = _material_id(request_id)
-        return await _call(
+        return await call_gateway(
             ctx,
             "POST",
             f"/api/campaigns/{campaign_id}/world/{kind}",
@@ -207,7 +127,7 @@ def register_world_tools(server: Any) -> None:
         kind = _kind(kind)
         material_id = _material_id(material_id)
         revision = parse_revision(expected_revision)
-        return await _call(
+        return await call_gateway(
             ctx,
             "PUT",
             f"/api/campaigns/{campaign_id}/world/{kind}/{material_id}",
@@ -243,8 +163,7 @@ def register_world_tools(server: Any) -> None:
         kind = _kind(kind)
         material_id = _material_id(material_id)
         revision = parse_revision(expected_revision)
-        raw = ctx.request_context.params
-        arguments = raw.get("arguments", {}) if isinstance(raw, dict) else {}
+        arguments = tool_arguments(ctx)
         names = {
             "title": ("title", title),
             "description": ("description", description),
@@ -262,7 +181,7 @@ def register_world_tools(server: Any) -> None:
             return error_result("invalid_patch", "Metadata fields cannot be null.", None)
         path = f"/api/campaigns/{campaign_id}/world/{kind}/{material_id}"
         try:
-            _, current = await _client(ctx).request("GET", path)
+            _, current = await client_for(ctx).request("GET", path)
             if not isinstance(current, dict) or type(current.get("metadataRevision")) is not str:
                 return error_result("invalid_gateway_response", "Gateway returned an invalid response.", None)
             try:
@@ -289,7 +208,7 @@ def register_world_tools(server: Any) -> None:
                 or type(body["isPublished"]) is not bool
             ):
                 return error_result("invalid_gateway_response", "Gateway returned an invalid response.", None)
-            status, data = await _client(ctx).request("PUT", path, json_body=body, write=True)
+            status, data = await client_for(ctx).request("PUT", path, json_body=body, write=True)
             if not isinstance(data, dict) or not isinstance(data.get("metadataRevision"), str):
                 return error_result(
                     "invalid_gateway_response",
@@ -318,7 +237,7 @@ def register_world_tools(server: Any) -> None:
         campaign_id = _campaign_id(campaign_id)
         kind = _kind(kind)
         material_id = _material_id(material_id)
-        return await _call(ctx, "GET", f"/api/campaigns/{campaign_id}/world/{kind}/{material_id}/body", expected="body")
+        return await call_gateway(ctx, "GET", f"/api/campaigns/{campaign_id}/world/{kind}/{material_id}/body", expected="body")
 
     @server.tool(
         name="replace_world_material_body",
@@ -338,7 +257,7 @@ def register_world_tools(server: Any) -> None:
         material_id = _material_id(material_id)
         if not _HEX_SHA256.fullmatch(expected_version):
             return error_result("invalid_body_version", "expected_version must be a lowercase SHA-256 bodyVersion.", None)
-        return await _call(
+        return await call_gateway(
             ctx,
             "PUT",
             f"/api/campaigns/{campaign_id}/world/{kind}/{material_id}/body",
@@ -364,7 +283,7 @@ def register_world_tools(server: Any) -> None:
         kind = _kind(kind)
         material_id = _material_id(material_id)
         revision = parse_revision(expected_revision)
-        return await _call(
+        return await call_gateway(
             ctx,
             "DELETE",
             f"/api/campaigns/{campaign_id}/world/{kind}/{material_id}",

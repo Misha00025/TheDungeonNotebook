@@ -1,5 +1,7 @@
 import json
+import math
 import re
+from decimal import Decimal
 from typing import Any
 
 import httpx
@@ -38,19 +40,131 @@ def parse_revision(value: str) -> int:
     return parsed
 
 
+def _revision_string(value: Any, minimum: int) -> str:
+    if isinstance(value, str):
+        if not re.fullmatch(r"[0-9]+", value):
+            raise ValueError("Gateway returned an invalid revision.")
+        parsed = int(value)
+        if not minimum <= parsed <= _INT64_MAX:
+            raise ValueError("Gateway returned an invalid revision.")
+        return value
+    if isinstance(value, Decimal):
+        if not value.is_finite() or value != value.to_integral_value():
+            raise ValueError("Gateway returned an invalid revision.")
+        value = int(value)
+    if type(value) is not int or not minimum <= value <= _INT64_MAX:
+        raise ValueError("Gateway returned an invalid revision.")
+    return str(value)
+
+
+def _normalize_node_revisions(node: dict[str, Any]) -> dict[str, Any]:
+    result = dict(node)
+    for key in ("metadataRevision",):
+        if key in result:
+            result[key] = _revision_string(result[key], 1)
+    for key in ("contentRevision", "templateContentRevision"):
+        if key in result:
+            result[key] = _revision_string(result[key], 0)
+    return result
+
+
+def _integer_value(value: Any) -> str:
+    if isinstance(value, Decimal):
+        if not value.is_finite() or value != value.to_integral_value():
+            raise ValueError("Gateway returned an invalid Integer value.")
+        value = int(value)
+    if type(value) is not int or not -(2**63) <= value <= _INT64_MAX:
+        raise ValueError("Gateway returned an invalid Integer value.")
+    return str(value)
+
+
+def _number_value(value: Any) -> float:
+    if type(value) not in (int, float, Decimal):
+        raise ValueError("Gateway returned an invalid Number value.")
+    result = float(value)
+    if not math.isfinite(result):
+        raise ValueError("Gateway returned an invalid Number value.")
+    return result
+
+
+def _normalize_base_field(field: Any) -> Any:
+    if not isinstance(field, dict):
+        return field
+    result = dict(field)
+    if "typeRevision" in result:
+        result["typeRevision"] = _revision_string(result["typeRevision"], 1)
+    if "effectiveValue" in result:
+        if result.get("valueType") == "Integer":
+            result["effectiveValue"] = _integer_value(result["effectiveValue"])
+        elif result.get("valueType") == "Number":
+            result["effectiveValue"] = _number_value(result["effectiveValue"])
+    return result
+
+
+def _normalize_virtual_result(field: Any) -> Any:
+    if not isinstance(field, dict) or field.get("value") is None:
+        return field
+    result = dict(field)
+    if result.get("resultType") == "Integer":
+        result["value"] = _integer_value(result["value"])
+    elif result.get("resultType") == "Number":
+        result["value"] = _number_value(result["value"])
+    return result
+
+
 def normalize_revisions(value: Any) -> Any:
     if isinstance(value, list):
-        return [normalize_revisions(item) for item in value]
-    if isinstance(value, dict):
-        normalized = {key: normalize_revisions(item) for key, item in value.items()}
-        for key in ("metadataRevision",):
-            if key in normalized:
-                revision = normalized[key]
-                if type(revision) is not int or not 1 <= revision <= _INT64_MAX:
-                    raise ValueError("Gateway returned an invalid int64 revision.")
-                normalized[key] = str(revision)
-        return normalized
-    return value
+        return [_normalize_node_revisions(item) if isinstance(item, dict) else item for item in value]
+    if not isinstance(value, dict):
+        return value
+    result = _normalize_node_revisions(value)
+    if isinstance(result.get("material"), dict):
+        result["material"] = _normalize_node_revisions(result["material"])
+    if isinstance(result.get("baseFields"), list):
+        result["baseFields"] = [_normalize_base_field(field) for field in result["baseFields"]]
+    if isinstance(result.get("virtualFields"), list) and "formulaContentRevisions" in result:
+        result["virtualFields"] = [_normalize_virtual_result(field) for field in result["virtualFields"]]
+    formula_revisions = result.get("formulaContentRevisions")
+    if isinstance(formula_revisions, list):
+        result["formulaContentRevisions"] = [
+            {**revision, "contentRevision": _revision_string(revision["contentRevision"], 1)}
+            if isinstance(revision, dict) and "contentRevision" in revision
+            else revision
+            for revision in formula_revisions
+        ]
+    return result
+
+
+def _reject_json_constant(_: str) -> Any:
+    raise ValueError("Invalid JSON numeric constant.")
+
+
+def decode_json_value(value: str) -> Any:
+    parsed = json.loads(value, parse_float=Decimal, parse_constant=_reject_json_constant)
+
+    def convert(item: Any) -> Any:
+        if isinstance(item, Decimal):
+            if not item.is_finite():
+                raise ValueError("JSON numbers must be finite.")
+            if item.is_zero():
+                return 0
+            if item.adjusted() > 308:
+                raise ValueError("JSON numbers must be finite doubles.")
+            if item == item.to_integral_value():
+                return int(item)
+            number = float(item)
+            if not math.isfinite(number):
+                raise ValueError("JSON numbers must be finite.")
+            return number
+        if isinstance(item, list):
+            return [convert(element) for element in item]
+        if isinstance(item, dict):
+            return {key: convert(element) for key, element in item.items()}
+        return item
+
+    if parsed is None:
+        raise ValueError("JSON null is not a character field value.")
+    return convert(parsed)
 
 
 def _safe_problem(payload: Any, secret: str) -> tuple[str, str, str | None, str | None]:
@@ -130,7 +244,7 @@ class GatewayClient:
 
         if not 200 <= response.status_code < 300:
             try:
-                payload = response.json()
+                payload = json.loads(response.content)
             except (json.JSONDecodeError, ValueError):
                 payload = None
             code, message, resource_id, response_request_id = _safe_problem(payload, self._settings.pat)
@@ -147,7 +261,11 @@ class GatewayClient:
         if response.status_code == 204:
             return response.status_code, None
         try:
-            payload = response.json()
+            payload = json.loads(
+                response.content,
+                parse_float=Decimal,
+                parse_constant=_reject_json_constant,
+            )
             return response.status_code, normalize_revisions(payload)
         except (json.JSONDecodeError, ValueError, UnicodeDecodeError):
             raise GatewayError(

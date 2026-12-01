@@ -1,8 +1,8 @@
 # TDN MCP
 
-This standalone local container exposes campaign discovery and world-material tools through the official MCP Streamable HTTP transport. It is a single-user local service; it has no database, local content cache, current-campaign state, resources, prompts, batch jobs, or approval workflow. Tool availability is static. The Gateway enforces the configured PAT's grants on every API request.
+This standalone local container exposes campaign discovery, world-material, and character tools through the official MCP Streamable HTTP transport. It is a single-user local service; it has no database, local content cache, current-campaign state, resources, prompts, batch jobs, or approval workflow. Tool availability is static. The Gateway enforces the configured PAT's grants on every API request.
 
-The current iteration contains nine tools:
+The first iteration contains nine discovery/world-material tools:
 
 | Tool | Gateway operation | PAT grant |
 |---|---|---|
@@ -19,6 +19,39 @@ The current iteration contains nine tools:
 Supported `kind` values are `locations`, `organizations`, and `lore`. All world tools require an explicit positive int32 `campaign_id`. Create requires an explicit non-zero UUID `request_id`; the Gateway contract uses this UUID as the created resource ID and starts publication as false.
 
 Metadata revisions are int64 values exposed to MCP clients as decimal strings. The write request converts these strings to JSON integers for the Gateway. Body `bodyVersion`/`expectedVersion` is a separate opaque lowercase SHA-256 string for the UTF-8 Markdown body; it must not be substituted for a metadata revision. Metadata and body are changed independently.
+
+## Characters and sheets
+
+The second iteration adds 16 character tools. Every operation requires an explicit positive int32 `campaign_id`; character and field IDs are non-zero UUIDs.
+
+| Tool | Gateway operation | PAT grant |
+|---|---|---|
+| `list_characters` | `GET /api/campaigns/{campaignId}/characters` | `characters.read` |
+| `create_character` | `POST /api/campaigns/{campaignId}/characters` | `characters.create` |
+| `get_character` | `GET /api/campaigns/{campaignId}/characters/{characterId}` | `characters.read` |
+| `replace_character_metadata` | `PUT /api/campaigns/{campaignId}/characters/{characterId}` | `characters.update` |
+| `patch_character_metadata` | Read metadata, compare revision, then `PUT` | `characters.read` and `characters.update` |
+| `delete_character` | `DELETE /api/campaigns/{campaignId}/characters/{characterId}?expectedRevision=` | `characters.delete` |
+| `get_character_sheet` | `GET /api/campaigns/{campaignId}/characters/{characterId}/sheet` | `characters.read` |
+| `get_computed_character_sheet` | `GET /api/campaigns/{campaignId}/characters/{characterId}/computed-sheet` | `characters.read` |
+| `replace_character_description` | `PUT /api/campaigns/{campaignId}/characters/{characterId}/description` | `characters.update` |
+| `set_character_base_value` | `PUT /api/campaigns/{campaignId}/characters/{characterId}/base-values/{fieldId}` | `characters.update` |
+| `reset_character_base_value` | `DELETE /api/campaigns/{campaignId}/characters/{characterId}/base-values/{fieldId}?expectedRevision=` | `characters.delete` |
+| `get_character_virtual_fields` | `GET /api/campaigns/{campaignId}/characters/{characterId}/custom-virtual-fields` | `characters.read` |
+| `replace_character_virtual_fields` | `PUT /api/campaigns/{campaignId}/characters/{characterId}/custom-virtual-fields` | `characters.update` |
+| `get_character_virtual_overrides` | `GET /api/campaigns/{campaignId}/characters/{characterId}/virtual-overrides` | `characters.read` |
+| `set_character_virtual_override` | `PUT /api/campaigns/{campaignId}/characters/{characterId}/virtual-overrides/{virtualFieldId}` | `characters.update` |
+| `reset_character_virtual_override` | `DELETE /api/campaigns/{campaignId}/characters/{characterId}/virtual-overrides/{virtualFieldId}?expectedRevision=` | `characters.delete` |
+
+Character creation requires a non-zero `request_id`, which becomes the character UUID. `importance` is optional; omit it to use the campaign service's configured default. Available values are `Background`, `Secondary`, and `Key`. The service creates an empty character sheet and does not copy template defaults into stored values.
+
+To create and populate a character, first use `create_character`, then `get_character_sheet` to read active field IDs, effective values, and the character `contentRevision`. Use `set_character_base_value` with a field ID from that sheet and its `contentRevision` as `expected_revision`; read the effective result with `get_character_sheet` or calculated virtual results with `get_computed_character_sheet`. The campaign template, base-field definitions, and formulas themselves are not editable through this iteration's tools; manage them through the existing TDN interface until later MCP iterations add those operations.
+
+`set_character_base_value` accepts JSON text to preserve native JSON type distinctions and int64 precision. For example, pass `value_json="9223372036854775807"` for an integer, `value_json="true"` for a boolean, or `value_json="\"Mira\""` for a JSON string. Do not wrap numeric JSON text in additional JSON quotes. JSON `null` and non-finite numbers are rejected; the service determines the field type and validates the value.
+
+Character `metadataRevision` governs metadata replacement, patch, and deletion. Character sheet `contentRevision` governs description, base values, custom virtual fields, and overrides. `templateContentRevision` is a separate campaign-template revision; formula `contentRevision` values in a computed-sheet response identify the observed revisions of individual formulas. Revisions and `typeRevision` are exposed as decimal strings; Integer effective/base values and Integer computed virtual values are also strings, while Number values remain native doubles. These values must not be interchanged.
+
+`patch_character_metadata` requires both read and update grants because it reads the current metadata before replacing it; `replace_character_metadata` requires only update and does not perform that read. A patch preserves omitted fields, rejects explicit nulls, checks the supplied revision, and does not retry conflicts. A read-only PAT does not gain access to write tools by their static visibility.
 
 ## Local container
 
