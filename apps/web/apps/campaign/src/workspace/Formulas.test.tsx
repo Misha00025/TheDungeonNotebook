@@ -7,7 +7,7 @@ import Formulas from './Formulas';
 import { CampaignApiError } from './api';
 
 const state = vi.hoisted(() => ({ owners: {} as Record<string, boolean>, sessionKey: 'user', canWrite: true, permissionsLoading: false, campaignId: 4, reloadPermissions: vi.fn() }));
-const api = vi.hoisted(() => ({ listFormulas: vi.fn(), createFormula: vi.fn(), getFormula: vi.fn(), getFormulaContent: vi.fn(), renameFormula: vi.fn(), putFormulaContent: vi.fn() }));
+const api = vi.hoisted(() => ({ listFormulas: vi.fn(), createFormula: vi.fn(), getFormula: vi.fn(), getFormulaContent: vi.fn(), renameFormula: vi.fn(), putFormulaContent: vi.fn(), deleteFormula: vi.fn() }));
 vi.mock('./Workspace', () => ({ useWorkspace: () => ({ api, sessionKey: state.sessionKey }), useDirtyDraft: (owner: string, dirty: boolean) => { state.owners[owner] = dirty; return () => { state.owners[owner] = false; }; }, useDirtyState: () => Object.values(state.owners).some(Boolean) }));
 vi.mock('./Shell', () => ({ useCampaignWorkspace: () => ({ campaign: { id: state.campaignId }, permissions: { canWrite: state.canWrite }, permissionsLoading: state.permissionsLoading, reloadPermissions: state.reloadPermissions }) }));
 
@@ -214,6 +214,23 @@ describe('formula workspace', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Повторить загрузку' }));
     expect(await screen.findByText('Формул пока нет.')).toBeInTheDocument();
     expect(api.listFormulas).toHaveBeenCalledTimes(2);
+  });
+
+  it('deletes a saved formula after confirmation and refreshes the list', async () => {
+    api.listFormulas.mockResolvedValueOnce([first, second]).mockResolvedValueOnce([second]);
+    api.deleteFormula.mockResolvedValue(undefined);
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    renderFormulas();
+
+    await screen.findByRole('textbox', { name: 'Выражение формулы Original' });
+    const originalRow = screen.getByRole('row', { name: /Формула Original/ });
+    fireEvent.click(within(originalRow).getByRole('button', { name: 'Удалить' }));
+
+    expect(confirm).toHaveBeenCalledWith('Удалить формулу «Original» вместе с выражением и параметрами? Виртуальные поля не будут изменены.');
+    await waitFor(() => expect(api.deleteFormula).toHaveBeenCalledWith(4, first.id, 3));
+    expect(await screen.findByRole('textbox', { name: 'Выражение формулы Second' })).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Выражение формулы Original' })).not.toBeInTheDocument();
+    confirm.mockRestore();
   });
 
   it('keeps a failed content row visible without preventing other rows from being edited and saved', async () => {

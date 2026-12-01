@@ -18,8 +18,8 @@ export type FormulaRow = {
   contentError?: unknown;
   missing: boolean;
 };
-type Feedback = { kind: 'success' | 'warning'; message: string; event: number };
-type State = { rows: FormulaRow[]; loaded: boolean; loading: boolean; busy: boolean; listError?: unknown; feedback?: Feedback };
+type Feedback = { kind: 'success' | 'warning' | 'error'; message: string; event: number };
+type State = { rows: FormulaRow[]; loaded: boolean; loading: boolean; busy: boolean; listError?: unknown; feedback?: Feedback; deleteRecovery?: 'unknown' | 'confirmed' };
 const initial = (): State => ({ rows: [], loaded: false, loading: true, busy: false });
 const params = (text: string) => text.split('\n').filter((item, index, values) => index < values.length - 1 || item.length > 0);
 const nameDirty = (row: FormulaRow) => row.name !== row.metadataBaseline.name;
@@ -80,7 +80,7 @@ export function useFormulaRows(campaignId: number) {
       if (!activeFor(gen, identityAtStart)) return;
       const next = entries;
       for (const old of previous) if (!metadata.some(item => item.id === old.id) && (rowDirty(old) || old.nameBlocked || old.contentBlocked)) next.push({ ...old, missing: true });
-      update(value => ({ ...value, rows: next, loaded: true, loading: false, busy: false, listError: undefined }));
+      update(value => ({ ...value, rows: next, loaded: true, loading: false, busy: false, listError: undefined, deleteRecovery: undefined }));
     } catch (error) {
       if (activeFor(gen, identityAtStart)) update(value => ({ ...value, loading: false, busy: false, listError: error }));
     } finally {
@@ -161,5 +161,38 @@ export function useFormulaRows(campaignId: number) {
   }, [update]);
   const reload = useCallback(() => load(true), [load]);
   const created = useCallback(() => { void load(true); }, [load]);
-  return { ...state, dirty, writable, canSave, saveAll, cancelAll, change, rereadRow, reload, created };
+  const deleteFormula = useCallback(async (id: string) => {
+    const row = stateRef.current.rows.find(item => item.id === id);
+    if (busyRef.current || !writableRef.current || !row || row.missing || !stateRef.current.loaded ||
+      stateRef.current.rows.some(rowDirty) || !row.metadataBaseline.metadataRevision || stateRef.current.deleteRecovery) return;
+    busyRef.current = true;
+    const gen = ++generation.current; const identityAtStart = identity;
+    update(value => ({ ...value, busy: true, feedback: undefined }));
+    try {
+      await apiRef.current.deleteFormula(campaignId, id, row.metadataBaseline.metadataRevision);
+      if (!activeFor(gen, identityAtStart)) return;
+      update(value => ({ ...value, deleteRecovery: 'confirmed', feedback: { kind: 'success', message: 'Формула удалена. Обновление списка…', event: ++feedbackEvent.current } }));
+      busyRef.current = false;
+      update(value => ({ ...value, busy: false }));
+      await load(true);
+    } catch (error) {
+      if (activeFor(gen, identityAtStart)) {
+        const apiError = error instanceof CampaignApiError ? error : undefined;
+        if (apiError?.status === 403) reloadPermissions();
+        if (apiError?.problem.code === 'formula_in_use') {
+          update(value => ({ ...value, feedback: { kind: 'error', message: 'Формула используется в шаблоне или пользовательских виртуальных полях. Ссылки и поля не изменены.', event: ++feedbackEvent.current } }));
+        } else {
+          const uncertain = !apiError || apiError.unknownOutcome || apiError.status === 404 || apiError.status === 409;
+          update(value => ({ ...value, deleteRecovery: uncertain ? 'unknown' : value.deleteRecovery, feedback: { kind: 'warning', message: uncertain ? 'Результат удаления не подтверждён. Перечитайте список формул; повторное удаление до этого заблокировано.' : 'Удаление не выполнено. Формула и её ссылки не изменены.', event: ++feedbackEvent.current } }));
+        }
+      }
+    } finally {
+      if (activeFor(gen, identityAtStart) && busyRef.current) {
+        busyRef.current = false;
+        update(value => ({ ...value, busy: false }));
+        if (pendingReload.current) { pendingReload.current = false; void load(true); }
+      }
+    }
+  }, [campaignId, identity, load, reloadPermissions, update]);
+  return { ...state, dirty, writable, canSave, saveAll, cancelAll, change, rereadRow, reload, created, deleteFormula };
 }

@@ -139,6 +139,7 @@ export function createCampaignApi(request: AuthenticatedRequest) {
     getFormula: (id: number, formulaId: Id) => send<FormulaMetadata>(`${formulas(id)}/${enc(formulaId)}`),
     createFormula: (id: number, body: { requestId: Id; name: string; expression: string; parameters: string[] }) => create<DefinitionCreate>(formulas(id), body),
     renameFormula: (id: number, formulaId: Id, body: { name: string; expectedRevision: RevisionPayload['expectedRevision'] }) => put<FormulaMetadata>(`${formulas(id)}/${enc(formulaId)}`, body),
+    deleteFormula: (id: number, formulaId: Id, expectedRevision: RevisionPayload['expectedRevision']) => send<void>(`${formulas(id)}/${enc(formulaId)}`, 'DELETE', undefined, revQuery(expectedRevision)),
     getFormulaContent: (id: number, formulaId: Id) => send<FormulaContentEnvelope>(`${formulas(id)}/${enc(formulaId)}/content`),
     putFormulaContent: (id: number, formulaId: Id, body: FormulaContent & RevisionPayload) => put<FormulaContentEnvelope>(`${formulas(id)}/${enc(formulaId)}/content`, body),
     listViews: (id: number) => send<ViewMetadata[]>(views(id)),

@@ -92,19 +92,28 @@ const FormulaTableEditor: React.FC<{ campaignId: number }> = ({ campaignId }) =>
       <tbody>{rows.rows.map(row => {
         const label = row.metadataBaseline.name || row.name || 'Без названия';
         const modified = rowDirty(row);
+        const canDelete = rows.writable && !rows.busy && !creating && !rows.dirty && !modified && !row.missing && !rows.deleteRecovery;
         return <DataTableRow key={row.id} aria-label={`Формула ${label}`} change={modified ? 'modified' : undefined}>
           <DataTableCell sizing="editor"><Input variant="embedded" aria-label={`Название формулы ${label}`} value={row.name} disabled={!rows.writable || rows.busy || creating || row.missing || !row.contentBaseline} onChange={event => rows.change(row.id, 'name', event.target.value)} /></DataTableCell>
           <DataTableCell sizing="editor"><Textarea variant="embedded" rows={2} aria-label={`Выражение формулы ${label}`} value={row.expression} disabled={!rows.writable || rows.busy || creating || row.missing || !row.contentBaseline} onChange={event => rows.change(row.id, 'expression', event.target.value)} /></DataTableCell>
           <DataTableCell sizing="editor"><Textarea variant="embedded" rows={2} aria-label={`Параметры формулы ${label}`} placeholder="По одному в строке" value={row.parametersText} disabled={!rows.writable || rows.busy || creating || row.missing || !row.contentBaseline} onChange={event => rows.change(row.id, 'parametersText', event.target.value)} />
             {Boolean(row.loadError) && <ApiError error={row.loadError} />}
             {Boolean(row.nameError) && <ApiError error={row.nameError} />}
-            {Boolean(row.contentError) && <ApiError error={row.contentError} />}
-            {row.missing && <p role="alert">{row.nameBlocked || row.contentBlocked ? 'Формула отсутствует в списке. Перечитайте формулу для проверки результата.' : 'Формула отсутствует на сервере. Отмените черновик.'}</p>}
-            {(Boolean(row.loadError) || row.nameBlocked || row.contentBlocked) && <Button type="button" variant="secondary" disabled={rows.busy || creating} onClick={() => void rows.rereadRow(row.id)}>Перечитать формулу {label}</Button>}
-          </DataTableCell>
-        </DataTableRow>;
+              {Boolean(row.contentError) && <ApiError error={row.contentError} />}
+              {row.missing && <p role="alert">{row.nameBlocked || row.contentBlocked ? 'Формула отсутствует в списке. Перечитайте формулу для проверки результата.' : 'Формула отсутствует на сервере. Отмените черновик.'}</p>}
+              {(Boolean(row.loadError) || row.nameBlocked || row.contentBlocked) && <Button type="button" variant="secondary" disabled={rows.busy || creating} onClick={() => void rows.rereadRow(row.id)}>Перечитать формулу {label}</Button>}
+              {canDelete && <Button size="small" variant="secondary" onClick={() => {
+                if (window.confirm(`Удалить формулу «${label}» вместе с выражением и параметрами? Виртуальные поля не будут изменены.`)) void rows.deleteFormula(row.id);
+              }}>Удалить</Button>}
+            </DataTableCell>
+         </DataTableRow>;
       })}</tbody>
     </DataTable>
+    {rows.deleteRecovery && <p role="alert">{rows.deleteRecovery === 'confirmed'
+      ? 'Удаление подтверждено, но список не удалось обновить. Перечитайте список; повторять удаление не нужно.'
+      : 'Результат удаления неизвестен. Перечитайте список; повторное удаление до этого заблокировано.'}
+      {' '}<Button type="button" variant="secondary" disabled={rows.busy || creating} onClick={() => void rows.reload()}>Перечитать список</Button>
+    </p>}
     {creating && <CreateFormula campaignId={campaignId} onCancel={() => setCreating(false)} onCreated={() => { setCreating(false); rows.created(); }} />}
   </main>;
 };
