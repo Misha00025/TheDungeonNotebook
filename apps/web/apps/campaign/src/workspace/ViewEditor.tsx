@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ActionRow, Button, Field, IconButton, Input, Notification, Select, StatePanel } from '@tdn/shared';
+import { ActionRow, Button, Field, Input, Notification, Select, StatePanel } from '@tdn/shared';
 import type { NotificationKind } from '@tdn/shared';
 import type { ComputedSheet, JsonValue, PresentationEnvelope, Revision, TemplateContentEnvelope, ViewContentEnvelope, ViewMetadata, VirtualFieldsEnvelope } from './types';
 import { useWorkspace, useDirtyDraft, useDirtyState } from './Workspace';
@@ -438,7 +438,7 @@ const ViewEditor: React.FC<{ campaignId: number; viewId: string; canWrite: boole
           <Button type="button" busy={saving} disabled={!writable || saving || checking || !hasSaveableChanges} onClick={() => void save()}>Сохранить</Button>
             <Button variant="secondary" type="button" disabled={!writable || saving || checking || !dirty} onClick={() => { if (window.confirm('Отменить только ещё не сохранённые изменения?')) { setName(baselineName); setRoots(baselineRoots); setSurface(baselineSurface); setMetadataSaved(false); setContentSaved(false); setSurfaceSaved(false); } }}>Отменить изменения</Button>
            <Button variant="secondary" type="button" disabled={!writable || saving} onClick={saveLocal}>Сохранить локальный черновик</Button>
-           <IconButton icon="delete" variant="danger" size="small" title={`Удалить отображение ${snapshot.metadata.name}`} ariaLabel={`Удалить отображение ${snapshot.metadata.name}`} disabled={!writable || permissionsLoading || globalDirty || loading || saving || checking || deleteBusy || deleteBlocked || metadataBlocked || contentBlocked || surfaceBlocked} busy={deleteBusy} onClick={() => void deleteView()} />
+            <Button type="button" variant="secondary" disabled={!writable || permissionsLoading || globalDirty || loading || saving || checking || deleteBusy || deleteBlocked || metadataBlocked || contentBlocked || surfaceBlocked} busy={deleteBusy} aria-label={`Удалить отображение ${snapshot.metadata.name}`} onClick={() => void deleteView()}>{deleteBusy ? 'Удаление…' : 'Удалить отображение'}</Button>
         </ActionRow>
          {metadataSaved && <Notification kind="success" eventKey={`meta:${String(metadataRevision)}`}>Название сохранено отдельно.</Notification>}
          {contentSaved && <Notification kind="success" eventKey={`content:${String(contentRevision)}`}>Содержимое сохранено отдельно.</Notification>}
