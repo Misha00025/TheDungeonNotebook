@@ -53,7 +53,9 @@ Character `metadataRevision` governs metadata replacement, patch, and deletion. 
 
 `patch_character_metadata` requires both read and update grants because it reads the current metadata before replacing it; `replace_character_metadata` requires only update and does not perform that read. A patch preserves omitted fields, rejects explicit nulls, checks the supplied revision, and does not retry conflicts. A read-only PAT does not gain access to write tools by their static visibility.
 
-## Local container
+## Local development container
+
+The local Compose workflow below is for development from the repository checkout. For portable image deployment without Python, uv, or source code on the target host, see [Portable MCP deployment](../../deploy/mcp/README.md).
 
 Run commands from the repository root. Create a local PAT secret file without placing a real token in the repository:
 

@@ -89,3 +89,10 @@ services:
       tags:
         - tdn-bff-web:latest
     image: tdn-bff-web:${IMAGE_TAG:-latest}
+  tdn-mcp:
+    build:
+      context: ./apps/tdn-mcp
+      dockerfile: Dockerfile
+      tags:
+        - tdn-mcp:latest
+    image: tdn-mcp:${IMAGE_TAG:-latest}

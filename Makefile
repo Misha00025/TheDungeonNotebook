@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := test
-.PHONY: test test-oidc build build-all build-backend build-web list-images help \
+.PHONY: test test-oidc build build-all build-backend build-web build-tdn-mcp list-images help \
 	build-api-gateway build-users-service build-account-service build-campaign-service \
 	build-web-hub build-bff build-bff-web \
  	build-web-campaign build-web-profile build-web-login build-web-proxy \
@@ -11,8 +11,9 @@ BUILD_FLAGS ?=
 IMAGE_TAG ?= latest
 export IMAGE_TAG
 BACKEND_SERVICES := api-gateway users-service account-service campaign-service # game-systems-service sync-service
+CLIENT_SERVICES := tdn-mcp
 WEB_SERVICES := web-hub web-campaign web-profile web-login web-proxy # web-game-systems
-IMAGE_SERVICES :=  $(BACKEND_SERVICES) $(WEB_SERVICES) bff-web
+IMAGE_SERVICES :=  $(BACKEND_SERVICES) $(CLIENT_SERVICES) $(WEB_SERVICES) bff-web
 WEB_BUILD_ENV_FILE := $(if $(filter /%,$(WEB_BUILD_ENV)),$(WEB_BUILD_ENV),apps/web/$(WEB_BUILD_ENV))
 
 ifneq ($(strip $(SERVICE)),)
@@ -42,6 +43,9 @@ build-backend:
 
 build-web:
 	docker compose --env-file "$(WEB_BUILD_ENV_FILE)" -f docker-compose.build.yaml build $(BUILD_FLAGS) $(WEB_SERVICES)
+
+build-tdn-mcp:
+	docker compose --env-file "$(WEB_BUILD_ENV_FILE)" -f docker-compose.build.yaml build $(BUILD_FLAGS) tdn-mcp
 
 build-api-gateway:
 	docker compose --env-file "$(WEB_BUILD_ENV_FILE)" -f docker-compose.build.yaml build $(BUILD_FLAGS) api-gateway
@@ -77,6 +81,7 @@ list-images:
 help:
 	@printf '%s\n' 'make build [SERVICE=<name>] [BUILD_FLAGS="--no-cache"] [IMAGE_TAG=<tag>]'
 	@printf '%s\n' 'make build-backend | build-web | build-all | build-<service>'
+	@printf '%s\n' 'make build-tdn-mcp'
 	@printf '%s\n' 'make build-bff | build-bff-web'
 	@printf '%s\n' 'make list-images; WEB_BUILD_ENV=<path> (default template.env.build); WEB_ENV=<path> (default .env)'
 
