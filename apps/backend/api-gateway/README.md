@@ -22,10 +22,10 @@ The PAT route policy is in [`pat_policy.py`](pat_policy.py). Its allowed operati
 | `characters.create` | Character creation, skill assignment, and item assignment when combined with `characters.update` |
 | `characters.update` | Character updates, base values, custom virtual fields/overrides, and character item/skill attributes and item quantity |
 | `characters.delete` | Character, base-value, override, item, and skill deletion |
-| `world.read` | Location, organization, and lore collection/resource/body reads |
+| `world.read` | Location, organization, and lore collection/resource/body/secrets reads |
 | `world.create` | Location, organization, and lore creation |
-| `world.update` | Location, organization, and lore updates, including publishing |
-| `world.delete` | Location, organization, and lore deletion |
+| `world.update` | Location, organization, and lore updates, including publishing and secrets replacement |
+| `world.delete` | Location, organization, and lore/secrets deletion |
 | `sheet.read` | Template, view, and formula reads |
 | `sheet.create` | View and formula creation |
 | `sheet.update` | Template, view, and formula updates |

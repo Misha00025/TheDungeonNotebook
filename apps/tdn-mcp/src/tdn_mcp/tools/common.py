@@ -73,6 +73,15 @@ async def call_gateway(
             and isinstance(data, dict)
             and isinstance(data.get("body"), str)
             and isinstance(data.get("bodyVersion"), str)
+            or expected == "secret"
+            and isinstance(data, dict)
+            and set(data) == {"body", "bodyVersion"}
+            and (
+                isinstance(data["body"], str)
+                and isinstance(data["bodyVersion"], str)
+                or data["body"] is None
+                and data["bodyVersion"] is None
+            )
             or expected == "null" and data is None
             or expected == "character_created"
             and isinstance(data, dict)

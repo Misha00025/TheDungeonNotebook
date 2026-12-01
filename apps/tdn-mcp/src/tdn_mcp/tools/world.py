@@ -292,3 +292,81 @@ def register_world_tools(server: Any) -> None:
             resource_id=material_id,
             expected="null",
         )
+
+    @server.tool(
+        name="get_world_material_secrets",
+        description="Read the private Markdown secrets for a world material and its opaque bodyVersion. Requires world.read; campaign administrators only.",
+        structured_output=False,
+    )
+    async def get_world_material_secrets(
+        campaign_id: Annotated[CampaignId, Field(description="Positive int32 campaign ID.")],
+        kind: Annotated[WorldKind, Field(description="Material category: locations, organizations, or lore.")],
+        material_id: Annotated[MaterialUUID, Field(description="Non-zero material UUID.")],
+        ctx: Context = None,
+    ) -> CallToolResult:
+        campaign_id = _campaign_id(campaign_id)
+        kind = _kind(kind)
+        material_id = _material_id(material_id)
+        return await call_gateway(
+            ctx,
+            "GET",
+            f"/api/campaigns/{campaign_id}/world/{kind}/{material_id}/secrets",
+            expected="secret",
+        )
+
+    @server.tool(
+        name="replace_world_material_secrets",
+        description="Replace the private Markdown secrets using its opaque SHA-256 bodyVersion. Pass expected_version=null to create a missing secrets file; an empty body is allowed. Requires world.update; campaign administrators only.",
+        structured_output=False,
+    )
+    async def replace_world_material_secrets(
+        campaign_id: Annotated[CampaignId, Field(description="Positive int32 campaign ID.")],
+        kind: Annotated[WorldKind, Field(description="Material category: locations, organizations, or lore.")],
+        material_id: Annotated[MaterialUUID, Field(description="Non-zero material UUID.")],
+        body: Annotated[str, Field(description="Replacement Markdown body; an empty string is allowed.")],
+        expected_version: Annotated[str | None, Field(description="Current lowercase SHA-256 bodyVersion, or explicit null to create a missing secrets file.")],
+        ctx: Context = None,
+    ) -> CallToolResult:
+        campaign_id = _campaign_id(campaign_id)
+        kind = _kind(kind)
+        material_id = _material_id(material_id)
+        if expected_version is not None and not _HEX_SHA256.fullmatch(expected_version):
+            return error_result("invalid_body_version", "expected_version must be null or a lowercase SHA-256 bodyVersion.", None)
+        return await call_gateway(
+            ctx,
+            "PUT",
+            f"/api/campaigns/{campaign_id}/world/{kind}/{material_id}/secrets",
+            body={"body": body, "expectedVersion": expected_version},
+            write=True,
+            resource_id=material_id,
+            expected="body",
+            read_tool_name="get_world_material_secrets",
+        )
+
+    @server.tool(
+        name="delete_world_material_secrets",
+        description="Delete private Markdown secrets using their lowercase SHA-256 bodyVersion as expectedVersion. Requires world.delete; campaign administrators only.",
+        structured_output=False,
+    )
+    async def delete_world_material_secrets(
+        campaign_id: Annotated[CampaignId, Field(description="Positive int32 campaign ID.")],
+        kind: Annotated[WorldKind, Field(description="Material category: locations, organizations, or lore.")],
+        material_id: Annotated[MaterialUUID, Field(description="Non-zero material UUID.")],
+        expected_version: Annotated[str, Field(description="Lowercase SHA-256 bodyVersion returned by get_world_material_secrets.")],
+        ctx: Context = None,
+    ) -> CallToolResult:
+        campaign_id = _campaign_id(campaign_id)
+        kind = _kind(kind)
+        material_id = _material_id(material_id)
+        if not _HEX_SHA256.fullmatch(expected_version):
+            return error_result("invalid_body_version", "expected_version must be a lowercase SHA-256 bodyVersion.", None)
+        return await call_gateway(
+            ctx,
+            "DELETE",
+            f"/api/campaigns/{campaign_id}/world/{kind}/{material_id}/secrets",
+            params={"expectedVersion": expected_version},
+            write=True,
+            resource_id=material_id,
+            expected="null",
+            read_tool_name="get_world_material_secrets",
+        )

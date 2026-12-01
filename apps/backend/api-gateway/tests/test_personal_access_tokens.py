@@ -70,6 +70,64 @@ class CampaignResponseBuilder:
 
 
 class PersonalAccessTokenTests(unittest.TestCase):
+    def test_scoped_pat_can_manage_world_material_secrets_only_with_grant_and_campaign_scope(self):
+        grants = ["world.read", "world.update", "world.delete"]
+        allowed_requests = (
+            ("GET", "world.read"),
+            ("PUT", "world.update"),
+            ("DELETE", "world.delete"),
+        )
+        upstream = []
+        route_path = "/api/campaigns/{campaignId}/world/{kind}/{id}/secrets"
+
+        for method, grant in allowed_requests:
+            token = {**PAT, "permissions": [grant]}
+            context = request_context(
+                method,
+                f"/api/campaigns/7/world/lore/9/secrets",
+                route_path,
+                {**CAMPAIGN_SCOPE, "kind": "lore", "id": "9"},
+                token,
+            )
+            principal = make_validator(context)(context)
+            self.assertIsNotNone(principal)
+            self.assertEqual(len(context.services.account.calls), 1)
+            upstream.append((method, context.request.url.path))
+
+        self.assertEqual(
+            upstream,
+            [
+                ("GET", "/api/campaigns/7/world/lore/9/secrets"),
+                ("PUT", "/api/campaigns/7/world/lore/9/secrets"),
+                ("DELETE", "/api/campaigns/7/world/lore/9/secrets"),
+            ],
+        )
+
+        missing_grant = request_context(
+            "GET",
+            "/api/campaigns/7/world/lore/9/secrets",
+            route_path,
+            {**CAMPAIGN_SCOPE, "kind": "lore", "id": "9"},
+            {**PAT, "permissions": ["world.update", "world.delete"]},
+        )
+        with self.assertRaises(HTTPException) as raised:
+            make_validator(missing_grant)(missing_grant)
+        self.assertEqual(raised.exception.status_code, 403)
+        self.assertEqual(len(missing_grant.services.account.calls), 1)
+
+        other_campaign = request_context(
+            "GET",
+            "/api/campaigns/8/world/lore/9/secrets",
+            route_path,
+            {"campaignId": "8", "kind": "lore", "id": "9"},
+            {**PAT, "permissions": grants},
+        )
+        with self.assertRaises(HTTPException) as raised:
+            make_validator(other_campaign)(other_campaign)
+        self.assertEqual(raised.exception.status_code, 403)
+        self.assertEqual(len(other_campaign.services.account.calls), 1)
+        self.assertEqual(len(upstream), 3)
+
     def test_scoped_pat_reads_updates_filters_and_revalidates_current_grants(self):
         upstream = []
 

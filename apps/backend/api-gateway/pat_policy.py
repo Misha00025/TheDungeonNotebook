@@ -69,15 +69,18 @@ for _path in (
     "/api/campaigns/{campaignId}/world/{kind}",
     "/api/campaigns/{campaignId}/world/{kind}/{id}",
     "/api/campaigns/{campaignId}/world/{kind}/{id}/body",
+    "/api/campaigns/{campaignId}/world/{kind}/{id}/secrets",
 ):
     _add("GET", _path, _WORLD + "." + _READ)
 _add("POST", "/api/campaigns/{campaignId}/world/{kind}", _WORLD + "." + _CREATE)
 for _path in (
     "/api/campaigns/{campaignId}/world/{kind}/{id}",
     "/api/campaigns/{campaignId}/world/{kind}/{id}/body",
+    "/api/campaigns/{campaignId}/world/{kind}/{id}/secrets",
 ):
     _add("PUT", _path, _WORLD + "." + _UPDATE)
 _add("DELETE", "/api/campaigns/{campaignId}/world/{kind}/{id}", _WORLD + "." + _DELETE)
+_add("DELETE", "/api/campaigns/{campaignId}/world/{kind}/{id}/secrets", _WORLD + "." + _DELETE)
 
 for _path in (
     "/api/campaigns/{campaignId}/template",
