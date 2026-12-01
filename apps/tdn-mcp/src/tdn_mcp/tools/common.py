@@ -30,8 +30,27 @@ async def call_gateway(
     resource_id: str | None = None,
     expected: str | None = None,
     recovery_instruction: str | None = None,
+    read_tool_name: str | None = None,
 ) -> CallToolResult:
-    read_tool_name = "get_character" if "/characters/" in path or path.endswith("/characters") else "get_world_material"
+    if read_tool_name is None:
+        if "/characters/" in path or path.endswith("/characters"):
+            read_tool_name = "get_character"
+        elif "/views/" in path and path.endswith("/content"):
+            read_tool_name = "get_view_content"
+        elif "/views" in path:
+            read_tool_name = "get_view"
+        elif "/formulas/" in path and path.endswith("/content"):
+            read_tool_name = "get_formula_content"
+        elif "/formulas" in path:
+            read_tool_name = "get_formula"
+        elif path.endswith("/template/content"):
+            read_tool_name = "get_template_content"
+        elif path.endswith("/template/virtual-fields"):
+            read_tool_name = "get_template_virtual_fields"
+        elif "/template" in path:
+            read_tool_name = "get_template_metadata"
+        else:
+            read_tool_name = "get_world_material"
     try:
         status, data = await client_for(ctx).request(
             method, path, params=params, json_body=body, write=write, request_id=request_id
@@ -97,6 +116,47 @@ async def call_gateway(
             and isinstance(data.get("requestId"), str)
             and isinstance(data.get("entryId"), str)
             and isinstance(data.get("catalogEntryId"), str)
+            or expected == "template_content"
+            and isinstance(data, dict)
+            and isinstance(data.get("contentRevision"), str)
+            and isinstance(data.get("data"), dict)
+            and isinstance(data["data"].get("description"), str)
+            and isinstance(data["data"].get("baseFields"), list)
+            and isinstance(data["data"].get("virtualFields"), list)
+            or expected == "template_virtual_fields"
+            and isinstance(data, dict)
+            and isinstance(data.get("contentRevision"), str)
+            and isinstance(data.get("virtualFields"), list)
+            or expected == "view_created"
+            and status == 201
+            and isinstance(data, dict)
+            and isinstance(data.get("id"), str)
+            and isinstance(data.get("metadataRevision"), str)
+            and isinstance(data.get("contentRevision"), str)
+            or expected == "view_content"
+            and isinstance(data, dict)
+            and isinstance(data.get("contentRevision"), str)
+            and isinstance(data.get("data"), dict)
+            and isinstance(data["data"].get("roots"), list)
+            or expected == "view_sources"
+            and isinstance(data, dict)
+            and isinstance(data.get("viewContentRevision"), str)
+            and isinstance(data.get("contentRevision"), str)
+            and isinstance(data.get("templateContentRevision"), str)
+            and isinstance(data.get("formulaContentRevisions"), list)
+            and isinstance(data.get("widgets"), list)
+            or expected == "formula_created"
+            and status == 201
+            and isinstance(data, dict)
+            and isinstance(data.get("id"), str)
+            and isinstance(data.get("metadataRevision"), str)
+            and isinstance(data.get("contentRevision"), str)
+            or expected == "formula_content"
+            and isinstance(data, dict)
+            and isinstance(data.get("contentRevision"), str)
+            and isinstance(data.get("data"), dict)
+            and isinstance(data["data"].get("expression"), str)
+            and isinstance(data["data"].get("parameters"), list)
         )
         if not valid:
             return error_result(

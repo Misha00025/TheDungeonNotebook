@@ -31,11 +31,11 @@ class GatewayError(Exception):
         self.outcome_unknown = outcome_unknown
 
 
-def parse_revision(value: str) -> int:
+def parse_revision(value: str, *, allow_zero: bool = False) -> int:
     if not isinstance(value, str) or not _REVISION.fullmatch(value):
         raise ValueError("Revision must be a decimal string.")
     parsed = int(value)
-    if not 1 <= parsed <= _INT64_MAX:
+    if not (0 if allow_zero else 1) <= parsed <= _INT64_MAX:
         raise ValueError("Revision is outside the int64 range.")
     return parsed
 
@@ -62,9 +62,22 @@ def _normalize_node_revisions(node: dict[str, Any]) -> dict[str, Any]:
     for key in ("metadataRevision",):
         if key in result:
             result[key] = _revision_string(result[key], 1)
-    for key in ("contentRevision", "templateContentRevision"):
-        if key in result:
-            result[key] = _revision_string(result[key], 0)
+    if "contentRevision" in result:
+        template_empty_revision = (
+            result["contentRevision"] == 0
+            and isinstance(result.get("virtualFields"), list)
+            and "resourceId" not in result
+            or isinstance(result.get("data"), dict)
+            and isinstance(result["data"].get("baseFields"), list)
+        )
+        result["contentRevision"] = _revision_string(
+            result["contentRevision"],
+            0 if template_empty_revision else 1,
+        )
+    if "templateContentRevision" in result:
+        result["templateContentRevision"] = _revision_string(result["templateContentRevision"], 0)
+    if "viewContentRevision" in result:
+        result["viewContentRevision"] = _revision_string(result["viewContentRevision"], 1)
     return result
 
 
@@ -93,12 +106,62 @@ def _normalize_base_field(field: Any) -> Any:
     result = dict(field)
     if "typeRevision" in result:
         result["typeRevision"] = _revision_string(result["typeRevision"], 1)
-    if "effectiveValue" in result:
-        if result.get("valueType") == "Integer":
-            result["effectiveValue"] = _integer_value(result["effectiveValue"])
-        elif result.get("valueType") == "Number":
-            result["effectiveValue"] = _number_value(result["effectiveValue"])
+    for key in ("value", "effectiveValue"):
+        if key in result:
+            if result.get("valueType") == "Integer":
+                result[key] = _integer_value(result[key])
+            elif result.get("valueType") == "Number":
+                result[key] = _number_value(result[key])
     return result
+
+
+def _normalize_view_nodes(nodes: Any) -> Any:
+    if not isinstance(nodes, list):
+        return nodes
+    normalized = []
+    for node in nodes:
+        if not isinstance(node, dict):
+            normalized.append(node)
+            continue
+        item = dict(node)
+        if "params" in item:
+            item["params_json"] = json.dumps(
+                item.pop("params"),
+                use_decimal=True,
+                allow_nan=False,
+                separators=(",", ":"),
+            )
+        if "children" in item:
+            item["children"] = _normalize_view_nodes(item["children"])
+        normalized.append(item)
+    return normalized
+
+
+def _normalize_view_source_projections(widgets: Any) -> Any:
+    if not isinstance(widgets, list):
+        return widgets
+    normalized_widgets = []
+    for widget in widgets:
+        if not isinstance(widget, dict) or not isinstance(widget.get("sources"), list):
+            normalized_widgets.append(widget)
+            continue
+        normalized_widget = dict(widget)
+        normalized_sources = []
+        for source in widget["sources"]:
+            if not isinstance(source, dict) or "value" not in source:
+                normalized_sources.append(source)
+                continue
+            normalized_source = dict(source)
+            normalized_source["value_json"] = json.dumps(
+                normalized_source.pop("value"),
+                use_decimal=True,
+                allow_nan=False,
+                separators=(",", ":"),
+            )
+            normalized_sources.append(normalized_source)
+        normalized_widget["sources"] = normalized_sources
+        normalized_widgets.append(normalized_widget)
+    return normalized_widgets
 
 
 def _normalize_virtual_result(field: Any) -> Any:
@@ -172,6 +235,14 @@ def normalize_revisions(value: Any) -> Any:
         result["material"] = _normalize_node_revisions(result["material"])
     if isinstance(result.get("baseFields"), list):
         result["baseFields"] = [_normalize_base_field(field) for field in result["baseFields"]]
+    data = result.get("data")
+    if isinstance(data, dict):
+        data = dict(data)
+        if isinstance(data.get("baseFields"), list):
+            data["baseFields"] = [_normalize_base_field(field) for field in data["baseFields"]]
+        if isinstance(data.get("roots"), list):
+            data["roots"] = _normalize_view_nodes(data["roots"])
+        result["data"] = data
     if isinstance(result.get("virtualFields"), list) and "formulaContentRevisions" in result:
         result["virtualFields"] = [_normalize_virtual_result(field) for field in result["virtualFields"]]
     formula_revisions = result.get("formulaContentRevisions")
@@ -182,6 +253,8 @@ def normalize_revisions(value: Any) -> Any:
             else revision
             for revision in formula_revisions
         ]
+    if isinstance(result.get("widgets"), list) and "viewContentRevision" in result:
+        result["widgets"] = _normalize_view_source_projections(result["widgets"])
     return result
 
 
@@ -189,7 +262,7 @@ def _reject_json_constant(_: str) -> Any:
     raise ValueError("Invalid JSON numeric constant.")
 
 
-def decode_json_value(value: str) -> Any:
+def decode_json_value(value: str, *, allow_null: bool = False) -> Any:
     parsed = json.loads(value, parse_float=Decimal, parse_constant=_reject_json_constant)
 
     def convert(item: Any) -> Any:
@@ -212,9 +285,13 @@ def decode_json_value(value: str) -> Any:
             return {key: convert(element) for key, element in item.items()}
         return item
 
-    if parsed is None:
+    if parsed is None and not allow_null:
         raise ValueError("JSON null is not a character field value.")
     return convert(parsed)
+
+
+def decode_native_json(value: str) -> Any:
+    return json.loads(value, use_decimal=True, allow_nan=False)
 
 
 def _safe_problem(payload: Any, secret: str) -> tuple[str, str, str | None, str | None]:

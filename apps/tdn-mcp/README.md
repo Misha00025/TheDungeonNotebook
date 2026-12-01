@@ -2,7 +2,7 @@
 
 This standalone local container exposes campaign discovery, world-material, character, and character-catalog tools through the official MCP Streamable HTTP transport. It is a single-user local service; it has no database, local content cache, current-campaign state, resources, prompts, batch jobs, or approval workflow. Tool availability is static. The Gateway enforces the configured PAT's grants on every API request.
 
-The current service registers 38 tools across discovery, world materials, characters/sheets, and character items/skills.
+The current service registers 59 tools across discovery, world materials, characters/sheets, character items/skills, and campaign definitions/views.
 
 The first iteration contains nine discovery/world-material tools:
 
@@ -47,7 +47,7 @@ The second iteration adds 16 character tools. Every operation requires an explic
 
 Character creation requires a non-zero `request_id`, which becomes the character UUID. `importance` is optional; omit it to use the campaign service's configured default. Available values are `Background`, `Secondary`, and `Key`. The service creates an empty character sheet and does not copy template defaults into stored values.
 
-To create and populate a character, first use `create_character`, then `get_character_sheet` to read active field IDs, effective values, and the character `contentRevision`. Use `set_character_base_value` with a field ID from that sheet and its `contentRevision` as `expected_revision`; read the effective result with `get_character_sheet` or calculated virtual results with `get_computed_character_sheet`. The campaign template, base-field definitions, and formulas themselves are not editable through this iteration's tools; manage them through the existing TDN interface until later MCP iterations add those operations.
+To create and populate a character, first use `create_character`, then `get_character_sheet` to read active field IDs, effective values, and the character `contentRevision`. Use `set_character_base_value` with a field ID from that sheet and its `contentRevision` as `expected_revision`; read the effective result with `get_character_sheet` or calculated virtual results with `get_computed_character_sheet`. Campaign template content, template virtual fields, and formulas can be managed with the definition tools below; these use campaign-level revisions, not the character's sheet revision.
 
 `set_character_base_value` accepts JSON text to preserve native JSON type distinctions and int64 precision. For example, pass `value_json="9223372036854775807"` for an integer, `value_json="true"` for a boolean, or `value_json="\"Mira\""` for a JSON string. Do not wrap numeric JSON text in additional JSON quotes. JSON `null` and non-finite numbers are rejected; the service determines the field type and validates the value.
 
@@ -82,6 +82,48 @@ For item add, `quantity` is optional and supplied as a decimal string. Skill add
 Record `metadataRevision` governs quantity updates and deletion. `localContentRevision` governs complete attribute replacement and must be positive; stackable item local revision zero is not accepted by that tool and remains subject to service validation. `definitionContentRevision` and `localContentRevision` are separate from the record metadata revision.
 
 An item add may return `200` when the service applies the request to an existing stack, or `201` for a new record; skill add creates a record and returns `201`. If the result is unknown, check the matching `get_character_item_addition` or `get_character_skill_addition` with the original `request_id`. Do not retry with the same or a new ID until the receipt establishes the outcome. Deleting a record does not delete its definition, receipt, or Mongo content. No standalone catalog, private-definition creation (`POST .../create`), item effects, or skill effects are exposed.
+
+## Templates, views, and formulas
+
+The fourth iteration adds 21 campaign definition tools. Every operation requires an explicit positive int32 `campaign_id`. A campaign has one canonical template: there is no template ID, creation, or deletion tool. No presentation configuration, catalog, or permission tools are included.
+
+| Tool | Gateway operation | PAT grant |
+|---|---|---|
+| `get_template_metadata` | `GET /api/campaigns/{campaignId}/template` | `sheet.read` |
+| `rename_template` | `PUT /api/campaigns/{campaignId}/template` | `sheet.update` |
+| `get_template_content` | `GET /api/campaigns/{campaignId}/template/content` | `sheet.read` |
+| `replace_template_content` | `PUT /api/campaigns/{campaignId}/template/content` | `sheet.update` |
+| `get_template_virtual_fields` | `GET /api/campaigns/{campaignId}/template/virtual-fields` | `sheet.read` |
+| `replace_template_virtual_fields` | `PUT /api/campaigns/{campaignId}/template/virtual-fields` | `sheet.update` |
+| `list_views` | `GET /api/campaigns/{campaignId}/views` | `sheet.read` |
+| `get_view` | `GET /api/campaigns/{campaignId}/views/{viewId}` | `sheet.read` |
+| `create_view` | `POST /api/campaigns/{campaignId}/views` | `sheet.create` |
+| `rename_view` | `PUT /api/campaigns/{campaignId}/views/{viewId}` | `sheet.update` |
+| `delete_view` | `DELETE /api/campaigns/{campaignId}/views/{viewId}?expectedRevision=` | `sheet.delete` |
+| `get_view_content` | `GET /api/campaigns/{campaignId}/views/{viewId}/content` | `sheet.read` |
+| `replace_view_content` | `PUT /api/campaigns/{campaignId}/views/{viewId}/content` | `sheet.update` |
+| `get_view_sources` | `GET /api/campaigns/{campaignId}/views/{viewId}/sources?characterId=` | `sheet.read` and `characters.read` |
+| `list_formulas` | `GET /api/campaigns/{campaignId}/formulas` | `sheet.read` |
+| `get_formula` | `GET /api/campaigns/{campaignId}/formulas/{formulaId}` | `sheet.read` |
+| `create_formula` | `POST /api/campaigns/{campaignId}/formulas` | `sheet.create` |
+| `rename_formula` | `PUT /api/campaigns/{campaignId}/formulas/{formulaId}` | `sheet.update` |
+| `delete_formula` | `DELETE /api/campaigns/{campaignId}/formulas/{formulaId}?expectedRevision=` | `sheet.delete` |
+| `get_formula_content` | `GET /api/campaigns/{campaignId}/formulas/{formulaId}/content` | `sheet.read` |
+| `replace_formula_content` | `PUT /api/campaigns/{campaignId}/formulas/{formulaId}/content` | `sheet.update` |
+
+Revision values are decimal strings in MCP inputs and outputs. Metadata revisions and view/formula content revisions start at `1`; template content and virtual-field replacements share one `contentRevision`, where `0` is valid for an uninitialized template and the first successful replacement advances it. Full replacement tools send the supplied revision directly without a preliminary GET or automatic conflict retry.
+
+`replace_template_content` sends `description` and the complete active `base_fields` array; the service preserves virtual fields. Each base field requires `key`, `title`, `description`, `value_type`, `value_json`, and `options`; `id` is optional for a new field. Choice options use `option_key` and `title`. Supported value types are `Integer`, `Number`, `String`, `Boolean`, `SingleChoice`, and `MultiChoice`. `value_json` is parsed as native JSON, retaining int64 precision (including integral decimal spellings); backend validation applies the type and option rules. Returned Integer defaults are decimal strings and Number defaults are native doubles; other field properties are preserved.
+
+`replace_template_virtual_fields` replaces the complete template virtual-field set while preserving base fields and description. It uses the same shared template content revision. Formula and virtual-field bindings use the backend's `VirtualFieldInput` contract and returned IDs.
+
+Views use the campaign service's current recursive `ViewNode` shape: ordered roots and children are typed `layout` or `widget` nodes with `node_key`, `title`, `params_json`, and required `children`. Widgets also require `sources` and `format`; each source has `kind` (`base` or `virtual`) and `field_id`. Params are opaque native JSON: supply them as JSON text in `params_json`; numeric precision is retained, and returned params use the same JSON-text representation. The service validates node keys and source IDs. This is the current layout/widget API, not a unified Layout model. These tools do not configure presentation defaults or render views.
+
+`get_view_sources` requires an explicit `character_id` and both read grants. It returns the backend projection and observed `viewContentRevision`, character `contentRevision`, `templateContentRevision`, and formula revisions. Projected source values are returned as `value_json` containing exact native JSON text; null values and diagnostics are preserved, and no source type is guessed.
+
+Formula creation requires explicit `request_id`, `name`, `expression`, and `parameters`; the request UUID becomes the formula ID. Formula content replacement requires the complete expression and parameter array. Backend parser, binding, and calculation rules remain authoritative.
+
+`delete_view` and `delete_formula` pass backend dependency refusals through as errors. A view may be in use by presentation defaults; a formula may be referenced by template or custom virtual fields. Remove those references through their supported service operations before deletion. Unknown write outcomes are not retried; recovery for a known view or formula uses `get_view` or `get_formula`, respectively.
 
 ## Local development container
 
@@ -129,7 +171,7 @@ The listener binds to `0.0.0.0` in the container, while Compose publishes it onl
 
 Tool results provide `structuredContent` and an equivalent JSON text block. Gateway errors retain their HTTP status and safe application code/message. Gateway access errors such as invalid credentials, insufficient scope, hidden/not-found resources, conflicts, and service-unavailable responses are errors, never successful data.
 
-There are no automatic retries. If a write reports `outcome: "unknown"`, do not immediately repeat it. For a known material UUID, use `get_world_material` if the PAT has read permission; for an item/skill add, use its matching receipt lookup with the original `request_id`. A `404` does not prove that the original write is safe to repeat. Create uses `request_id` as its resource identity. For a connection failure before a response, the result does not claim that a write did or did not happen.
+There are no automatic retries. If a write reports `outcome: "unknown"`, do not immediately repeat it. For a known material UUID, use `get_world_material` if the PAT has read permission; for an item/skill add, use its matching receipt lookup with the original `request_id`; for template, view, or formula content writes, use the matching content read tool. Metadata writes can be checked with `get_template_metadata`, `get_view`, or `get_formula`. A `404` does not prove that the original write is safe to repeat. Create uses `request_id` as its resource identity. For a connection failure before a response, the result does not claim that a write did or did not happen.
 
 ## Local Python environment
 
