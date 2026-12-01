@@ -1,0 +1,13 @@
+.venv/
+.env
+.env.*
+secrets/
+*.pat
+*.token
+*.secret
+*_secret*
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.git/
+uv.lock.backup
