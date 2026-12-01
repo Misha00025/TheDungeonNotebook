@@ -6,7 +6,7 @@ import { CampaignApiError } from './api';
 import { useMutation } from './hooks';
 import type { DefinitionCreate } from './types';
 import { ApiError } from './Feedback';
-import { ActionRow, Button, DataTable, DataTableCell, DataTableRow, Field, Input, ModalPortal, Notification, PageHeader, Textarea } from '@tdn/shared';
+import { ActionRow, Button, DataTable, DataTableCell, DataTableRow, Field, IconButton, Input, ModalPortal, Notification, PageHeader, Textarea } from '@tdn/shared';
 import { rowDirty, useFormulaRows } from './useFormulaRows';
 import styles from './Formulas.module.css';
 
@@ -88,7 +88,7 @@ const FormulaTableEditor: React.FC<{ campaignId: number }> = ({ campaignId }) =>
     {rows.feedback && <Notification kind={rows.feedback.kind} eventKey={String(rows.feedback.event)}>{rows.feedback.message}</Notification>}
     {rows.loaded && rows.rows.length === 0 && !rows.listError && <p>Формул пока нет.</p>}
     <DataTable aria-label="Формулы">
-      <thead><tr><DataTableCell as="th" scope="col" sizing="editor">Название</DataTableCell><DataTableCell as="th" scope="col" sizing="editor">Выражение</DataTableCell><DataTableCell as="th" scope="col" sizing="editor">Параметры</DataTableCell></tr></thead>
+      <thead><tr><DataTableCell as="th" scope="col" sizing="editor">Название</DataTableCell><DataTableCell as="th" scope="col" sizing="editor">Выражение</DataTableCell><DataTableCell as="th" scope="col" sizing="editor">Параметры</DataTableCell><DataTableCell as="th" scope="col" sizing="control">Действия</DataTableCell></tr></thead>
       <tbody>{rows.rows.map(row => {
         const label = row.metadataBaseline.name || row.name || 'Без названия';
         const modified = rowDirty(row);
@@ -102,10 +102,10 @@ const FormulaTableEditor: React.FC<{ campaignId: number }> = ({ campaignId }) =>
               {Boolean(row.contentError) && <ApiError error={row.contentError} />}
               {row.missing && <p role="alert">{row.nameBlocked || row.contentBlocked ? 'Формула отсутствует в списке. Перечитайте формулу для проверки результата.' : 'Формула отсутствует на сервере. Отмените черновик.'}</p>}
               {(Boolean(row.loadError) || row.nameBlocked || row.contentBlocked) && <Button type="button" variant="secondary" disabled={rows.busy || creating} onClick={() => void rows.rereadRow(row.id)}>Перечитать формулу {label}</Button>}
-              {canDelete && <Button size="small" variant="secondary" onClick={() => {
-                if (window.confirm(`Удалить формулу «${label}» вместе с выражением и параметрами? Виртуальные поля не будут изменены.`)) void rows.deleteFormula(row.id);
-              }}>Удалить</Button>}
             </DataTableCell>
+            <DataTableCell sizing="control">{canDelete && <IconButton icon="delete" variant="danger" size="small" title={`Удалить формулу ${label}`} ariaLabel={`Удалить формулу ${label}`} onClick={() => {
+              if (window.confirm(`Удалить формулу «${label}» вместе с выражением и параметрами? Виртуальные поля не будут изменены.`)) void rows.deleteFormula(row.id);
+            }} />}</DataTableCell>
          </DataTableRow>;
       })}</tbody>
     </DataTable>
