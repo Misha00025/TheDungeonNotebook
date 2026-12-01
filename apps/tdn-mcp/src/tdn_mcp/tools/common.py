@@ -29,6 +29,7 @@ async def call_gateway(
     request_id: str | None = None,
     resource_id: str | None = None,
     expected: str | None = None,
+    recovery_instruction: str | None = None,
 ) -> CallToolResult:
     read_tool_name = "get_character" if "/characters/" in path or path.endswith("/characters") else "get_world_material"
     try:
@@ -81,6 +82,21 @@ async def call_gateway(
             and isinstance(data, dict)
             and isinstance(data.get("contentRevision"), str)
             and isinstance(data.get("overrides"), list)
+            or expected == "catalog_entries"
+            and isinstance(data, list)
+            and all(_is_catalog_envelope(item) for item in data)
+            or expected == "catalog_envelope"
+            and _is_catalog_envelope(data)
+            or expected == "catalog_add"
+            and status in (200, 201)
+            and isinstance(data, dict)
+            and isinstance(data.get("requestId"), str)
+            and _is_catalog_envelope(data.get("entry"))
+            or expected == "catalog_addition"
+            and isinstance(data, dict)
+            and isinstance(data.get("requestId"), str)
+            and isinstance(data.get("entryId"), str)
+            and isinstance(data.get("catalogEntryId"), str)
         )
         if not valid:
             return error_result(
@@ -91,6 +107,7 @@ async def call_gateway(
                 request_id,
                 write,
                 read_tool_name,
+                recovery_instruction,
             )
         return success_result(status, data)
     except GatewayError as exc:
@@ -102,8 +119,41 @@ async def call_gateway(
             exc.request_id,
             exc.outcome_unknown,
             read_tool_name,
+            recovery_instruction,
         )
     except (ValueError, TypeError):
-        return error_result("invalid_gateway_response", "Gateway returned an invalid response.", None, request_id=request_id)
+        return error_result(
+            "invalid_gateway_response",
+            "Gateway returned an invalid response.",
+            None,
+            request_id=request_id,
+            outcome_unknown=write,
+            read_tool_name=read_tool_name,
+            recovery_instruction=recovery_instruction,
+        )
     except Exception:
-        return error_result("tool_execution_failed", "The operation could not be completed.", None, request_id=request_id)
+        return error_result(
+            "tool_execution_failed",
+            "The operation could not be completed.",
+            None,
+            request_id=request_id,
+            outcome_unknown=write,
+            read_tool_name=read_tool_name,
+            recovery_instruction=recovery_instruction,
+        )
+
+
+def _is_catalog_envelope(data: Any) -> bool:
+    return (
+        isinstance(data, dict)
+        and isinstance(data.get("record"), dict)
+        and isinstance(data["record"].get("id"), str)
+        and isinstance(data["record"].get("metadataRevision"), str)
+        and isinstance(data.get("definition"), dict)
+        and isinstance(data["definition"].get("id"), str)
+        and isinstance(data["definition"].get("metadataRevision"), str)
+        and isinstance(data.get("definitionContentRevision"), str)
+        and isinstance(data.get("localContentRevision"), str)
+        and isinstance(data.get("effectiveAttributes"), list)
+        and isinstance(data.get("explicitAttributes"), list)
+    )

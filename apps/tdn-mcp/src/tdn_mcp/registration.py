@@ -6,6 +6,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 
 from tdn_mcp.config import Settings
 from tdn_mcp.gateway import GatewayClient
+from tdn_mcp.tools.character_catalog import register_character_catalog_tools
 from tdn_mcp.tools.characters import register_character_tools
 from tdn_mcp.tools.discovery import register_discovery_tools
 from tdn_mcp.tools.world import register_world_tools
@@ -31,6 +32,7 @@ def create_server(settings: Settings) -> MCPServer[Any]:
     register_discovery_tools(server)
     register_world_tools(server)
     register_character_tools(server)
+    register_character_catalog_tools(server)
     return server
 
 

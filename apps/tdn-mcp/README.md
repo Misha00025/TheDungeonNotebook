@@ -1,6 +1,8 @@
 # TDN MCP
 
-This standalone local container exposes campaign discovery, world-material, and character tools through the official MCP Streamable HTTP transport. It is a single-user local service; it has no database, local content cache, current-campaign state, resources, prompts, batch jobs, or approval workflow. Tool availability is static. The Gateway enforces the configured PAT's grants on every API request.
+This standalone local container exposes campaign discovery, world-material, character, and character-catalog tools through the official MCP Streamable HTTP transport. It is a single-user local service; it has no database, local content cache, current-campaign state, resources, prompts, batch jobs, or approval workflow. Tool availability is static. The Gateway enforces the configured PAT's grants on every API request.
+
+The current service registers 38 tools across discovery, world materials, characters/sheets, and character items/skills.
 
 The first iteration contains nine discovery/world-material tools:
 
@@ -53,6 +55,34 @@ Character `metadataRevision` governs metadata replacement, patch, and deletion. 
 
 `patch_character_metadata` requires both read and update grants because it reads the current metadata before replacing it; `replace_character_metadata` requires only update and does not perform that read. A patch preserves omitted fields, rejects explicit nulls, checks the supplied revision, and does not retry conflicts. A read-only PAT does not gain access to write tools by their static visibility.
 
+## Character items and skills
+
+The third iteration adds 13 tools for records already attached to a character. Every tool requires explicit positive int32 `campaign_id` and non-zero `character_id`. `catalog_entry_id` must identify an existing definition known to the caller; this MCP surface does not browse standalone catalogs or create catalog definitions.
+
+| Tool | Gateway operation | PAT grant |
+|---|---|---|
+| `list_character_items` | `GET /api/campaigns/{campaignId}/characters/{characterId}/items` | `characters.read` |
+| `get_character_item` | `GET /api/campaigns/{campaignId}/characters/{characterId}/items/{entryId}` | `characters.read` |
+| `add_character_item` | `POST /api/campaigns/{campaignId}/characters/{characterId}/items` | `characters.create` and `characters.update` |
+| `get_character_item_addition` | `GET /api/campaigns/{campaignId}/characters/{characterId}/items/additions/{requestId}` | `characters.read` |
+| `replace_character_item_attributes` | `PUT /api/campaigns/{campaignId}/characters/{characterId}/items/{entryId}/attributes` | `characters.update` |
+| `set_character_item_quantity` | `PUT /api/campaigns/{campaignId}/characters/{characterId}/items/{entryId}/quantity` | `characters.update` |
+| `delete_character_item` | `DELETE /api/campaigns/{campaignId}/characters/{characterId}/items/{entryId}?expectedRevision=` | `characters.delete` |
+| `list_character_skills` | `GET /api/campaigns/{campaignId}/characters/{characterId}/skills` | `characters.read` |
+| `get_character_skill` | `GET /api/campaigns/{campaignId}/characters/{characterId}/skills/{entryId}` | `characters.read` |
+| `add_character_skill` | `POST /api/campaigns/{campaignId}/characters/{characterId}/skills` | `characters.create` |
+| `get_character_skill_addition` | `GET /api/campaigns/{campaignId}/characters/{characterId}/skills/additions/{requestId}` | `characters.read` |
+| `replace_character_skill_attributes` | `PUT /api/campaigns/{campaignId}/characters/{characterId}/skills/{entryId}/attributes` | `characters.update` |
+| `delete_character_skill` | `DELETE /api/campaigns/{campaignId}/characters/{characterId}/skills/{entryId}?expectedRevision=` | `characters.delete` |
+
+Both add tools require explicit `request_id`, `catalog_entry_id`, and `attributes` (send `[]` when empty). Attribute entries use `id`, `attribute_id`, `edit_level` (`Definition` or `Character`), and `value_json`; each value is parsed and sent as native JSON. Returned effective and explicit attributes expose their native `value` as compact JSON text in `value_json`, preserving numeric precision without guessing a type from arbitrary attribute strings.
+
+For item add, `quantity` is optional and supplied as a decimal string. Skill add has no quantity input. Item quantity writes also take a decimal string. Decimal quantities are encoded as native JSON decimal numbers, never binary floats or quoted strings; the Campaign Service decides representability and applies its existing validation. In item records and responses, quantity is exposed as a string; skill quantity remains `null`.
+
+Record `metadataRevision` governs quantity updates and deletion. `localContentRevision` governs complete attribute replacement and must be positive; stackable item local revision zero is not accepted by that tool and remains subject to service validation. `definitionContentRevision` and `localContentRevision` are separate from the record metadata revision.
+
+An item add may return `200` when the service applies the request to an existing stack, or `201` for a new record; skill add creates a record and returns `201`. If the result is unknown, check the matching `get_character_item_addition` or `get_character_skill_addition` with the original `request_id`. Do not retry with the same or a new ID until the receipt establishes the outcome. Deleting a record does not delete its definition, receipt, or Mongo content. No standalone catalog, private-definition creation (`POST .../create`), item effects, or skill effects are exposed.
+
 ## Local development container
 
 The local Compose workflow below is for development from the repository checkout. For portable image deployment without Python, uv, or source code on the target host, see [Portable MCP deployment](../../deploy/mcp/README.md).
@@ -99,7 +129,7 @@ The listener binds to `0.0.0.0` in the container, while Compose publishes it onl
 
 Tool results provide `structuredContent` and an equivalent JSON text block. Gateway errors retain their HTTP status and safe application code/message. Gateway access errors such as invalid credentials, insufficient scope, hidden/not-found resources, conflicts, and service-unavailable responses are errors, never successful data.
 
-There are no automatic retries. If a write reports `outcome: "unknown"`, do not immediately repeat it. For a known material UUID, use `get_world_material` if the PAT has read permission; a `404` does not prove that the original write is safe to repeat. Create uses `request_id` as its resource identity. For a connection failure before a response, the result does not claim that a write did or did not happen.
+There are no automatic retries. If a write reports `outcome: "unknown"`, do not immediately repeat it. For a known material UUID, use `get_world_material` if the PAT has read permission; for an item/skill add, use its matching receipt lookup with the original `request_id`. A `404` does not prove that the original write is safe to repeat. Create uses `request_id` as its resource identity. For a connection failure before a response, the result does not claim that a write did or did not happen.
 
 ## Local Python environment
 

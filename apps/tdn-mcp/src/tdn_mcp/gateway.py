@@ -1,10 +1,10 @@
-import json
 import math
 import re
 from decimal import Decimal
 from typing import Any
 
 import httpx
+import simplejson as json
 
 from tdn_mcp.config import Settings
 
@@ -112,12 +112,62 @@ def _normalize_virtual_result(field: Any) -> Any:
     return result
 
 
+def _normalize_catalog_attributes(attributes: Any) -> Any:
+    if not isinstance(attributes, list):
+        return attributes
+    normalized = []
+    for attribute in attributes:
+        if not isinstance(attribute, dict) or "value" not in attribute:
+            normalized.append(attribute)
+            continue
+        item = dict(attribute)
+        item["value_json"] = json.dumps(
+            item.pop("value"),
+            use_decimal=True,
+            allow_nan=False,
+            separators=(",", ":"),
+        )
+        normalized.append(item)
+    return normalized
+
+
+def _normalize_catalog_envelope(envelope: Any) -> Any:
+    if not isinstance(envelope, dict) or not all(
+        isinstance(envelope.get(key), dict) for key in ("record", "definition")
+    ):
+        return envelope
+    result = dict(envelope)
+    record = _normalize_node_revisions(result["record"])
+    if "quantity" in record and record["quantity"] is not None:
+        quantity = record["quantity"]
+        if not isinstance(quantity, Decimal):
+            quantity = Decimal(str(quantity))
+        if not quantity.is_finite():
+            raise ValueError("Gateway returned an invalid catalog quantity.")
+        record["quantity"] = str(quantity)
+    result["record"] = record
+    result["definition"] = _normalize_node_revisions(result["definition"])
+    for key in ("definitionContentRevision", "localContentRevision"):
+        if key in result:
+            result[key] = _revision_string(result[key], 0)
+    for key in ("effectiveAttributes", "explicitAttributes"):
+        if key in result:
+            result[key] = _normalize_catalog_attributes(result[key])
+    return result
+
+
 def normalize_revisions(value: Any) -> Any:
     if isinstance(value, list):
+        if all(isinstance(item, dict) and "record" in item and "definition" in item for item in value):
+            return [_normalize_catalog_envelope(item) for item in value]
         return [_normalize_node_revisions(item) if isinstance(item, dict) else item for item in value]
     if not isinstance(value, dict):
         return value
     result = _normalize_node_revisions(value)
+    if isinstance(result.get("entry"), dict):
+        result["entry"] = _normalize_catalog_envelope(result["entry"])
+    elif "record" in result and "definition" in result:
+        result = _normalize_catalog_envelope(result)
     if isinstance(result.get("material"), dict):
         result["material"] = _normalize_node_revisions(result["material"])
     if isinstance(result.get("baseFields"), list):
@@ -213,12 +263,20 @@ class GatewayClient:
         request_id: str | None = None,
     ) -> tuple[int, Any]:
         try:
+            content = None
+            headers = None
+            if json_body is not None:
+                content = json.dumps(json_body, use_decimal=True, allow_nan=False).encode("utf-8")
+                headers = {"Content-Type": "application/json"}
             response = await self._client.request(
                 method,
                 f"{self._settings.gateway_url}{path}",
                 params=params,
-                json=json_body,
+                content=content,
+                headers=headers,
             )
+        except (TypeError, ValueError, OverflowError):
+            raise GatewayError("invalid_request", "The request body could not be encoded as JSON.", request_id=request_id) from None
         except httpx.ConnectError:
             raise GatewayError("gateway_connection_failed", "Could not connect to Gateway.", request_id=request_id) from None
         except httpx.ConnectTimeout:
@@ -244,7 +302,7 @@ class GatewayClient:
 
         if not 200 <= response.status_code < 300:
             try:
-                payload = json.loads(response.content)
+                payload = json.loads(response.content, use_decimal=True, allow_nan=False)
             except (json.JSONDecodeError, ValueError):
                 payload = None
             code, message, resource_id, response_request_id = _safe_problem(payload, self._settings.pat)
@@ -263,8 +321,8 @@ class GatewayClient:
         try:
             payload = json.loads(
                 response.content,
-                parse_float=Decimal,
-                parse_constant=_reject_json_constant,
+                use_decimal=True,
+                allow_nan=False,
             )
             return response.status_code, normalize_revisions(payload)
         except (json.JSONDecodeError, ValueError, UnicodeDecodeError):

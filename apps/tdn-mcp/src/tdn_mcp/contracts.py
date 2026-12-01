@@ -28,6 +28,7 @@ MaterialUUID = Annotated[UUID, AfterValidator(_validate_material_uuid)]
 Revision = Annotated[str, Field(pattern=r"^[0-9]+$"), AfterValidator(_validate_revision)]
 Importance = Literal["Background", "Secondary", "Key"]
 VirtualResultType = Literal["Integer", "Number"]
+AttributeEditLevel = Literal["Definition", "Character"]
 
 
 class FieldReferenceInput(BaseModel):
@@ -47,3 +48,12 @@ class VirtualFieldInput(BaseModel):
     result_type: VirtualResultType = Field(description="Numeric result type: Integer or Number.")
     formula_id: MaterialUUID = Field(description="Non-zero UUID of a published campaign formula.")
     bindings: dict[str, FieldReferenceInput] = Field(description="Formula parameter bindings by exact parameter name.")
+
+
+class CatalogAttributeInput(BaseModel):
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True, extra="forbid")
+
+    id: MaterialUUID = Field(description="Non-zero UUID of this attribute occurrence.")
+    attribute_id: MaterialUUID = Field(description="Non-zero UUID of the catalog attribute definition.")
+    edit_level: AttributeEditLevel = Field(description="Whether the occurrence is Definition- or Character-level.")
+    value_json: str = Field(description="JSON text encoding the native attribute value.")
