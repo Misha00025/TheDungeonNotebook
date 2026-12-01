@@ -171,7 +171,7 @@ const CampaignSettings: React.FC = () => {
       </div>
     </form>
     {mode === 'gm' && <section aria-label="Удаление кампании">
-      <Button variant="secondary" type="button" disabled={deleteDisabled} busy={deleteBusy} aria-busy={deleteBusy || undefined} aria-label={`Удалить кампанию ${campaign.name}`} onClick={removeCampaign}>{deleteBusy ? 'Удаление…' : 'Удалить кампанию'}</Button>
+      <Button variant="danger" type="button" disabled={deleteDisabled} busy={deleteBusy} aria-busy={deleteBusy || undefined} aria-label={`Удалить кампанию ${campaign.name}`} onClick={removeCampaign}>{deleteBusy ? 'Удаление…' : 'Удалить кампанию'}</Button>
       {deleteBusy && <p role="status">Удаление кампании…</p>}
       {deleteStatus && <Notification kind={deleteStatusKind} eventKey={deleteStatus}>{deleteStatus}</Notification>}
       {deleteBlocked && !deleteForbidden && !deleteMissing && <Button type="button" disabled={deleteReconcileBusy} aria-busy={deleteReconcileBusy || undefined} onClick={reconcileDeletion}>{deleteReconcileBusy ? 'Проверка…' : 'Проверить состояние кампании'}</Button>}

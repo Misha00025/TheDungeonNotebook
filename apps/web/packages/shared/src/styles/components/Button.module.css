@@ -50,6 +50,12 @@
   text-shadow: none;
 }
 
+.danger {
+  border-color: var(--danger-color);
+  background-color: var(--danger-color);
+  color: var(--text-on-accent);
+}
+
 .ghost {
   border-color: var(--border-color);
   background-color: transparent;

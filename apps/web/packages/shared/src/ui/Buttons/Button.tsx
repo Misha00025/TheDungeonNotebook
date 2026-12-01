@@ -2,7 +2,7 @@ import React, { forwardRef } from 'react';
 import type { ButtonHTMLAttributes } from 'react';
 import styles from '../../styles/components/Button.module.css';
 
-export type ButtonVariant = 'primary' | 'secondary' | 'ghost';
+export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
 
 export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: ButtonVariant;
@@ -14,7 +14,7 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
   { type = 'button', variant = 'primary', busy = false, size = 'default', disabled, className, ...props },
   ref
 ) {
-  const classes = [styles.button, size === 'small' && styles.small, variant === 'secondary' && styles.secondary, variant === 'ghost' && styles.ghost, className]
+  const classes = [styles.button, size === 'small' && styles.small, variant === 'secondary' && styles.secondary, variant === 'ghost' && styles.ghost, variant === 'danger' && styles.danger, className]
     .filter(Boolean)
     .join(' ');
 
