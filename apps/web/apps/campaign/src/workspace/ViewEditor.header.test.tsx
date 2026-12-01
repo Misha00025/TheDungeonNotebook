@@ -1,6 +1,6 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ViewMetadata } from './types';
 import type { PresentationNode } from './presentationModel';
 import { CampaignApiError } from './api';
@@ -15,6 +15,7 @@ const api = vi.hoisted(() => ({
   getComputedSheet: vi.fn(),
   getPresentation: vi.fn(),
   renameView: vi.fn(),
+  deleteView: vi.fn(),
   putViewContent: vi.fn(),
   putPresentation: vi.fn(),
   putCharacterValues: vi.fn(),
@@ -22,7 +23,12 @@ const api = vi.hoisted(() => ({
 
 vi.mock('./Workspace', () => ({
   useWorkspace: () => ({ api }),
-  useDirtyDraft: vi.fn(),
+  useDirtyDraft: () => vi.fn(),
+  useDirtyState: () => false,
+}));
+
+vi.mock('./Shell', () => ({
+  useCampaignWorkspace: () => ({ reloadPermissions: vi.fn() }),
 }));
 
 vi.mock('./PresentationEditor', () => ({
@@ -46,7 +52,7 @@ const computedSheet = {
 };
 const presentation = { contentRevision: 11, defaults: {}, contextParams: {} };
 
-const renderEditor = (onMetadataChange?: (metadata: ViewMetadata) => void, initialSurface?: 'page' | 'header' | 'card') => render(<ViewEditor campaignId={campaignId} viewId={viewId} canWrite permissionsLoading={false} sessionKey="session" initialSurface={initialSurface} onMetadataChange={onMetadataChange} />);
+const renderEditor = (onMetadataChange?: (metadata: ViewMetadata) => void, initialSurface?: 'page' | 'header' | 'card', onDeleted?: (deletedViewId: string) => void) => render(<ViewEditor campaignId={campaignId} viewId={viewId} canWrite permissionsLoading={false} sessionKey="session" initialSurface={initialSurface} onMetadataChange={onMetadataChange} onDeleted={onDeleted} />);
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -59,9 +65,27 @@ beforeEach(() => {
   api.getComputedSheet.mockResolvedValue(computedSheet);
   api.getPresentation.mockResolvedValue(presentation);
   api.renameView.mockResolvedValue({ ...view, name: 'Renamed', metadataRevision: 8 });
+  api.deleteView.mockResolvedValue(undefined);
 });
+afterEach(() => vi.restoreAllMocks());
 
 describe('ViewEditor controls and preview diagnostics', () => {
+  it('deletes the selected saved view after explicit confirmation without changing assignments', async () => {
+    const onDeleted = vi.fn();
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    renderEditor(undefined, undefined, onDeleted);
+
+    await screen.findByLabelText('Название');
+    fireEvent.click(screen.getByRole('button', { name: `Удалить отображение ${view.name}` }));
+
+    await waitFor(() => expect(api.deleteView).toHaveBeenCalledWith(campaignId, viewId, view.metadataRevision));
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(confirm.mock.calls[0][0]).toContain(view.name);
+    expect(confirm.mock.calls[0][0]).toContain('Назначения не изменяются');
+    await waitFor(() => expect(onDeleted).toHaveBeenCalledWith(viewId));
+    expect(api.putPresentation).not.toHaveBeenCalled();
+  });
+
   it('shows the saved name and sample choice, then saves only metadata with its revision', async () => {
     const onMetadataChange = vi.fn();
     renderEditor(onMetadataChange);

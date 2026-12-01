@@ -63,6 +63,7 @@ const Views: React.FC = () => {
   const scope = `${sessionKey}:${campaignId}`;
   const viewsResource = useResource<ViewMetadata[]>(`${scope}:views`, () => api.listViews(campaignId));
   const [confirmedViews, setConfirmedViews] = useState<{ scope: string; items: ViewMetadata[] }>({ scope, items: [] });
+  const [removedViews, setRemovedViews] = useState<{ scope: string; ids: string[] }>({ scope, ids: [] });
   const onMetadataChange = useCallback((metadata: ViewMetadata) => {
     if (metadata.campaignId !== campaignId) return;
     setConfirmedViews(current => {
@@ -74,11 +75,22 @@ const Views: React.FC = () => {
       return { scope, items: next };
     });
   }, [campaignId, scope]);
+  const onViewDeleted = useCallback((viewId: string) => {
+    setRemovedViews(current => ({ scope, ids: [...(current.scope === scope ? current.ids : []), viewId] }));
+    setConfirmedViews(current => ({ scope, items: (current.scope === scope ? current.items : []).filter(view => view.id !== viewId) }));
+    setSelectedId(current => current === viewId ? '' : current);
+    void viewsResource.reload();
+  }, [scope, viewsResource.reload]);
+  const refreshListAfterUncertainDelete = useCallback(() => {
+    setSelectedId('');
+    void viewsResource.reload();
+  }, [viewsResource.reload]);
   const views = useMemo(() => {
     const merged = new Map((viewsResource.data ?? []).map(view => [view.id, view]));
     if (confirmedViews.scope === scope) for (const view of confirmedViews.items) merged.set(view.id, view);
+    if (removedViews.scope === scope) for (const viewId of removedViews.ids) merged.delete(viewId);
     return [...merged.values()];
-  }, [viewsResource.data, confirmedViews, scope]);
+  }, [viewsResource.data, confirmedViews, removedViews, scope]);
   const [selectedId, setSelectedId] = useState('');
   const [editorInitialSurface, setEditorInitialSurface] = useState<PresentationSurface>();
   const [editorFocusSurface, setEditorFocusSurface] = useState<Exclude<PresentationSurface, 'page'>>();
@@ -119,7 +131,7 @@ const Views: React.FC = () => {
     <Field label="Сохранённое отображение" htmlFor={viewSelectId}><Select variant="single-line" id={viewSelectId} value={selectedId} disabled={!viewsResource.data} onChange={event => changeSelection(event.target.value)}><option value="">Выберите отображение</option>{views.map(view => <option key={view.id} value={view.id}>{view.name}</option>)}</Select></Field>
     {viewsResource.data && views.length === 0 && <StatePanel kind="empty">Сохранённых отображений пока нет.</StatePanel>}
     {creating && <CreateView key={`${sessionKey}:${campaignId}:create`} campaignId={campaignId} canWrite={canWrite} onCancel={() => setCreating(false)} onCreated={(created, surface) => { onMetadataChange(created); setSelectedId(created.id); setEditorInitialSurface(surface); setEditorFocusSurface(undefined); setCreating(false); }} />}
-    {selectedId && !creating && <ViewEditor key={`${sessionKey}:${campaignId}:${selectedId}`} sessionKey={sessionKey} campaignId={campaignId} viewId={selectedId} initialSurface={editorInitialSurface} focusSurface={editorFocusSurface} canWrite={canWrite} permissionsLoading={Boolean(permissionsLoading)} onMetadataChange={onMetadataChange} />}
+    {selectedId && !creating && <ViewEditor key={`${sessionKey}:${campaignId}:${selectedId}`} sessionKey={sessionKey} campaignId={campaignId} viewId={selectedId} initialSurface={editorInitialSurface} focusSurface={editorFocusSurface} canWrite={canWrite} permissionsLoading={Boolean(permissionsLoading)} onMetadataChange={onMetadataChange} onDeleted={onViewDeleted} onRefreshList={refreshListAfterUncertainDelete} />}
     <ModalPortal isOpen={showPages} title="Назначение" size="wide" onClose={closePages} dismissDisabled={pageState.busy}>
       <CampaignPagesEditor key={`${sessionKey}:${campaignId}:pages`} campaignId={campaignId} sessionKey={sessionKey} canWrite={canWrite} permissionsLoading={Boolean(permissionsLoading)} views={views} onStateChange={onPagesStateChange} onEditView={(viewId, surface) => { if (!closePages()) return; const view = views.find(item => item.key === viewId); if (view) changeSelection(view.id, surface); }} embedded />
     </ModalPortal>

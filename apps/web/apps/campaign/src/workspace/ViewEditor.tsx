@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ActionRow, Button, Field, Input, Notification, Select, StatePanel } from '@tdn/shared';
+import { ActionRow, Button, Field, IconButton, Input, Notification, Select, StatePanel } from '@tdn/shared';
 import type { NotificationKind } from '@tdn/shared';
 import type { ComputedSheet, JsonValue, PresentationEnvelope, Revision, TemplateContentEnvelope, ViewContentEnvelope, ViewMetadata, VirtualFieldsEnvelope } from './types';
-import { useWorkspace, useDirtyDraft } from './Workspace';
+import { useWorkspace, useDirtyDraft, useDirtyState } from './Workspace';
 import { CampaignApiError } from './api';
+import { useCampaignWorkspace } from './Shell';
 import { normalizeRoots, readLocalDraft, readPages, readSurfaceAssignment, readViewSurface, removeLocalDraft, writeLocalDraft, writeViewSurface } from './presentationModel';
 import type { LocalDraft, LocalDraftScope, PresentationNode, PresentationSurface } from './presentationModel';
 import PresentationEditor from './PresentationEditor';
@@ -42,8 +43,10 @@ function SectionLoading({ loading, children }: React.PropsWithChildren<{ loading
   </div>;
 }
 
-const ViewEditor: React.FC<{ campaignId: number; viewId: string; canWrite: boolean; permissionsLoading: boolean; sessionKey: string; initialSurface?: PresentationSurface; focusSurface?: Exclude<PresentationSurface, 'page'>; onMetadataChange?: (metadata: ViewMetadata) => void }> = ({ campaignId, viewId, canWrite, sessionKey, initialSurface, focusSurface, onMetadataChange }) => {
+const ViewEditor: React.FC<{ campaignId: number; viewId: string; canWrite: boolean; permissionsLoading: boolean; sessionKey: string; initialSurface?: PresentationSurface; focusSurface?: Exclude<PresentationSurface, 'page'>; onMetadataChange?: (metadata: ViewMetadata) => void; onDeleted?: (viewId: string) => void; onRefreshList?: () => void }> = ({ campaignId, viewId, canWrite, permissionsLoading, sessionKey, initialSurface, focusSurface, onMetadataChange, onDeleted, onRefreshList }) => {
   const { api } = useWorkspace();
+  const { reloadPermissions } = useCampaignWorkspace();
+  const globalDirty = useDirtyState();
   const nameInputId = useId();
   const previewSelectId = useId();
   const surfaceSelectId = useId();
@@ -80,6 +83,12 @@ const ViewEditor: React.FC<{ campaignId: number; viewId: string; canWrite: boole
   const [surfaceSaved, setSurfaceSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const [checking, setChecking] = useState(false);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteBlocked, setDeleteBlocked] = useState(false);
+  const [deleteRecoveryError, setDeleteRecoveryError] = useState<unknown>();
+  const [deleteMessage, setDeleteMessage] = useState('');
+  const [deleteAbsent, setDeleteAbsent] = useState(false);
+  const deleteLock = useRef(false);
   const [forbidden, setForbidden] = useState(false);
   const [characters, setCharacters] = useState<{ id: string; name: string }[]>([]);
   const [charactersError, setCharactersError] = useState<unknown>();
@@ -102,7 +111,7 @@ const ViewEditor: React.FC<{ campaignId: number; viewId: string; canWrite: boole
   const scopeRef = useRef(activeScope);
   scopeRef.current = activeScope;
   const scope = useMemo<LocalDraftScope>(() => ({ account: sessionKey, campaign: String(campaignId), view: viewId, schemaVersion: 1 }), [sessionKey, campaignId, viewId]);
-  const writable = canWrite && !forbidden;
+  const writable = canWrite && !forbidden && !deleteBusy && !deleteBlocked;
   const metadataDirty = name !== baselineName;
   const contentDirty = useMemo(() => !sameRoots(roots, baselineRoots), [roots, baselineRoots]);
   const surfaceDirty = surface !== baselineSurface;
@@ -112,7 +121,7 @@ const ViewEditor: React.FC<{ campaignId: number; viewId: string; canWrite: boole
   const canSaveSurface = surfaceDirty && !surfaceBlocked;
   const hasSaveableChanges = canSaveMetadata || canSaveContent || canSaveSurface;
   const dirty = metadataDirty || contentDirty || surfaceDirty;
-  useDirtyDraft(`view-editor-${activeScope}`, dirty);
+  const clearEditorDirty = useDirtyDraft(`view-editor-${activeScope}`, dirty);
 
   const isCurrent = (scopeAtRequest: string, generation: number) => mounted.current && scopeRef.current === scopeAtRequest && loadGeneration.current === generation;
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; loadGeneration.current += 1; previewGeneration.current += 1; characterListGeneration.current += 1; }; }, []);
@@ -321,6 +330,61 @@ const ViewEditor: React.FC<{ campaignId: number; viewId: string; canWrite: boole
     const generation = ++characterListGeneration.current; const requestScope = activeScope;
     api.listCharacters(campaignId).then(items => { if (mounted.current && characterListGeneration.current === generation && scopeRef.current === requestScope) setCharacters(items.map(item => ({ id: item.id, name: item.name }))); }, failure => { if (mounted.current && characterListGeneration.current === generation && scopeRef.current === requestScope) setCharactersError(failure); }).finally(() => { if (characterListGeneration.current === generation && scopeRef.current === requestScope) characterListLock.current = false; });
   };
+  const reconcileDelete = async () => {
+    if (!deleteBlocked || deleteBusy) return;
+    setDeleteBusy(true); setDeleteRecoveryError(undefined);
+    try {
+      const latest = await api.getView(campaignId, viewId);
+      setMetadataRevision(latest.metadataRevision);
+      setSnapshot(current => current ? { ...current, metadata: latest } : current);
+      onMetadataChange?.(latest);
+      setDeleteBlocked(false);
+      setDeleteAbsent(false);
+      setDeleteMessage('Отображение найдено. Черновики сохранены; для удаления подтвердите действие заново.');
+    } catch (failure) {
+      setDeleteRecoveryError(failure);
+      if (failure instanceof CampaignApiError && failure.status === 403) reloadPermissions();
+      if (failure instanceof CampaignApiError && failure.status === 404) {
+        setDeleteBlocked(true);
+        setDeleteAbsent(true);
+        setDeleteMessage('Отображение сейчас отсутствует или недоступно. Результат исходного запроса не подтверждён; обновите список.');
+      }
+    } finally { setDeleteBusy(false); }
+  };
+  const deleteView = async () => {
+    if (!snapshot || !writable || permissionsLoading || globalDirty || loading || saving || checking || deleteLock.current || deleteBlocked || !snapshot.metadata.metadataRevision) return;
+    if (!window.confirm(`Удалить сохранённое отображение «${snapshot.metadata.name}» вместе с его содержимым и сведениями? Назначения не изменяются. Если отображение выбрано назначением по умолчанию, сервер откажет в удалении. ${draftOffer?.status === 'available' ? 'Найденный локальный черновик останется в браузере.' : ''}`)) return;
+    deleteLock.current = true; setDeleteBusy(true); setDeleteMessage(''); setDeleteRecoveryError(undefined);
+    try {
+      await api.deleteView(campaignId, viewId, snapshot.metadata.metadataRevision);
+      clearEditorDirty();
+      onDeleted?.(viewId);
+    } catch (failure) {
+      if (failure instanceof CampaignApiError && failure.status === 403) {
+        setForbidden(true);
+        reloadPermissions();
+        setDeleteMessage('Удаление не выполнено: доступ изменился.');
+      } else if (failure instanceof CampaignApiError && failure.problem.code === 'view_in_use') {
+        setDeleteMessage('Отображение выбрано назначением по умолчанию. Удаление отклонено; назначение не изменено. Измените назначение отдельно.');
+      } else {
+        const apiError = failure instanceof CampaignApiError ? failure : undefined;
+        const needsReconcile = !apiError || apiError.status === 0 || apiError.status === 404 || apiError.status === 409 || apiError.unknownOutcome || apiError.status === 502 || apiError.status === 504 || apiError.problem.code === 'deletion_outcome_unknown';
+        setDeleteBlocked(needsReconcile);
+        if (apiError?.status === 404) {
+          setDeleteAbsent(true);
+          setDeleteMessage('Отображение сейчас отсутствует или недоступно. Нельзя подтвердить, связано ли это с текущим запросом. Перечитайте состояние; повторное удаление заблокировано.');
+        } else if (apiError?.unknownOutcome || apiError?.status === 0 || apiError?.status === 502 || apiError?.status === 504 || apiError?.problem.code === 'deletion_outcome_unknown') {
+          setDeleteMessage('Результат удаления неизвестен. Перечитайте отображение; повторное удаление заблокировано.');
+        } else if (apiError?.status === 409 && apiError.problem.code === 'revision_conflict') {
+          setDeleteMessage('Отображение изменилось после загрузки. Перечитайте его перед новым подтверждением; повторное удаление заблокировано.');
+        } else if (apiError?.status === 409) {
+          setDeleteMessage('Удаление отклонено из-за конфликта. Перечитайте отображение; повторное удаление заблокировано.');
+        } else {
+          setDeleteMessage('Удаление не выполнено. Отображение и его назначения не изменены.');
+        }
+      }
+    } finally { deleteLock.current = false; setDeleteBusy(false); }
+  };
   const effectiveSheet = characterId ? characterSheet : templateSheet;
   const previewName = characterId ? characters.find(character => character.id === characterId)?.name ?? 'Имя персонажа' : 'Имя персонажа';
   const previewDescription = characterId ? effectiveSheet?.description ?? 'Описание персонажа' : 'Описание персонажа';
@@ -337,7 +401,7 @@ const ViewEditor: React.FC<{ campaignId: number; viewId: string; canWrite: boole
       {!snapshot && loading && <StatePanel kind="loading">Загрузка раздела…</StatePanel>}
       {snapshot ? <>
         {snapshot.legacy && <Notification kind="info" eventKey={`legacy:${viewId}`}>Старый формат виджета будет переведён в текущий при явном сохранении. Исходные настройки сохранены в модели отображения.</Notification>}
-        {draftOffer?.status === 'available' && <div className={styles.draftOffer}><p>Найден локальный черновик.</p><ActionRow><Button type="button" disabled={saving} onClick={restoreLocal}>Восстановить локальный черновик</Button><Button variant="secondary" type="button" disabled={saving} onClick={deleteLocal}>Удалить локальный черновик</Button></ActionRow></div>}
+        {draftOffer?.status === 'available' && <div className={styles.draftOffer}><p>Найден локальный черновик.</p><ActionRow><Button type="button" disabled={!writable || saving} onClick={restoreLocal}>Восстановить локальный черновик</Button><Button variant="secondary" type="button" disabled={!writable || saving} onClick={deleteLocal}>Удалить локальный черновик</Button></ActionRow></div>}
         {draftOffer?.status === 'error' && <Notification kind="warning" eventKey={draftOffer.message}>{draftOffer.message}</Notification>}
         {draftMessage && <Notification kind={draftMessageKind} eventKey={draftMessage}>{draftMessage}</Notification>}
         <div className={styles.editorControls}>
@@ -359,15 +423,22 @@ const ViewEditor: React.FC<{ campaignId: number; viewId: string; canWrite: boole
          {Boolean(metadataError) && <ApiError error={metadataError} onRetry={!metadataBlocked ? () => void save() : undefined} />}{Boolean(contentError) && <ApiError error={contentError} onRetry={!contentBlocked ? () => void save() : undefined} />}{Boolean(surfaceError) && <ApiError error={surfaceError} onRetry={!surfaceBlocked ? () => void save() : undefined} />}{Boolean(verifyError) && <ApiError error={verifyError} onRetry={() => void verifySave()} />}
          {(metadataBlocked || contentBlocked || surfaceBlocked) && <div className={styles.conflictPanel}>
            <Notification kind="warning" eventKey={`${metadataBlocked}:${contentBlocked}:${surfaceBlocked}:${String(metadataServer?.metadataRevision ?? contentServer?.content.contentRevision ?? surfaceServer?.contentRevision ?? '')}`}>Запись заблокирована до проверки версии. Черновая работа сохранена.</Notification>
-          <Button variant="secondary" type="button" disabled={saving || checking} onClick={() => void verifySave()}>Проверить сохранение</Button>
-          {metadataServer ? <div className={styles.serverChoice}><p>Серверное название: {metadataServer.name}</p><ActionRow><Button type="button" disabled={saving || checking} onClick={loadServerMetadata}>Загрузить серверную версию</Button><Button variant="secondary" type="button" disabled={saving || checking} onClick={useMetadataAsBase}>Использовать актуальную версию как основу</Button></ActionRow></div> : null}
-           {contentServer ? <div className={styles.serverChoice}><p>Серверное дерево содержит {contentServer.roots.length} корневых компонентов.</p><ActionRow><Button type="button" disabled={saving || checking} onClick={loadServerContent}>Загрузить серверную версию</Button><Button variant="secondary" type="button" disabled={saving || checking} onClick={useContentAsBase}>Использовать актуальную версию как основу</Button></ActionRow></div> : null}
-           {surfaceServer ? <div className={styles.serverChoice}><p>Серверный формат: {readViewSurface(surfaceServer, snapshot.metadata.key) === 'page' ? 'Страница персонажа' : readViewSurface(surfaceServer, snapshot.metadata.key) === 'header' ? 'Шапка персонажа' : 'Карточка персонажа'}.</p><ActionRow><Button type="button" disabled={saving || checking} onClick={loadServerSurface}>Загрузить серверную версию</Button><Button variant="secondary" type="button" disabled={saving || checking} onClick={useSurfaceAsBase}>Использовать актуальную версию как основу</Button></ActionRow></div> : null}
-        </div>}
-        <ActionRow>
+           <Button variant="secondary" type="button" disabled={saving || checking || deleteBusy} onClick={() => void verifySave()}>Проверить сохранение</Button>
+           {metadataServer ? <div className={styles.serverChoice}><p>Серверное название: {metadataServer.name}</p><ActionRow><Button type="button" disabled={!writable || saving || checking} onClick={loadServerMetadata}>Загрузить серверную версию</Button><Button variant="secondary" type="button" disabled={!writable || saving || checking} onClick={useMetadataAsBase}>Использовать актуальную версию как основу</Button></ActionRow></div> : null}
+            {contentServer ? <div className={styles.serverChoice}><p>Серверное дерево содержит {contentServer.roots.length} корневых компонентов.</p><ActionRow><Button type="button" disabled={!writable || saving || checking} onClick={loadServerContent}>Загрузить серверную версию</Button><Button variant="secondary" type="button" disabled={!writable || saving || checking} onClick={useContentAsBase}>Использовать актуальную версию как основу</Button></ActionRow></div> : null}
+            {surfaceServer ? <div className={styles.serverChoice}><p>Серверный формат: {readViewSurface(surfaceServer, snapshot.metadata.key) === 'page' ? 'Страница персонажа' : readViewSurface(surfaceServer, snapshot.metadata.key) === 'header' ? 'Шапка персонажа' : 'Карточка персонажа'}.</p><ActionRow><Button type="button" disabled={!writable || saving || checking} onClick={loadServerSurface}>Загрузить серверную версию</Button><Button variant="secondary" type="button" disabled={!writable || saving || checking} onClick={useSurfaceAsBase}>Использовать актуальную версию как основу</Button></ActionRow></div> : null}
+         </div>}
+         {deleteMessage && <Notification kind={deleteBlocked ? 'warning' : 'info'} eventKey={deleteMessage}>{deleteMessage}</Notification>}
+          {deleteBlocked && <div className={styles.recovery}>
+            {Boolean(deleteRecoveryError) && <ApiError error={deleteRecoveryError} />}
+            {deleteAbsent && <Button type="button" variant="secondary" disabled={deleteBusy} onClick={onRefreshList}>Обновить список отображений</Button>}
+            <Button type="button" variant="secondary" disabled={deleteBusy} busy={deleteBusy} onClick={() => void reconcileDelete()}>Перечитать отображение</Button>
+         </div>}
+         <ActionRow>
           <Button type="button" busy={saving} disabled={!writable || saving || checking || !hasSaveableChanges} onClick={() => void save()}>Сохранить</Button>
-           <Button variant="secondary" type="button" disabled={saving || checking || !dirty} onClick={() => { if (window.confirm('Отменить только ещё не сохранённые изменения?')) { setName(baselineName); setRoots(baselineRoots); setSurface(baselineSurface); setMetadataSaved(false); setContentSaved(false); setSurfaceSaved(false); } }}>Отменить изменения</Button>
-          <Button variant="secondary" type="button" disabled={saving} onClick={saveLocal}>Сохранить локальный черновик</Button>
+            <Button variant="secondary" type="button" disabled={!writable || saving || checking || !dirty} onClick={() => { if (window.confirm('Отменить только ещё не сохранённые изменения?')) { setName(baselineName); setRoots(baselineRoots); setSurface(baselineSurface); setMetadataSaved(false); setContentSaved(false); setSurfaceSaved(false); } }}>Отменить изменения</Button>
+           <Button variant="secondary" type="button" disabled={!writable || saving} onClick={saveLocal}>Сохранить локальный черновик</Button>
+           <IconButton icon="delete" variant="danger" size="small" title={`Удалить отображение ${snapshot.metadata.name}`} ariaLabel={`Удалить отображение ${snapshot.metadata.name}`} disabled={!writable || permissionsLoading || globalDirty || loading || saving || checking || deleteBusy || deleteBlocked || metadataBlocked || contentBlocked || surfaceBlocked} busy={deleteBusy} onClick={() => void deleteView()} />
         </ActionRow>
          {metadataSaved && <Notification kind="success" eventKey={`meta:${String(metadataRevision)}`}>Название сохранено отдельно.</Notification>}
          {contentSaved && <Notification kind="success" eventKey={`content:${String(contentRevision)}`}>Содержимое сохранено отдельно.</Notification>}

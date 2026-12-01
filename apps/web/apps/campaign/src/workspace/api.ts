@@ -147,6 +147,7 @@ export function createCampaignApi(request: AuthenticatedRequest) {
     getView: (id: number, viewId: Id) => send<ViewMetadata>(`${views(id)}/${enc(viewId)}`),
     createView: (id: number, body: { requestId: Id; name: string; roots: ViewNode[] }) => create<DefinitionCreate>(views(id), body),
     renameView: (id: number, viewId: Id, body: { name: string; expectedRevision: RevisionPayload['expectedRevision'] }) => put<ViewMetadata>(`${views(id)}/${enc(viewId)}`, body),
+    deleteView: (id: number, viewId: Id, expectedRevision: RevisionPayload['expectedRevision']) => send<void>(`${views(id)}/${enc(viewId)}`, 'DELETE', undefined, revQuery(expectedRevision)),
     getViewContent: (id: number, viewId: Id) => send<ViewContentEnvelope>(`${views(id)}/${enc(viewId)}/content`),
     putViewContent: (id: number, viewId: Id, body: { expectedRevision: RevisionPayload['expectedRevision']; roots: ViewNode[] }) => put<ViewContentEnvelope>(`${views(id)}/${enc(viewId)}/content`, body),
     getViewSources: (id: number, viewId: Id, charId: Id) => send<ViewSourcesResponse>(`${views(id)}/${enc(viewId)}/sources`, 'GET', undefined, { characterId: charId }),
