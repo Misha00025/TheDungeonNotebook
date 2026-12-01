@@ -9,7 +9,7 @@ namespace Tdn.Campaigns.Http;
 public sealed class WorldMaterialsController(WorldMaterialService materials) : ControllerBase
 {
     [HttpGet]
-    public async Task<ActionResult<IReadOnlyList<WorldMaterialDto>>> List(int campaignId, string kind, [FromQuery] string? tag, CancellationToken ct) => Ok(await materials.ListAsync(ReadSubject(), campaignId, kind, tag, ct));
+    public async Task<ActionResult<IReadOnlyList<WorldMaterialDto>>> List(int campaignId, string kind, [FromQuery] string? search, CancellationToken ct) => Ok(await materials.ListAsync(ReadSubject(), campaignId, kind, search, ct));
 
     [HttpPost]
     public async Task<IActionResult> Create(int campaignId, string kind, [FromBody] WorldMaterialCreateRequest request, CancellationToken ct)

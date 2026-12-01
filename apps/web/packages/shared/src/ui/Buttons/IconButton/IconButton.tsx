@@ -2,7 +2,7 @@ import React from 'react';
 import buttonStyles from '../../../styles/components/Button.module.css';
 import styles from './IconButton.module.css';
 
-export type IconType = 'edit' | 'delete' | 'add' | 'view' | 'close' | 'check' | 'undo' | 'sort' | 'sort-up' | 'sort-down' | 'arrow-up' | 'arrow-down' | 'people' | 'copy' | 'more' | 'expand-all' | 'collapse-all';
+export type IconType = 'edit' | 'delete' | 'add' | 'view' | 'search' | 'close' | 'check' | 'undo' | 'sort' | 'sort-up' | 'sort-down' | 'arrow-up' | 'arrow-down' | 'people' | 'copy' | 'more' | 'expand-all' | 'collapse-all';
 
 export interface IconButtonProps {
   icon: IconType;
@@ -21,6 +21,7 @@ const iconGlyphs: Record<IconType, React.ReactNode> = {
   delete: <g strokeWidth="2"><path d="M3 6h18" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></g>,
   add: <g strokeWidth="2"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></g>,
   view: <g strokeWidth="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /></g>,
+  search: <g strokeWidth="2"><circle cx="10.8" cy="10.8" r="6.8" /><path d="m16 16 5 5" /></g>,
   close: <path d="m6 6 12 12M18 6 6 18" />,
   check: <path d="m5 12 4 4L19 6" />,
   undo: <path d="m9 4-5 5 5 5M4 9h10a6 6 0 0 1 0 12h-2" />,

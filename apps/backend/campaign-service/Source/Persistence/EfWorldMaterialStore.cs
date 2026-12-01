@@ -6,11 +6,10 @@ namespace Tdn.Campaigns.Persistence;
 
 public sealed class EfWorldMaterialStore(CampaignDbContext db) : IWorldMaterialStore
 {
-    public async Task<IReadOnlyList<WorldMaterial>> ListAsync(int campaignId, string kind, string? tag, CancellationToken ct)
+    public async Task<IReadOnlyList<WorldMaterial>> ListAsync(int campaignId, string kind, CancellationToken ct)
     {
         var query = db.WorldMaterials.AsNoTracking().Where(x => x.CampaignId == campaignId && x.Kind == kind);
-        var materials = await query.OrderBy(x => x.Title).ToArrayAsync(ct);
-        return tag is null ? materials : materials.Where(x => System.Text.Json.JsonSerializer.Deserialize<string[]>(x.Tags)!.Contains(tag, StringComparer.Ordinal)).ToArray();
+        return await query.OrderBy(x => x.Title).ToArrayAsync(ct);
     }
 
     public Task<WorldMaterial?> GetAsync(int campaignId, string kind, Guid id, CancellationToken ct) =>

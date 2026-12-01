@@ -187,7 +187,7 @@ export function createCampaignApi(request: AuthenticatedRequest) {
       const result = await send<CatalogGroupEntriesDto>(`${catalog(id, kind)}/groups/${enc(groupId)}/entries`);
       return { ...result, entries: result.entries.map(entry => enrichMetadata(entry, kind)) };
     },
-    listWorldMaterials: (id: number, kind: WorldKind, tag?: string) => send<WorldMaterial[]>(`${c(id)}/world/${kind}`, 'GET', undefined, tag === undefined ? undefined : { tag }),
+    listWorldMaterials: (id: number, kind: WorldKind, search?: string) => send<WorldMaterial[]>(`${c(id)}/world/${kind}`, 'GET', undefined, search === undefined ? undefined : { search }),
     getWorldMaterial: (id: number, kind: WorldKind, materialId: Id) => send<WorldMaterial>(`${c(id)}/world/${kind}/${enc(materialId)}`),
     getWorldBody: (id: number, kind: WorldKind, materialId: Id) => send<WorldMaterialBody>(`${c(id)}/world/${kind}/${enc(materialId)}/body`),
     createWorldMaterial: (id: number, kind: WorldKind, body: WorldMaterialCreateRequest) => create<WorldMaterialCreateResult>(`${c(id)}/world/${kind}`, body),

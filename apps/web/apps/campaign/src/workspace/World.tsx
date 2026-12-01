@@ -1,6 +1,6 @@
-import React, { useEffect, useId, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, Outlet, useLocation, useParams } from 'react-router-dom';
-import { ActionRow, Button, IconButton, Input, List, NavigationListItem, PageHeader, StatePanel, Toolbar } from '@tdn/shared';
+import { ActionRow, IconButton, List, NavigationListItem, PageHeader, SearchBar, StatePanel, Toolbar } from '@tdn/shared';
 import { useCampaignWorkspace } from './Shell';
 import { useWorkspace } from './Workspace';
 import Characters from './Characters';
@@ -18,7 +18,7 @@ type WorldRouteState = {
   worldEditRequested?: boolean;
   worldMaterialId?: string;
   worldKind?: WorldKind;
-  worldReturnTag?: string;
+  worldReturnSearch?: string;
 };
 
 const worldKinds: WorldKind[] = ['lore', 'locations', 'organizations'];
@@ -45,6 +45,7 @@ const WorldContent: React.FC<{ kind: WorldKind; materialId?: string; initialMate
     && routeState.worldKind === kind,
   );
   const initialEditRequested = hasEditIntent && canWrite;
+  const returnedMaterial = routeState?.worldMaterial;
 
   useEffect(() => {
     if (!hasEditIntent || !materialId) return;
@@ -59,7 +60,7 @@ const WorldContent: React.FC<{ kind: WorldKind; materialId?: string; initialMate
   }, [campaignId, hasEditIntent, kind, materialId, mode, navigate, path, routeState]);
 
   return materialId === undefined
-      ? <WorldList key={`${scope}:list`} campaignId={campaignId} kind={kind} mode={mode} scope={scope} canWrite={canWrite} permissionsLoading={permissionsLoading} initialTag={routeState?.worldReturnTag ?? ''} createdMaterial={routeState?.worldMaterial} />
+      ? <WorldList key={`${scope}:list`} campaignId={campaignId} kind={kind} mode={mode} scope={scope} canWrite={canWrite} permissionsLoading={permissionsLoading} initialSearch={routeState?.worldReturnSearch ?? ''} createdMaterial={returnedMaterial && returnedMaterial.campaignId === campaignId && returnedMaterial.kind === kind ? returnedMaterial : undefined} />
       : <WorldMaterialDetail
           campaignId={campaignId}
           kind={kind}
@@ -127,7 +128,7 @@ const WorldCreateRoute: React.FC<{ kind: WorldKind }> = ({ kind }) => {
   if (!worldKinds.includes(kind) || mode !== 'gm') return <WorldNotFound />;
   const campaignId = Number(groupId);
   const returnState = location.state as WorldRouteState | null;
-  const returnTag = typeof returnState?.worldReturnTag === 'string' ? returnState.worldReturnTag : '';
+  const returnSearch = typeof returnState?.worldReturnSearch === 'string' ? returnState.worldReturnSearch : '';
   const listPath = path(`/${campaignId}/gm/world/${kind}`);
   const canWrite = permissions.canWrite && !permissionsLoading;
   return <WorldCreatePage
@@ -136,8 +137,8 @@ const WorldCreateRoute: React.FC<{ kind: WorldKind }> = ({ kind }) => {
     sessionKey={sessionKey}
     canWrite={canWrite}
     permissionsLoading={permissionsLoading}
-    onCancel={() => navigate(listPath, { replace: true, state: { worldReturnTag: returnTag } })}
-    onCreated={material => navigate(listPath, { replace: true, state: { worldReturnTag: returnTag, worldMaterial: material } })}
+    onCancel={() => navigate(listPath, { replace: true, state: { worldReturnSearch: returnSearch } })}
+    onCreated={material => navigate(listPath, { replace: true, state: { worldReturnSearch: returnSearch, worldMaterial: material } })}
   />;
 };
 
@@ -192,47 +193,54 @@ const WorldList: React.FC<{
   scope: string;
   canWrite: boolean;
   permissionsLoading: boolean;
-  initialTag: string;
+  initialSearch: string;
   createdMaterial?: WorldMaterial;
-}> = ({ campaignId, kind, mode, scope, canWrite, permissionsLoading, initialTag, createdMaterial }) => {
+}> = ({ campaignId, kind, mode, scope, canWrite, permissionsLoading, initialSearch, createdMaterial }) => {
   const { api, path, navigate } = useWorkspace();
   const { reloadPermissions } = useCampaignWorkspace();
-  const tagInputId = useId();
-  const [tagDraft, setTagDraft] = useState(initialTag);
-  const [tag, setTag] = useState(initialTag);
-  const [createdFilterMismatch, setCreatedFilterMismatch] = useState(() =>
-    createdMaterial && initialTag && !createdMaterial.tags.includes(initialTag) ? initialTag : '');
-  const resource = useResource(`${scope}:list:${tag}`, () => api.listWorldMaterials(campaignId, kind, tag === '' ? undefined : tag));
+  const [searchDraft, setSearchDraft] = useState(initialSearch);
+  const [search, setSearch] = useState(initialSearch.trim());
+  const resource = useResource(`${scope}:list:${search}`, () => api.listWorldMaterials(campaignId, kind, search || undefined));
   const entries = (resource.data ?? []).filter(item => mode !== 'player' || item.isPublished);
+  const createdFilterMismatch = createdMaterial
+    && initialSearch.trim()
+    && search === initialSearch.trim()
+    && resource.data
+    && !resource.loading
+    && !resource.error
+    && !resource.data.some(item => item.id === createdMaterial.id)
+    ? search
+    : '';
 
   useEffect(() => {
     if (resource.error instanceof CampaignApiError && resource.error.status === 403) reloadPermissions();
   }, [resource.error, reloadPermissions]);
 
-  const clearTagFilter = () => {
-    setTagDraft('');
-    setTag('');
-    setCreatedFilterMismatch('');
+  const changeSearchDraft = (value: string) => {
+    setSearchDraft(value);
+    if (value === '') setSearch('');
   };
+  const applySearch = () => setSearch(searchDraft.trim());
 
   return <>
     {mode === 'gm' && permissionsLoading && <StatePanel kind="info">Проверяются права записи. Команды управления временно заблокированы.</StatePanel>}
     {mode === 'gm' && !permissionsLoading && !canWrite && <StatePanel kind="info">Право записи недоступно. Команды управления заблокированы.</StatePanel>}
-    <Toolbar>
-      <Input variant="single-line" id={tagInputId} value={tagDraft} onChange={event => setTagDraft(event.target.value)} aria-label="Поиск материалов" placeholder="Поиск…" />
-      <ActionRow>
-          <Button type="button" size="small" onClick={() => { setTag(tagDraft); setCreatedFilterMismatch(''); }}>Применить</Button>
-          <Button type="button" size="small" variant="secondary" onClick={clearTagFilter}>Сбросить</Button>
-          {mode === 'gm' && <Button type="button" size="small" disabled={!canWrite} onClick={() => navigate(path(`/${campaignId}/gm/world/${kind}/new`), { state: { worldReturnTag: tag } })}>Создать</Button>}
-      </ActionRow>
-    </Toolbar>
-    {createdFilterMismatch && <StatePanel kind="info" actions={<ActionRow><Button type="button" size="small" onClick={clearTagFilter}>Сбросить фильтр</Button></ActionRow>}>
-      Материал создан, но не соответствует активному точному тегу «{createdFilterMismatch}» и поэтому не показан.
+    <form onSubmit={event => { event.preventDefault(); applySearch(); }}>
+      <Toolbar>
+        <SearchBar searchTerm={searchDraft} onSearchChange={changeSearchDraft} compact aria-label="Поиск материалов" placeholder="Поиск материалов…" />
+        <ActionRow>
+          <IconButton icon="search" title="Искать материалы" ariaLabel="Искать материалы" size="small" variant="secondary" onClick={applySearch} />
+          {mode === 'gm' && <IconButton icon="add" title="Создать материал" ariaLabel="Создать материал" size="small" variant="secondary" disabled={!canWrite} onClick={() => navigate(path(`/${campaignId}/gm/world/${kind}/new`), { state: { worldReturnSearch: search } })} />}
+        </ActionRow>
+      </Toolbar>
+    </form>
+    {createdFilterMismatch && <StatePanel kind="info">
+      Материал создан, но не соответствует поисковому запросу «{createdFilterMismatch}».
     </StatePanel>}
     {resource.loading && !resource.data && <StatePanel kind="loading">Загрузка материалов мира…</StatePanel>}
     {resource.loading && resource.data && <StatePanel kind="loading">Обновление списка материалов мира…</StatePanel>}
     {resource.error && <WorldErrorPanel error={resource.error} onRetry={resource.reload} />}
-    {resource.data && entries.length === 0 && <StatePanel kind="empty">Материалы не найдены.</StatePanel>}
+    {resource.data && entries.length === 0 && <StatePanel kind="empty">{search ? 'Материалы не найдены' : 'Материалов пока нет'}</StatePanel>}
     {resource.data && entries.length > 0 && <List aria-label="Материалы мира" layout="vertical" gap="small" stretch>
       {entries.map(item => <WorldListItem key={item.id} item={item} campaignId={campaignId} kind={kind} mode={mode} canWrite={canWrite} />)}
     </List>}

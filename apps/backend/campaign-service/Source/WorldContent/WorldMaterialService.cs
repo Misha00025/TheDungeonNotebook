@@ -25,11 +25,19 @@ public sealed class WorldMaterialService(CampaignService campaigns, IWorldMateri
         return Task.CompletedTask;
     }
 
-    public async Task<IReadOnlyList<WorldMaterialDto>> ListAsync(Subject? subject, int campaignId, string kind, string? tag, CancellationToken ct)
+    public async Task<IReadOnlyList<WorldMaterialDto>> ListAsync(Subject? subject, int campaignId, string kind, string? search, CancellationToken ct)
     {
         var access = await campaigns.GetAccessAsync(subject, campaignId, ct);
         RequireKind(kind);
-        return (await store.ListAsync(campaignId, kind, tag, ct)).Where(x => access.IsAdmin || x.IsPublished).Select(ToDto).ToArray();
+        var term = search?.Trim();
+        return (await store.ListAsync(campaignId, kind, ct))
+            .Where(x => access.IsAdmin || x.IsPublished)
+            .Select(ToDto)
+            .Where(x => string.IsNullOrEmpty(term)
+                || x.Title.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || x.Description.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || x.Tags.Any(tag => tag.Contains(term, StringComparison.OrdinalIgnoreCase)))
+            .ToArray();
     }
 
     public async Task<WorldMaterialDto> GetAsync(Subject? subject, int campaignId, string kind, Guid id, CancellationToken ct)

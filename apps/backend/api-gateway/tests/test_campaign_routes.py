@@ -49,6 +49,22 @@ def controller_endpoints():
 
 
 class CampaignRouteTests(unittest.TestCase):
+    def test_world_material_list_and_create_use_existing_subject_scoped_proxy(self):
+        config = yaml.safe_load((GATEWAY / "configs" / "routes.yaml").read_text())
+        path = "/api/campaigns/{campaignId}/world/{kind}"
+        route = next(route for route in config["routes"] if isinstance(route, dict) and route.get("path") == path)
+
+        self.assertEqual(["GET", "POST"], route["methods"])
+        self.assertEqual("campaign", route["proxy"]["service"])
+        self.assertEqual(path, route["proxy"]["path"])
+        self.assertEqual({"X-Subject": "{state.x_subject}"}, route["proxy"]["headers"])
+        self.assertEqual("campaign_upstream", route["pre_request_handler"])
+        self.assertEqual("campaign_response", route["response_handler"])
+        self.assertEqual("required", route["auth"])
+        for key in ("params", "query", "body", "access"):
+            self.assertNotIn(key, route)
+            self.assertNotIn(key, route["proxy"])
+
     def test_permissions_routes_are_read_only_subject_scoped_proxies(self):
         config = yaml.safe_load((GATEWAY / "configs" / "routes.yaml").read_text())
         routes = {route["path"]: route for route in config["routes"] if isinstance(route, dict)}

@@ -8,6 +8,48 @@ namespace CampaignService.Tests;
 public sealed class WorldMaterialServiceTests
 {
     [Fact]
+    public async Task MemberSearchReturnsPublishedTitleMatchWithoutMatchingTagAndHidesUnpublishedMatch()
+    {
+        var campaignFixture = SheetServiceTests.CreateFixture();
+        var store = new FakeWorldMaterialStore();
+        var service = new WorldMaterialService(
+            new Tdn.Campaigns.Campaigns.CampaignService(campaignFixture.Campaigns),
+            store,
+            Options.Create(new WorldContentOptions { RootPath = Path.GetTempPath() }));
+        var publishedId = Guid.NewGuid();
+        var unpublishedId = Guid.NewGuid();
+
+        await store.CreateAsync(new WorldMaterial
+        {
+            Id = publishedId,
+            CampaignId = 7,
+            Kind = "locations",
+            Title = "Серебряная башня",
+            Description = "На берегу реки.",
+            Tags = System.Text.Json.JsonSerializer.Serialize(new[] { "архив" }),
+            IsPublished = true
+        }, default);
+        await store.CreateAsync(new WorldMaterial
+        {
+            Id = unpublishedId,
+            CampaignId = 7,
+            Kind = "locations",
+            Title = "Серебряная долина",
+            Description = "Скрытый материал.",
+            Tags = System.Text.Json.JsonSerializer.Serialize(new[] { "архив" }),
+            IsPublished = false
+        }, default);
+
+        var results = await service.ListAsync(new Subject(SubjectType.User, 200), 7, "locations", " СЕРЕБРЯН ", default);
+
+        var result = Assert.Single(results);
+        Assert.Equal(publishedId, result.Id);
+        Assert.Equal("Серебряная башня", result.Title);
+        Assert.Equal(new[] { "архив" }, result.Tags);
+        Assert.True(result.IsPublished);
+    }
+
+    [Fact]
     public async Task CampaignMasterPublishesPrivateLocationForMemberWithExactMarkdownBody()
     {
         var campaignFixture = SheetServiceTests.CreateFixture();
@@ -66,10 +108,9 @@ public sealed class WorldMaterialServiceTests
     {
         private readonly Dictionary<Guid, WorldMaterial> materials = [];
 
-        public Task<IReadOnlyList<WorldMaterial>> ListAsync(int campaignId, string kind, string? tag, CancellationToken ct) =>
+        public Task<IReadOnlyList<WorldMaterial>> ListAsync(int campaignId, string kind, CancellationToken ct) =>
             Task.FromResult<IReadOnlyList<WorldMaterial>>(materials.Values
                 .Where(x => x.CampaignId == campaignId && x.Kind == kind)
-                .Where(x => tag is null || System.Text.Json.JsonSerializer.Deserialize<string[]>(x.Tags)!.Contains(tag, StringComparer.Ordinal))
                 .ToArray());
 
         public Task<WorldMaterial?> GetAsync(int campaignId, string kind, Guid id, CancellationToken ct) =>
