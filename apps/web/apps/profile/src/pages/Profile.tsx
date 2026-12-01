@@ -7,6 +7,7 @@ import inputStyles from '@tdn/shared/styles/components/Input.module.css';
 import styles from '@tdn/shared/styles/common.module.css';
 import { useAuth } from '@tdn/shared/auth/AuthContext';
 import { uploadAPI } from '../services/api';
+import PersonalAccessTokens from '../components/PersonalAccessTokens';
 
 const Profile: React.FC = () => {
   const { profile, loading, error, fetchProfile } = useProfile(true);
@@ -220,6 +221,7 @@ const Profile: React.FC = () => {
           </>
         )}
       </div>
+      {profile && <PersonalAccessTokens />}
     </div>
     </>
   );
