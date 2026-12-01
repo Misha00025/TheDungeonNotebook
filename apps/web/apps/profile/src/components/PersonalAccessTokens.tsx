@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import {
-  ActionRow, Button, Checkbox, DataTable, DataTableCell, Field, Input, ModalPortal, Notification, Panel, Select, StatePanel,
+  ActionRow, Button, Checkbox, DataTable, DataTableCell, Field, IconButton, Input, ModalPortal, Notification, Panel, Select, StatePanel,
 } from '@tdn/shared';
 import {
   personalAccessTokensApi, permissions, PersonalAccessTokenApiError,
@@ -147,8 +147,8 @@ const PersonalAccessTokens: React.FC = () => {
           <DataTableCell>{dateText(token.createdAt)}</DataTableCell>
           <DataTableCell>{token.campaignId === null ? 'Все доступные кампании' : campaigns.find(item => item.id === token.campaignId)?.name ?? 'Выбранная кампания'}</DataTableCell>
           <DataTableCell sizing="control"><ActionRow>
-            <Button type="button" size="small" variant="secondary" disabled={busy || listError} onClick={() => setEditing(token)}>Изменить разрешения</Button>
-            <Button type="button" size="small" variant="danger" disabled={busy || listError} onClick={() => setRevoking(token)}>Отозвать</Button>
+            <IconButton icon="edit" variant="secondary" size="small" title={`Изменить разрешения токена ${token.name}`} ariaLabel={`Изменить разрешения токена ${token.name}`} disabled={busy || listError} onClick={() => setEditing(token)} />
+            <IconButton icon="delete" variant="danger" size="small" title={`Отозвать токен ${token.name}`} ariaLabel={`Отозвать токен ${token.name}`} disabled={busy || listError} onClick={() => setRevoking(token)} />
           </ActionRow></DataTableCell>
         </tr>)}</tbody>
       </DataTable>}
