@@ -5,7 +5,7 @@ import { useCampaignWorkspace } from './Shell';
 import { useMutation, useResource } from './hooks';
 import { ApiError } from './Feedback';
 import { CampaignApiError } from './api';
-import { Button, IconButton, Input, Notification } from '@tdn/shared';
+import { Button, Input, Notification } from '@tdn/shared';
 import commonStyles from '@tdn/shared/styles/common.module.css';
 import styles from './Workspace.module.css';
 
@@ -171,7 +171,7 @@ const CampaignSettings: React.FC = () => {
       </div>
     </form>
     {mode === 'gm' && <section aria-label="Удаление кампании">
-      <IconButton icon="delete" variant="danger" size="small" title="Удалить кампанию" ariaLabel={`Удалить кампанию ${campaign.name}`} disabled={deleteDisabled} busy={deleteBusy} onClick={removeCampaign} />
+      <Button variant="secondary" type="button" disabled={deleteDisabled} busy={deleteBusy} aria-busy={deleteBusy || undefined} aria-label={`Удалить кампанию ${campaign.name}`} onClick={removeCampaign}>{deleteBusy ? 'Удаление…' : 'Удалить кампанию'}</Button>
       {deleteBusy && <p role="status">Удаление кампании…</p>}
       {deleteStatus && <Notification kind={deleteStatusKind} eventKey={deleteStatus}>{deleteStatus}</Notification>}
       {deleteBlocked && !deleteForbidden && !deleteMissing && <Button type="button" disabled={deleteReconcileBusy} aria-busy={deleteReconcileBusy || undefined} onClick={reconcileDeletion}>{deleteReconcileBusy ? 'Проверка…' : 'Проверить состояние кампании'}</Button>}
