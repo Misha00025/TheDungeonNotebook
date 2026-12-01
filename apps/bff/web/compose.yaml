@@ -14,6 +14,8 @@ services:
       Bff__Redis__ConnectionString: bff-redis:6379,abortConnect=false
       Bff__DataProtection__KeyDirectory: /var/lib/tdn-bff/keys
       ReverseProxy__Clusters__gateway__Destinations__gateway__Address: http://api-gateway:5000/
+      PatManagement__AccountServiceUrl: http://account-service:8080/
+      PatManagement__ApiKey: ${PAT_MANAGEMENT_KEY:?Set PAT_MANAGEMENT_KEY in .env}
     depends_on:
       bff-redis:
         condition: service_started

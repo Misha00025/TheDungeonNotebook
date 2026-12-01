@@ -5,7 +5,7 @@ using Tdn.Accounts.Security;
 
 namespace Tdn.Accounts.Persistence;
 
-public sealed class AccountConfigurationValidator(IOptions<OidcOptions> oidc, LegacyGroupsOptions legacy, LegacyGroupTokenValidator legacyValidator, InternalServiceKey key, IOptions<AccountOptions> accounts) : IHostedService
+public sealed class AccountConfigurationValidator(IOptions<OidcOptions> oidc, LegacyGroupsOptions legacy, LegacyGroupTokenValidator legacyValidator, InternalServiceKey key, PatManagementKey patKey, IOptions<AccountOptions> accounts) : IHostedService
 {
     public Task StartAsync(CancellationToken cancellationToken)
     {
@@ -13,6 +13,7 @@ public sealed class AccountConfigurationValidator(IOptions<OidcOptions> oidc, Le
         legacy.Validate(oidc.Value);
         if (accounts.Value.FirstAccountId < 1) throw new InvalidOperationException("Accounts:FirstAccountId must be positive");
         if (string.IsNullOrEmpty(key.Value)) throw new InvalidOperationException("Internal authentication key is required");
+        if (patKey.Value is not null && System.Text.Encoding.UTF8.GetByteCount(patKey.Value) < 32) throw new InvalidOperationException("PatManagement API key must be at least 32 bytes");
         return Task.CompletedTask;
     }
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;

@@ -20,5 +20,22 @@ public sealed class AccountsDbContextModelSnapshot : ModelSnapshot
             b.HasIndex(x => x.AccountId); b.HasIndex(x => new { x.Issuer, x.Subject }).IsUnique();
             b.HasOne(x => x.Account).WithMany(x => x.ExternalIdentities).HasForeignKey(x => x.AccountId).OnDelete(DeleteBehavior.Cascade);
         });
+        modelBuilder.Entity<PersonalAccessToken>(b =>
+        {
+            b.ToTable("personal_access_tokens");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Id).HasColumnType("char(36)").IsRequired();
+            b.Property(x => x.AccountId).HasColumnType("int").IsRequired();
+            b.Property(x => x.Name).IsRequired().HasColumnType("longtext").HasCharSet("utf8mb4");
+            b.Property(x => x.CreatedAt).HasColumnType("datetime(6)").IsRequired();
+            b.Property(x => x.CampaignId).HasColumnType("int");
+            b.Property(x => x.Permissions).IsRequired().HasColumnType("json")
+                .HasConversion(v => System.Text.Json.JsonSerializer.Serialize(v, (System.Text.Json.JsonSerializerOptions?)null),
+                    v => System.Text.Json.JsonSerializer.Deserialize<string[]>(v, (System.Text.Json.JsonSerializerOptions?)null) ?? Array.Empty<string>());
+            b.Property(x => x.SecretHash).IsRequired().HasMaxLength(64).HasColumnType("char(64)").UseCollation("ascii_bin").HasCharSet("ascii");
+            b.HasIndex(x => x.AccountId);
+            b.HasIndex(x => x.SecretHash).IsUnique();
+            b.HasOne(x => x.Account).WithMany().HasForeignKey(x => x.AccountId).OnDelete(DeleteBehavior.Cascade);
+        });
     }
 }

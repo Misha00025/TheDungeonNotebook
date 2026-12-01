@@ -21,6 +21,12 @@ public static class BffApplication
 
         var app = builder.Build();
         app.UseForwardedHeaders();
+        app.Use(async (context, next) =>
+        {
+            if (context.Request.Path.StartsWithSegments("/bff/api/account/pats"))
+                context.Response.Headers.CacheControl = "no-store";
+            await next().ConfigureAwait(false);
+        });
         app.UseMiddleware<BffExceptionMiddleware>();
         app.UseRouting();
         app.UseCors();

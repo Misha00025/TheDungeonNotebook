@@ -55,7 +55,7 @@ public sealed class AccountStoreTests
     }
 
     [Fact]
-    public async Task Model_and_migration_define_only_account_and_identity_data()
+    public async Task Model_and_migration_define_account_identity_and_pat_data()
     {
         await using var connection = Open();
         var options = new DbContextOptionsBuilder<AccountsDbContext>().UseSqlite(connection).Options;
@@ -64,12 +64,19 @@ public sealed class AccountStoreTests
         var tables = await db.Database.SqlQueryRaw<string>("SELECT name AS Value FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").ToListAsync();
         Assert.Contains("accounts", tables);
         Assert.Contains("external_identities", tables);
-        Assert.Equal(2, tables.Count);
-        Assert.DoesNotContain(db.Model.GetEntityTypes(), e => e.GetProperties().Any(p => p.Name.Contains("Email", StringComparison.OrdinalIgnoreCase) || p.Name.Contains("Password", StringComparison.OrdinalIgnoreCase) || p.Name.Contains("Name", StringComparison.OrdinalIgnoreCase)));
+        Assert.Contains("personal_access_tokens", tables);
+        Assert.Equal(3, tables.Count);
+        Assert.DoesNotContain(db.Model.GetEntityTypes(), e => e.GetProperties().Any(p => p.Name.Contains("Email", StringComparison.OrdinalIgnoreCase) || p.Name.Contains("Password", StringComparison.OrdinalIgnoreCase)));
         var identity = db.Model.FindEntityType(typeof(ExternalIdentity))!;
         Assert.Contains(identity.GetIndexes(), i => i.IsUnique && i.Properties.Select(p => p.Name).SequenceEqual(["Issuer", "Subject"]));
         Assert.Contains(identity.GetForeignKeys(), fk => fk.PrincipalEntityType.ClrType == typeof(Account) && fk.Properties.Single().Name == "AccountId");
+        var pat = db.Model.FindEntityType(typeof(PersonalAccessToken))!;
+        Assert.Contains(pat.GetIndexes(), i => i.IsUnique && i.Properties.Single().Name == nameof(PersonalAccessToken.SecretHash));
+        Assert.Contains(pat.GetForeignKeys(), fk => fk.PrincipalEntityType.ClrType == typeof(Account) && fk.Properties.Single().Name == nameof(PersonalAccessToken.AccountId));
+        Assert.Contains(pat.GetProperties(), p => p.Name == nameof(PersonalAccessToken.SecretHash));
+        Assert.DoesNotContain(pat.GetProperties(), p => p.Name is "Token" or "Secret");
         Assert.Contains("20261114090000_InitialCreate", db.Database.GetMigrations());
+        Assert.Contains("20261201090000_AddPersonalAccessTokens", db.Database.GetMigrations());
     }
 
     private static SqliteConnection Open()
@@ -77,6 +84,7 @@ public sealed class AccountStoreTests
         var connection = new SqliteConnection("Data Source=:memory:");
         connection.Open();
         connection.CreateCollation("utf8mb4_0900_bin", (left, right) => string.CompareOrdinal(left, right));
+        connection.CreateCollation("ascii_bin", (left, right) => string.CompareOrdinal(left, right));
         return connection;
     }
 

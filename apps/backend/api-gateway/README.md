@@ -12,6 +12,29 @@ make build-api-gateway
 
 Gateway validates tokens through Account Service and the external provider configured there.
 
+Personal access tokens (PATs) use the same Bearer header and are revalidated by Account Service on every request. PAT permissions are enforced in the Gateway against the actual matched FastAPI route template and method; routes absent from the policy are denied. Campaign scope is checked against the canonical positive `campaignId` route parameter. Every PAT response uses `Cache-Control: no-store`; PATs sent to public or otherwise unregistered routes are rejected before the route handler runs.
+
+The PAT route policy is in [`pat_policy.py`](pat_policy.py). Its allowed operations are:
+
+| Grant | Allowed operations |
+|---|---|
+| `characters.read` | Character lists, character data/sheets, custom virtual fields and overrides, and character item/skill reads and additions |
+| `characters.create` | Character creation, skill assignment, and item assignment when combined with `characters.update` |
+| `characters.update` | Character updates, base values, custom virtual fields/overrides, and character item/skill attributes and item quantity |
+| `characters.delete` | Character, base-value, override, item, and skill deletion |
+| `world.read` | Location, organization, and lore collection/resource/body reads |
+| `world.create` | Location, organization, and lore creation |
+| `world.update` | Location, organization, and lore updates, including publishing |
+| `world.delete` | Location, organization, and lore deletion |
+| `sheet.read` | Template, view, and formula reads |
+| `sheet.create` | View and formula creation |
+| `sheet.update` | Template, view, and formula updates |
+| `sheet.delete` | View and formula deletion |
+
+`GET /api/campaigns` is discovery and requires any valid, non-empty PAT grant set. For a campaign-scoped PAT, the Gateway validates the response and returns only the matching campaign. Other campaign-root operations, catalog definitions, member/assignment and permission endpoints, users, `whoami`, presentation routes, and template/view/formula routes not listed above are not PAT-enabled. `GET /views/{viewId}/sources` requires both `sheet.read` and `characters.read`. Full-replacement updates retain their existing service semantics.
+
+PATs can be selected and managed through the Account API exposed by the BFF. This does not imply PAT support in the Web UI.
+
 ## Campaign Service routes
 
 Campaign Service routes are forwarded one-to-one under `/api/campaigns/...`; the upstream path is identical to the external path. Protected routes use the existing Account Service authentication and forward only the verified `X-Subject`. This includes `GET /api/campaigns/{campaignId}/permissions` and `GET /api/campaigns/{campaignId}/characters/{characterId}/permissions`; neither has parameter injection. Gateway does not inject `userId` or rewrite request bodies and does not wrap campaign responses. The active methods are defined in [`configs/routes.yaml`](configs/routes.yaml); see the Campaign Service [Gateway routing contract](../campaign-service/docs/gateway.md), [permissions contract](../campaign-service/docs/permissions.md), and [contribution rules](../campaign-service/CONTRIBUTING.md).

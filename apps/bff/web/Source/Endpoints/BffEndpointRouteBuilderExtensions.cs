@@ -13,6 +13,7 @@ using Tdn.Bff.Sessions;
 using Tdn.Bff.Oidc;
 using Tdn.Bff.PlayerScreens;
 using Tdn.Bff.GmCharacters;
+using Tdn.Bff.PatManagement;
 
 namespace Tdn.Bff.Endpoints;
 
@@ -34,6 +35,14 @@ public static class BffEndpointRouteBuilderExtensions
 
         endpoints.MapGet("/bff/api/player/campaigns/{campaignId:int}/characters", (HttpContext context, int campaignId, PlayerScreenService screens) =>
             screens.ListCharactersAsync(context, campaignId)).RequireAuthorization();
+        endpoints.MapGet("/bff/api/account/pats", (HttpContext context, PatManagementService pats) =>
+            pats.ListAsync(context)).RequireAuthorization();
+        endpoints.MapPost("/bff/api/account/pats", (HttpContext context, IAntiforgeryRequestValidator antiforgery, PatManagementService pats) =>
+            pats.CreateAsync(context, antiforgery)).RequireAuthorization();
+        endpoints.MapPut("/bff/api/account/pats/{id:guid}", (HttpContext context, Guid id, IAntiforgeryRequestValidator antiforgery, PatManagementService pats) =>
+            pats.UpdateAsync(context, id, antiforgery)).RequireAuthorization();
+        endpoints.MapDelete("/bff/api/account/pats/{id:guid}", (HttpContext context, Guid id, IAntiforgeryRequestValidator antiforgery, PatManagementService pats) =>
+            pats.DeleteAsync(context, id, antiforgery)).RequireAuthorization();
         endpoints.MapGet("/bff/api/gm/campaigns/{campaignId:int}/characters", (HttpContext context, int campaignId, GmCharacterCollectionService characters) =>
             characters.ListAsync(context, campaignId)).RequireAuthorization();
         endpoints.MapGet("/bff/api/player/campaigns/{campaignId:int}/characters/{characterId}", (HttpContext context, int campaignId, string characterId, PlayerScreenService screens) =>

@@ -107,6 +107,7 @@ services:
     environment:
       MYSQL_CONNECTION_STRING: server=mysql;database=${ACCOUNTS_DATABASE:-tdn_accounts};user=${MYSQL_USER:-mysql_user};password=${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env};
       InternalAuth__ApiKey: ${ACCOUNT_SERVICE_KEY:?Set ACCOUNT_SERVICE_KEY in .env}
+      PatManagement__ApiKey: ${PAT_MANAGEMENT_KEY:?Set PAT_MANAGEMENT_KEY in .env}
       ACCOUNT_CONFIG: /run/account-config/accounts.json
       ASPNETCORE_URLS: http://+:8080
 
@@ -160,6 +161,8 @@ services:
       Bff__Redis__ConnectionString: bff-redis:6379,abortConnect=false
       Bff__DataProtection__KeyDirectory: /var/lib/tdn-bff/keys
       ReverseProxy__Clusters__gateway__Destinations__gateway__Address: http://api-gateway:5000/
+      PatManagement__AccountServiceUrl: http://account-service:8080/
+      PatManagement__ApiKey: ${PAT_MANAGEMENT_KEY:?Set PAT_MANAGEMENT_KEY in .env}
 
   bff-redis:
     image: redis:8.2-alpine

@@ -14,7 +14,17 @@
     <h1 class="page-title">🔐 Аутентификация</h1>
     <p class="page-subtitle">Входящие Bearer access tokens проверяются через Gateway и Account service. Старые браузерные auth-маршруты намеренно возвращают 410; они не являются API для входа.</p>
 
-    <p>Клиент передаёт Bearer-токен Gateway. Gateway вызывает внутренний <code>POST /internal/auth/validate</code> Account service с отдельным confidential caller key; этот внутренний endpoint не предназначен для браузеров. Поддерживаются настроенные JWT access tokens, а не opaque tokens. Регистрация, выдача и обновление токенов через старые маршруты здесь не реализованы.</p>
+    <p>Клиент передаёт Bearer-токен Gateway. Gateway вызывает внутренний <code>POST /internal/auth/validate</code> Account service с отдельным confidential caller key; этот внутренний endpoint не предназначен для браузеров. Поддерживаются настроенные JWT access tokens и персональные API-токены (PAT). Регистрация, выдача и обновление токенов через старые браузерные маршруты здесь не реализованы.</p>
+
+    <h2>Персональные API-токены</h2>
+    <p>PAT можно выбрать и управлять им через Account API, доступный через BFF. Поддержка управления PAT в Web UI этим не подразумевается. Скопируйте выданный токен в защищённое хранилище клиента и передавайте его как Bearer; не помещайте токен в URL, исходный код или журналы.</p>
+    <pre><code>curl -H "Authorization: Bearer $TDN_PAT" \
+  https://your-tdn-host/api/campaigns</code></pre>
+    <p>При чтении списка Gateway вернёт только выбранную кампанию, если PAT ограничен одной кампанией. Чтобы прочитать персонажей, токену требуется <code>characters.read</code>:</p>
+    <pre><code>curl -H "Authorization: Bearer $TDN_PAT" \
+  https://your-tdn-host/api/campaigns/123/characters</code></pre>
+    <p>Для записи нужны соответствующие grants — например, создание персонажа требует <code>characters.create</code>. Добавление предмета требует одновременно <code>characters.create</code> и <code>characters.update</code>; изменение предмета требует <code>characters.update</code>. Доступ к кампании ограничивается выбранной кампанией токена. Запрос к endpoint или методу вне разрешённой политики отклоняется; обычные Bearer access tokens продолжают использовать существующее поведение.</p>
+    <p>Доступные grants: <code>characters.read/create/update/delete</code>, <code>world.read/create/update/delete</code> и <code>sheet.read/create/update/delete</code>. Вызовы World ограничены локациями, организациями и лором; <code>GET /views/{viewId}/sources</code> требует <code>sheet.read</code> и <code>characters.read</code>. Ответы с PAT не кэшируются.</p>
 
     <div id="endpoints-container" data-page="auth.html"></div>
   </main>

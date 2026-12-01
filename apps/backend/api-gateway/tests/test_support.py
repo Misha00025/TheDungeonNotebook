@@ -3,6 +3,8 @@ import sys
 import types
 from unittest.mock import patch
 
+from starlette.datastructures import URL
+
 
 GATEWAY = pathlib.Path(__file__).resolve().parents[1]
 TEST_ENV = {
@@ -77,14 +79,32 @@ class FakeAccountService:
 
 
 class FakeRequest:
-    def __init__(self, headers=None):
+    def __init__(self, headers=None, method="GET", url_path="/", route=None, path_params=None):
         self.headers = headers or {}
         self.cookies = {"access_token": "cookie-only"}
+        self.method = method
+        self.url = URL(url_path)
+        self._req = types.SimpleNamespace(
+            method=method,
+            scope={
+                "route": route,
+                "path_params": path_params or {},
+            },
+        )
 
 
 class FakeContext:
-    def __init__(self, headers=None, response=None, error=None):
-        self.request = FakeRequest(headers)
+    def __init__(
+        self,
+        headers=None,
+        response=None,
+        error=None,
+        method="GET",
+        url_path="/",
+        route=None,
+        path_params=None,
+    ):
+        self.request = FakeRequest(headers, method, url_path, route, path_params)
         self.services = types.SimpleNamespace(account=FakeAccountService(response, error))
         self.state = {}
 

@@ -2,7 +2,7 @@
 
 ## Что даёт BFF
 
-BFF даёт браузеру вход через Keycloak, хранит OAuth-токены только на сервере и обращается к API Gateway от имени вошедшего пользователя. Он обновляет access token при необходимости, защищает изменяющие запросы CSRF-проверкой и инициирует OIDC logout после удаления локальной BFF-сессии.
+BFF даёт браузеру вход через Keycloak, хранит OAuth-токены только на сервере и обращается к API Gateway от имени вошедшего пользователя. Для отдельного private PAT-management контракта BFF напрямую вызывает Account с серверным OIDC access token и выделенным внутренним ключом. BFF обновляет access token при необходимости, защищает изменяющие запросы CSRF-проверкой и инициирует OIDC logout после удаления локальной BFF-сессии.
 
 BFF не содержит предметных прав и TDN-профиля. Web Hub использует endpoints BFF-сессии и передаёт cookie-based transport remotes campaign, profile и login. Вход в IdP и создание TDN-профиля — отдельные шаги.
 
@@ -40,7 +40,7 @@ BFF доступен на `http://localhost:5080` по умолчанию. Дл�
 
 Именованных Docker volumes нет. Обычное выключение Compose не удаляет эти каталоги и их данные. Для настройки откройте файл `apps/bff/web/data/config/appsettings.json` в редакторе. Удобный порядок: первый запуск создаёт файл, выключите Compose указанной выше командой, измените JSON и снова запустите Compose. Для обычных изменений JSON достаточно перезапустить сервис обычным циклом запуска; пересборка исходников не нужна.
 
-Связи BFF с `api-gateway` и `bff-redis`, включая их внутренние порты, заданы основным Compose и администратору настраивать их не нужно. BFF всегда обращается к `http://api-gateway:5000/` и `bff-redis:6379,abortConnect=false`. Эти значения передаются через native environment и имеют приоритет над соответствующими полями server JSON.
+Связи BFF с `api-gateway`, Account service и `bff-redis`, включая их внутренние порты, заданы основным Compose и администратору настраивать их не нужно. BFF обращается к `http://api-gateway:5000/`, `http://account-service:8080/` и `bff-redis:6379,abortConnect=false`. Эти значения передаются через native environment и имеют приоритет над соответствующими полями server JSON.
 
 Необязательные BFF-параметры в `apps/backend/.env`:
 
@@ -80,6 +80,14 @@ proxy_set_header X-Forwarded-Proto $scheme;
 Без этого заголовка BFF сохраняет схему входящего запроса и сам HTTPS не включает. Для публичного BFF за HTTPS proxy зарегистрируйте в Keycloak login redirect URI `https://app.example.test/bff/callback` и post-logout URI `https://app.example.test/bff/signout-callback`. Используйте реальную внешнюю HTTPS-схему, передаваемую через `X-Forwarded-Proto`; это отличается от HTTP URI для прямого локального Compose-запуска. `Oidc.RequireHttpsMetadata` управляет загрузкой OIDC metadata, а не схемой callback. `Oidc.SignedOutCallbackPath` настраивается отдельно от login `Oidc.CallbackPath`.
 
 Account service проверяет issuer и audience access token согласно своей конфигурации. Issuer должен совпадать с `Oidc:Providers[*].Issuer`, а audience access token — входить в `Audiences`. Audience ID token (обычно Client ID) не заменяет audience API access token. Если провайдер не выдаёт подходящий audience, настройте отдельный client scope с Audience mapper: Included Custom Audience должен совпадать с допустимым API audience; включите добавление в access token и выключите добавление в ID token. Названия меню могут различаться между версиями Keycloak.
+
+## PAT management через BFF
+
+BFF предоставляет авторизованные `GET` и `POST /bff/api/account/pats`, а также `PUT` и `DELETE /bff/api/account/pats/{id:guid}`. Изменяющие запросы требуют обычную BFF-сессию и CSRF header `X-CSRF-TOKEN`. BFF берёт OIDC access token из серверной сессии и отправляет его Account вместе с отдельным `X-Pat-Management-Key`; владелец PAT определяется Account по identity токена. Web не передаёт owner ID.
+
+Контракт Account передаётся без изменения успешного JSON: GET возвращает метаданные без секрета, POST — выданный PAT только в единственном ответе создания, PUT заменяет permissions, DELETE отзывает токен. Для POST с `campaignId` BFF перед выпуском проверяет существование и доступ через `GET /api/campaigns/{id}` на настроенном Gateway. При `campaignId: null` эта проверка не выполняется. Ошибки Account и проверки кампании не раскрывают внутреннее тело/адрес; статусы клиента, включая 401/403/404 и 400, сохраняются, сбой зависимости возвращает стандартный `503 dependency_unavailable`. Успешные ответы с некорректным JSON дают безопасный `502 invalid_upstream_response`. Management-ответы, включая ошибки аутентификации и валидации, имеют `Cache-Control: no-store`.
+
+Параметры `PatManagement:AccountServiceUrl`, `PatManagement:ApiKey` либо `PatManagement:ApiKeyFile` настраиваются отдельно от `ACCOUNT_SERVICE_KEY`. Если весь раздел отсутствует, старые standalone-конфиги продолжают запускаться, но endpoints возвращают 503. Частичная или некорректная конфигурация останавливает запуск. Штатные runtime Compose передают оба параметра явно. Перед обновлением такого Compose оператор должен задать отдельный случайный `PAT_MANAGEMENT_KEY` длиной не менее 32 байт в своём `.env`; не используйте для него `ACCOUNT_SERVICE_KEY` или `INTERNAL_SERVICE_KEY`. Build-only `docker-compose.build.yaml` runtime-ключ не требует.
 
 ## Настройки OIDC в конфиге BFF
 

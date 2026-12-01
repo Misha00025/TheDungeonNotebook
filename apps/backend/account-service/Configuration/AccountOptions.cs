@@ -39,6 +39,25 @@ public sealed class InternalAuthOptions
     }
 }
 
+public sealed class PatManagementOptions
+{
+    public string? ApiKey { get; set; }
+    public string? ApiKeyFile { get; set; }
+
+    public string? ResolveKey()
+    {
+        var direct = string.IsNullOrWhiteSpace(ApiKey) ? null : ApiKey;
+        var file = string.IsNullOrWhiteSpace(ApiKeyFile) ? null : ApiKeyFile;
+        if (direct is not null && file is not null) throw new InvalidOperationException("Configure only one PatManagement API key source");
+        var key = direct ?? (file is null ? null : File.ReadAllText(file).TrimEnd('\r', '\n'));
+        if (key is not null && System.Text.Encoding.UTF8.GetByteCount(key) < 32)
+            throw new InvalidOperationException("PatManagement API key must be at least 32 bytes");
+        return key;
+    }
+}
+
+public sealed record PatManagementKey(string? Value);
+
 public sealed class OidcOptions
 {
     public int TimeoutSeconds { get; set; } = 10;

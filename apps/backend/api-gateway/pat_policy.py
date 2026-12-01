@@ -1,0 +1,178 @@
+from fastapi import HTTPException
+
+
+_CHARACTERS = "characters"
+_WORLD = "world"
+_SHEET = "sheet"
+_READ = "read"
+_CREATE = "create"
+_UPDATE = "update"
+_DELETE = "delete"
+
+
+PAT_ROUTE_GRANTS = {
+    ("GET", "/api/campaigns"): None,
+    ("GET", "/api/campaigns/{campaignId}/characters"): {_CHARACTERS + "." + _READ},
+    ("POST", "/api/campaigns/{campaignId}/characters"): {_CHARACTERS + "." + _CREATE},
+}
+
+
+def _add(method, path, *grants):
+    key = (method, path)
+    if key in PAT_ROUTE_GRANTS:
+        raise RuntimeError(f"duplicate PAT route policy: {method} {path}")
+    PAT_ROUTE_GRANTS[key] = set(grants)
+
+
+for _path in (
+    "/api/campaigns/{campaignId}/characters/{characterId}",
+    "/api/campaigns/{campaignId}/characters/{characterId}/sheet",
+    "/api/campaigns/{campaignId}/characters/{characterId}/computed-sheet",
+    "/api/campaigns/{campaignId}/characters/{characterId}/custom-virtual-fields",
+    "/api/campaigns/{campaignId}/characters/{characterId}/virtual-overrides",
+    "/api/campaigns/{campaignId}/characters/{characterId}/items",
+    "/api/campaigns/{campaignId}/characters/{characterId}/items/{entryId}",
+    "/api/campaigns/{campaignId}/characters/{characterId}/items/additions/{requestId}",
+    "/api/campaigns/{campaignId}/characters/{characterId}/skills",
+    "/api/campaigns/{campaignId}/characters/{characterId}/skills/{entryId}",
+    "/api/campaigns/{campaignId}/characters/{characterId}/skills/additions/{requestId}",
+):
+    _add("GET", _path, _CHARACTERS + "." + _READ)
+
+for _path in (
+    "/api/campaigns/{campaignId}/characters/{characterId}",
+    "/api/campaigns/{campaignId}/characters/{characterId}/description",
+    "/api/campaigns/{campaignId}/characters/{characterId}/base-values/{fieldId}",
+    "/api/campaigns/{campaignId}/characters/{characterId}/custom-virtual-fields",
+    "/api/campaigns/{campaignId}/characters/{characterId}/virtual-overrides/{virtualFieldId}",
+    "/api/campaigns/{campaignId}/characters/{characterId}/items/{entryId}/attributes",
+    "/api/campaigns/{campaignId}/characters/{characterId}/items/{entryId}/quantity",
+    "/api/campaigns/{campaignId}/characters/{characterId}/skills/{entryId}/attributes",
+):
+    _add("PUT", _path, _CHARACTERS + "." + _UPDATE)
+
+for _path in (
+    "/api/campaigns/{campaignId}/characters/{characterId}",
+    "/api/campaigns/{campaignId}/characters/{characterId}/base-values/{fieldId}",
+    "/api/campaigns/{campaignId}/characters/{characterId}/virtual-overrides/{virtualFieldId}",
+    "/api/campaigns/{campaignId}/characters/{characterId}/items/{entryId}",
+    "/api/campaigns/{campaignId}/characters/{characterId}/skills/{entryId}",
+):
+    _add("DELETE", _path, _CHARACTERS + "." + _DELETE)
+
+_add("POST", "/api/campaigns/{campaignId}/characters/{characterId}/items",
+     _CHARACTERS + "." + _CREATE, _CHARACTERS + "." + _UPDATE)
+_add("POST", "/api/campaigns/{campaignId}/characters/{characterId}/skills",
+     _CHARACTERS + "." + _CREATE)
+
+for _path in (
+    "/api/campaigns/{campaignId}/world/{kind}",
+    "/api/campaigns/{campaignId}/world/{kind}/{id}",
+    "/api/campaigns/{campaignId}/world/{kind}/{id}/body",
+):
+    _add("GET", _path, _WORLD + "." + _READ)
+_add("POST", "/api/campaigns/{campaignId}/world/{kind}", _WORLD + "." + _CREATE)
+for _path in (
+    "/api/campaigns/{campaignId}/world/{kind}/{id}",
+    "/api/campaigns/{campaignId}/world/{kind}/{id}/body",
+):
+    _add("PUT", _path, _WORLD + "." + _UPDATE)
+_add("DELETE", "/api/campaigns/{campaignId}/world/{kind}/{id}", _WORLD + "." + _DELETE)
+
+for _path in (
+    "/api/campaigns/{campaignId}/template",
+    "/api/campaigns/{campaignId}/template/content",
+    "/api/campaigns/{campaignId}/template/virtual-fields",
+):
+    _add("GET", _path, _SHEET + "." + _READ)
+    _add("PUT", _path, _SHEET + "." + _UPDATE)
+
+for _path in (
+    "/api/campaigns/{campaignId}/views",
+    "/api/campaigns/{campaignId}/views/{viewId}",
+    "/api/campaigns/{campaignId}/views/{viewId}/content",
+    "/api/campaigns/{campaignId}/formulas",
+    "/api/campaigns/{campaignId}/formulas/{formulaId}",
+    "/api/campaigns/{campaignId}/formulas/{formulaId}/content",
+):
+    _add("GET", _path, _SHEET + "." + _READ)
+_add("GET", "/api/campaigns/{campaignId}/views/{viewId}/sources",
+     _SHEET + "." + _READ, _CHARACTERS + "." + _READ)
+for _path in (
+    "/api/campaigns/{campaignId}/views/{viewId}",
+    "/api/campaigns/{campaignId}/views/{viewId}/content",
+    "/api/campaigns/{campaignId}/formulas/{formulaId}",
+    "/api/campaigns/{campaignId}/formulas/{formulaId}/content",
+):
+    _add("PUT", _path, _SHEET + "." + _UPDATE)
+for _path in (
+    "/api/campaigns/{campaignId}/views",
+    "/api/campaigns/{campaignId}/formulas",
+):
+    _add("POST", _path, _SHEET + "." + _CREATE)
+for _path in (
+    "/api/campaigns/{campaignId}/views/{viewId}",
+    "/api/campaigns/{campaignId}/formulas/{formulaId}",
+):
+    _add("DELETE", _path, _SHEET + "." + _DELETE)
+
+_VALID_GRANTS = {
+    f"{domain}.{action}"
+    for domain in ("characters", "world", "sheet")
+    for action in ("read", "create", "update", "delete")
+}
+_WORLD_KINDS = {"locations", "organizations", "lore"}
+
+
+def validate_pat_registry(app):
+    available = {
+        (method, route.path)
+        for route in app.routes
+        if hasattr(route, "path") and hasattr(route, "methods")
+        for method in route.methods
+    }
+    missing = set(PAT_ROUTE_GRANTS) - available
+    if missing:
+        raise RuntimeError(f"PAT policy references missing Gateway routes: {sorted(missing)}")
+
+
+def route_pat_grants(ctx):
+    request = ctx.request._req
+    route = request.scope.get("route")
+    if route is None or not hasattr(route, "path"):
+        raise HTTPException(status_code=503, detail={"error": "authentication_unavailable"})
+    grants = PAT_ROUTE_GRANTS.get((request.method, route.path), ...)
+    if grants is ...:
+        raise HTTPException(status_code=403, detail={"error": "insufficient_scope"})
+
+    params = request.scope.get("path_params", {})
+    campaign_id = params.get("campaignId")
+    if campaign_id is not None:
+        if not isinstance(campaign_id, str) or not campaign_id.isascii() or not campaign_id.isdecimal():
+            raise HTTPException(status_code=403, detail={"error": "insufficient_scope"})
+        parsed_id = int(campaign_id)
+        if not 1 <= parsed_id <= 2147483647 or str(parsed_id) != campaign_id:
+            raise HTTPException(status_code=403, detail={"error": "insufficient_scope"})
+    kind = params.get("kind")
+    if kind is not None and kind not in _WORLD_KINDS:
+        raise HTTPException(status_code=403, detail={"error": "insufficient_scope"})
+    return grants
+
+
+def validate_pat_metadata(payload):
+    token_type = payload.get("tokenType")
+    if token_type != "pat":
+        return None
+    if set(payload) != {"valid", "accountId", "tokenType", "campaignId", "permissions"}:
+        raise ValueError
+    campaign_id = payload.get("campaignId")
+    if campaign_id is not None and (type(campaign_id) is not int or not 1 <= campaign_id <= 2147483647):
+        raise ValueError
+    permissions = payload.get("permissions")
+    if not isinstance(permissions, list):
+        raise ValueError
+    if any(not isinstance(value, str) or value not in _VALID_GRANTS for value in permissions):
+        raise ValueError
+    if len(set(permissions)) != len(permissions):
+        raise ValueError
+    return campaign_id, set(permissions)

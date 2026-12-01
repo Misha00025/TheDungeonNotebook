@@ -14,3 +14,15 @@ public sealed class ExternalIdentity
     public string Subject { get; set; } = "";
     public Account Account { get; set; } = null!;
 }
+
+public sealed class PersonalAccessToken
+{
+    public Guid Id { get; set; }
+    public int AccountId { get; set; }
+    public string Name { get; set; } = "";
+    public DateTimeOffset CreatedAt { get; set; }
+    public int? CampaignId { get; set; }
+    public string[] Permissions { get; set; } = [];
+    public string SecretHash { get; set; } = "";
+    public Account Account { get; set; } = null!;
+}

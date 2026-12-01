@@ -13,6 +13,7 @@ using Tdn.Bff.Errors;
 using Tdn.Bff.Oidc;
 using Tdn.Bff.PlayerScreens;
 using Tdn.Bff.GmCharacters;
+using Tdn.Bff.PatManagement;
 using Tdn.Bff.Security;
 using Tdn.Bff.Sessions;
 using Tdn.Bff.Upstream;
@@ -73,6 +74,13 @@ public static class BffServiceCollectionExtensions
         services.AddScoped<PlayerScreenService>();
         services.AddHttpClient("gm-character-collection");
         services.AddScoped<GmCharacterCollectionService>();
+        var patManagement = PatManagementConfiguration.Load(configuration);
+        services.AddSingleton(patManagement);
+        services.AddHttpClient("pat-management-account")
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+        services.AddHttpClient("pat-management-campaign-check")
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+        services.AddScoped<PatManagementService>();
         services.AddSingleton(TimeProvider.System);
 
         services.AddAuthentication(options =>

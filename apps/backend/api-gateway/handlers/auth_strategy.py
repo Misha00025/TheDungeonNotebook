@@ -7,6 +7,7 @@ from app.engine.registry import register_auth_strategy
 from app.engine.registry import register_pre_request_handler
 from app.engine.proxy_request import RequestBuilder
 from handlers.trusted import INTERNAL_SERVICE_KEY
+from pat_policy import route_pat_grants, validate_pat_metadata
 
 
 def _secret(name):
@@ -72,6 +73,7 @@ def account_service_factory(config):
         if not match or len(match.group(1)) > 16 * 1024:
             return None
         token = match.group(1)
+        reserved_pat = token.startswith("tdn_pat_")
         try:
             response = ctx.services.account.post(
                 "/internal/auth/validate",
@@ -94,6 +96,26 @@ def account_service_factory(config):
             if account_id is not None:
                 if not _identifier(account_id) or (group_id is not None):
                     raise ValueError
+                pat = validate_pat_metadata(payload)
+                if reserved_pat and payload.get("tokenType") != "pat":
+                    raise ValueError
+                if pat is not None:
+                    campaign_id, permissions = pat
+                    required = route_pat_grants(ctx)
+                    if campaign_id is not None and required is not None:
+                        params = ctx.request._req.scope.get("path_params", {})
+                        raw_campaign_id = params.get("campaignId")
+                        if raw_campaign_id != str(campaign_id):
+                            raise HTTPException(status_code=403, detail={"error": "insufficient_scope"})
+                    if required is None:
+                        if not permissions:
+                            raise HTTPException(status_code=403, detail={"error": "insufficient_scope"})
+                    elif not required.issubset(permissions):
+                        raise HTTPException(status_code=403, detail={"error": "insufficient_scope"})
+                    ctx.state["verified_pat"] = {
+                        "campaign_id": campaign_id,
+                        "permissions": permissions,
+                    }
                 ctx.state["x_subject"] = json.dumps({"type": "user", "id": account_id})
                 return {"accountId": account_id, "userId": account_id, "sub": str(account_id)}
             if "accountId" in payload or not _identifier(group_id):

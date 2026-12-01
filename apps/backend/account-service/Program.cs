@@ -10,6 +10,7 @@ try
     if (!string.IsNullOrWhiteSpace(configPath)) builder.Configuration.AddJsonFile(configPath, optional: false, reloadOnChange: false).AddEnvironmentVariables();
     var connection = Environment.GetEnvironmentVariable("MYSQL_CONNECTION_STRING") ?? throw new InvalidOperationException("MYSQL_CONNECTION_STRING is required");
     builder.Services.Configure<InternalAuthOptions>(builder.Configuration.GetSection("InternalAuth"));
+    builder.Services.Configure<PatManagementOptions>(builder.Configuration.GetSection("PatManagement"));
     builder.Services.Configure<AccountOptions>(builder.Configuration.GetSection("Accounts"));
     builder.Services.Configure<OidcOptions>(builder.Configuration.GetSection("Oidc"));
     builder.Services.Configure<LegacyGroupsOptions>(builder.Configuration.GetSection("LegacyGroups"));
@@ -23,8 +24,10 @@ try
         return new LegacyGroupTokenValidator(legacy);
     });
     builder.Services.AddSingleton(sp => new InternalServiceKey(sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<InternalAuthOptions>>().Value.ResolveKey()));
+    builder.Services.AddSingleton(sp => new PatManagementKey(sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<PatManagementOptions>>().Value.ResolveKey()));
     builder.Services.AddDbContext<AccountsDbContext>(o => o.UseMySql(connection, new MySqlServerVersion(new Version(8, 0, 0))));
     builder.Services.AddScoped<IAccountStore, AccountStore>();
+    builder.Services.AddScoped<PatService>();
     builder.Services.AddSingleton<OidcTokenValidator>(sp => new(sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<OidcOptions>>().Value, sp.GetRequiredService<IHttpClientFactory>(), sp.GetRequiredService<Microsoft.Extensions.Caching.Memory.IMemoryCache>(), sp.GetRequiredService<TimeProvider>()));
     builder.Services.AddScoped<AuthenticationService>();
     builder.Services.AddHttpClient("oidc", (sp, client) => { client.Timeout = TimeSpan.FromSeconds(sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<OidcOptions>>().Value.TimeoutSeconds); client.MaxResponseContentBufferSize = 1024 * 1024; })
@@ -34,6 +37,12 @@ try
     builder.Services.AddControllers();
     builder.Services.AddHealthChecks();
     var app = builder.Build();
+    app.Use(async (context, next) =>
+    {
+        if (context.Request.Path.StartsWithSegments("/internal/account/pats"))
+            context.Response.Headers.CacheControl = "no-store";
+        await next();
+    });
     app.MapGet("/health/live", () => Results.Ok(new { status = "live" }));
     app.MapGet("/health/ready", async (AccountsDbContext db, CancellationToken ct) =>
     {
