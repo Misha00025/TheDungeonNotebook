@@ -101,6 +101,7 @@ export function createCampaignApi(request: AuthenticatedRequest) {
   return {
     listCampaigns: () => send<Campaign[]>(''),
     getCampaign: (id: number) => send<Campaign>(c(id)),
+    deleteCampaign: (id: number, expectedRevision: RevisionPayload['expectedRevision']) => send<void>(c(id), 'DELETE', undefined, revQuery(expectedRevision)),
     createCampaign: (body: { name: string; requestId: Id; administratorUserId?: number }) => create<Campaign>('', body),
     creationStatus: (requestId: Id) => send<{ requestId: Id; resourceId: number }>(`/creation/${enc(requestId)}`),
     renameCampaign: (id: number, body: { name: string; expectedRevision: RevisionPayload['expectedRevision'] }) => put<Campaign>(c(id), body),

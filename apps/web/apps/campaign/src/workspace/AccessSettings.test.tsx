@@ -5,12 +5,12 @@ import { LosslessNumber } from 'lossless-json';
 import Members from './Members';
 import CampaignSettings from './CampaignSettings';
 
-const api = vi.hoisted(() => ({ listMembers: vi.fn(), listCharacters: vi.fn(), characterPermissions: vi.fn(), listAssignments: vi.fn(), getUser: vi.fn(), searchUsers: vi.fn(), putMember: vi.fn(), deleteMember: vi.fn(), putAssignment: vi.fn(), deleteAssignment: vi.fn(), renameCampaign: vi.fn(), getCampaign: vi.fn() }));
-const context = vi.hoisted(() => ({ reloadPermissions: vi.fn(), updateCampaign: vi.fn(), sessionKey: '7', permissionsLoading: false }));
+const api = vi.hoisted(() => ({ listMembers: vi.fn(), listCharacters: vi.fn(), characterPermissions: vi.fn(), listAssignments: vi.fn(), getUser: vi.fn(), searchUsers: vi.fn(), putMember: vi.fn(), deleteMember: vi.fn(), putAssignment: vi.fn(), deleteAssignment: vi.fn(), renameCampaign: vi.fn(), getCampaign: vi.fn(), deleteCampaign: vi.fn() }));
+const context = vi.hoisted(() => ({ reloadPermissions: vi.fn(), updateCampaign: vi.fn(), navigate: vi.fn(), sessionKey: '7', permissionsLoading: false }));
 let campaignPermissions = { canWrite: true, canManageAccess: true, canRead: true };
 let campaign = { id: 4, name: 'Original', metadataRevision: 3 };
 
-vi.mock('./Workspace', () => ({ useWorkspace: () => ({ api, sessionKey: context.sessionKey }), useDirtyDraft: () => vi.fn(), useDirtyState: () => false }));
+vi.mock('./Workspace', () => ({ useWorkspace: () => ({ api, sessionKey: context.sessionKey, path: (value = '') => value || '/', navigate: context.navigate }), useDirtyDraft: () => vi.fn(), useDirtyState: () => false }));
 vi.mock('./Shell', () => ({ useCampaignWorkspace: () => ({ campaign, permissions: campaignPermissions, lastKnownPermissions: campaignPermissions, permissionsLoading: context.permissionsLoading, mode: 'gm', reloadCampaign: vi.fn(), reloadPermissions: context.reloadPermissions, updateCampaign: context.updateCampaign }) }));
 
 const heroId = 'abcdef01-2345-6789-abcd-ef0123456789';
@@ -25,7 +25,7 @@ const user = { id: 21, nickname: 'alice', visibleName: 'Alice' };
 const otherUser = { id: 22, nickname: 'bea', visibleName: 'Bea' };
 const setupApi = () => {
   Object.values(api).forEach(method => method.mockReset());
-  context.reloadPermissions.mockReset(); context.updateCampaign.mockReset(); context.sessionKey = '7'; context.permissionsLoading = false;
+  context.reloadPermissions.mockReset(); context.updateCampaign.mockReset(); context.navigate.mockReset(); context.sessionKey = '7'; context.permissionsLoading = false;
   api.listMembers.mockResolvedValue([member]); api.listCharacters.mockResolvedValue([hero, mira]);
   api.characterPermissions.mockResolvedValue({ canRead: true, canWrite: true, canManageAccess: true });
   api.listAssignments.mockImplementation(async (_campaignId: number, id: string) => id === heroId ? [assignment] : []);
@@ -35,6 +35,7 @@ const setupApi = () => {
   api.deleteMember.mockResolvedValue(undefined); api.putAssignment.mockImplementation(async (_id: number, id: string, userId: number, body: { canWrite: boolean }) => ({ campaignId: 4, characterId: id, userId, canWrite: body.canWrite, metadataRevision: 12 })); api.deleteAssignment.mockResolvedValue(undefined);
   api.getCampaign.mockResolvedValue({ ...campaign, name: 'Latest', metadataRevision: 4 });
   api.renameCampaign.mockResolvedValue({ ...campaign, name: 'Renamed', metadataRevision: 4 });
+  api.deleteCampaign.mockResolvedValue(undefined);
   campaignPermissions = { canWrite: true, canManageAccess: true, canRead: true };
   campaign = { id: 4, name: 'Original', metadataRevision: 3 };
 };
@@ -678,5 +679,16 @@ describe('campaign members access', () => {
     await waitFor(() => expect(api.renameCampaign).toHaveBeenCalled());
     expect(field).toHaveValue('Draft only');
     expect(screen.queryByText(/успешно сохранено/i)).not.toBeInTheDocument();
+  });
+
+  it('deletes a campaign after explicit confirmation and returns to the campaign list', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    renderAt(<CampaignSettings />, '/4/gm/settings');
+    fireEvent.click(await screen.findByRole('button', { name: 'Удалить кампанию Original' }));
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('Original'));
+    expect(confirm.mock.calls[0][0]).toMatch(/Будут удалены все принадлежащие ей данные/i);
+    expect(confirm.mock.calls[0][0]).toMatch(/данные других кампаний не удаляются/i);
+    await waitFor(() => expect(api.deleteCampaign).toHaveBeenCalledWith(4, 3));
+    await waitFor(() => expect(context.navigate).toHaveBeenCalledWith('/', { replace: true }));
   });
 });

@@ -1,17 +1,18 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useWorkspace, useDirtyDraft } from './Workspace';
 import { useCampaignWorkspace } from './Shell';
 import { useMutation, useResource } from './hooks';
 import { ApiError } from './Feedback';
-import { Button, Input, Notification } from '@tdn/shared';
+import { CampaignApiError } from './api';
+import { Button, IconButton, Input, Notification } from '@tdn/shared';
 import commonStyles from '@tdn/shared/styles/common.module.css';
 import styles from './Workspace.module.css';
 
 const CampaignSettings: React.FC = () => {
   const { groupId = '' } = useParams();
   const id = Number(groupId);
-  const { api, sessionKey } = useWorkspace();
+  const { api, sessionKey, path, navigate } = useWorkspace();
   const { campaign, permissions, permissionsLoading = false, mode, reloadPermissions, updateCampaign } = useCampaignWorkspace();
   const [name, setName] = useState(campaign.name);
   const [baseName, setBaseName] = useState(campaign.name);
@@ -23,12 +24,23 @@ const CampaignSettings: React.FC = () => {
   const [readLatest, setReadLatest] = useState(false);
   const [verifiedSnapshot, setVerifiedSnapshot] = useState<{ name: string; metadataRevision: typeof revision }>();
   const [savedMessage, setSavedMessage] = useState(false);
-  const seenCampaignRevision = React.useRef(String(campaign.metadataRevision));
-  const ownSavedRevision = React.useRef<string | undefined>(undefined);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const deleteBusyRef = useRef(false);
+  const activeRef = useRef(true);
+  const [deleteBlocked, setDeleteBlocked] = useState(false);
+  const [deleteForbidden, setDeleteForbidden] = useState(false);
+  const [deleteReconcileBusy, setDeleteReconcileBusy] = useState(false);
+  const [deleteMissing, setDeleteMissing] = useState(false);
+  const [deleteStatus, setDeleteStatus] = useState('');
+  const [deleteStatusKind, setDeleteStatusKind] = useState<'warning' | 'error' | 'info'>('warning');
+  const seenCampaignRevision = useRef(String(campaign.metadataRevision));
+  const ownSavedRevision = useRef<string | undefined>(undefined);
   const latest = useResource(`${sessionKey}:${id}:settings-latest:${verificationKey}`, () => api.getCampaign(id), readLatest);
   const dirty = name !== baseName;
   const clearDirty = useDirtyDraft(`campaign-settings-${id}`, dirty);
   const save = useMutation((value: { name: string; expectedRevision: typeof revision }) => api.renameCampaign(id, value));
+
+  useEffect(() => { activeRef.current = true; return () => { activeRef.current = false; }; }, []);
   useEffect(() => {
     const nextRevision = String(campaign.metadataRevision);
     if (seenCampaignRevision.current === nextRevision) return;
@@ -38,9 +50,134 @@ const CampaignSettings: React.FC = () => {
     else if (dirty && nextRevision !== String(revision)) { setVerifiedSnapshot({ name: campaign.name, metadataRevision: campaign.metadataRevision }); setConflict(true); setFrozen(true); setVerified(false); }
   }, [campaign.metadataRevision, campaign.name, dirty, conflict, frozen, revision]);
   const reloadVersion = () => { setReadLatest(true); setVerified(false); setVerificationKey(value => value + 1); };
-  useEffect(() => { if (!readLatest || latest.loading) return; if (latest.error) { setVerified(false); return; } if (latest.data) { setVerifiedSnapshot({ name: latest.data.name, metadataRevision: latest.data.metadataRevision }); setRevision(latest.data.metadataRevision); seenCampaignRevision.current = String(campaign.metadataRevision); setVerified(true); setConflict(true); setFrozen(false); setReadLatest(false); } }, [readLatest, latest.loading, latest.error, latest.data, campaign.metadataRevision]);
-  const cancel = () => { if (dirty && !window.confirm('Отказаться от черновика настроек?')) return; setName(baseName); clearDirty(); };
-  const submit = async (event: React.FormEvent) => { event.preventDefault(); if (mode !== 'gm' || !permissions.canWrite || permissionsLoading || !dirty || !name.trim() || save.busy || ((conflict || frozen) && !verified)) return; const submittedName = name.trim(); setSavedMessage(false); try { const saved = await save.run({ name: submittedName, expectedRevision: revision }); if (saved) { setName(saved.name); setBaseName(saved.name); setRevision(saved.metadataRevision); ownSavedRevision.current = String(saved.metadataRevision); setVerifiedSnapshot(undefined); clearDirty(); setConflict(false); setVerified(false); setFrozen(false); setSavedMessage(true); updateCampaign(saved); } } catch (error) { const status = error && typeof error === 'object' && 'status' in error ? Number(error.status) : undefined; const outcomeUnknown = Boolean(error && typeof error === 'object' && 'unknownOutcome' in error && error.unknownOutcome); if (status === 409) { setConflict(true); setVerified(false); } if (outcomeUnknown) { setFrozen(true); setVerified(false); } if (status === 403) reloadPermissions(); } };
-    return <section className={styles.page}>{!permissionsLoading && (mode !== 'gm' || !permissions.canWrite) && <Notification kind="error" eventKey={`${mode}:${permissions.canWrite}`}>Нет доступа к управлению кампанией.</Notification>}<form className={commonStyles.form} aria-busy={save.busy || permissionsLoading || (readLatest && latest.loading) || undefined} onSubmit={submit}><label className={commonStyles.formGroup}>Название кампании<Input variant="single-line" value={name} disabled={save.busy || permissionsLoading || mode !== 'gm' || !permissions.canWrite} onChange={event => { setName(event.target.value); setSavedMessage(false); }} /></label>{(conflict || frozen) && <div><Notification kind="warning" eventKey={`${conflict}:${frozen}:${String(verifiedSnapshot?.metadataRevision ?? revision)}`}>{conflict ? 'Версия изменилась. Черновик названия сохранён; перечитайте актуальную версию перед повторной записью.' : 'Результат записи неизвестен. Запись заблокирована до проверки актуальной версии.'}</Notification><Button type="button" disabled={latest.loading} aria-busy={latest.loading || undefined} onClick={reloadVersion}>{latest.loading ? 'Чтение…' : 'Перечитать версию'}</Button>{Boolean(latest.error) && <ApiError error={latest.error} onRetry={reloadVersion} />}{verifiedSnapshot && <p>Текущая версия: «{verifiedSnapshot.name}». Черновик: «{name}».</p>}</div>}{Boolean(save.error) && <ApiError error={save.error} />}{readLatest && Boolean(latest.error) && <Notification kind="warning" eventKey={latest.error}>Не удалось проверить версию; запись заблокирована до успешного перечитывания.</Notification>}{savedMessage && <Notification kind="success" eventKey={String(revision)}>Название сохранено.</Notification>}<div className={commonStyles.formActions}><Button type="submit" disabled={!name.trim() || !dirty || save.busy || permissionsLoading || mode !== 'gm' || !permissions.canWrite || ((conflict || frozen) && !verified) || (readLatest && !verified)}>{save.busy ? 'Сохранение…' : 'Сохранить'}</Button><Button type="button" disabled={save.busy} onClick={cancel}>Отмена</Button></div></form></section>;
+  useEffect(() => {
+    if (!readLatest || latest.loading) return;
+    if (latest.error) { setVerified(false); return; }
+    if (latest.data) {
+      setVerifiedSnapshot({ name: latest.data.name, metadataRevision: latest.data.metadataRevision });
+      setRevision(latest.data.metadataRevision);
+      seenCampaignRevision.current = String(campaign.metadataRevision);
+      setVerified(true); setConflict(true); setFrozen(false); setReadLatest(false);
+    }
+  }, [readLatest, latest.loading, latest.error, latest.data, campaign.metadataRevision]);
+  const cancel = () => { if (deleteBusy || dirty && !window.confirm('Отказаться от черновика настроек?')) return; setName(baseName); clearDirty(); };
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (deleteBusy || mode !== 'gm' || !permissions.canWrite || permissionsLoading || !dirty || !name.trim() || save.busy || ((conflict || frozen) && !verified)) return;
+    const submittedName = name.trim();
+    setSavedMessage(false);
+    try {
+      const saved = await save.run({ name: submittedName, expectedRevision: revision });
+      if (saved) {
+        setName(saved.name); setBaseName(saved.name); setRevision(saved.metadataRevision);
+        ownSavedRevision.current = String(saved.metadataRevision); setVerifiedSnapshot(undefined); clearDirty();
+        setConflict(false); setVerified(false); setFrozen(false); setSavedMessage(true); updateCampaign(saved);
+      }
+    } catch (error) {
+      const status = error && typeof error === 'object' && 'status' in error ? Number(error.status) : undefined;
+      const outcomeUnknown = Boolean(error && typeof error === 'object' && 'unknownOutcome' in error && error.unknownOutcome);
+      if (status === 409) { setConflict(true); setVerified(false); }
+      if (outcomeUnknown) { setFrozen(true); setVerified(false); }
+      if (status === 403) reloadPermissions();
+    }
+  };
+
+  const deleteAllowed = mode === 'gm' && !permissionsLoading && permissions.canWrite;
+  const deleteDisabled = !deleteAllowed || dirty || save.busy || readLatest || latest.loading || conflict || frozen || deleteBusy || deleteBlocked || deleteForbidden || deleteMissing;
+  const reconcileDeletion = async () => {
+    if (deleteReconcileBusy || deleteBusyRef.current || !deleteBlocked) return;
+    setDeleteReconcileBusy(true);
+    setDeleteStatus('Проверяем актуальное состояние кампании…');
+    try {
+      const fresh = await api.getCampaign(id);
+      if (!activeRef.current) return;
+      updateCampaign(fresh); setRevision(fresh.metadataRevision); setBaseName(fresh.name); setName(fresh.name);
+      seenCampaignRevision.current = String(fresh.metadataRevision); setVerifiedSnapshot(undefined);
+      setDeleteBlocked(false); setDeleteMissing(false);
+      setDeleteStatus('Кампания найдена. Ревизия обновлена; для удаления потребуется новое подтверждение.');
+      setDeleteStatusKind('info');
+    } catch (error) {
+      if (!activeRef.current) return;
+      const missing = error instanceof CampaignApiError && error.status === 404;
+      setDeleteMissing(missing);
+      setDeleteStatus(missing
+        ? 'Кампания отсутствует или недоступна. Нельзя подтвердить, что её удалил предыдущий запрос; можно вернуться к списку.'
+        : 'Не удалось проверить кампанию. Удаление остаётся заблокированным; повторите только проверку.');
+      setDeleteStatusKind(missing ? 'info' : 'error');
+    } finally {
+      if (activeRef.current) setDeleteReconcileBusy(false);
+    }
+  };
+  const removeCampaign = async () => {
+    if (deleteDisabled || deleteBusyRef.current || !deleteAllowed) return;
+    const warning = `Удалить кампанию «${campaign.name}»? Будут удалены все принадлежащие ей данные: персонажи и назначения, формулы, отображения (Views), определения и экземпляры каталога, подключённые материалы мира, участники и метаданные шаблона. Это действие нельзя отменить. Внешние учётные записи пользователей и данные других кампаний не удаляются.`;
+    if (!window.confirm(warning)) return;
+    if (deleteDisabled || deleteBusyRef.current || !deleteAllowed) return;
+    deleteBusyRef.current = true; setDeleteBusy(true); setDeleteStatus('');
+    try {
+      await api.deleteCampaign(id, revision);
+      if (!activeRef.current) return;
+      clearDirty();
+      navigate(path('/'), { replace: true });
+    } catch (error) {
+      if (!activeRef.current) return;
+      setDeleteBlocked(true);
+      if (error instanceof CampaignApiError && error.status === 403) {
+        setDeleteForbidden(true); reloadPermissions();
+        setDeleteStatus('Недостаточно прав для удаления. Права кампании обновляются; действие заблокировано.');
+        setDeleteStatusKind('error');
+      } else {
+        const status = error instanceof CampaignApiError ? error.status : undefined;
+        const unknownOutcome = error instanceof CampaignApiError && (
+          error.status === 0 || error.unknownOutcome || error.status === 502 || error.status === 504 ||
+          error.problem.code === 'deletion_outcome_unknown'
+        );
+        if (status === 409) {
+          setDeleteStatus('Ревизия кампании изменилась. Удаление заблокировано; сначала явно проверьте состояние кампании.');
+          setDeleteStatusKind('warning');
+        } else if (status === 404) {
+          setDeleteStatus('Кампания не найдена. Нельзя подтвердить, что её удалил этот запрос; сначала явно проверьте состояние кампании.');
+          setDeleteStatusKind('info');
+        } else if (unknownOutcome) {
+          setDeleteStatus('Результат удаления не подтверждён. Не повторяйте удаление; сначала явно проверьте состояние кампании.');
+          setDeleteStatusKind('warning');
+        } else {
+          setDeleteStatus('Запрос на удаление отклонён. Удаление заблокировано; сначала явно проверьте состояние кампании.');
+          setDeleteStatusKind('error');
+        }
+      }
+    } finally {
+      deleteBusyRef.current = false;
+      if (activeRef.current) setDeleteBusy(false);
+    }
+  };
+
+  return <section className={styles.page}>
+    {!permissionsLoading && (mode !== 'gm' || !permissions.canWrite) && <Notification kind="error" eventKey={`${mode}:${permissions.canWrite}`}>Нет доступа к управлению кампанией.</Notification>}
+    <form className={commonStyles.form} aria-busy={deleteBusy || save.busy || permissionsLoading || (readLatest && latest.loading) || undefined} onSubmit={submit}>
+      <label className={commonStyles.formGroup}>Название кампании<Input variant="single-line" value={name} disabled={deleteBusy || save.busy || permissionsLoading || mode !== 'gm' || !permissions.canWrite} onChange={event => { setName(event.target.value); setSavedMessage(false); }} /></label>
+      {(conflict || frozen) && <div>
+        <Notification kind="warning" eventKey={`${conflict}:${frozen}:${String(verifiedSnapshot?.metadataRevision ?? revision)}`}>{conflict ? 'Версия изменилась. Черновик названия сохранён; перечитайте актуальную версию перед повторной записью.' : 'Результат записи неизвестен. Запись заблокирована до проверки актуальной версии.'}</Notification>
+        <Button type="button" disabled={latest.loading} aria-busy={latest.loading || undefined} onClick={reloadVersion}>{latest.loading ? 'Чтение…' : 'Перечитать версию'}</Button>
+        {Boolean(latest.error) && <ApiError error={latest.error} onRetry={reloadVersion} />}
+        {verifiedSnapshot && <p>Текущая версия: «{verifiedSnapshot.name}». Черновик: «{name}».</p>}
+      </div>}
+      {Boolean(save.error) && <ApiError error={save.error} />}
+      {readLatest && Boolean(latest.error) && <Notification kind="warning" eventKey={latest.error}>Не удалось проверить версию; запись заблокирована до успешного перечитывания.</Notification>}
+      {savedMessage && <Notification kind="success" eventKey={String(revision)}>Название сохранено.</Notification>}
+      <div className={commonStyles.formActions}>
+        <Button type="submit" disabled={deleteBusy || !name.trim() || !dirty || save.busy || permissionsLoading || mode !== 'gm' || !permissions.canWrite || ((conflict || frozen) && !verified) || (readLatest && !verified)}>{save.busy ? 'Сохранение…' : 'Сохранить'}</Button>
+        <Button type="button" variant="secondary" disabled={deleteBusy || !dirty || save.busy} onClick={cancel}>Отменить</Button>
+      </div>
+    </form>
+    {mode === 'gm' && <section aria-label="Удаление кампании">
+      <IconButton icon="delete" variant="danger" size="small" title="Удалить кампанию" ariaLabel={`Удалить кампанию ${campaign.name}`} disabled={deleteDisabled} busy={deleteBusy} onClick={removeCampaign} />
+      {deleteBusy && <p role="status">Удаление кампании…</p>}
+      {deleteStatus && <Notification kind={deleteStatusKind} eventKey={deleteStatus}>{deleteStatus}</Notification>}
+      {deleteBlocked && !deleteForbidden && !deleteMissing && <Button type="button" disabled={deleteReconcileBusy} aria-busy={deleteReconcileBusy || undefined} onClick={reconcileDeletion}>{deleteReconcileBusy ? 'Проверка…' : 'Проверить состояние кампании'}</Button>}
+      {deleteBlocked && !deleteForbidden && deleteMissing && <Button type="button" onClick={() => navigate(path('/'), { replace: true })}>К списку кампаний</Button>}
+    </section>}
+  </section>;
 };
+
 export default CampaignSettings;
