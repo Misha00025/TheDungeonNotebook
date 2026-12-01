@@ -84,6 +84,7 @@ services:
       - backend-network
     volumes:
       - ./logs:/logs
+      - ./data/world-content:/app/world-content
     environment:
       MONGO_CONNECTION_STRING: mongodb://${MONGO_INITDB_ROOT_USERNAME:-root}:${MONGO_INITDB_ROOT_PASSWORD:?Set MONGO_INITDB_ROOT_PASSWORD in .env}@mongo:27017/?authSource=admin
       MONGO_DATABASE: ${MONGO_DATABASE:-tdn}

@@ -74,6 +74,7 @@ services:
       - backend-network
     volumes:
       - ./logs:/logs
+      - ./world-content:/app/world-content
     env_file:
       - ./.env
     environment:
