@@ -1,4 +1,6 @@
 using Microsoft.Extensions.Options;
+using System.Security.Cryptography;
+using System.Text;
 using Tdn.Campaigns.Access;
 using Tdn.Campaigns.Campaigns;
 using Tdn.Campaigns.WorldContent;
@@ -97,6 +99,101 @@ public sealed class WorldMaterialServiceTests
             Assert.Equal(new[] { "fortress" }, visible.Tags);
             Assert.True(visible.IsPublished);
             Assert.Equal(body, (await service.GetBodyAsync(member, 7, "locations", id, default)).Body);
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public async Task CampaignMasterManagesSecretWithoutChangingPublishedMaterialVisibleToMember()
+    {
+        var campaignFixture = SheetServiceTests.CreateFixture();
+        var store = new FakeWorldMaterialStore();
+        var root = Path.Combine(Path.GetTempPath(), "tdn-world-material-tests-" + Guid.NewGuid().ToString("N"));
+        var service = new WorldMaterialService(
+            new Tdn.Campaigns.Campaigns.CampaignService(campaignFixture.Campaigns),
+            store,
+            Options.Create(new WorldContentOptions { RootPath = root }));
+        var master = new Subject(SubjectType.User, 100);
+        var member = new Subject(SubjectType.User, 200);
+        var id = Guid.NewGuid();
+        const string body = "# Public location\n\nThe old stone bridge.";
+        const string secret = "# GM notes\n\nA hidden passage lies below.";
+        const string updatedSecret = "# GM notes\n\nThe passage is guarded.";
+        var bodyPath = Path.Combine(root, "7", id.ToString("N") + ".md");
+        var secretPath = Path.Combine(root, "7", id.ToString("N") + ".gm.md");
+
+        try
+        {
+            await service.CreateAsync(master, 7, "locations", new WorldMaterialCreateRequest
+            {
+                RequestId = id,
+                Title = "Old Bridge",
+                Description = "A crossing over the river.",
+                Tags = ["bridge"],
+                Body = body
+            }, default);
+            await service.UpdateAsync(master, 7, "locations", id, new WorldMaterialUpdateRequest
+            {
+                Title = "Old Bridge",
+                Description = "A crossing over the river.",
+                Tags = ["bridge"],
+                IsPublished = true,
+                ExpectedRevision = 1
+            }, default);
+
+            var absent = await service.GetSecretAsync(master, 7, "locations", id, default);
+            Assert.Null(absent.Body);
+            Assert.Null(absent.BodyVersion);
+            Assert.False(File.Exists(secretPath));
+
+            var createdSecret = await service.UpdateSecretAsync(master, 7, "locations", id, new WorldMaterialSecretUpdateRequest
+            {
+                Body = secret,
+                ExpectedVersion = null
+            }, default);
+            var secretVersion = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(secret))).ToLowerInvariant();
+            Assert.Equal(secret, createdSecret.Body);
+            Assert.Equal(secretVersion, createdSecret.BodyVersion);
+            Assert.Equal(secret, await File.ReadAllTextAsync(secretPath));
+            var readSecret = await service.GetSecretAsync(master, 7, "locations", id, default);
+            Assert.Equal(secret, readSecret.Body);
+            Assert.Equal(secretVersion, readSecret.BodyVersion);
+
+            var updated = await service.UpdateSecretAsync(master, 7, "locations", id, new WorldMaterialSecretUpdateRequest
+            {
+                Body = updatedSecret,
+                ExpectedVersion = secretVersion
+            }, default);
+            var updatedVersion = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(updatedSecret))).ToLowerInvariant();
+            Assert.Equal(updatedSecret, updated.Body);
+            Assert.Equal(updatedVersion, updated.BodyVersion);
+            var conflict = await Assert.ThrowsAsync<DomainException>(() => service.UpdateSecretAsync(master, 7, "locations", id, new WorldMaterialSecretUpdateRequest
+            {
+                Body = "stale replacement",
+                ExpectedVersion = secretVersion
+            }, default));
+            Assert.Equal(409, conflict.StatusCode);
+            Assert.Equal(updatedSecret, (await service.GetSecretAsync(master, 7, "locations", id, default)).Body);
+
+            Assert.Equal(body, (await service.GetBodyAsync(member, 7, "locations", id, default)).Body);
+            Assert.Equal("Old Bridge", (await service.GetAsync(member, 7, "locations", id, default)).Title);
+            Assert.Equal(403, (await Assert.ThrowsAsync<DomainException>(() => service.GetSecretAsync(member, 7, "locations", id, default))).StatusCode);
+            Assert.Equal(403, (await Assert.ThrowsAsync<DomainException>(() => service.UpdateSecretAsync(member, 7, "locations", id, new WorldMaterialSecretUpdateRequest
+            {
+                Body = "member replacement",
+                ExpectedVersion = updatedVersion
+            }, default))).StatusCode);
+            Assert.Equal(403, (await Assert.ThrowsAsync<DomainException>(() => service.DeleteSecretAsync(member, 7, "locations", id, updatedVersion, default))).StatusCode);
+            Assert.Equal(updatedSecret, (await service.GetSecretAsync(master, 7, "locations", id, default)).Body);
+
+            await service.DeleteSecretAsync(master, 7, "locations", id, updatedVersion, default);
+            Assert.False(File.Exists(secretPath));
+            Assert.Equal(body, await File.ReadAllTextAsync(bodyPath));
+            Assert.Equal(body, (await service.GetBodyAsync(member, 7, "locations", id, default)).Body);
+            Assert.Equal("Old Bridge", (await service.GetAsync(member, 7, "locations", id, default)).Title);
         }
         finally
         {

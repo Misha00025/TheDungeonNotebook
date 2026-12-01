@@ -5,7 +5,11 @@ import { useCampaignWorkspace } from './Shell';
 import { useResource } from './hooks';
 import { CampaignApiError } from './api';
 import type { WorldKind, WorldMaterial, WorldMaterialBody, WorldMaterialCreateResult } from './types';
+import { WorldErrorPanel } from './WorldErrorPanel';
+import WorldMaterialSecrets from './WorldMaterialSecrets';
 import styles from './World.module.css';
+
+export { WorldErrorPanel };
 
 type WorldMetadataDraft = { title: string; description: string; tags: string[]; isPublished: boolean };
 const makeMetadataDraft = (material: WorldMaterial): WorldMetadataDraft => ({
@@ -23,21 +27,6 @@ const metadataDraftMatches = (draft: WorldMetadataDraft, material: WorldMaterial
 const recoverableWrite = (error: unknown) => error instanceof CampaignApiError
   && (error.conflict || error.unknownOutcome || error.status === 0);
 const isNotFound = (error: unknown) => error instanceof CampaignApiError && error.status === 404;
-
-export const WorldErrorPanel: React.FC<{ error: unknown; onRetry?: () => void; notFoundMessage?: string }> = ({ error, onRetry, notFoundMessage = 'Материал недоступен или не найден' }) => {
-  const apiError = error instanceof CampaignApiError ? error : undefined;
-  const message = apiError?.unknownOutcome || apiError?.status === 0
-    ? 'Результат операции неизвестен. Проверьте данные перед продолжением.'
-    : apiError?.status === 400 ? 'Проверьте введённые данные.'
-      : apiError?.status === 403 ? 'Доступ к материалу изменился.'
-        : apiError?.status === 404 ? notFoundMessage
-          : apiError?.status === 409 ? 'Данные изменились. Проверьте актуальную версию перед продолжением.'
-            : apiError?.status === 503 ? 'Сервис временно недоступен.'
-              : 'Не удалось выполнить операцию.';
-  return <StatePanel kind={apiError?.status === 404 ? 'empty' : 'error'} actions={onRetry
-    ? <ActionRow><Button type="button" size="small" onClick={onRetry}>Повторить</Button></ActionRow>
-    : undefined}>{message}</StatePanel>;
-};
 
 const WorldTagsEditor: React.FC<{
   idPrefix: string;
@@ -642,6 +631,15 @@ export const WorldMaterialDetail: React.FC<{
       {body.loading && !bodyData && <StatePanel kind="loading">Загрузка текста материала…</StatePanel>}
       {body.error && <WorldErrorPanel error={body.error} onRetry={body.reload} />}
       {bodyData && !editing && <MarkdownViewer value={bodyData.body} className={styles.markdown} />}
+      {mode === 'gm' && writeAllowed && !permissionsLoading && <WorldMaterialSecrets
+        key={`${scope}:secrets:${materialId}`}
+        campaignId={campaignId}
+        kind={kind}
+        materialId={materialId}
+        scope={scope}
+        canWrite={canWrite}
+        permissionsLoading={permissionsLoading}
+      />}
       {editing && metadataDraft && bodyDraft !== undefined && <>
         <Panel>
           <>

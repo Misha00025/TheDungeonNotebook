@@ -133,6 +133,66 @@ public sealed class WorldMaterialService(CampaignService campaigns, IWorldMateri
         return new(Encoding.UTF8.GetString(updated), Hash(updated));
     }
 
+    public async Task<WorldMaterialSecretDto> GetSecretAsync(Subject? subject, int campaignId, string kind, Guid id, CancellationToken ct)
+    {
+        var access = await campaigns.GetAccessAsync(subject, campaignId, ct);
+        EnsureAdmin(access);
+        RequireKind(kind);
+        await RequireMaterial(campaignId, kind, id, ct);
+        var path = SecretPath(campaignId, id);
+        if (!File.Exists(path)) return new(null, null);
+        var bytes = await File.ReadAllBytesAsync(path, ct);
+        return new(Encoding.UTF8.GetString(bytes), Hash(bytes));
+    }
+
+    public async Task<WorldMaterialBodyDto> UpdateSecretAsync(Subject? subject, int campaignId, string kind, Guid id, WorldMaterialSecretUpdateRequest request, CancellationToken ct)
+    {
+        var access = await campaigns.GetAccessAsync(subject, campaignId, ct);
+        EnsureAdmin(access);
+        RequireKind(kind);
+        if (request.Body is null) throw BadRequest("invalid_content", "body is required.");
+        if (request.ExpectedVersion is { Length: 0 }) throw BadRequest("invalid_content", "expectedVersion must not be empty.");
+        using var held = await LockAsync(campaignId, id, ct);
+        access = await campaigns.GetAccessAsync(subject, campaignId, ct);
+        EnsureAdmin(access);
+        await RequireMaterial(campaignId, kind, id, ct);
+        var path = SecretPath(campaignId, id);
+        var exists = File.Exists(path);
+        if (request.ExpectedVersion is null ? exists : !exists)
+            throw SecretConflict(id);
+        if (exists)
+        {
+            var current = await File.ReadAllBytesAsync(path, ct);
+            if (!string.Equals(Hash(current), request.ExpectedVersion, StringComparison.Ordinal)) throw SecretConflict(id);
+        }
+        var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            await File.WriteAllBytesAsync(temp, Encoding.UTF8.GetBytes(request.Body), ct);
+            File.Move(temp, path, true);
+        }
+        finally { if (File.Exists(temp)) File.Delete(temp); }
+        var updated = await File.ReadAllBytesAsync(path, ct);
+        return new(Encoding.UTF8.GetString(updated), Hash(updated));
+    }
+
+    public async Task DeleteSecretAsync(Subject? subject, int campaignId, string kind, Guid id, string? expectedVersion, CancellationToken ct)
+    {
+        var access = await campaigns.GetAccessAsync(subject, campaignId, ct);
+        EnsureAdmin(access);
+        RequireKind(kind);
+        if (string.IsNullOrEmpty(expectedVersion)) throw BadRequest("invalid_content", "A non-empty expectedVersion is required.");
+        using var held = await LockAsync(campaignId, id, ct);
+        access = await campaigns.GetAccessAsync(subject, campaignId, ct);
+        EnsureAdmin(access);
+        await RequireMaterial(campaignId, kind, id, ct);
+        var path = SecretPath(campaignId, id);
+        if (!File.Exists(path)) throw SecretConflict(id);
+        var current = await File.ReadAllBytesAsync(path, ct);
+        if (!string.Equals(Hash(current), expectedVersion, StringComparison.Ordinal)) throw SecretConflict(id);
+        File.Delete(path);
+    }
+
     public async Task DeleteAsync(Subject? subject, int campaignId, string kind, Guid id, long expectedRevision, CancellationToken ct)
     {
         var access = await campaigns.GetAccessAsync(subject, campaignId, ct);
@@ -148,6 +208,7 @@ public sealed class WorldMaterialService(CampaignService campaigns, IWorldMateri
             throw Conflict(id);
         }
         File.Delete(BodyPath(campaignId, id));
+        File.Delete(SecretPath(campaignId, id));
     }
 
     private async Task<WorldMaterial> RequireReadable(CampaignAccess access, int campaignId, string kind, Guid id, CancellationToken ct)
@@ -155,6 +216,9 @@ public sealed class WorldMaterialService(CampaignService campaigns, IWorldMateri
         var material = await store.GetAsync(campaignId, kind, id, ct) ?? throw NotFoundMaterial();
         return access.IsAdmin || material.IsPublished ? material : throw NotFoundMaterial();
     }
+
+    private async Task<WorldMaterial> RequireMaterial(int campaignId, string kind, Guid id, CancellationToken ct) =>
+        await store.GetAsync(campaignId, kind, id, ct) ?? throw NotFoundMaterial();
 
     private async Task<FileStream> LockAsync(int campaignId, Guid id, CancellationToken ct)
     {
@@ -169,6 +233,7 @@ public sealed class WorldMaterialService(CampaignService campaigns, IWorldMateri
     }
 
     private string BodyPath(int campaignId, Guid id) => Path.Combine(root, campaignId.ToString(System.Globalization.CultureInfo.InvariantCulture), id.ToString("N") + ".md");
+    private string SecretPath(int campaignId, Guid id) => Path.Combine(root, campaignId.ToString(System.Globalization.CultureInfo.InvariantCulture), id.ToString("N") + ".gm.md");
     private static string Hash(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
     private static WorldMaterialDto ToDto(WorldMaterial item) => new(item.Id, item.CampaignId, item.Kind, item.Title, item.Description, JsonSerializer.Deserialize<string[]>(item.Tags)!, item.IsPublished, item.MetadataRevision);
     private static void RequireKind(string kind) { if (!Kinds.Contains(kind)) throw NotFoundMaterial(); }
@@ -180,6 +245,7 @@ public sealed class WorldMaterialService(CampaignService campaigns, IWorldMateri
     private static void EnsureAdmin(CampaignAccess access) { if (!access.IsAdmin) throw new DomainException(403, "forbidden", "The operation is not permitted."); }
     private static DomainException BadRequest(string code, string message) => new(400, code, message);
     private static DomainException Conflict(Guid id) => new(409, "revision_conflict", "The resource revision no longer matches.", id);
+    private static DomainException SecretConflict(Guid id) => new(409, "revision_conflict", "The secret revision no longer matches.", id);
     private static DomainException PreparedContent(Guid id) => new(409, "content_already_prepared", "Content for this resource is already prepared.", id, id);
     private static DomainException NotFoundMaterial() => new(404, "not_found", "The requested resource was not found.");
 }

@@ -18,6 +18,7 @@ public sealed class WorldMaterial
 
 public sealed record WorldMaterialDto(Guid Id, int CampaignId, string Kind, string Title, string Description, string[] Tags, bool IsPublished, long MetadataRevision);
 public sealed record WorldMaterialBodyDto(string Body, string BodyVersion);
+public sealed record WorldMaterialSecretDto(string? Body, string? BodyVersion);
 public sealed record WorldMaterialCreatedDto(WorldMaterialDto Material, string BodyVersion);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
@@ -45,4 +46,11 @@ public sealed class WorldMaterialBodyUpdateRequest
 {
     [Required(AllowEmptyStrings = true)] public string? Body { get; init; }
     [Required] public string? ExpectedVersion { get; init; }
+}
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed class WorldMaterialSecretUpdateRequest
+{
+    [Required(AllowEmptyStrings = true)] public string? Body { get; init; }
+    [JsonRequired] public string? ExpectedVersion { get; init; }
 }

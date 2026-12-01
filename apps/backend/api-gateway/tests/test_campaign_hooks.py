@@ -116,6 +116,46 @@ class CampaignHookTests(unittest.TestCase):
                     "X-Subject": '{"type": "user", "id": 42}',
                 })
 
+    def test_campaign_secret_hooks_preserve_query_body_verified_subject_and_conflict_status(self):
+        payload = {"body": "# GM notes\n\nA hidden passage.", "expectedVersion": "current-version"}
+        expected = copy.deepcopy(payload)
+        ctx = FakeContext(
+            {"Authorization": "Bearer verified-token", "X-Subject": "spoofed"},
+            FakeResponse(payload={"valid": True, "accountId": 42}),
+            method="PUT",
+            url_path="/api/campaigns/7/world/locations/11111111-1111-4111-8111-111111111111/secrets?expectedVersion=current-version",
+        )
+        self.assertIsNotNone(make_validator(ctx)(ctx))
+        request = RequestBuilder({
+            "X-Subject": "configured-subject",
+            "X-Internal-Service-Key": "configured-key",
+            "Content-Type": "application/json",
+            "X-Request-ID": "request-id",
+        })
+        request.body = payload
+
+        asyncio.run(auth_strategy.campaign_upstream(ctx, request))
+
+        self.assertEqual(ctx.request.url.query, "expectedVersion=current-version")
+        self.assertIs(request.body, payload)
+        self.assertEqual(request.body, expected)
+        self.assertEqual(request.headers, {
+            "Content-Type": "application/json",
+            "X-Request-ID": "request-id",
+            "X-Subject": '{"type": "user", "id": 42}',
+        })
+
+        response = type("Response", (), {
+            "status_code": 409,
+            "body": {"error": "revision_conflict"},
+            "passthrough": Mock(),
+        })()
+        response_ctx = type("Context", (), {"response": response, "request": type("Request", (), {"method": "PUT"})(), "state": {}})()
+        asyncio.run(handle_campaign_response(response_ctx))
+        response.passthrough.assert_called_once_with()
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.body, {"error": "revision_conflict"})
+
     def test_response_hook_calls_only_passthrough(self):
         response = Mock(spec=["passthrough"])
         ctx = type("Context", (), {"response": response})()

@@ -37,5 +37,18 @@ public sealed class WorldMaterialsController(WorldMaterialService materials) : C
     [HttpPut("{id:guid}/body")]
     public async Task<ActionResult<WorldMaterialBodyDto>> UpdateBody(int campaignId, string kind, Guid id, [FromBody] WorldMaterialBodyUpdateRequest request, CancellationToken ct) => Ok(await materials.UpdateBodyAsync(ReadSubject(), campaignId, kind, id, request, ct));
 
+    [HttpGet("{id:guid}/secrets")]
+    public async Task<ActionResult<WorldMaterialSecretDto>> GetSecret(int campaignId, string kind, Guid id, CancellationToken ct) => Ok(await materials.GetSecretAsync(ReadSubject(), campaignId, kind, id, ct));
+
+    [HttpPut("{id:guid}/secrets")]
+    public async Task<ActionResult<WorldMaterialBodyDto>> UpdateSecret(int campaignId, string kind, Guid id, [FromBody] WorldMaterialSecretUpdateRequest request, CancellationToken ct) => Ok(await materials.UpdateSecretAsync(ReadSubject(), campaignId, kind, id, request, ct));
+
+    [HttpDelete("{id:guid}/secrets")]
+    public async Task<IActionResult> DeleteSecret(int campaignId, string kind, Guid id, [FromQuery] string? expectedVersion, CancellationToken ct)
+    {
+        await materials.DeleteSecretAsync(ReadSubject(), campaignId, kind, id, expectedVersion, ct);
+        return NoContent();
+    }
+
     private Subject? ReadSubject() => SubjectReader.Parse(Request.Headers["X-Subject"].FirstOrDefault());
 }

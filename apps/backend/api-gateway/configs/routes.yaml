@@ -341,6 +341,17 @@ routes:
     auth: required
     methods: [GET, PUT]
 
+  - path: /api/campaigns/{campaignId}/world/{kind}/{id}/secrets
+    proxy:
+      service: campaign
+      path: /api/campaigns/{campaignId}/world/{kind}/{id}/secrets
+      headers:
+        X-Subject: "{state.x_subject}"
+    pre_request_handler: campaign_upstream
+    response_handler: campaign_response
+    auth: required
+    methods: [GET, PUT, DELETE]
+
   - path: /api/campaigns/{campaignId}/world/{kind}/{id}
     proxy:
       service: campaign
