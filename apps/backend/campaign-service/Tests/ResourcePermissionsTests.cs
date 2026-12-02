@@ -130,7 +130,7 @@ public sealed class ResourcePermissionsTests
         var campaignController = new CampaignsController(fixture.CampaignsService(),
             new CampaignDeletionService(fixture.CampaignsService(), fixture.Campaigns, fixture.Content, null!));
         var computedSheets = new ComputedSheetService(fixture.Resources, fixture.Content, fixture.Sheets);
-        var characterController = new CharactersController(fixture.Sheets, null!, null!, computedSheets);
+        var characterController = new CharactersController(fixture.Sheets, null!, null!, null!, computedSheets);
         SetSubject(campaignController, Member);
         SetSubject(characterController, Member);
 

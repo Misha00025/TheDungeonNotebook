@@ -16,6 +16,8 @@ System rules use their own explicit one-to-one route family at `/api/campaigns/{
 
 Character deletion is proxied on the existing character metadata route as `DELETE /api/campaigns/{campaignId}/characters/{characterId}?expectedRevision={revision}`. Gateway forwards the verified subject and query unchanged; campaign-service enforces administrator access and returns `204`, `404`, `409`, or an explicit `503` unknown deletion outcome.
 
+Character creation status `GET /api/campaigns/{campaignId}/characters/creation/{requestId}` is explicitly proxied with verified `X-Subject`. PAT access requires `characters.create`; Campaign Service independently enforces current campaign-admin access.
+
 Character Markdown content is proxied one-to-one at `/api/campaigns/{campaignId}/characters/{characterId}/content` for `GET`, `PUT`, and `DELETE`, with the existing campaign upstream/response hooks and verified `X-Subject`. It is a separate full Markdown page from short character `description`; its updates share the character sheet's `contentRevision`.
 
 View definitions are proxied under `/api/campaigns/{campaignId}/system/views`, including metadata, content, and sources routes. View deletion is available as `DELETE /api/campaigns/{campaignId}/system/views/{viewId}`. The required `expectedRevision` query is forwarded unchanged with the verified subject; campaign-service performs the administrator check and returns `204`, `409 view_in_use`/revision conflict, or an explicit `503` for an unknown or partial cleanup outcome. Presentation configuration and resolve routes remain under `/presentation`.

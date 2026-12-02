@@ -7,7 +7,7 @@ namespace Tdn.Campaigns.Http;
 
 [ApiController]
 [Route("api/campaigns/{campaignId:int}/characters")]
-public sealed class CharactersController(SheetService sheets, CharacterDeletionService deletion, VirtualFieldService virtualFields, ComputedSheetService computedSheets) : ControllerBase
+public sealed class CharactersController(SheetService sheets, CharacterCreationExecutor creation, CharacterDeletionService deletion, VirtualFieldService virtualFields, ComputedSheetService computedSheets) : ControllerBase
 {
     [HttpDelete("{characterId:guid}")]
     public async Task<IActionResult> Delete(int campaignId, Guid characterId,
@@ -24,9 +24,13 @@ public sealed class CharactersController(SheetService sheets, CharacterDeletionS
     [HttpPost]
     public async Task<IActionResult> Create(int campaignId, [FromBody] CharacterCreateRequest request, CancellationToken cancellationToken)
     {
-        var result = await sheets.CreateCharacterAsync(ReadSubject(), campaignId, request, cancellationToken);
+        var result = await creation.CreateAsync(ReadSubject(), campaignId, request, cancellationToken);
         return StatusCode(StatusCodes.Status201Created, result);
     }
+
+    [HttpGet("creation/{requestId:guid}")]
+    public async Task<ActionResult<CharacterCreationStatusDto>> CreationStatus(int campaignId, Guid requestId, CancellationToken cancellationToken) =>
+        Ok(await creation.GetStatusAsync(ReadSubject(), campaignId, requestId, cancellationToken));
 
     [HttpGet("{characterId:guid}")]
     public async Task<ActionResult<CharacterMetadataDto>> Get(int campaignId, Guid characterId, CancellationToken cancellationToken) =>

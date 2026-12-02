@@ -70,6 +70,8 @@ services:
         condition: service_healthy
       mysql:
         condition: service_healthy
+      campaign-redis:
+        condition: service_started
     networks:
       - backend-network
     volumes:
@@ -81,6 +83,9 @@ services:
       - MONGO_CONNECTION_STRING=mongodb://$MONGO_INITDB_ROOT_USERNAME:$MONGO_INITDB_ROOT_PASSWORD@mongo:27017/
       - MYSQL_CONNECTION_STRING=server=mysql;database=$CAMPAIGN_DATABASE;user=$MYSQL_USER;password=$MYSQL_PASSWORD;
       - INTERNAL_SERVICE_KEY=${INTERNAL_SERVICE_KEY:?INTERNAL_SERVICE_KEY is required}
+      - CampaignOperations__ConnectionString=campaign-redis:6379,abortConnect=false
+      - CampaignOperations__KeyPrefix=${CAMPAIGN_OPERATIONS_KEY_PREFIX:-tdn:campaign:character-create:}
+      - CampaignOperations__Retention=${CAMPAIGN_OPERATIONS_RETENTION:-00:05:00}
       - ASPNETCORE_URLS=http://0.0.0.0:8080;http://0.0.0.0:8081
 
   account-service:
@@ -163,6 +168,14 @@ services:
       - bff-network
     volumes:
       - "${BFF_REDIS_DATA_DIRECTORY:-../bff/web/data/redis}:/data"
+
+  campaign-redis:
+    image: redis:8.2-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    networks:
+      - backend-network
+    volumes:
+      - "${CAMPAIGN_REDIS_DATA_DIRECTORY:-./campaign-redis-data}:/data"
 
 networks:
   backend-network:

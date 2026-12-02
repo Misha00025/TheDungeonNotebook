@@ -14,6 +14,7 @@ using Tdn.Campaigns.Views;
 using Tdn.Campaigns.Catalog;
 using Tdn.Campaigns.WorldContent;
 using MongoDB.Driver;
+using StackExchange.Redis;
 
 namespace Tdn.Campaigns;
 
@@ -64,6 +65,25 @@ public static class CampaignApplication
             .Validate(options => migrationValue is null || bool.TryParse(migrationValue, out _), "Database:ApplyMigrations must be a boolean.")
             .ValidateOnStart();
 
+        builder.Services.AddOptions<CharacterCreationOptions>()
+            .Configure(options =>
+            {
+                options.ConnectionString = builder.Configuration["CampaignOperations:ConnectionString"] ?? string.Empty;
+                options.KeyPrefix = builder.Configuration["CampaignOperations:KeyPrefix"] ?? "tdn:campaign:character-create:";
+                options.Retention = TimeSpan.TryParse(builder.Configuration["CampaignOperations:Retention"], out var retention)
+                    ? retention
+                    : TimeSpan.FromMinutes(5);
+            })
+            .Validate(options => !string.IsNullOrWhiteSpace(options.ConnectionString), "CampaignOperations:ConnectionString is required.")
+            .Validate(options => !string.IsNullOrWhiteSpace(options.KeyPrefix), "CampaignOperations:KeyPrefix is required.")
+            .Validate(options => options.Retention > TimeSpan.Zero, "CampaignOperations:Retention must be positive.")
+            .Validate(options => builder.Configuration["CampaignOperations:Retention"] is null || TimeSpan.TryParse(builder.Configuration["CampaignOperations:Retention"], out _), "CampaignOperations:Retention must be a valid duration.")
+            .ValidateOnStart();
+        builder.Services.AddSingleton<IConnectionMultiplexer>(services =>
+            ConnectionMultiplexer.Connect(services.GetRequiredService<IOptions<CharacterCreationOptions>>().Value.ConnectionString));
+        builder.Services.AddSingleton(services =>
+            new Lazy<IConnectionMultiplexer>(() => services.GetRequiredService<IConnectionMultiplexer>()));
+
         builder.Services.AddDbContext<CampaignDbContext>((services, options) =>
         {
             var database = services.GetRequiredService<IOptions<CampaignDatabaseOptions>>().Value;
@@ -103,6 +123,7 @@ public static class CampaignApplication
         builder.Services.AddScoped(typeof(CharacterCatalogService<>));
         builder.Services.AddScoped(typeof(CatalogGroupService<>));
         builder.Services.AddScoped<SheetService>();
+        builder.Services.AddScoped<CharacterCreationExecutor>();
         builder.Services.AddScoped<CharacterDeletionService>();
         builder.Services.AddScoped<FormulaService>();
         builder.Services.AddScoped<VirtualFieldService>();

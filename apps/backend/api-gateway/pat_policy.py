@@ -14,6 +14,7 @@ PAT_ROUTE_GRANTS = {
     ("GET", "/api/campaigns"): None,
     ("GET", "/api/campaigns/{campaignId}/characters"): {_CHARACTERS + "." + _READ},
     ("POST", "/api/campaigns/{campaignId}/characters"): {_CHARACTERS + "." + _CREATE},
+    ("GET", "/api/campaigns/{campaignId}/characters/creation/{requestId}"): {_CHARACTERS + "." + _CREATE},
 }
 
 

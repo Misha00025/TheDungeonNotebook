@@ -43,8 +43,8 @@ public class FormulaBindingsTests
                 }
             ]
         }, default);
-        var character = await fixture.Sheets.CreateCharacterAsync(Admin, 7,
-            new CharacterCreateRequest { RequestId = Guid.NewGuid(), Name = "Character" }, default);
+        var character = await SheetServiceTests.CreateCharacter(fixture,
+            new CharacterCreateRequest { RequestId = Guid.NewGuid(), Name = "Character" });
 
         var computed = await new ComputedSheetService(fixture.Resources, fixture.Content, fixture.Sheets).GetAsync(Admin, 7, character.Id, default);
 
@@ -93,8 +93,8 @@ public class FormulaBindingsTests
                     Bindings = new() { [name] = new(FieldSourceKind.Base, template.Data.BaseFields.Single().Id) }
                 }]
             }, default);
-        var character = await fixture.Sheets.CreateCharacterAsync(Admin, 7,
-            new CharacterCreateRequest { RequestId = Guid.NewGuid(), Name = "Character" }, default);
+        var character = await SheetServiceTests.CreateCharacter(fixture,
+            new CharacterCreateRequest { RequestId = Guid.NewGuid(), Name = "Character" });
 
         var computed = await new ComputedSheetService(fixture.Resources, fixture.Content, fixture.Sheets).GetAsync(Admin, 7, character.Id, default);
 
@@ -145,8 +145,8 @@ public class FormulaBindingsTests
                 FormulaId = formula.Id, Bindings = bindings
             }]
         }, default);
-        var character = await fixture.Sheets.CreateCharacterAsync(Admin, 7,
-            new CharacterCreateRequest { RequestId = Guid.NewGuid(), Name = "Character" }, default);
+        var character = await SheetServiceTests.CreateCharacter(fixture,
+            new CharacterCreateRequest { RequestId = Guid.NewGuid(), Name = "Character" });
 
         await virtualFields.SetOverrideAsync(Admin, 7, character.Id, saved.VirtualFields.Single().Id,
             new OverrideInput { Expression = "parent * 3", ExpectedRevision = 1 }, default);
@@ -175,8 +175,8 @@ public class FormulaBindingsTests
             ExpectedRevision = 1,
             VirtualFields = [Input("target-template", targetFormula.Id), Input("keep-template", unrelatedFormula.Id)]
         }, default);
-        var character = await fixture.Sheets.CreateCharacterAsync(Admin, 7,
-            new CharacterCreateRequest { RequestId = Guid.NewGuid(), Name = "Character" }, default);
+        var character = await SheetServiceTests.CreateCharacter(fixture,
+            new CharacterCreateRequest { RequestId = Guid.NewGuid(), Name = "Character" });
         var customSet = await virtualFields.UpdateCustomFieldsAsync(Admin, 7, character.Id, new VirtualFieldsUpdateRequest
         {
             ExpectedRevision = 1,
@@ -222,8 +222,8 @@ public class FormulaBindingsTests
                 FormulaId = formula.Id, Bindings = new()
             }]
         }, default);
-        var character = await fixture.Sheets.CreateCharacterAsync(Admin, 7,
-            new CharacterCreateRequest { RequestId = Guid.NewGuid(), Name = "Character" }, default);
+        var character = await SheetServiceTests.CreateCharacter(fixture,
+            new CharacterCreateRequest { RequestId = Guid.NewGuid(), Name = "Character" });
         var writes = fixture.Content.WriteCount;
 
         var failure = await Assert.ThrowsAsync<DomainException>(() => fields.SetOverrideAsync(Admin, 7, character.Id,

@@ -72,32 +72,37 @@ public sealed class SheetService(
         return characters.Select(ToDto).ToArray();
     }
 
-    public async Task<CharacterMetadataDto> CreateCharacterAsync(Subject? subject, int campaignId, CharacterCreateRequest request, CancellationToken cancellationToken)
+    public async Task<CharacterCreationCommand> PrepareCharacterCreationAsync(Subject? subject, int campaignId, CharacterCreateRequest request, CancellationToken cancellationToken)
     {
         await RequireAdminAsync(subject, campaignId, cancellationToken);
         RequireName(request.Name);
         var requestId = RequireRequestId(request.RequestId);
-        if (await resources.GetCharacterAsync(campaignId, requestId, cancellationToken) is not null)
-            throw AlreadyPublished(requestId);
         var importance = request.Importance ?? ParseDefaultImportance();
         RequireImportance(importance);
         await RequireTemplateAsync(campaignId, cancellationToken);
+        return new CharacterCreationCommand(requestId, request.Name!, importance);
+    }
+
+    public async Task<CharacterMetadataDto> PublishCharacterCreationAsync(int campaignId, CharacterCreationCommand command, Guid resourceId, Func<CancellationToken, Task> ensureLeaseAsync, CancellationToken cancellationToken)
+    {
         var emptySheet = new CharacterSheet(string.Empty, []);
+        await ensureLeaseAsync(cancellationToken);
         try
         {
-            await content.CreateAsync(CharacterCollection, campaignId, requestId, emptySheet, cancellationToken);
+            await content.CreateAsync(CharacterCollection, campaignId, resourceId, emptySheet, cancellationToken);
         }
         catch (ContentAlreadyPreparedException)
         {
-            throw new DomainException(409, "content_already_prepared", "Content for this resource is already prepared.", requestId, requestId);
+            throw new DomainException(503, "publication_outcome_unknown", "The character creation outcome could not be confirmed.", resourceId, command.RequestId);
         }
 
+        await ensureLeaseAsync(cancellationToken);
         var metadata = new CharacterMetadata
         {
-            Id = requestId,
+            Id = resourceId,
             CampaignId = campaignId,
-            Name = request.Name!,
-            Importance = importance
+            Name = command.Name,
+            Importance = command.Importance
         };
         try
         {
@@ -105,12 +110,18 @@ public sealed class SheetService(
         }
         catch (DuplicateResourceException)
         {
-            throw AlreadyPublished(requestId);
+            throw new DomainException(409, "already_published", "The resource has already been published.", resourceId, command.RequestId);
         }
         catch (Exception exception) when (IsSqlWriteFailure(exception))
         {
-            throw PublicationOutcomeUnknown(requestId);
+            throw new DomainException(503, "publication_outcome_unknown", "The metadata publication outcome could not be confirmed.", resourceId, command.RequestId);
         }
+    }
+
+    public async Task<Subject> RequireAdminSubjectAsync(Subject? subject, int campaignId, CancellationToken cancellationToken)
+    {
+        await RequireAdminAsync(subject, campaignId, cancellationToken);
+        return subject!;
     }
 
     public async Task<CharacterMetadataDto> GetCharacterAsync(Subject? subject, int campaignId, Guid characterId, CancellationToken cancellationToken)
@@ -547,11 +558,9 @@ public sealed class SheetService(
     private static DomainException Forbidden() => new(403, "forbidden", "The operation is not permitted.");
     private static DomainException NotFound() => new(404, "not_found", "The requested resource was not found.");
     private static DomainException BadRequest(string code, string message) => new(400, code, message);
-    private static DomainException AlreadyPublished(Guid id) => new(409, "already_published", "The resource has already been published.", id, id);
     private static DomainException RevisionConflict(Guid id, string code = "revision_conflict") => new(409, code, "The resource revision no longer matches.", id);
     private static DomainException RevisionConflict(int campaignId) => new(409, "revision_conflict", "The resource revision no longer matches.", campaignId);
     private static DomainException TemplateContentRevisionConflict(int campaignId) => new(409, "content_revision_conflict", "The content revision no longer matches.", campaignId);
     private static DomainException ContentMissing(Guid id) => new(503, "content_unavailable", "The content store does not contain the published resource.", id);
-    private static DomainException PublicationOutcomeUnknown(Guid id) => new(503, "publication_outcome_unknown", "The metadata publication outcome could not be confirmed.", id, id);
     private static bool IsSqlWriteFailure(Exception exception) => exception is DbUpdateException or DbException or CampaignStoreException;
 }

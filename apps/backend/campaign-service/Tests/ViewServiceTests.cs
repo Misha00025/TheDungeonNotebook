@@ -86,10 +86,10 @@ public class ViewServiceTests
         await CreateTemplate(fixture);
         var template = fixture.Content.GetData<TemplateContent>("campaignTemplates", 7, Guid.Empty);
         var characterId = Guid.NewGuid();
-        await fixture.Sheets.CreateCharacterAsync(Admin, 7, new CharacterCreateRequest
+        await SheetServiceTests.CreateCharacter(fixture, new CharacterCreateRequest
         {
             RequestId = characterId, Name = "Character"
-        }, default);
+        });
         var source = new WidgetSource(FieldSourceKind.Base, template.BaseFields.Single().Id);
         var roots = new ViewNode[]
         {
@@ -214,8 +214,8 @@ public class ViewServiceTests
         var fixture = SheetServiceTests.CreateFixture();
         await CreateTemplate(fixture);
         var template = fixture.Content.GetData<TemplateContent>("campaignTemplates", 7, Guid.Empty);
-        var first = await fixture.Sheets.CreateCharacterAsync(Admin, 7, new CharacterCreateRequest { RequestId = Guid.NewGuid(), Name = "First" }, default);
-        var second = await fixture.Sheets.CreateCharacterAsync(Admin, 7, new CharacterCreateRequest { RequestId = Guid.NewGuid(), Name = "Second" }, default);
+        var first = await SheetServiceTests.CreateCharacter(fixture, new CharacterCreateRequest { RequestId = Guid.NewGuid(), Name = "First" });
+        var second = await SheetServiceTests.CreateCharacter(fixture, new CharacterCreateRequest { RequestId = Guid.NewGuid(), Name = "Second" });
         await fixture.Sheets.SetBaseValueAsync(Admin, 7, first.Id, template.BaseFields[0].Id,
             new BaseValueRequest { Value = Json("99"), ExpectedRevision = 1 }, default);
 
@@ -242,7 +242,7 @@ public class ViewServiceTests
         var virtualField = new VirtualField(Guid.NewGuid(), "shared", "Shared", "", NumericResultType.Integer, formula.Id, new());
         var template = fixture.Content.GetData<TemplateContent>("campaignTemplates", 7, Guid.Empty);
         await fixture.Content.ReplaceAsync("campaignTemplates", 7, Guid.Empty, 1, template with { VirtualFields = [virtualField] }, default);
-        var character = await fixture.Sheets.CreateCharacterAsync(Admin, 7, new CharacterCreateRequest { RequestId = Guid.NewGuid(), Name = "Character" }, default);
+        var character = await SheetServiceTests.CreateCharacter(fixture, new CharacterCreateRequest { RequestId = Guid.NewGuid(), Name = "Character" });
         var sheet = fixture.Content.GetData<CharacterSheet>("characterSheets", 7, character.Id);
         await fixture.Content.ReplaceAsync("characterSheets", 7, character.Id, 1, sheet with { CustomVirtualFields = [virtualField] }, default);
         var viewId = Guid.NewGuid();
@@ -266,10 +266,10 @@ public class ViewServiceTests
         var view = await service.CreateAsync(Admin, 7,
             new ViewCreateRequest { RequestId = Guid.NewGuid(), Name = "Empty", Roots = [] }, default);
         await CreateTemplate(fixture);
-        var character = await fixture.Sheets.CreateCharacterAsync(Admin, 7, new CharacterCreateRequest
+        var character = await SheetServiceTests.CreateCharacter(fixture, new CharacterCreateRequest
         {
             RequestId = Guid.NewGuid(), Name = "Unassigned"
-        }, default);
+        });
         var member = new Subject(SubjectType.User, 200);
 
         Assert.Single(await service.ListAsync(member, 7, default));

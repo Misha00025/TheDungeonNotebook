@@ -489,12 +489,12 @@ public class SheetServiceTests
         var fixture = CreateFixture();
         await ConfigureTemplate(fixture, Field(null, "value", FieldValueType.Integer, "1"));
         var defaultCharacter = await CreateCharacter(fixture);
-        var explicitCharacter = await fixture.Sheets.CreateCharacterAsync(Admin, 7, new CharacterCreateRequest
+        var explicitCharacter = await CreateCharacter(fixture, new CharacterCreateRequest
         {
             RequestId = Guid.NewGuid(),
             Name = "Explicit",
             Importance = Importance.Key
-        }, default);
+        });
         Assert.Equal(Importance.Background, defaultCharacter.Importance);
         Assert.Equal(Importance.Key, explicitCharacter.Importance);
 
@@ -648,11 +648,17 @@ public class SheetServiceTests
         fixture.Content.GetData<TemplateContent>("campaignTemplates", 7, Guid.Empty).BaseFields.Single(x => x.Key == key);
 
     private static Task<CharacterMetadataDto> CreateCharacter(Fixture fixture) =>
-        fixture.Sheets.CreateCharacterAsync(Admin, 7, new CharacterCreateRequest
+        CreateCharacter(fixture, new CharacterCreateRequest
         {
             RequestId = Guid.NewGuid(),
             Name = "Character"
-        }, default);
+        });
+
+    internal static async Task<CharacterMetadataDto> CreateCharacter(Fixture fixture, CharacterCreateRequest request)
+    {
+        var command = await fixture.Sheets.PrepareCharacterCreationAsync(Admin, 7, request, default);
+        return await fixture.Sheets.PublishCharacterCreationAsync(7, command, Guid.NewGuid(), _ => Task.CompletedTask, default);
+    }
 
     private static BaseFieldInput Field(Guid? id, string key, FieldValueType type, string value, ChoiceOption[]? options = null) => new()
     {

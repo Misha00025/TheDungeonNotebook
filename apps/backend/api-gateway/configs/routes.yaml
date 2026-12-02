@@ -198,6 +198,17 @@ routes:
     auth: required
     methods: [PUT, DELETE]
 
+  - path: /api/campaigns/{campaignId}/characters/creation/{requestId}
+    proxy:
+      service: campaign
+      path: /api/campaigns/{campaignId}/characters/creation/{requestId}
+      headers:
+        X-Subject: "{state.x_subject}"
+    pre_request_handler: campaign_upstream
+    response_handler: campaign_response
+    auth: required
+    methods: [GET]
+
   - path: /api/campaigns/{campaignId}/characters/{characterId}/permissions
     proxy:
       service: campaign

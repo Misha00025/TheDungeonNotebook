@@ -5,6 +5,7 @@ import unittest
 import yaml
 
 from test_support import GATEWAY
+from pat_policy import PAT_ROUTE_GRANTS
 
 
 CAMPAIGN_SERVICE = GATEWAY.parent / "campaign-service"
@@ -49,6 +50,20 @@ def controller_endpoints():
 
 
 class CampaignRouteTests(unittest.TestCase):
+    def test_character_creation_status_route_uses_subject_proxy_and_create_pat_grant(self):
+        config = yaml.safe_load((GATEWAY / "configs" / "routes.yaml").read_text())
+        path = "/api/campaigns/{campaignId}/characters/creation/{requestId}"
+        route = next(route for route in config["routes"] if isinstance(route, dict) and route.get("path") == path)
+
+        self.assertEqual(["GET"], route["methods"])
+        self.assertEqual(path, route["proxy"]["path"])
+        self.assertEqual("campaign", route["proxy"]["service"])
+        self.assertEqual({"X-Subject": "{state.x_subject}"}, route["proxy"]["headers"])
+        self.assertEqual("campaign_upstream", route["pre_request_handler"])
+        self.assertEqual("campaign_response", route["response_handler"])
+        self.assertEqual("required", route["auth"])
+        self.assertEqual({"characters.create"}, PAT_ROUTE_GRANTS[("GET", path)])
+
     def test_character_content_route_has_explicit_methods_and_verified_subject_hooks(self):
         config = yaml.safe_load((GATEWAY / "configs" / "routes.yaml").read_text())
         path = "/api/campaigns/{campaignId}/characters/{characterId}/content"

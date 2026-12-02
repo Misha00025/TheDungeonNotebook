@@ -77,12 +77,17 @@ SQL and MongoDB do not share a transaction. Character, formula, View, and catalo
 | `MONGO_CONNECTION_STRING` | Required MongoDB connection string | No default; configure for service startup |
 | `MONGO_DATABASE` | Required MongoDB database name | No default; configure for service startup |
 | `Characters:DefaultImportance` | Default importance when creating a character | `background` |
+| `CampaignOperations:ConnectionString` | Redis connection for character creation idempotency | Required |
+| `CampaignOperations:KeyPrefix` | Prefix for campaign operation keys | `tdn:campaign:character-create:` |
+| `CampaignOperations:Retention` | Positive retention and running lease duration | `00:05:00` |
 | `Access:MembersCanReadDefinitions` | Allow campaign members to read template definitions | `true` |
 | `WorldContent:RootPath` | Root directory for world-material Markdown bodies | `world-content` (relative to the service process working directory) |
 | `urls` / `ASPNETCORE_URLS` | Listening URL configuration | Not set by the service; Kestrel uses standard defaults |
 | `ASPNETCORE_ENVIRONMENT` | ASP.NET Core environment | `Production` when not set |
 | `Logging:LogLevel` | Logging thresholds | Root `appsettings.json`: `Default=Warning`, `Tdn.Api=Information`, `Microsoft.AspNetCore.Hosting.Diagnostics=Information` |
 | `AllowedHosts` | Host filtering | `*` from root `appsettings.json` |
+
+The standard backend Compose files run a dedicated `campaign-redis`, separate from `bff-redis`, on the private `backend-network` without a host port. Its AOF data is persisted at `apps/backend/campaign-redis-data` for the local Compose or `deploy/backend/data/campaign-redis` for deploy Compose. `CAMPAIGN_REDIS_DATA_DIRECTORY` selects the local bind path. `CAMPAIGN_OPERATIONS_KEY_PREFIX` and `CAMPAIGN_OPERATIONS_RETENTION` configure the key prefix and positive retention duration (default five minutes). Campaign Service receives the Redis connection through `CampaignOperations__ConnectionString`; Redis admission failure prevents the character's Mongo/SQL writes. Standalone service deployments must provide that connection themselves.
 
 Configure `MYSQL_CONNECTION_STRING`, `MONGO_CONNECTION_STRING`, and `MONGO_DATABASE` before starting. With the existing deploy compose configuration, migrations are applied automatically; set `Database__ApplyMigrations=false` to disable this behavior. The existing deploy compose configuration does not require renaming these three variables. Alternatively, from the service directory, restore the local tool and apply migrations manually:
 

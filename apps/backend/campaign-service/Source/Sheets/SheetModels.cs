@@ -24,6 +24,8 @@ public enum ValueType
 public sealed record TemplateMetadataDto(int CampaignId, string Name, long MetadataRevision);
 public sealed record TemplateContentEnvelope(int CampaignId, long ContentRevision, TemplateContent Data);
 public sealed record CharacterMetadataDto(Guid Id, int CampaignId, string Name, Importance Importance, long MetadataRevision);
+public sealed record CharacterCreationCommand(Guid RequestId, string Name, Importance Importance);
+public sealed record CharacterCreationStatusDto(Guid RequestId, string State, CharacterMetadataDto? Result);
 public sealed record CharacterAssignmentDto(int CampaignId, Guid CharacterId, int UserId, bool CanWrite, long MetadataRevision);
 public sealed record ContentRevisionDto(long ContentRevision);
 public sealed record CharacterContentEnvelope(string? Body, long ContentRevision);
