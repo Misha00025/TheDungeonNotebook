@@ -63,7 +63,7 @@ Parameters and format are opaque to this service: it preserves JSON values and s
 
 ## Views endpoints
 
-### `GET /views`
+### `GET /system/views`
 
 - **Headers:** required `X-Subject`.
 - **Path:** required integer `campaignId`.
@@ -72,17 +72,17 @@ Parameters and format are opaque to this service: it preserves JSON values and s
 - **200:** array of metadata `{id, key, campaignId, name, metadataRevision}`. `key` is `id` formatted as GUID `N`.
 - **Errors:** `403` absent/invalid subject or access denied, `404` campaign not found (also when a constrained campaign ID is not an integer), `503` dependency unavailable.
 
-### `POST /views`
+### `POST /system/views`
 
 - **Headers:** required `X-Subject`.
 - **Path:** required integer `campaignId`.
 - **Query:** none.
 - **Body:** required JSON object; `requestId` is required non-empty GUID, `name` is required non-whitespace string, `roots` is required array (possibly empty) of the node types above.
 - **Access:** campaign administrator.
-- **201:** metadata `{id, key, campaignId, name, metadataRevision, contentRevision}` and `Location` pointing to `GET /views/{id}`.
+- **201:** metadata `{id, key, campaignId, name, metadataRevision, contentRevision}` and `Location` pointing to `GET /system/views/{id}`.
 - **Errors:** `400` invalid body/tree/source or unknown node kind; source must be an active field of this campaign's canonical template; `403` absent/invalid subject or access denied; `404` campaign not found; `409` resource already published or content already prepared; `503` Mongo/SQL unavailable or SQL publication outcome unknown. An unknown SQL publication outcome includes `resourceId`; prepared content is not deleted or retried.
 
-### `GET /views/{id}`
+### `GET /system/views/{id}`
 
 - **Headers:** required `X-Subject`.
 - **Path:** required integer `campaignId` and GUID `id`.
@@ -91,7 +91,7 @@ Parameters and format are opaque to this service: it preserves JSON values and s
 - **200:** View metadata `{id, key, campaignId, name, metadataRevision}`.
 - **Errors:** `403` absent/invalid subject or access denied, `404` campaign/View not found (a malformed GUID does not match the constrained route), `503` SQL unavailable.
 
-### `PUT /views/{id}`
+### `PUT /system/views/{id}`
 
 - **Headers:** required `X-Subject`.
 - **Path:** required integer `campaignId` and GUID `id`.
@@ -101,7 +101,7 @@ Parameters and format are opaque to this service: it preserves JSON values and s
 - **200:** updated metadata; `metadataRevision` is `expectedRevision + 1`.
 - **Errors:** `400` invalid body, `403` absent/invalid subject or access denied, `404` campaign/View not found (a malformed GUID does not match the constrained route), `409` metadata revision conflict, `503` SQL unavailable.
 
-### `DELETE /views/{id}?expectedRevision={integer}`
+### `DELETE /system/views/{id}?expectedRevision={integer}`
 
 - **Headers:** required `X-Subject`.
 - **Path:** required integer `campaignId` and GUID `id`.
@@ -112,7 +112,7 @@ Parameters and format are opaque to this service: it preserves JSON values and s
 
 Deletion first reserves the View ID in the persisted presentation configuration using its content-revision CAS. This internal marker is not exposed by GET or resolve. Defaults and context parameters are not changed automatically. A PUT started before reservation conflicts; later PUTs cannot assign a marked View and preserve markers during unrelated updates. After reservation, Mongo View content is deleted with its observed content revision, then SQL metadata with the required metadata revision; only after both are confirmed is the marker removed. The stores do not share a transaction.
 
-### `GET /views/{id}/content`
+### `GET /system/views/{id}/content`
 
 - **Headers:** required `X-Subject`.
 - **Path:** required integer `campaignId` and GUID `id`.
@@ -121,7 +121,7 @@ Deletion first reserves the View ID in the persisted presentation configuration 
 - **200:** `{campaignId, resourceId, contentRevision, data:{roots:[...]}}`.
 - **Errors:** `403` absent/invalid subject or access denied, `404` campaign/View not found (a malformed GUID does not match the constrained route), `503` SQL/Mongo unavailable or published View content missing. This endpoint returns definitions and does not interpret parameters.
 
-### `PUT /views/{id}/content`
+### `PUT /system/views/{id}/content`
 
 - **Headers:** required `X-Subject`.
 - **Path:** required integer `campaignId` and GUID `id`.
@@ -131,7 +131,7 @@ Deletion first reserves the View ID in the persisted presentation configuration 
 - **200:** new `{campaignId, resourceId, contentRevision, data:{roots:[...]}}` envelope.
 - **Errors:** `400` invalid body/tree/source, `403` absent/invalid subject or access denied, `404` campaign/View not found (a malformed GUID does not match the constrained route), `409` content revision conflict, `503` Mongo/SQL unavailable or published content missing.
 
-### `GET /views/{id}/sources?characterId={guid}`
+### `GET /system/views/{id}/sources?characterId={guid}`
 
 - **Headers:** required `X-Subject`.
 - **Path:** required integer `campaignId` and GUID `id`.

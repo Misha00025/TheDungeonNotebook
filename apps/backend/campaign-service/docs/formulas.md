@@ -15,13 +15,13 @@ Metadata is `{id,key,campaignId,name,metadataRevision}`. `key` is derived from t
 
 | Method and path | Request | Rights | Success |
 | --- | --- | --- | --- |
-| `GET /formulas` | none | definition read | `200` metadata array |
-| `POST /formulas` | `{requestId: GUID, name: string, expression: string, parameters: string[]}` | admin | `201` metadata plus `contentRevision:1`; `Location: /api/campaigns/{campaignId}/formulas/{id}` |
-| `GET /formulas/{formulaId:guid}` | none | definition read | `200` metadata |
-| `PUT /formulas/{formulaId:guid}` | `{name: string, expectedRevision: int64 >= 1}` | admin | `200` metadata with incremented metadata revision; SQL only |
-| `DELETE /formulas/{formulaId:guid}?expectedRevision={revision}` | required query `expectedRevision:int64 >= 1` | admin | `204`; formula must not be referenced by template or custom virtual fields |
-| `GET /formulas/{formulaId:guid}/content` | none | definition read | `200` formula content envelope |
-| `PUT /formulas/{formulaId:guid}/content` | `{expression: string, parameters: string[], expectedRevision: int64 >= 1}` | admin | `200` updated envelope with incremented content revision; Mongo CAS only |
+| `GET /system/formulas` | none | definition read | `200` metadata array |
+| `POST /system/formulas` | `{requestId: GUID, name: string, expression: string, parameters: string[]}` | admin | `201` metadata plus `contentRevision:1`; `Location: /api/campaigns/{campaignId}/system/formulas/{id}` |
+| `GET /system/formulas/{formulaId:guid}` | none | definition read | `200` metadata |
+| `PUT /system/formulas/{formulaId:guid}` | `{name: string, expectedRevision: int64 >= 1}` | admin | `200` metadata with incremented metadata revision; SQL only |
+| `DELETE /system/formulas/{formulaId:guid}?expectedRevision={revision}` | required query `expectedRevision:int64 >= 1` | admin | `204`; formula must not be referenced by template or custom virtual fields |
+| `GET /system/formulas/{formulaId:guid}/content` | none | definition read | `200` formula content envelope |
+| `PUT /system/formulas/{formulaId:guid}/content` | `{expression: string, parameters: string[], expectedRevision: int64 >= 1}` | admin | `200` updated envelope with incremented content revision; Mongo CAS only |
 
 `requestId` is a non-empty GUID and becomes the immutable formula ID. Creation checks for published SQL metadata, inserts Mongo `formulaContents`, then publishes SQL metadata. A known published ID is `409 already_published`; an existing prepared Mongo document is `409 content_already_prepared`; uncertain SQL publication is `503 publication_outcome_unknown` with the resource ID. Prepared content is not deleted and publication is not retried automatically. A published formula whose content document is unavailable returns `503 content_unavailable`. SQL metadata rename never changes formula content.
 
@@ -33,10 +33,10 @@ Formula deletion requires administrators to remove or replace every reference in
 
 | Method and path | Request | Rights | Success |
 | --- | --- | --- | --- |
-| `GET /template/virtual-fields` | none | definition read | `200 {contentRevision,virtualFields}` |
-| `PUT /template/virtual-fields` | `{expectedRevision:int64 >= 0, virtualFields:VirtualFieldInput[]}` | admin | `200 {contentRevision,virtualFields}` |
+| `GET /system/template/virtual-fields` | none | definition read | `200 {contentRevision,virtualFields}` |
+| `PUT /system/template/virtual-fields` | `{expectedRevision:int64 >= 0, virtualFields:VirtualFieldInput[]}` | admin | `200 {contentRevision,virtualFields}` |
 
-These paths are relative to `/api/campaigns/{campaignId}` and address the campaign's single canonical template. The PUT replaces the entire active virtual-field set in the shared campaign-template Mongo content document and preserves template description and base fields. It uses the same content revision as `PUT /template/content`: a new empty template starts at logical revision `0`, and its first successful base or virtual-field PUT creates the document at revision `1`. The input shape is `{id?,key,title,description,resultType,formulaId,bindings}`. `resultType` is `Integer` or `Number` (`NumericResultType`); `formulaId` must identify a published formula in this campaign. `bindings` maps exact, case-sensitive formula parameter names to `{kind:"Base"|"Virtual",fieldId:GUID}`; each reference `kind` is explicitly required and omission is invalid. Every parameter used by the expression must be declared in `Formula.parameters` and have a binding under the same name. Declared parameters unused by the expression are allowed; every supplied binding must name a declared parameter, and an undeclared binding returns `400 invalid_binding`. A constant formula may use `parameters:[]` and `bindings:{}`.
+These paths are relative to `/api/campaigns/{campaignId}` and address the campaign's single canonical template. The PUT replaces the entire active virtual-field set in the shared campaign-template Mongo content document and preserves template description and base fields. It uses the same content revision as `PUT /system/template/content`: a new empty template starts at logical revision `0`, and its first successful base or virtual-field PUT creates the document at revision `1`. The input shape is `{id?,key,title,description,resultType,formulaId,bindings}`. `resultType` is `Integer` or `Number` (`NumericResultType`); `formulaId` must identify a published formula in this campaign. `bindings` maps exact, case-sensitive formula parameter names to `{kind:"Base"|"Virtual",fieldId:GUID}`; each reference `kind` is explicitly required and omission is invalid. Every parameter used by the expression must be declared in `Formula.parameters` and have a binding under the same name. Declared parameters unused by the expression are allowed; every supplied binding must name a declared parameter, and an undeclared binding returns `400 invalid_binding`. A constant formula may use `parameters:[]` and `bindings:{}`.
 
 For example, a formula and virtual field can be submitted as:
 

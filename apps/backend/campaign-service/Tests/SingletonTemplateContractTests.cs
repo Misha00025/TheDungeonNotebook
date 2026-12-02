@@ -45,7 +45,7 @@ public sealed class SingletonTemplateContractTests
     public void TemplateControllerExposesOnlySixSingletonGetAndPutActions()
     {
         var controller = typeof(TemplatesController);
-        Assert.Equal("api/campaigns/{campaignId:int}/template", controller.GetCustomAttributes(typeof(RouteAttribute), false)
+        Assert.Equal("api/campaigns/{campaignId:int}/system/template", controller.GetCustomAttributes(typeof(RouteAttribute), false)
             .Cast<RouteAttribute>().Single().Template);
         var actions = controller.GetMethods(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.DeclaredOnly);
         var routed = actions.Where(x => x.GetCustomAttributes(typeof(HttpMethodAttribute), false).Length > 0).ToArray();

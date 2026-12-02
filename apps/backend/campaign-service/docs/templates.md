@@ -34,7 +34,7 @@ Values are native JSON. `Integer` accepts int64 values, including integral spell
 
 An omitted field ID generates a new GUID with `typeRevision: 1`. A supplied ID must be active or the request returns `400` (`unknown_field`). Existing keys are immutable. Changing `valueType` increments `typeRevision`; other edits do not. Removing a field from the submitted active list does not delete stored character values. Re-adding the same key creates a new field identity.
 
-## `GET /api/campaigns/{campaignId}/template`
+## `GET /api/campaigns/{campaignId}/system/template`
 
 Returns `200` with the campaign's single metadata row:
 
@@ -42,11 +42,11 @@ Returns `200` with the campaign's single metadata row:
 {"campaignId":7,"name":"Campaign","metadataRevision":1}
 ```
 
-## `PUT /api/campaigns/{campaignId}/template`
+## `PUT /api/campaigns/{campaignId}/system/template`
 
 Admin only. Body requires a non-whitespace `name` and `expectedRevision` (int64 >= 1). Success returns `200` metadata with incremented `metadataRevision`; only SQL metadata changes. Missing campaign/template is `404`, stale revision is `409` (`revision_conflict`), and invalid input is `400`.
 
-## `GET /api/campaigns/{campaignId}/template/content`
+## `GET /api/campaigns/{campaignId}/system/template/content`
 
 Returns `200` with the complete content envelope:
 
@@ -56,17 +56,17 @@ Returns `200` with the complete content envelope:
 
 The SQL template row exists from campaign creation, while its Mongo document is optional until the first content edit. An absent document is returned logically as empty revision `0`; GET performs no writes. The envelope has no `resourceId`. SQL `metadataRevision` and Mongo `contentRevision` are independent.
 
-## `PUT /api/campaigns/{campaignId}/template/content`
+## `PUT /api/campaigns/{campaignId}/system/template/content`
 
 Admin only. Body requires `expectedRevision` (int64 >= 0), `description` (string; empty is allowed), and the complete active `baseFields` array. On a campaign with no content document, revision `0` creates the first document at revision `1`. Repeating revision `0` after creation or submitting a stale revision returns `409` (`content_revision_conflict`) without overwriting content. Later successful compare-and-swap updates increment the shared content revision. Existing `virtualFields` are preserved.
 
 Null required values, invalid field entries, unknown IDs, duplicate active keys/IDs, immutable-key changes, invalid options, and incompatible values return `400`. Missing campaign/template is `404`. Mongo write failures with unknown outcomes return safe `503` (`content_write_outcome_unknown`); Mongo read failures return safe `503` (`dependency_unavailable`).
 
-## `GET /api/campaigns/{campaignId}/template/virtual-fields`
+## `GET /api/campaigns/{campaignId}/system/template/virtual-fields`
 
 Returns `200` with `{contentRevision,virtualFields}`. It reads the same canonical template content document and revision as the base-field content endpoint; a new or unchanged empty template returns revision `0` and an empty array without writing MongoDB.
 
-## `PUT /api/campaigns/{campaignId}/template/virtual-fields`
+## `PUT /api/campaigns/{campaignId}/system/template/virtual-fields`
 
 Admin only. Body requires `expectedRevision` (int64 >= 0) and the complete `virtualFields` array. Revision `0` creates the first shared template content document at revision `1`; subsequent writes use the same compare-and-swap revision as base-field content. The update preserves `description` and `baseFields`. Formula, binding, field-ID, and validation rules are described in [formulas](formulas.md). Stale revisions return `409` (`content_revision_conflict`); invalid input returns `400`; Mongo failures use the safe errors described above.
 

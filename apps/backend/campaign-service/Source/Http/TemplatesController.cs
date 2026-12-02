@@ -6,7 +6,7 @@ using Tdn.Campaigns.Computation;
 namespace Tdn.Campaigns.Http;
 
 [ApiController]
-[Route("api/campaigns/{campaignId:int}/template")]
+[Route("api/campaigns/{campaignId:int}/system/template")]
 public sealed class TemplatesController(SheetService sheets, VirtualFieldService virtualFields) : ControllerBase
 {
     [HttpGet]

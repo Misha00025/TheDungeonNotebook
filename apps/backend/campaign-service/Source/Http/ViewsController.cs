@@ -6,7 +6,7 @@ using Tdn.Campaigns.Views;
 namespace Tdn.Campaigns.Http;
 
 [ApiController]
-[Route("api/campaigns/{campaignId:int}/views")]
+[Route("api/campaigns/{campaignId:int}/system/views")]
 public sealed class ViewsController(ViewService views) : ControllerBase
 {
     [HttpGet]

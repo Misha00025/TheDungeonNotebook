@@ -100,39 +100,39 @@ _add("DELETE", "/api/campaigns/{campaignId}/system/materials/rules/{id}", _SYSTE
 _add("DELETE", "/api/campaigns/{campaignId}/system/materials/rules/{id}/secrets", _SYSTEM + "." + _DELETE)
 
 for _path in (
-    "/api/campaigns/{campaignId}/template",
-    "/api/campaigns/{campaignId}/template/content",
-    "/api/campaigns/{campaignId}/template/virtual-fields",
+    "/api/campaigns/{campaignId}/system/template",
+    "/api/campaigns/{campaignId}/system/template/content",
+    "/api/campaigns/{campaignId}/system/template/virtual-fields",
 ):
     _add("GET", _path, _SYSTEM + "." + _READ)
     _add("PUT", _path, _SYSTEM + "." + _UPDATE)
 
 for _path in (
-    "/api/campaigns/{campaignId}/views",
-    "/api/campaigns/{campaignId}/views/{viewId}",
-    "/api/campaigns/{campaignId}/views/{viewId}/content",
-    "/api/campaigns/{campaignId}/formulas",
-    "/api/campaigns/{campaignId}/formulas/{formulaId}",
-    "/api/campaigns/{campaignId}/formulas/{formulaId}/content",
+    "/api/campaigns/{campaignId}/system/views",
+    "/api/campaigns/{campaignId}/system/views/{viewId}",
+    "/api/campaigns/{campaignId}/system/views/{viewId}/content",
+    "/api/campaigns/{campaignId}/system/formulas",
+    "/api/campaigns/{campaignId}/system/formulas/{formulaId}",
+    "/api/campaigns/{campaignId}/system/formulas/{formulaId}/content",
 ):
     _add("GET", _path, _SYSTEM + "." + _READ)
-_add("GET", "/api/campaigns/{campaignId}/views/{viewId}/sources",
+_add("GET", "/api/campaigns/{campaignId}/system/views/{viewId}/sources",
      _SYSTEM + "." + _READ, _CHARACTERS + "." + _READ)
 for _path in (
-    "/api/campaigns/{campaignId}/views/{viewId}",
-    "/api/campaigns/{campaignId}/views/{viewId}/content",
-    "/api/campaigns/{campaignId}/formulas/{formulaId}",
-    "/api/campaigns/{campaignId}/formulas/{formulaId}/content",
+    "/api/campaigns/{campaignId}/system/views/{viewId}",
+    "/api/campaigns/{campaignId}/system/views/{viewId}/content",
+    "/api/campaigns/{campaignId}/system/formulas/{formulaId}",
+    "/api/campaigns/{campaignId}/system/formulas/{formulaId}/content",
 ):
     _add("PUT", _path, _SYSTEM + "." + _UPDATE)
 for _path in (
-    "/api/campaigns/{campaignId}/views",
-    "/api/campaigns/{campaignId}/formulas",
+    "/api/campaigns/{campaignId}/system/views",
+    "/api/campaigns/{campaignId}/system/formulas",
 ):
     _add("POST", _path, _SYSTEM + "." + _CREATE)
 for _path in (
-    "/api/campaigns/{campaignId}/views/{viewId}",
-    "/api/campaigns/{campaignId}/formulas/{formulaId}",
+    "/api/campaigns/{campaignId}/system/views/{viewId}",
+    "/api/campaigns/{campaignId}/system/formulas/{formulaId}",
 ):
     _add("DELETE", _path, _SYSTEM + "." + _DELETE)
 

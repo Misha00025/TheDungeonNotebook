@@ -2,9 +2,11 @@
 
 Gateway exposes the campaign-service API one-to-one: the external path and upstream path are both `/api/campaigns/...`. The active route list is maintained in [`routes.yaml`](../../api-gateway/configs/routes.yaml); the domain methods and request contracts are documented in [the service API index](README.md) and its linked endpoint pages. The old `/groups/...` and `/polices/...` campaign proxy routes are not served by this Gateway configuration. Updating BFF or Web clients is separate from this Gateway routing contract.
 
+Template, formula, and View definitions now use `/api/campaigns/{campaignId}/system/...`; the previous campaign-root `/template`, `/formulas`, and `/views` address families have no aliases or redirects. Presentation routes remain under `/presentation`.
+
 Campaign deletion is available on the existing `/api/campaigns/{campaignId}` route as `DELETE` with required `expectedRevision`. Gateway forwards the verified subject and query unchanged; campaign-service applies its campaign-admin rules and returns `204`, `404`, `409`, or `503 deletion_outcome_unknown`.
 
-Template routes are singleton paths: `GET`/`PUT /api/campaigns/{campaignId}/template`, `GET`/`PUT .../template/content`, and `GET`/`PUT .../template/virtual-fields`. No plural template catalog, create POST, or template-GUID route is proxied. This is a route-contract change only; Gateway/BFF authentication, verified identity forwarding, request/response passthrough, and body/query transport are unchanged.
+Template routes are singleton paths: `GET`/`PUT /api/campaigns/{campaignId}/system/template`, `GET`/`PUT .../system/template/content`, and `GET`/`PUT .../system/template/virtual-fields`. No plural template catalog, create POST, or template-GUID route is proxied. The former `/template` paths are no longer served. This is a route-contract change only; Gateway/BFF authentication, verified identity forwarding, request/response passthrough, and body/query transport are unchanged.
 
 Item routes are explicitly proxied one-to-one under `/api/campaigns/{campaignId}/catalog/items`, including the `/attributes` schema GET/PUT route and `/groups` with its `configuration` and `{groupId}/entries` reads. Skill routes have the same shape under `/api/campaigns/{campaignId}/catalog/skills`. Full schema PUT removes definitions omitted from the submitted schema using its `expectedRevision` compare-and-set; full group configuration PUT similarly removes omitted groups. Definition DELETE remains available on each existing `/{entryId}` route and forwards the required `expectedRevision` query and verified subject unchanged. Character item and skill routes are respectively under `/api/campaigns/{campaignId}/characters/{characterId}/items` and `/skills`; each has its own `create`, `additions/{requestId}`, and record routes. Only item records have a `quantity` route. These routes forward the verified subject and response without parameter injection; detailed contracts are in [catalog.md](catalog.md), [character-catalog.md](character-catalog.md), and [catalog-groups.md](catalog-groups.md).
 
@@ -16,13 +18,13 @@ Character deletion is proxied on the existing character metadata route as `DELET
 
 Character Markdown content is proxied one-to-one at `/api/campaigns/{campaignId}/characters/{characterId}/content` for `GET`, `PUT`, and `DELETE`, with the existing campaign upstream/response hooks and verified `X-Subject`. It is a separate full Markdown page from short character `description`; its updates share the character sheet's `contentRevision`.
 
-View deletion is proxied one-to-one as `DELETE /api/campaigns/{campaignId}/views/{viewId}`. The required `expectedRevision` query is forwarded unchanged with the verified subject; campaign-service performs the administrator check and returns `204`, `409 view_in_use`/revision conflict, or an explicit `503` for an unknown or partial cleanup outcome.
+View definitions are proxied under `/api/campaigns/{campaignId}/system/views`, including metadata, content, and sources routes. View deletion is available as `DELETE /api/campaigns/{campaignId}/system/views/{viewId}`. The required `expectedRevision` query is forwarded unchanged with the verified subject; campaign-service performs the administrator check and returns `204`, `409 view_in_use`/revision conflict, or an explicit `503` for an unknown or partial cleanup outcome. Presentation configuration and resolve routes remain under `/presentation`.
 
 Full group configuration reads and PUTs are administrator-only in campaign-service; Gateway applies no group-specific access hook or parameter injection. PUT replaces the full configuration by Mongo CAS; groups omitted from the submitted configuration are removed while submitted groups, definitions, and instances are preserved. Item and skill scopes have separate group configuration and revisions.
 
 Virtual-field inputs use ordinary `bindings` only; the separate parent-field properties are not part of the service contract. Existing template/custom virtual-field and override proxy routes pass their request bodies through without rewrites.
 
-Formula deletion is proxied on the existing `/api/campaigns/{campaignId}/formulas/{formulaId}` resource path with `DELETE`; Gateway forwards the required `expectedRevision` query and verified subject unchanged. Campaign-service enforces admin access and rejects deletion with `409 formula_in_use` while template or custom virtual fields still reference the formula.
+Formula definitions are proxied under `/api/campaigns/{campaignId}/system/formulas`, including metadata and content routes. Formula deletion is available on `/api/campaigns/{campaignId}/system/formulas/{formulaId}` with `DELETE`; Gateway forwards the required `expectedRevision` query and verified subject unchanged. Campaign-service enforces admin access and rejects deletion with `409 formula_in_use` while template or custom virtual fields still reference the formula.
 
 ## Authentication and identity
 
@@ -30,7 +32,7 @@ Protected campaign routes require the Gateway's existing Bearer authentication t
 
 ## Request and response forwarding
 
-Campaign routes do not configure query/body rewrites or body skipping. Request query parameters and bodies are forwarded as provided by the Gateway proxy mechanism. This includes endpoint-specific inputs such as `expectedRevision` query values and `characterId` on `GET .../views/{viewId}/sources`; creation `requestId` is a JSON body field, distinct from the tracing `X-Request-ID` header.
+Campaign routes do not configure query/body rewrites or body skipping. Request query parameters and bodies are forwarded as provided by the Gateway proxy mechanism. This includes endpoint-specific inputs such as `expectedRevision` query values and `characterId` on `GET .../system/views/{viewId}/sources`; creation `requestId` is a JSON body field, distinct from the tracing `X-Request-ID` header.
 
 The campaign response hook uses the PyApiGate response builder's `passthrough` contract. It delegates upstream status and response headers—including `Location` and `application/problem+json` content type—to that standard response handling. JSON response semantics are preserved; byte-for-byte JSON serialization equality is not promised. No campaign DTO wrapping is applied.
 

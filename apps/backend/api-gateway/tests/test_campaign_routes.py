@@ -144,11 +144,11 @@ class CampaignRouteTests(unittest.TestCase):
         config = yaml.safe_load((GATEWAY / "configs" / "routes.yaml").read_text())
         routes = {route["path"]: route for route in config["routes"] if isinstance(route, dict)}
         expected = {
-            "/api/campaigns/{campaignId}/template",
-            "/api/campaigns/{campaignId}/template/content",
-            "/api/campaigns/{campaignId}/template/virtual-fields",
+            "/api/campaigns/{campaignId}/system/template",
+            "/api/campaigns/{campaignId}/system/template/content",
+            "/api/campaigns/{campaignId}/system/template/virtual-fields",
         }
-        singleton = {path: route for path, route in routes.items() if "/template" in path}
+        singleton = {path: route for path, route in routes.items() if "/system/template" in path}
         self.assertEqual(expected, set(singleton))
         for path, route in singleton.items():
             self.assertEqual(["GET", "PUT"], route["methods"])
@@ -158,6 +158,9 @@ class CampaignRouteTests(unittest.TestCase):
             self.assertEqual("campaign_response", route["response_handler"])
             self.assertEqual("required", route["auth"])
         self.assertNotIn("/api/campaigns/{campaignId}/templates", routes)
+        self.assertNotIn("/api/campaigns/{campaignId}/template", routes)
+        self.assertNotIn("/api/campaigns/{campaignId}/template/content", routes)
+        self.assertNotIn("/api/campaigns/{campaignId}/template/virtual-fields", routes)
         self.assertFalse(any(re.search(r"/templates/\{[^}]+\}", path) for path in routes))
 
     def test_item_and_skill_catalog_routes_are_separate_exact_subject_scoped_proxies(self):

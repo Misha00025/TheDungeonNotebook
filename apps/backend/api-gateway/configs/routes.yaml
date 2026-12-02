@@ -154,10 +154,10 @@ routes:
     auth: required
     methods: [GET]
 
-  - path: /api/campaigns/{campaignId}/template/virtual-fields
+  - path: /api/campaigns/{campaignId}/system/template/virtual-fields
     proxy:
       service: campaign
-      path: /api/campaigns/{campaignId}/template/virtual-fields
+      path: /api/campaigns/{campaignId}/system/template/virtual-fields
       headers:
         X-Subject: "{state.x_subject}"
     pre_request_handler: campaign_upstream
@@ -165,10 +165,10 @@ routes:
     auth: required
     methods: [GET, PUT]
 
-  - path: /api/campaigns/{campaignId}/template/content
+  - path: /api/campaigns/{campaignId}/system/template/content
     proxy:
       service: campaign
-      path: /api/campaigns/{campaignId}/template/content
+      path: /api/campaigns/{campaignId}/system/template/content
       headers:
         X-Subject: "{state.x_subject}"
     pre_request_handler: campaign_upstream
@@ -176,10 +176,10 @@ routes:
     auth: required
     methods: [GET, PUT]
 
-  - path: /api/campaigns/{campaignId}/template
+  - path: /api/campaigns/{campaignId}/system/template
     proxy:
       service: campaign
-      path: /api/campaigns/{campaignId}/template
+      path: /api/campaigns/{campaignId}/system/template
       headers:
         X-Subject: "{state.x_subject}"
     pre_request_handler: campaign_upstream
@@ -693,10 +693,10 @@ routes:
     auth: required
     methods: [PUT]
 
-  - path: /api/campaigns/{campaignId}/formulas/{formulaId}/content
+  - path: /api/campaigns/{campaignId}/system/formulas/{formulaId}/content
     proxy:
       service: campaign
-      path: /api/campaigns/{campaignId}/formulas/{formulaId}/content
+      path: /api/campaigns/{campaignId}/system/formulas/{formulaId}/content
       headers:
         X-Subject: "{state.x_subject}"
     pre_request_handler: campaign_upstream
@@ -704,10 +704,10 @@ routes:
     auth: required
     methods: [GET, PUT]
 
-  - path: /api/campaigns/{campaignId}/formulas/{formulaId}
+  - path: /api/campaigns/{campaignId}/system/formulas/{formulaId}
     proxy:
       service: campaign
-      path: /api/campaigns/{campaignId}/formulas/{formulaId}
+      path: /api/campaigns/{campaignId}/system/formulas/{formulaId}
       headers:
         X-Subject: "{state.x_subject}"
     pre_request_handler: campaign_upstream
@@ -715,10 +715,10 @@ routes:
     auth: required
     methods: [GET, PUT, DELETE]
 
-  - path: /api/campaigns/{campaignId}/formulas
+  - path: /api/campaigns/{campaignId}/system/formulas
     proxy:
       service: campaign
-      path: /api/campaigns/{campaignId}/formulas
+      path: /api/campaigns/{campaignId}/system/formulas
       headers:
         X-Subject: "{state.x_subject}"
     pre_request_handler: campaign_upstream
@@ -726,10 +726,10 @@ routes:
     auth: required
     methods: [GET, POST]
 
-  - path: /api/campaigns/{campaignId}/views/{viewId}/sources
+  - path: /api/campaigns/{campaignId}/system/views/{viewId}/sources
     proxy:
       service: campaign
-      path: /api/campaigns/{campaignId}/views/{viewId}/sources
+      path: /api/campaigns/{campaignId}/system/views/{viewId}/sources
       headers:
         X-Subject: "{state.x_subject}"
     pre_request_handler: campaign_upstream
@@ -737,10 +737,10 @@ routes:
     auth: required
     methods: [GET]
 
-  - path: /api/campaigns/{campaignId}/views/{viewId}/content
+  - path: /api/campaigns/{campaignId}/system/views/{viewId}/content
     proxy:
       service: campaign
-      path: /api/campaigns/{campaignId}/views/{viewId}/content
+      path: /api/campaigns/{campaignId}/system/views/{viewId}/content
       headers:
         X-Subject: "{state.x_subject}"
     pre_request_handler: campaign_upstream
@@ -748,10 +748,10 @@ routes:
     auth: required
     methods: [GET, PUT]
 
-  - path: /api/campaigns/{campaignId}/views/{viewId}
+  - path: /api/campaigns/{campaignId}/system/views/{viewId}
     proxy:
       service: campaign
-      path: /api/campaigns/{campaignId}/views/{viewId}
+      path: /api/campaigns/{campaignId}/system/views/{viewId}
       headers:
         X-Subject: "{state.x_subject}"
     pre_request_handler: campaign_upstream
@@ -759,10 +759,10 @@ routes:
     auth: required
     methods: [GET, PUT, DELETE]
 
-  - path: /api/campaigns/{campaignId}/views
+  - path: /api/campaigns/{campaignId}/system/views
     proxy:
       service: campaign
-      path: /api/campaigns/{campaignId}/views
+      path: /api/campaigns/{campaignId}/system/views
       headers:
         X-Subject: "{state.x_subject}"
     pre_request_handler: campaign_upstream

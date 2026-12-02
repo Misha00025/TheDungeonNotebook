@@ -5,7 +5,7 @@ using Tdn.Campaigns.Computation;
 namespace Tdn.Campaigns.Http;
 
 [ApiController]
-[Route("api/campaigns/{campaignId:int}/formulas")]
+[Route("api/campaigns/{campaignId:int}/system/formulas")]
 public sealed class FormulasController(FormulaService formulas) : ControllerBase
 {
     [HttpGet]
@@ -16,7 +16,7 @@ public sealed class FormulasController(FormulaService formulas) : ControllerBase
     public async Task<IActionResult> Create(int campaignId, [FromBody] FormulaCreateRequest request, CancellationToken cancellationToken)
     {
         var result = await formulas.CreateAsync(ReadSubject(), campaignId, request, cancellationToken);
-        return Created($"/api/campaigns/{campaignId}/formulas/{result.Id}", result);
+        return Created($"/api/campaigns/{campaignId}/system/formulas/{result.Id}", result);
     }
 
     [HttpGet("{formulaId:guid}")]

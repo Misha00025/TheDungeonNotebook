@@ -8,13 +8,13 @@ The campaign service now exposes one canonical template per campaign. This is th
 | --- | --- |
 | Template catalog `GET /api/campaigns/{campaignId}/templates` | Removed; a campaign has one template |
 | Template create `POST /api/campaigns/{campaignId}/templates` | Removed; template metadata is created with the campaign |
-| Template metadata/content/virtual fields selected by `templateId` | `GET`/`PUT /api/campaigns/{campaignId}/template`, `/template/content`, and `/template/virtual-fields` have no template selector |
+| Template metadata/content/virtual fields selected by `templateId` | `GET`/`PUT /api/campaigns/{campaignId}/system/template`, `/system/template/content`, and `/system/template/virtual-fields` have no template selector |
 | Character creation body selected `templateId` | Character creation takes `requestId`, `name`, and optional `importance`; it uses the campaign's canonical template |
 | Character metadata returned `templateId` | Character metadata has no template selector |
 | Widget source `{templateId,kind,fieldId}` | Widget source is `{kind,fieldId}` |
 | Source outside the selected template could report `not_in_context` | View source validation and projection use only active fields in the campaign's canonical template; invalid definitions return `400 invalid_source`, and removed fields project as `unknown_reference` |
 
-There are no compatibility aliases, redirects, or fallback routes for plural template paths or template GUIDs.
+There are no compatibility aliases, redirects, or fallback routes for the former `/template` paths, plural template paths, or template GUIDs.
 
 ## Examples
 
@@ -32,7 +32,7 @@ The campaign's SQL template row is created together with the campaign and first 
 
 Internally, content uses one document in `campaignTemplates` per campaign; no Mongo resource ID is part of the public contract.
 
-The first `PUT /api/campaigns/7/template/content` or `PUT /api/campaigns/7/template/virtual-fields` uses `expectedRevision: 0` and creates shared content revision `1`. These endpoints share one CAS revision. Later stale writes return `409 content_revision_conflict`. Template metadata rename uses its independent SQL `metadataRevision` starting at `1`.
+The first `PUT /api/campaigns/7/system/template/content` or `PUT /api/campaigns/7/system/template/virtual-fields` uses `expectedRevision: 0` and creates shared content revision `1`. These endpoints share one CAS revision. Later stale writes return `409 content_revision_conflict`. Template metadata rename uses its independent SQL `metadataRevision` starting at `1`.
 
 Character creation no longer names a template:
 

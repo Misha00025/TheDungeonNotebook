@@ -31,7 +31,7 @@ The PAT route policy is in [`pat_policy.py`](pat_policy.py). Its allowed operati
 | `system.update` | Template, view, formula, and system-rule updates |
 | `system.delete` | View, formula, and system-rule deletion |
 
-`GET /api/campaigns` is discovery and requires any valid, non-empty PAT grant set. For a campaign-scoped PAT, the Gateway validates the response and returns only the matching campaign. Other campaign-root operations, catalog definitions, member/assignment and permission endpoints, users, `whoami`, presentation routes, and template/view/formula routes not listed above are not PAT-enabled. `GET /views/{viewId}/sources` requires both `system.read` and `characters.read`. System rules use the explicit `/api/campaigns/{campaignId}/system/materials/rules` route family; no general `/system` or presentation permission is granted. Full-replacement updates retain their existing service semantics.
+`GET /api/campaigns` is discovery and requires any valid, non-empty PAT grant set. For a campaign-scoped PAT, the Gateway validates the response and returns only the matching campaign. Other campaign-root operations, catalog definitions, member/assignment and permission endpoints, users, `whoami`, presentation routes, and system definition routes not listed above are not PAT-enabled. `GET /api/campaigns/{campaignId}/system/views/{viewId}/sources` requires both `system.read` and `characters.read`. System definitions and rules use explicit routes below `/api/campaigns/{campaignId}/system`; no general `/system` or presentation permission is granted. Full-replacement updates retain their existing service semantics.
 
 PATs can be selected and managed through the Account API exposed by the BFF. This does not imply PAT support in the Web UI.
 
@@ -45,7 +45,7 @@ Character Markdown content uses explicit `GET`, `PUT`, and `DELETE` methods on `
 
 Campaign deletion uses `DELETE /api/campaigns/{campaignId}?expectedRevision={revision}` on the existing campaign route. Gateway forwards the verified subject and revision unchanged; campaign-service enforces campaign-admin access and removes campaign-owned SQL, MongoDB, and world-content data.
 
-The template proxy exposes only GET/PUT on `/api/campaigns/{campaignId}/template`, `/template/content`, and `/template/virtual-fields`. Plural template catalog/create routes and template-GUID routes are not active. Gateway/BFF transport and verified `X-Subject` forwarding are unchanged; see the [singleton-template Web handoff](../campaign-service/docs/singleton-template-web.md) for client contract changes.
+The template proxy exposes only GET/PUT on `/api/campaigns/{campaignId}/system/template`, `/system/template/content`, and `/system/template/virtual-fields`. The former `/template` paths are not active; plural template catalog/create routes and template-GUID routes are also not active. Gateway/BFF transport and verified `X-Subject` forwarding are unchanged; see the [singleton-template Web handoff](../campaign-service/docs/singleton-template-web.md) for client contract changes.
 
 Separate item and skill routes use `/api/campaigns/{campaignId}/catalog/items` and `/catalog/skills`, including each scope's attribute-schema and group routes. Attribute schemas are replaced through full PUT with `expectedRevision`; definitions omitted from the replacement are deleted. Catalog definitions can also be deleted on their existing resource routes with `DELETE .../{entryId}?expectedRevision={revision}`; the verified subject and query pass through unchanged and campaign-service enforces admin access. See the campaign-service [catalog contract](../campaign-service/docs/catalog.md).
 
@@ -59,8 +59,8 @@ Item and skill groups use separate route families under `/api/campaigns/{campaig
 
 Virtual-field requests use ordinary `bindings` only; separate parent-field properties are not part of the service contract. Existing template/custom virtual-field and override routes pass bodies through without rewrites.
 
-View deletion is available at `DELETE /api/campaigns/{campaignId}/views/{viewId}?expectedRevision={revision}`. The verified subject and revision query are forwarded unchanged; the service enforces administrator access and can reject Views still selected by presentation defaults.
+View definitions are proxied under `/api/campaigns/{campaignId}/system/views`, including metadata, content, and sources. Deletion is available at `DELETE /api/campaigns/{campaignId}/system/views/{viewId}?expectedRevision={revision}`. The verified subject and revision query are forwarded unchanged; the service enforces administrator access and can reject Views still selected by presentation defaults. `/presentation` and `/presentation/resolve` remain unchanged.
 
-Formula deletion uses `DELETE /api/campaigns/{campaignId}/formulas/{formulaId}?expectedRevision={revision}` on the existing formula route. Gateway forwards the verified subject and query unchanged; the service requires admin access and rejects deletion while virtual-field references remain.
+Formula definitions are proxied under `/api/campaigns/{campaignId}/system/formulas`, including metadata and content routes. Formula deletion uses `DELETE /api/campaigns/{campaignId}/system/formulas/{formulaId}?expectedRevision={revision}`. Gateway forwards the verified subject and query unchanged; the service requires admin access and rejects deletion while virtual-field references remain.
 
 **Внимание:** root-команда `make test` очищает тестовые данные баз данных перед запуском интеграционных тестов.
