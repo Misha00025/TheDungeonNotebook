@@ -17,8 +17,8 @@ const virtual = (id: string, key: string, title = key): VirtualField => ({ id, k
 const content = (revision = 11, baseFields: BaseField[] = [base('base-a', 'a', 'Alpha'), base('base-b', 'b', 'Beta')], virtualFields: VirtualField[] = [virtual('virtual-a', 'v', 'Virtual')], description = 'passive\ndescription'): TemplateContentEnvelope => ({ campaignId: 4, contentRevision: revision, data: { description, baseFields, virtualFields } });
 let serverContent: TemplateContentEnvelope;
 
-const RouteChange: React.FC = () => { const navigate = useNavigate(); return <button type="button" onClick={() => navigate('/5/gm/templates')}>Другую кампанию</button>; };
-const tree = (path = '/4/gm/templates') => <MemoryRouter initialEntries={[path]}><RouteChange /><Routes><Route path=":groupId/gm/templates" element={<Templates />} /></Routes></MemoryRouter>;
+const RouteChange: React.FC = () => { const navigate = useNavigate(); return <button type="button" onClick={() => navigate('/5/gm/system/templates')}>Другую кампанию</button>; };
+const tree = (path = '/4/gm/system/templates') => <MemoryRouter initialEntries={[path]}><RouteChange /><Routes><Route path=":groupId/gm/system/templates" element={<Templates />} /></Routes></MemoryRouter>;
 const renderTemplates = (path?: string) => render(tree(path));
 const baseRow = (label: string) => screen.getByRole('row', { name: `Базовое поле ${label}` });
 const virtualRow = (label: string) => screen.getByRole('row', { name: `Виртуальное поле ${label}` });

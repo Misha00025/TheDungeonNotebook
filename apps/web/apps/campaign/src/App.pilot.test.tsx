@@ -135,7 +135,7 @@ describe('campaign SDK pilot', () => {
       if (url === '/api/campaigns/12') return response(campaign);
       if (url === '/api/campaigns/12/permissions') return response({ canRead: true, canWrite: true, canManageAccess: true });
       if (url === '/api/campaigns/12/characters') return response([playerCharacters[0]]);
-      if (url === '/api/campaigns/12/formulas' || url === '/api/campaigns/12/views') return response([]);
+      if (url === '/api/campaigns/12/system/formulas' || url === '/api/campaigns/12/system/views') return response([]);
       if (url.endsWith(`${playerCharacters[0].id}/permissions`)) return response({ canRead: true, canWrite: true, canManageAccess: false });
       if (url.endsWith(`/characters/${playerCharacters[0].id}/sheet`)) return response({ contentRevision: 1, templateContentRevision: 1, description: 'Pilot description', baseFields: [] });
       if (url.endsWith(`/characters/${playerCharacters[0].id}/assignments`)) return response([]);

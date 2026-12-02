@@ -55,7 +55,9 @@ const CampaignShell: React.FC = () => {
   if (permission.error && !permission.data) return <ApiError error={permission.error} onRetry={permission.reload} />;
   if (!permission.data) return <Notification kind="error" eventKey={permission.error}>Права кампании недоступны.</Notification>;
   const keepWorldReaderOpen = location.pathname.includes(`/${id}/gm/world`);
-  if (mode === 'gm' && !keepWorldReaderOpen && !permission.loading && !permission.error && !permission.data.canWrite) return <Navigate to={path(`/${id}/player/characters`)} replace />;
+  const systemRulesPath = path(`/${id}/gm/system/rules`);
+  const keepSystemRulesReaderOpen = location.pathname === systemRulesPath || location.pathname.startsWith(`${systemRulesPath}/`);
+  if (mode === 'gm' && !keepWorldReaderOpen && !keepSystemRulesReaderOpen && !permission.loading && !permission.error && !permission.data.canWrite) return <Navigate to={path(`/${id}/player/characters`)} replace />;
   const effective = permission.data;
   const canEnterGm = effective.canWrite;
   const targetMode = (next: 'gm' | 'player') => path(`/${id}/${next === 'gm' ? 'gm/overview' : 'player/characters'}`);
@@ -89,17 +91,18 @@ const CampaignShell: React.FC = () => {
     catch (error) { if (mounted.current && sequence.current === current && route.current === pathname) setSwitchError(error); }
     finally { if (mounted.current && sequence.current === current) { busy.current = false; setSwitchBusy(false); } }
   };
-  const nav: [string, string][] = mode === 'gm' ? [['Обзор', 'gm/overview'], ['Мир', 'gm/world'], ['Каталог', 'gm/catalog'], ['Лист персонажа', 'gm/character-sheet'], ['Управление', 'gm/settings']] : [['Мой персонаж', 'player/characters'], ['Мир', 'player/world'], ['Каталог', 'player/catalog']];
+  const nav: [string, string][] = mode === 'gm' ? [['Обзор', 'gm/overview'], ['Мир', 'gm/world'], ['Каталог', 'gm/catalog'], ['Система', 'gm/system'], ['Управление', 'gm/settings']] : [['Мой персонаж', 'player/characters'], ['Мир', 'player/world'], ['Каталог', 'player/catalog'], ['Система', 'player/system']];
   const sectionIcons: Record<string, NavigationIconName> = {
     'gm/overview': 'home',
     'gm/world/characters': 'people',
-    'gm/character-sheet': 'document',
+    'gm/system': 'document',
     'gm/catalog': 'document',
     'gm/world': 'document',
     'gm/settings': 'settings',
     'player/characters': 'people',
     'player/catalog': 'document',
     'player/world': 'document',
+    'player/system': 'document',
   };
   const campaignNavigation: BottomNavigationItem[] = nav.map(([label, route]) => {
     const to = path(`/${id}/${route}`);

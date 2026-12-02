@@ -14,7 +14,7 @@ vi.mock('./Shell', () => ({ useCampaignWorkspace: () => ({ campaign: { id: state
 const first = { id: 'formula-a', key: 'key-a', campaignId: 4, name: 'Original', metadataRevision: 3 };
 const second = { id: 'formula-b', key: 'key-b', campaignId: 4, name: 'Second', metadataRevision: 8 };
 const content = (id = first.id, revision: number | LosslessNumber = 1, expression = 'x + 1', parameters = ['x']) => ({ campaignId: 4, resourceId: id, contentRevision: revision, data: { expression, parameters } });
-const formulasTree = () => <MemoryRouter initialEntries={['/4/gm/formulas']}><Routes><Route path=":groupId/gm/formulas" element={<Formulas />} /></Routes></MemoryRouter>;
+const formulasTree = () => <MemoryRouter initialEntries={['/4/gm/system/formulas']}><Routes><Route path=":groupId/gm/system/formulas" element={<Formulas />} /></Routes></MemoryRouter>;
 const renderFormulas = () => render(formulasTree());
 const save = () => fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
 const openCreate = async () => {

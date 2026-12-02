@@ -83,12 +83,12 @@ describe('campaign typed client', () => {
     await api.getTemplateVirtualFields(7);
     await api.putTemplateVirtualFields(7, { expectedRevision: 1, virtualFields: [] });
     expect(calls.map(([url]) => url)).toEqual([
-      '/api/campaigns/7/template',
-      '/api/campaigns/7/template',
-      '/api/campaigns/7/template/content',
-      '/api/campaigns/7/template/content',
-      '/api/campaigns/7/template/virtual-fields',
-      '/api/campaigns/7/template/virtual-fields'
+      '/api/campaigns/7/system/template',
+      '/api/campaigns/7/system/template',
+      '/api/campaigns/7/system/template/content',
+      '/api/campaigns/7/system/template/content',
+      '/api/campaigns/7/system/template/virtual-fields',
+      '/api/campaigns/7/system/template/virtual-fields'
     ]);
     expect(JSON.parse(calls[1][1]?.body as string)).toEqual({ name: 'Renamed', expectedRevision: 1 });
     expect(JSON.parse(calls[3][1]?.body as string)).toEqual({ expectedRevision: 0, description: '', baseFields: [] });

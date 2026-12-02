@@ -1,7 +1,7 @@
 import { makeAuthenticatedRequest } from '@tdn/shared';
 import type { AuthenticatedRequest } from '@tdn/shared';
 import { parseJson, stringifyJson } from './json';
-import type { Assignment, BaseFieldInput, Campaign, CharacterContentEnvelope, CharacterMetadata, CharacterSheetEnvelope, ComputedSheet, ContentRevisionDto, DefinitionCreate, DefinitionMetadata, FormulaContent, FormulaContentEnvelope, FormulaMetadata, Importance, JsonValue, Member, OverridesEnvelope, Permissions, PlayerCharacterScreen, PlayerCharactersResponse, PresentationEnvelope, ResolvedPresentation, TemplateContentEnvelope, TemplateMetadata, User, ViewContentEnvelope, ViewMetadata, ViewNode, ViewSourcesResponse, VirtualFieldInput, VirtualFieldsEnvelope, WorldKind, WorldMaterial, WorldMaterialBody, WorldMaterialBodyUpdateRequest, WorldMaterialCreateRequest, WorldMaterialCreateResult, WorldMaterialSecret, WorldMaterialSecretUpdateRequest, WorldMaterialUpdateRequest } from './types';
+import type { Assignment, BaseFieldInput, Campaign, CharacterContentEnvelope, CharacterMetadata, CharacterSheetEnvelope, ComputedSheet, ContentRevisionDto, DefinitionCreate, DefinitionMetadata, FormulaContent, FormulaContentEnvelope, FormulaMetadata, Importance, JsonValue, MaterialKind, Member, OverridesEnvelope, Permissions, PlayerCharacterScreen, PlayerCharactersResponse, PresentationEnvelope, ResolvedPresentation, TemplateContentEnvelope, TemplateMetadata, User, ViewContentEnvelope, ViewMetadata, ViewNode, ViewSourcesResponse, VirtualFieldInput, VirtualFieldsEnvelope, WorldKind, WorldMaterial, WorldMaterialBody, WorldMaterialBodyUpdateRequest, WorldMaterialCreateRequest, WorldMaterialCreateResult, WorldMaterialSecret, WorldMaterialSecretUpdateRequest, WorldMaterialUpdateRequest } from './types';
 import type { CatalogAttributeSchemaEnvelope, CatalogContentEnvelope, CatalogCreateRequest, CatalogCreateResult, CatalogCreateResultDto, CatalogGroupConfigurationEnvelope, CatalogGroupEntriesDto, CatalogGroupInput, CatalogGroupsEnvelope, CatalogKind, CatalogMetadata, CatalogMetadataDto, CharacterCatalogAddRequest, CharacterCatalogAddResponse, CharacterCatalogAdditionDto, CharacterCatalogAttributesUpdateRequest, CharacterCatalogCreateRequest, CharacterCatalogEntryDto, CharacterCatalogEntryEnvelope, CharacterCatalogQuantityUpdateRequest } from './catalogTypes';
 
 export interface Problem { code: string; title: string; detail: string; errors?: Record<string, string[]>; resourceId?: string; requestId?: string }
@@ -79,10 +79,15 @@ export function createCampaignApi(request: AuthenticatedRequest) {
     return parsed as T;
   }
   const c = (id: number) => `/${enc(id)}`;
-  const template = (id: number) => `${c(id)}/template`;
+  const system = (id: number) => `${c(id)}/system`;
+  const template = (id: number) => `${system(id)}/template`;
   const characters = (id: number) => `${c(id)}/characters`;
-  const formulas = (id: number) => `${c(id)}/formulas`;
-  const views = (id: number) => `${c(id)}/views`;
+  const formulas = (id: number) => `${system(id)}/formulas`;
+  const views = (id: number) => `${system(id)}/views`;
+  const materialCollection = (id: number, kind: MaterialKind) => kind === 'rules'
+    ? `${system(id)}/materials/rules`
+    : `${c(id)}/world/${kind}`;
+  const materialPath = (id: number, kind: MaterialKind, materialId: Id) => `${materialCollection(id, kind)}/${enc(materialId)}`;
   const catalog = (id: number, kind: CatalogKind) => `${c(id)}/catalog/${kind === 'Item' ? 'items' : 'skills'}`;
   const characterEntries = (id: number, characterId: Id, kind: CatalogKind) => `${characters(id)}/${enc(characterId)}/${kind === 'Item' ? 'items' : 'skills'}`;
   const enrichMetadata = (metadata: CatalogMetadataDto, kind: CatalogKind): CatalogMetadata => ({ ...metadata, kind });
@@ -98,6 +103,16 @@ export function createCampaignApi(request: AuthenticatedRequest) {
   const put = <T>(path: string, body: unknown) => send<T>(path, 'PUT', body);
   const create = <T>(path: string, body: unknown) => send<T>(path, 'POST', body);
   const revQuery = (expectedRevision: RevisionPayload['expectedRevision']) => ({ expectedRevision: String(expectedRevision) });
+  const listMaterials = (id: number, kind: MaterialKind, search?: string) => send<WorldMaterial[]>(materialCollection(id, kind), 'GET', undefined, search === undefined ? undefined : { search });
+  const getMaterial = (id: number, kind: MaterialKind, materialId: Id) => send<WorldMaterial>(materialPath(id, kind, materialId));
+  const getMaterialBody = (id: number, kind: MaterialKind, materialId: Id) => send<WorldMaterialBody>(`${materialPath(id, kind, materialId)}/body`);
+  const getMaterialSecrets = (id: number, kind: MaterialKind, materialId: Id) => send<WorldMaterialSecret>(`${materialPath(id, kind, materialId)}/secrets`);
+  const createMaterial = (id: number, kind: MaterialKind, body: WorldMaterialCreateRequest) => create<WorldMaterialCreateResult>(materialCollection(id, kind), body);
+  const updateMaterial = (id: number, kind: MaterialKind, materialId: Id, body: WorldMaterialUpdateRequest) => put<WorldMaterial>(materialPath(id, kind, materialId), body);
+  const updateMaterialBody = (id: number, kind: MaterialKind, materialId: Id, body: WorldMaterialBodyUpdateRequest) => put<WorldMaterialBody>(`${materialPath(id, kind, materialId)}/body`, body);
+  const updateMaterialSecrets = (id: number, kind: MaterialKind, materialId: Id, body: WorldMaterialSecretUpdateRequest) => put<WorldMaterialBody>(`${materialPath(id, kind, materialId)}/secrets`, body);
+  const deleteMaterial = (id: number, kind: MaterialKind, materialId: Id, expectedRevision: RevisionPayload['expectedRevision']) => send<void>(materialPath(id, kind, materialId), 'DELETE', undefined, revQuery(expectedRevision));
+  const deleteMaterialSecrets = (id: number, kind: MaterialKind, materialId: Id, expectedVersion: string) => send<void>(`${materialPath(id, kind, materialId)}/secrets`, 'DELETE', undefined, { expectedVersion });
   return {
     listCampaigns: () => send<Campaign[]>(''),
     getCampaign: (id: number) => send<Campaign>(c(id)),
@@ -190,16 +205,26 @@ export function createCampaignApi(request: AuthenticatedRequest) {
       const result = await send<CatalogGroupEntriesDto>(`${catalog(id, kind)}/groups/${enc(groupId)}/entries`);
       return { ...result, entries: result.entries.map(entry => enrichMetadata(entry, kind)) };
     },
-    listWorldMaterials: (id: number, kind: WorldKind, search?: string) => send<WorldMaterial[]>(`${c(id)}/world/${kind}`, 'GET', undefined, search === undefined ? undefined : { search }),
-    getWorldMaterial: (id: number, kind: WorldKind, materialId: Id) => send<WorldMaterial>(`${c(id)}/world/${kind}/${enc(materialId)}`),
-    getWorldBody: (id: number, kind: WorldKind, materialId: Id) => send<WorldMaterialBody>(`${c(id)}/world/${kind}/${enc(materialId)}/body`),
-    getWorldSecrets: (id: number, kind: WorldKind, materialId: Id) => send<WorldMaterialSecret>(`${c(id)}/world/${kind}/${enc(materialId)}/secrets`),
-    createWorldMaterial: (id: number, kind: WorldKind, body: WorldMaterialCreateRequest) => create<WorldMaterialCreateResult>(`${c(id)}/world/${kind}`, body),
-    updateWorldMaterial: (id: number, kind: WorldKind, materialId: Id, body: WorldMaterialUpdateRequest) => put<WorldMaterial>(`${c(id)}/world/${kind}/${enc(materialId)}`, body),
-    updateWorldBody: (id: number, kind: WorldKind, materialId: Id, body: WorldMaterialBodyUpdateRequest) => put<WorldMaterialBody>(`${c(id)}/world/${kind}/${enc(materialId)}/body`, body),
-    updateWorldSecrets: (id: number, kind: WorldKind, materialId: Id, body: WorldMaterialSecretUpdateRequest) => put<WorldMaterialBody>(`${c(id)}/world/${kind}/${enc(materialId)}/secrets`, body),
-    deleteWorldMaterial: (id: number, kind: WorldKind, materialId: Id, expectedRevision: RevisionPayload['expectedRevision']) => send<void>(`${c(id)}/world/${kind}/${enc(materialId)}`, 'DELETE', undefined, revQuery(expectedRevision)),
-    deleteWorldSecrets: (id: number, kind: WorldKind, materialId: Id, expectedVersion: string) => send<void>(`${c(id)}/world/${kind}/${enc(materialId)}/secrets`, 'DELETE', undefined, { expectedVersion }),
+    listMaterials,
+    getMaterial,
+    getMaterialBody,
+    getMaterialSecrets,
+    createMaterial,
+    updateMaterial,
+    updateMaterialBody,
+    updateMaterialSecrets,
+    deleteMaterial,
+    deleteMaterialSecrets,
+    listWorldMaterials: (id: number, kind: WorldKind, search?: string) => listMaterials(id, kind, search),
+    getWorldMaterial: (id: number, kind: WorldKind, materialId: Id) => getMaterial(id, kind, materialId),
+    getWorldBody: (id: number, kind: WorldKind, materialId: Id) => getMaterialBody(id, kind, materialId),
+    getWorldSecrets: (id: number, kind: WorldKind, materialId: Id) => getMaterialSecrets(id, kind, materialId),
+    createWorldMaterial: (id: number, kind: WorldKind, body: WorldMaterialCreateRequest) => createMaterial(id, kind, body),
+    updateWorldMaterial: (id: number, kind: WorldKind, materialId: Id, body: WorldMaterialUpdateRequest) => updateMaterial(id, kind, materialId, body),
+    updateWorldBody: (id: number, kind: WorldKind, materialId: Id, body: WorldMaterialBodyUpdateRequest) => updateMaterialBody(id, kind, materialId, body),
+    updateWorldSecrets: (id: number, kind: WorldKind, materialId: Id, body: WorldMaterialSecretUpdateRequest) => updateMaterialSecrets(id, kind, materialId, body),
+    deleteWorldMaterial: (id: number, kind: WorldKind, materialId: Id, expectedRevision: RevisionPayload['expectedRevision']) => deleteMaterial(id, kind, materialId, expectedRevision),
+    deleteWorldSecrets: (id: number, kind: WorldKind, materialId: Id, expectedVersion: string) => deleteMaterialSecrets(id, kind, materialId, expectedVersion),
     listCharacterEntries: async (id: number, kind: CatalogKind, characterId: Id) => (await send<CharacterCatalogEntryDto[]>(characterEntries(id, characterId, kind))).map(entry => enrichCharacterEntry(entry, kind)),
     getCharacterEntry: async (id: number, kind: CatalogKind, characterId: Id, entryId: Id) => enrichCharacterEntry(await send<CharacterCatalogEntryDto>(`${characterEntries(id, characterId, kind)}/${enc(entryId)}`), kind),
     addCharacterEntry: async (id: number, kind: CatalogKind, characterId: Id, body: CharacterCatalogAddRequest) => enrichCharacterResponse(await create<{ requestId: string; entry: CharacterCatalogEntryDto }>(characterEntries(id, characterId, kind), {

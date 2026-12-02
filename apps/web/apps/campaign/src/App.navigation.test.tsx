@@ -26,25 +26,35 @@ describe('campaign navigation under the Hub route', () => {
       if (/^\/api\/campaigns\/(12|13)\/catalog\/attributes$/.test(url)) return response({ campaignId: Number(url.split('/')[3]), contentRevision: 0, data: { definitions: [] } });
       if (/^\/api\/campaigns\/\d+\/presentation$/.test(url)) return response(presentation);
       if (url.includes('/presentation/resolve?')) return response(resolved(new URL(url, 'http://localhost').searchParams.get('contextKey') ?? ''));
-      if (url.endsWith('/template')) return response({ campaignId: 12, name: 'Template', metadataRevision: 1 });
-      if (url.endsWith('/template/content')) return response({ campaignId: 12, contentRevision: 0, data: { description: '', baseFields: [], virtualFields: [] } });
-      if (/^\/api\/campaigns\/\d+\/(characters|formulas|views|members)$/.test(url)) return response([]);
+      if (url.endsWith('/system/template')) return response({ campaignId: 12, name: 'Template', metadataRevision: 1 });
+      if (url.endsWith('/system/template/content')) return response({ campaignId: 12, contentRevision: 0, data: { description: '', baseFields: [], virtualFields: [] } });
+      if (/^\/api\/campaigns\/\d+\/system\/template\/virtual-fields$/.test(url)) return response({ contentRevision: 0, virtualFields: [] });
+      if (/^\/api\/campaigns\/\d+\/(characters|members|system\/(formulas|views|materials\/rules))$/.test(url)) return response([]);
+      if (/^\/api\/campaigns\/\d+\/world\/(lore|locations|organizations)$/.test(url)) return response([]);
       throw new Error(`Unexpected request: ${url}`);
     });
     render(<MemoryRouter basename={basename || undefined} initialEntries={[initial]}><Routes><Route path="/groups/*" element={<App auth={makeAuth(request)} />} /></Routes><Pathname /></MemoryRouter>);
 
     const navigation = await screen.findByRole('navigation', { name: 'Разделы кампании' });
-    const labels = ['Обзор', 'Персонажи', 'Шаблон', 'Формулы', 'Представления', 'Каталог', 'Управление'];
-    const suffixes = ['gm/overview', 'gm/characters', 'gm/templates', 'gm/formulas', 'gm/views', 'gm/catalog', 'gm/settings'];
+    const labels = ['Обзор', 'Мир', 'Каталог', 'Система', 'Управление'];
+    const suffixes = ['gm/overview', 'gm/world', 'gm/catalog', 'gm/system', 'gm/settings'];
     for (const [index, label] of labels.entries()) expect(within(navigation).getByRole('link', { name: label })).toHaveAttribute('href', `${prefix}/12/${suffixes[index]}`);
 
     for (const [index, label] of labels.entries()) {
       fireEvent.click(within(navigation).getByRole('link', { name: label }));
       const expectedPath = suffixes[index] === 'gm/catalog'
         ? '/groups/12/gm/catalog/items'
-        : `/groups/12/${suffixes[index]}`;
+        : suffixes[index] === 'gm/world'
+          ? '/groups/12/gm/world/locations'
+          : suffixes[index] === 'gm/system'
+            ? '/groups/12/gm/system/rules'
+            : `/groups/12/${suffixes[index]}`;
       await waitFor(() => expect(screen.getByLabelText('Current pathname').textContent).toBe(expectedPath));
       expect(screen.queryByRole('heading', { name: 'Страница не найдена' })).not.toBeInTheDocument();
+      if (suffixes[index] === 'gm/system') {
+        fireEvent.click(await screen.findByRole('link', { name: 'Шаблон' }));
+        await waitFor(() => expect(screen.getByLabelText('Current pathname').textContent).toBe('/groups/12/gm/system/templates'));
+      }
       if (suffixes[index] === 'gm/catalog') {
         expect(await screen.findByRole('heading', { name: 'Каталог' })).toBeInTheDocument();
         const catalogNavigation = screen.getByRole('navigation', { name: 'Разделы каталога' });

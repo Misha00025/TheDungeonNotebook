@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import World, { WorldCharactersPage } from './World';
 
 const api = vi.hoisted(() => ({
-  listWorldMaterials: vi.fn(),
+  listMaterials: vi.fn(),
   listCharacters: vi.fn(),
   characterPermissions: vi.fn(),
   getPresentation: vi.fn(),
@@ -45,7 +45,7 @@ describe('World characters', () => {
   beforeEach(() => {
     Object.values(api).forEach(method => method.mockReset());
     state.mode = 'gm';
-    api.listWorldMaterials.mockResolvedValue([]);
+    api.listMaterials.mockResolvedValue([]);
     api.listCharacters.mockResolvedValue([
       { id: 'first', campaignId: 12, name: 'First hero', importance: 'Key', metadataRevision: 1 },
       { id: 'second', campaignId: 12, name: 'Second hero', importance: 'Key', metadataRevision: 1 },

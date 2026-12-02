@@ -4,7 +4,8 @@ export type JsonNumber = number | LosslessNumber;
 export type JsonValue = null | boolean | string | JsonNumber | JsonValue[] | { [key: string]: JsonValue };
 export type Revision = JsonNumber;
 export type WorldKind = 'locations' | 'organizations' | 'lore';
-export interface WorldMaterial { id: string; campaignId: number; kind: WorldKind; title: string; description: string; tags: string[]; isPublished: boolean; metadataRevision: Revision }
+export type MaterialKind = WorldKind | 'rules';
+export interface WorldMaterial { id: string; campaignId: number; kind: MaterialKind; title: string; description: string; tags: string[]; isPublished: boolean; metadataRevision: Revision }
 export interface WorldMaterialBody { body: string; bodyVersion: string }
 export interface WorldMaterialSecret { body: string | null; bodyVersion: string | null }
 export interface WorldMaterialCreateRequest { requestId: string; title: string; description: string; tags: string[]; body: string }

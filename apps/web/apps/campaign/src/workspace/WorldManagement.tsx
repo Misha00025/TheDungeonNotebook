@@ -4,8 +4,8 @@ import { useDirtyDraft, useWorkspace } from './Workspace';
 import { useCampaignWorkspace } from './Shell';
 import { useResource } from './hooks';
 import { CampaignApiError } from './api';
-import type { WorldKind, WorldMaterial, WorldMaterialBody, WorldMaterialCreateResult } from './types';
-import { worldMaterialLabels } from './worldMaterialLabels';
+import type { MaterialKind, WorldMaterial, WorldMaterialBody, WorldMaterialCreateResult } from './types';
+import { materialLabels } from './materialLabels';
 import { WorldErrorPanel } from './WorldErrorPanel';
 import WorldMaterialSecrets from './WorldMaterialSecrets';
 import styles from './World.module.css';
@@ -54,7 +54,7 @@ const WorldTagsDisplay: React.FC<{ tags: string[] }> = ({ tags }) => tags.length
   : null;
 export const CreateWorldMaterialPage: React.FC<{
   campaignId: number;
-  kind: WorldKind;
+  kind: MaterialKind;
   scope: string;
   canWrite: boolean;
   permissionsLoading: boolean;
@@ -87,7 +87,7 @@ export const CreateWorldMaterialPage: React.FC<{
   const [forbidden, setForbidden] = useState(false);
   const dirty = Boolean(title || description || tags.length > 0 || body || blocked || createdMaterial);
   const hasEmptyTag = tags.some(tag => tag.length === 0);
-  const clearDirty = useDirtyDraft(`world-create-${scope}-${requestId}`, dirty || busy);
+  const clearDirty = useDirtyDraft(`campaign-material-create-${scope}-${requestId}`, dirty || busy);
   const writeAllowed = canWrite && !permissionsLoading && !forbidden;
 
   useEffect(() => {
@@ -109,7 +109,7 @@ export const CreateWorldMaterialPage: React.FC<{
     setBusy(true);
     setCheckFailure(undefined);
     try {
-      const material = await api.getWorldMaterial(campaignId, kind, requestId);
+      const material = await api.getMaterial(campaignId, kind, requestId);
       if (mountedRef.current) {
         if (isPublished && !material.isPublished) {
           setCreatedMaterial(material);
@@ -118,7 +118,7 @@ export const CreateWorldMaterialPage: React.FC<{
           setFailure(undefined);
           setPublicationFailure(undefined);
           try {
-            const published = await api.updateWorldMaterial(campaignId, kind, material.id, {
+            const published = await api.updateMaterial(campaignId, kind, material.id, {
               title: material.title,
               description: material.description,
               tags: material.tags,
@@ -164,7 +164,7 @@ export const CreateWorldMaterialPage: React.FC<{
     setBusy(true);
     setCheckFailure(undefined);
     try {
-      const latest = await api.getWorldMaterial(campaignId, kind, createdMaterial.id);
+      const latest = await api.getMaterial(campaignId, kind, createdMaterial.id);
       if (!mountedRef.current) return;
       if (latest.isPublished) {
         clearDirty();
@@ -193,7 +193,7 @@ export const CreateWorldMaterialPage: React.FC<{
     setBusy(true);
     setPublicationFailure(undefined);
     try {
-      const published = await api.updateWorldMaterial(campaignId, kind, createdMaterial.id, {
+      const published = await api.updateMaterial(campaignId, kind, createdMaterial.id, {
         title: createdMaterial.title,
         description: createdMaterial.description,
         tags: createdMaterial.tags,
@@ -222,7 +222,7 @@ export const CreateWorldMaterialPage: React.FC<{
   const submit = async () => {
     if (!writeAllowed || blocked || busyRef.current) return;
     if (!title.trim()) {
-      setTitleError('Введите название материала.');
+      setTitleError(`Введите название ${materialLabels[kind].entityLabel}.`);
       return;
     }
     if (hasEmptyTag) return;
@@ -231,7 +231,7 @@ export const CreateWorldMaterialPage: React.FC<{
     setBusy(true);
     setFailure(undefined);
     try {
-      const result: WorldMaterialCreateResult = await api.createWorldMaterial(campaignId, kind, {
+      const result: WorldMaterialCreateResult = await api.createMaterial(campaignId, kind, {
         requestId,
         title,
         description,
@@ -244,7 +244,7 @@ export const CreateWorldMaterialPage: React.FC<{
           setCreatedBodyVersion(result.bodyVersion);
           setBusy(true);
           try {
-            const published = await api.updateWorldMaterial(campaignId, kind, result.material.id, {
+            const published = await api.updateMaterial(campaignId, kind, result.material.id, {
               title: result.material.title,
               description: result.material.description,
               tags: result.material.tags,
@@ -285,7 +285,7 @@ export const CreateWorldMaterialPage: React.FC<{
     }
   };
 
-  return <Panel className={styles.createPage} title={`Тип материала: ${worldMaterialLabels[kind].createLabel}`}>
+  return <Panel className={styles.createPage} title={materialLabels[kind].createTitle}>
       <>
           <div className={styles.createFields}>
             <Field label="Название" htmlFor={titleId} error={titleError || undefined}>
@@ -299,7 +299,7 @@ export const CreateWorldMaterialPage: React.FC<{
           <Field label="Открыть игрокам" htmlFor={`${bodyId}-published`}>
             <Checkbox id={`${bodyId}-published`} checked={isPublished} disabled={busy || Boolean(createdMaterial)} onChange={event => setIsPublished(event.target.checked)} />
           </Field>
-          <MarkdownEditor id={bodyId} value={body} onChange={setBody} disabled={busy || Boolean(createdMaterial)} height={400} preview="edit" textareaProps={{ 'aria-label': 'Текст материала' }} />
+          <MarkdownEditor id={bodyId} value={body} onChange={setBody} disabled={busy || Boolean(createdMaterial)} height={400} preview="edit" textareaProps={{ 'aria-label': `Текст: ${materialLabels[kind].createLabel}` }} />
         {!writeAllowed && <StatePanel kind="info">{permissionsLoading ? 'Проверяются права записи. Команды временно заблокированы.' : 'Право записи недоступно. Черновик сохранён.'}</StatePanel>}
         {blocked && <StatePanel kind="info" actions={<ActionRow><Button type="button" size="small" disabled={busy} onClick={() => void checkCreation()}>Проверить создание</Button></ActionRow>}>
           Результат создания не подтверждён. Черновик и идентификатор операции сохранены; повторное создание не выполняется.
@@ -311,7 +311,7 @@ export const CreateWorldMaterialPage: React.FC<{
             ? <Button type="button" size="small" disabled={busy} onClick={() => void checkPublication()}>Проверить публикацию</Button>
             : <Button type="button" size="small" disabled={!writeAllowed || busy} onClick={() => void publishCreated()}>Открыть игрокам</Button>}
         </ActionRow>}>
-          Создание материала подтверждено, но публикация ещё не подтверждена. Материал и текст сохранены; повторное создание не выполняется.
+          Создание {materialLabels[kind].entityLabel} подтверждено, но публикация ещё не подтверждена. Содержимое сохранено; повторное создание не выполняется.
         </StatePanel>}
         {publicationFailure && <WorldErrorPanel error={publicationFailure} />}
         <ActionRow justify="end">
@@ -324,7 +324,7 @@ export const CreateWorldMaterialPage: React.FC<{
 
 export const WorldMaterialDetail: React.FC<{
   campaignId: number;
-  kind: WorldKind;
+  kind: MaterialKind;
   mode: 'gm' | 'player';
   materialId: string;
   scope: string;
@@ -337,10 +337,10 @@ export const WorldMaterialDetail: React.FC<{
 }> = ({ campaignId, kind, mode, materialId, scope, canWrite, permissionsLoading, onBack, initialMaterial, initialBody, initialEditRequested = false }) => {
   const { api } = useWorkspace();
   const { reloadPermissions } = useCampaignWorkspace();
-  const metadata = useResource(`${scope}:material:${materialId}`, () => api.getWorldMaterial(campaignId, kind, materialId));
+  const metadata = useResource(`${scope}:material:${materialId}`, () => api.getMaterial(campaignId, kind, materialId));
   const bodyCard = metadata.data ?? initialMaterial;
   const bodyEnabled = Boolean(bodyCard && (mode === 'gm' || bodyCard.isPublished));
-  const body = useResource(`${scope}:body:${materialId}`, () => api.getWorldBody(campaignId, kind, materialId), bodyEnabled);
+  const body = useResource(`${scope}:body:${materialId}`, () => api.getMaterialBody(campaignId, kind, materialId), bodyEnabled);
   const [editing, setEditing] = useState(false);
   const [editRequested, setEditRequested] = useState(initialEditRequested);
   const [metadataDraft, setMetadataDraft] = useState<WorldMetadataDraft>();
@@ -382,7 +382,7 @@ export const WorldMaterialDetail: React.FC<{
   const metadataDirty = Boolean(item && metadataDraft && !metadataDraftMatches(metadataDraft, item));
   const bodyDirty = Boolean(bodyData && bodyDraft !== undefined && bodyDraft !== bodyData.body);
   const hasEmptyMetadataTag = Boolean(metadataDraft?.tags.some(tag => tag.length === 0));
-  const clearDirty = useDirtyDraft(`world-material-${scope}-${materialId}`, editing && (metadataDirty || bodyDirty || metadataBlocked || bodyBlocked || metadataSaving || bodySaving) || deleteBlocked || deleteBusy);
+  const clearDirty = useDirtyDraft(`campaign-material-${scope}-${kind}-${materialId}`, editing && (metadataDirty || bodyDirty || metadataBlocked || bodyBlocked || metadataSaving || bodySaving) || deleteBlocked || deleteBusy);
   const writeAllowed = mode === 'gm' && canWrite && !permissionsLoading && !forbidden;
   const unavailableToPlayer = mode === 'player' && item && !item.isPublished;
 
@@ -433,7 +433,7 @@ export const WorldMaterialDetail: React.FC<{
   const cancelEditing = () => {
     if (metadataBusyRef.current || bodyBusyRef.current) return;
     if ((metadataDirty || bodyDirty || metadataBlocked || bodyBlocked)
-      && !window.confirm('Отменить несохранённые изменения и состояние восстановления материала?')) return;
+      && !window.confirm(`Отменить несохранённые изменения и состояние восстановления ${materialLabels[kind].entityLabel}?`)) return;
     setMetadataDraft(undefined);
     setBodyDraft(undefined);
     setMetadataFailure(undefined);
@@ -451,7 +451,7 @@ export const WorldMaterialDetail: React.FC<{
   const saveMetadata = async () => {
     if (!writeAllowed || !item || !metadataDraft || !metadataDirty || metadataBlocked || hasEmptyMetadataTag || metadataBusyRef.current) return;
     if (!metadataDraft.title.trim()) {
-      setMetadataTitleError('Введите название материала.');
+      setMetadataTitleError(`Введите название ${materialLabels[kind].entityLabel}.`);
       return;
     }
     setMetadataTitleError('');
@@ -459,7 +459,7 @@ export const WorldMaterialDetail: React.FC<{
     setMetadataSaving(true);
     setMetadataFailure(undefined);
     try {
-      const saved = await api.updateWorldMaterial(campaignId, kind, materialId, {
+      const saved = await api.updateMaterial(campaignId, kind, materialId, {
         title: metadataDraft.title,
         description: metadataDraft.description,
         tags: metadataDraft.tags,
@@ -490,7 +490,7 @@ export const WorldMaterialDetail: React.FC<{
     setBodySaving(true);
     setBodyFailure(undefined);
     try {
-      const saved = await api.updateWorldBody(campaignId, kind, materialId, { body: bodyDraft, expectedVersion: bodyData.bodyVersion });
+      const saved = await api.updateMaterialBody(campaignId, kind, materialId, { body: bodyDraft, expectedVersion: bodyData.bodyVersion });
       body.setData(saved);
       setBodyDraft(saved.body);
       setBodyBlocked(false);
@@ -516,7 +516,7 @@ export const WorldMaterialDetail: React.FC<{
     setMetadataCheckFailure(undefined);
     setMetadataVerified(false);
     try {
-      const latest = await api.getWorldMaterial(campaignId, kind, materialId);
+      const latest = await api.getMaterial(campaignId, kind, materialId);
       metadata.setData(latest);
       setMetadataVerified(true);
     } catch (error) {
@@ -535,7 +535,7 @@ export const WorldMaterialDetail: React.FC<{
     setBodyCheckFailure(undefined);
     setBodyVerified(false);
     try {
-      const latest = await api.getWorldBody(campaignId, kind, materialId);
+      const latest = await api.getMaterialBody(campaignId, kind, materialId);
       body.setData(latest);
       setBodyVerified(true);
     } catch (error) {
@@ -565,14 +565,14 @@ export const WorldMaterialDetail: React.FC<{
 
   const deleteMaterial = async () => {
     if (!writeAllowed || !item || deleteBlocked || deleteBusyRef.current || metadataBusyRef.current || bodyBusyRef.current) return;
-    if (!window.confirm(`Удалить материал «${item.title}»?`)) return;
+    if (!window.confirm(`Удалить ${materialLabels[kind].entityLabel} «${item.title}»?`)) return;
     deleteBusyRef.current = true;
     setDeleteBusy(true);
     setDeleteFailure(undefined);
     setDeleteMissing(false);
     setDeleteVerified(false);
     try {
-      await api.deleteWorldMaterial(campaignId, kind, materialId, item.metadataRevision);
+      await api.deleteMaterial(campaignId, kind, materialId, item.metadataRevision);
       clearDirty();
       onBack();
     } catch (error) {
@@ -594,7 +594,7 @@ export const WorldMaterialDetail: React.FC<{
     setDeleteMissing(false);
     setDeleteVerified(false);
     try {
-      const latest = await api.getWorldMaterial(campaignId, kind, materialId);
+      const latest = await api.getMaterial(campaignId, kind, materialId);
       metadata.setData(latest);
       setDeleteBlocked(false);
       setDeleteFailure(undefined);
@@ -613,9 +613,9 @@ export const WorldMaterialDetail: React.FC<{
   };
 
   const backAction = <Button type="button" size="small" variant="secondary" onClick={onBack}>К списку</Button>;
-  if (metadata.loading && !item) return <StatePanel kind="loading" actions={<ActionRow>{backAction}</ActionRow>}>Загрузка материала…</StatePanel>;
+  if (metadata.loading && !item) return <StatePanel kind="loading" actions={<ActionRow>{backAction}</ActionRow>}>Загрузка {materialLabels[kind].entityLabel}…</StatePanel>;
   if (metadata.error && !item) return <WorldErrorPanel error={metadata.error} onRetry={metadata.reload} />;
-  if (!item || unavailableToPlayer) return <StatePanel kind="empty" actions={<ActionRow>{backAction}</ActionRow>}>Материал недоступен или не найден</StatePanel>;
+  if (!item || unavailableToPlayer) return <StatePanel kind="empty" actions={<ActionRow>{backAction}</ActionRow>}>{materialLabels[kind].createLabel} недоступно или не найдено</StatePanel>;
 
   const detailActions = <Toolbar><ActionRow justify="end">
     {editing && <Button type="button" size="small" variant="secondary" disabled={metadataSaving || bodySaving} onClick={cancelEditing}>Отменить изменения</Button>}
@@ -629,19 +629,19 @@ export const WorldMaterialDetail: React.FC<{
       titleAside={<Badge>{item.isPublished ? 'Открыт игрокам' : 'Закрыт'}</Badge>}
       actions={<ActionRow justify="end">
         {mode === 'gm' && <>
-          <IconButton icon="edit" title="Изменить материал" ariaLabel="Изменить материал" size="small" variant="secondary" disabled={!writeAllowed || body.loading || !bodyData} onClick={startEditing} />
-          <IconButton icon="delete" title="Удалить материал" ariaLabel="Удалить материал" size="small" variant="danger" disabled={!writeAllowed || deleteBusy || deleteBlocked} onClick={() => void deleteMaterial()} />
+          <IconButton icon="edit" title={`Изменить ${materialLabels[kind].entityLabel}`} ariaLabel={`Изменить ${materialLabels[kind].entityLabel}`} size="small" variant="secondary" disabled={!writeAllowed || body.loading || !bodyData} onClick={startEditing} />
+          <IconButton icon="delete" title={`Удалить ${materialLabels[kind].entityLabel}`} ariaLabel={`Удалить ${materialLabels[kind].entityLabel}`} size="small" variant="danger" disabled={!writeAllowed || deleteBusy || deleteBlocked} onClick={() => void deleteMaterial()} />
         </>}
         {backAction}
       </ActionRow>}
     />}
-    <Panel key="world-material-detail-content" title={editing ? undefined : 'Текст материала'} headingLevel={3} actions={editing ? detailActions : undefined}>
+    <Panel key="campaign-material-detail-content" title={editing ? undefined : `Текст: ${materialLabels[kind].createLabel}`} headingLevel={3} actions={editing ? detailActions : undefined}>
     <>
       {!editing && <WorldTagsDisplay tags={item.tags} />}
       {mode === 'gm' && permissionsLoading && <StatePanel kind="info">Проверяются права записи. Команды управления временно заблокированы.</StatePanel>}
       {mode === 'gm' && !permissionsLoading && !writeAllowed && <StatePanel kind="info">Право записи недоступно. Черновик сохранён; команды управления заблокированы.</StatePanel>}
       {metadata.error && <WorldErrorPanel error={metadata.error} onRetry={metadata.reload} />}
-      {body.loading && !bodyData && <StatePanel kind="loading">Загрузка текста материала…</StatePanel>}
+      {body.loading && !bodyData && <StatePanel kind="loading">Загрузка текста…</StatePanel>}
       {body.error && <WorldErrorPanel error={body.error} onRetry={body.reload} />}
       {bodyData && !editing && <MarkdownViewer value={bodyData.body} className={styles.markdown} />}
       {editing && metadataDraft && bodyDraft !== undefined && <>
@@ -676,7 +676,7 @@ export const WorldMaterialDetail: React.FC<{
         </Panel>
         <Panel>
           <>
-            <MarkdownEditor id={bodyId} value={bodyDraft} onChange={setBodyDraft} disabled={bodySaving} height={500} preview="edit" textareaProps={{ 'aria-label': 'Текст материала' }} />
+            <MarkdownEditor id={bodyId} value={bodyDraft} onChange={setBodyDraft} disabled={bodySaving} height={500} preview="edit" textareaProps={{ 'aria-label': `Текст: ${materialLabels[kind].createLabel}` }} />
         {bodyBlocked && <StatePanel kind="info" actions={<ActionRow>
           <Button type="button" size="small" disabled={bodyChecking} onClick={() => void checkBody()}>Проверить данные</Button>
           {bodyVerified && <Button type="button" size="small" variant="secondary" onClick={continueBody}>Продолжить с моим черновиком</Button>}
@@ -695,8 +695,8 @@ export const WorldMaterialDetail: React.FC<{
       </>}
       {deleteBlocked && <StatePanel kind="info" actions={<ActionRow><Button type="button" size="small" disabled={deleteChecking} onClick={() => void checkDelete()}>Проверить данные</Button></ActionRow>}>
         <>
-          Результат удаления не подтверждён. Материал не считается удалённым; повторное удаление заблокировано до проверки.
-          {deleteMissing && <StatePanel kind="empty">Материал недоступен или не найден</StatePanel>}
+          Результат удаления не подтверждён. {materialLabels[kind].createLabel} не считается удалённым; повторное удаление заблокировано до проверки.
+          {deleteMissing && <StatePanel kind="empty">{materialLabels[kind].createLabel} недоступно или не найдено</StatePanel>}
           {deleteCheckFailure && !isNotFound(deleteCheckFailure) && <WorldErrorPanel error={deleteCheckFailure} />}
         </>
       </StatePanel>}
@@ -704,7 +704,7 @@ export const WorldMaterialDetail: React.FC<{
       {deleteFailure && !isNotFound(deleteFailure) && <WorldErrorPanel error={deleteFailure} />}
     </>
     </Panel>
-    {mode === 'gm' && writeAllowed && !permissionsLoading && <WorldMaterialSecrets
+    {mode === 'gm' && <WorldMaterialSecrets
       key={`${scope}:secrets:${materialId}`}
       campaignId={campaignId}
       kind={kind}

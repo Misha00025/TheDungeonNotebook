@@ -62,10 +62,10 @@ describe('campaign first iteration', () => {
   });
 
   it('routes views and safely rejects unsupported destinations', async () => {
-    const supported = vi.fn(async (url: string, _options?: RequestInit) => url.endsWith('/permissions') ? response(permissions()) : url === '/api/campaigns/12' ? response(campaign()) : url.endsWith('/views') ? response([]) : response([]));
-    const supportedView = renderApp('/12/gm/views', supported);
+    const supported = vi.fn(async (url: string, _options?: RequestInit) => url.endsWith('/permissions') ? response(permissions()) : url === '/api/campaigns/12' ? response(campaign()) : url.endsWith('/system/views') ? response([]) : response([]));
+    const supportedView = renderApp('/12/gm/system/views', supported);
     expect(await screen.findByRole('heading', { name: 'Отображения' })).toBeInTheDocument();
-    expect(supported.mock.calls.some(([url]) => url === '/api/campaigns/12/views')).toBe(true);
+    expect(supported.mock.calls.some(([url]) => url === '/api/campaigns/12/system/views')).toBe(true);
     expect(supported.mock.calls.some(([url, options]) => url.includes('/views') && options?.method === 'DELETE')).toBe(false);
     supportedView.unmount();
     const unsupported = ['/12/quests', '/12/items', '/12/player/characters/abcdef01-2345-6789-abcd-ef0123456789/all-stats', ...['items', 'skills', 'quests', 'notes'].map(tab => `/12/character/abcdef01-2345-6789-abcd-ef0123456789/${tab}`)];
@@ -214,12 +214,13 @@ describe('campaign first iteration', () => {
     const request = vi.fn(async (url: string) => {
       if (url === '/api/campaigns/12') return response(campaign());
       if (url === '/api/campaigns/12/permissions') return response(permissions());
-      if (url === '/api/campaigns/12/template') return response({ campaignId: 12, name: 'Campaign 12', metadataRevision: 1 });
-      if (url === '/api/campaigns/12/template/content') return response({ campaignId: 12, contentRevision: 0, data: { description: '', baseFields: [], virtualFields: [] } });
+      if (url === '/api/campaigns/12/system/template') return response({ campaignId: 12, name: 'Campaign 12', metadataRevision: 1 });
+      if (url === '/api/campaigns/12/system/template/content') return response({ campaignId: 12, contentRevision: 0, data: { description: '', baseFields: [], virtualFields: [] } });
       if (url === '/api/campaigns') return response([campaign()]);
       return response([]);
     });
     renderApp('/12/gm/overview', request);
+    fireEvent.click(await screen.findByRole('link', { name: 'Система' }));
     fireEvent.click(await screen.findByRole('link', { name: 'Шаблон' }));
     expect(await screen.findByRole('heading', { name: 'Шаблон кампании' })).toBeInTheDocument();
     expect(await screen.findByRole('heading', { name: 'Базовые поля' })).toBeInTheDocument();
@@ -229,11 +230,12 @@ describe('campaign first iteration', () => {
     expect(screen.queryByLabelText('Описание')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Выбранный шаблон')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Создать шаблон' })).not.toBeInTheDocument();
-    await waitFor(() => expect(request.mock.calls.some(([url]) => url === '/api/campaigns/12/formulas')).toBe(true));
+    await waitFor(() => expect(request.mock.calls.some(([url]) => url === '/api/campaigns/12/system/formulas')).toBe(true));
     expect(request.mock.calls.map(([url]) => url).filter(url => url.startsWith('/api/')).some(url => url.includes('/templates'))).toBe(false);
     expect(request.mock.calls.some(([url]) => url === '/api/campaigns/12/template')).toBe(false);
-    expect(request.mock.calls.some(([url]) => url === '/api/campaigns/12/template/content')).toBe(true);
-    expect(request.mock.calls.some(([url]) => url === '/api/campaigns/12/formulas')).toBe(true);
+    expect(request.mock.calls.some(([url]) => url === '/api/campaigns/12/system/template')).toBe(true);
+    expect(request.mock.calls.some(([url]) => url === '/api/campaigns/12/system/template/content')).toBe(true);
+    expect(request.mock.calls.some(([url]) => url === '/api/campaigns/12/system/formulas')).toBe(true);
   });
 
   it('routes GM access panels and the legacy members route to scoped membership data', async () => {

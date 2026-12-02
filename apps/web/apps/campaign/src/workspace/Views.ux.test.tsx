@@ -24,9 +24,9 @@ const viewA = { id: '11111111-1111-4111-8111-111111111111', key: 'aaaaaaaaaaaaaa
 const viewB = { id: '22222222-2222-4222-8222-222222222222', key: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', campaignId: 4, name: 'View B', metadataRevision: 1 };
 const initialPresentation = { contentRevision: 5, defaults: { page_1: viewA.key, 'future/context': viewB.key }, contextParams: { page_1: { title: 'Page One', order: 1 }, 'future/context': { preserved: 'yes' } } };
 const auth = (request: (url: string, options?: RequestInit) => Promise<Response>) => ({ status: 'authenticated', authenticated: true, userId: 4, error: null, config: { BFF_BASE: '/bff', API_BASE: '/bff/api' }, request, login: vi.fn(), logout: vi.fn(), refreshSession: vi.fn() }) as unknown as HubRemoteProps['auth'];
-const tree = (request: (url: string, options?: RequestInit) => Promise<Response>) => <MemoryRouter initialEntries={['/4/gm/views']}><RemoteAuthProvider auth={auth(request)}><WorkspaceProvider mountPath="/"><DirtyProvider><Routes><Route path=":groupId/gm/views" element={<Views />} /></Routes></DirtyProvider></WorkspaceProvider></RemoteAuthProvider></MemoryRouter>;
+const tree = (request: (url: string, options?: RequestInit) => Promise<Response>) => <MemoryRouter initialEntries={['/4/gm/system/views']}><RemoteAuthProvider auth={auth(request)}><WorkspaceProvider mountPath="/"><DirtyProvider><Routes><Route path=":groupId/gm/system/views" element={<Views />} /></Routes></DirtyProvider></WorkspaceProvider></RemoteAuthProvider></MemoryRouter>;
 const makeRequest = (onPut: (url: string, options?: RequestInit) => Promise<Response> = async () => response({ ...initialPresentation, contentRevision: 6 })) => vi.fn(async (url: string, options?: RequestInit) => {
-  if (url === '/api/campaigns/4/views') return response([viewA, viewB]);
+  if (url === '/api/campaigns/4/system/views') return response([viewA, viewB]);
   if (url === '/api/campaigns/4/presentation' && options?.method === 'PUT') return onPut(url, options);
   if (url === '/api/campaigns/4/presentation') return response(initialPresentation);
   return response([]);
@@ -64,11 +64,11 @@ describe('Views workspace UX contracts', () => {
     render(tree(request));
     await screen.findByLabelText('Сохранённое отображение');
     expect(screen.queryByRole('button', { name: 'Обновить список' })).not.toBeInTheDocument();
-    expect(request.mock.calls.filter(([url]) => url === '/api/campaigns/4/views')).toHaveLength(1);
+    expect(request.mock.calls.filter(([url]) => url === '/api/campaigns/4/system/views')).toHaveLength(1);
     fireEvent(window, new Event('focus'));
     fireEvent(document, new Event('visibilitychange'));
     await new Promise(resolve => setTimeout(resolve, 0));
-    expect(request.mock.calls.filter(([url]) => url === '/api/campaigns/4/views')).toHaveLength(1);
+    expect(request.mock.calls.filter(([url]) => url === '/api/campaigns/4/system/views')).toHaveLength(1);
   });
 
   it('keeps the selected editor mounted across pages modal and scopes close confirmation to page drafts', async () => {
@@ -155,7 +155,7 @@ describe('Views workspace UX contracts', () => {
       contextParams: { ...assigned.contextParams, page_1: { title: 'Updated page', order: 1, pageExtra: false } },
     };
     const request = vi.fn(async (url: string, options?: RequestInit) => {
-      if (url === '/api/campaigns/4/views') return response([viewA, viewB]);
+      if (url === '/api/campaigns/4/system/views') return response([viewA, viewB]);
       if (url === '/api/campaigns/4/presentation' && options?.method === 'PUT') return response(updated);
       if (url === '/api/campaigns/4/presentation') return response(assigned);
       return response([]);
@@ -185,8 +185,8 @@ describe('Views workspace UX contracts', () => {
   it('passes the create-time surface to the editor without adding it to create or presentation writes', async () => {
     const created = { id: '33333333-3333-4333-8333-333333333333', key: 'cccccccccccccccccccccccccccccccc', campaignId: 4, name: 'New view', metadataRevision: 1, contentRevision: 1 };
     const request = vi.fn(async (url: string, options?: RequestInit) => {
-      if (url === '/api/campaigns/4/views' && options?.method === 'POST') return response(created);
-      if (url === '/api/campaigns/4/views') return response([viewA, viewB]);
+      if (url === '/api/campaigns/4/system/views' && options?.method === 'POST') return response(created);
+      if (url === '/api/campaigns/4/system/views') return response([viewA, viewB]);
       if (url === '/api/campaigns/4/presentation') return response(initialPresentation);
       return response([]);
     });
@@ -198,7 +198,7 @@ describe('Views workspace UX contracts', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Создать' }));
 
     expect(await screen.findByText('Initial surface: card')).toBeInTheDocument();
-    const create = request.mock.calls.find(([url, options]) => url === '/api/campaigns/4/views' && options?.method === 'POST');
+    const create = request.mock.calls.find(([url, options]) => url === '/api/campaigns/4/system/views' && options?.method === 'POST');
     expect(parseJson(String(create?.[1]?.body))).toEqual({ requestId: expect.any(String), name: 'New view', roots: [] });
     expect(request.mock.calls.some(([url, options]) => url === '/api/campaigns/4/presentation' && options?.method === 'PUT')).toBe(false);
   });
@@ -206,7 +206,7 @@ describe('Views workspace UX contracts', () => {
   it('allows closing the pages modal during initial GET and ignores its late response', async () => {
     let resolveGet!: (value: Response) => void;
     const request = vi.fn(async (url: string) => {
-      if (url === '/api/campaigns/4/views') return response([viewA, viewB]);
+      if (url === '/api/campaigns/4/system/views') return response([viewA, viewB]);
       if (url === '/api/campaigns/4/presentation') return new Promise<Response>(resolve => { resolveGet = resolve; });
       return response([]);
     });
@@ -225,7 +225,7 @@ describe('Views workspace UX contracts', () => {
     let resolveVerify!: (value: Response) => void;
     let presentationReads = 0;
     const request = vi.fn(async (url: string, options?: RequestInit) => {
-      if (url === '/api/campaigns/4/views') return response([viewA, viewB]);
+      if (url === '/api/campaigns/4/system/views') return response([viewA, viewB]);
       if (url === '/api/campaigns/4/presentation' && options?.method === 'PUT') return response({ code: 'write_outcome_unknown', title: 'Unknown', detail: 'Unknown' }, 502);
       if (url === '/api/campaigns/4/presentation') {
         presentationReads += 1;

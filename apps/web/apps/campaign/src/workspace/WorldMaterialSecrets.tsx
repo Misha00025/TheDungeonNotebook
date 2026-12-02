@@ -4,7 +4,7 @@ import { CampaignApiError } from './api';
 import { useResource } from './hooks';
 import { useCampaignWorkspace } from './Shell';
 import { useDirtyDraft, useWorkspace } from './Workspace';
-import type { WorldKind, WorldMaterialSecret } from './types';
+import type { MaterialKind, WorldMaterialSecret } from './types';
 import { WorldErrorPanel } from './WorldErrorPanel';
 import styles from './World.module.css';
 
@@ -15,7 +15,7 @@ const isNotFound = (error: unknown) => error instanceof CampaignApiError && erro
 
 const WorldMaterialSecrets: React.FC<{
   campaignId: number;
-  kind: WorldKind;
+  kind: MaterialKind;
   materialId: string;
   scope: string;
   canWrite: boolean;
@@ -26,7 +26,7 @@ const WorldMaterialSecrets: React.FC<{
   const enabled = canWrite && !permissionsLoading;
   const secret = useResource(
     `${scope}:${sessionKey}:${campaignId}:${kind}:${materialId}:secret`,
-    () => api.getWorldSecrets(campaignId, kind, materialId),
+    () => api.getMaterialSecrets(campaignId, kind, materialId),
     enabled,
   );
   const [draft, setDraft] = useState<string>();
@@ -41,7 +41,7 @@ const WorldMaterialSecrets: React.FC<{
   const noticeSequence = useRef(0);
   const editorId = useId();
   const clearDirty = useDirtyDraft(
-    `world-material-secret-${scope}-${sessionKey}-${campaignId}-${kind}-${materialId}`,
+    `campaign-material-secret-${scope}-${sessionKey}-${campaignId}-${kind}-${materialId}`,
     draft !== undefined && draft !== secret.data?.body
       || blockedOperation !== undefined
       || operation === 'deleting',
@@ -100,7 +100,7 @@ const WorldMaterialSecrets: React.FC<{
     setFailure(undefined);
     setCheckFailure(undefined);
     try {
-      const saved = await api.updateWorldSecrets(campaignId, kind, materialId, {
+      const saved = await api.updateMaterialSecrets(campaignId, kind, materialId, {
         body: draft,
         expectedVersion: current.bodyVersion,
       });
@@ -132,7 +132,7 @@ const WorldMaterialSecrets: React.FC<{
     setCheckFailure(undefined);
     setNotice(undefined);
     try {
-      await api.deleteWorldSecrets(campaignId, kind, materialId, current.bodyVersion);
+      await api.deleteMaterialSecrets(campaignId, kind, materialId, current.bodyVersion);
       secret.setData(emptySecret());
       setDraft(undefined);
       setBlockedOperation(undefined);
@@ -159,7 +159,7 @@ const WorldMaterialSecrets: React.FC<{
     setCheckFailure(undefined);
     setVerified(false);
     try {
-      const latest = await api.getWorldSecrets(campaignId, kind, materialId);
+      const latest = await api.getMaterialSecrets(campaignId, kind, materialId);
       secret.setData(latest);
       if (blockedOperation === 'delete' && latest.body === null) {
         setBlockedOperation(undefined);

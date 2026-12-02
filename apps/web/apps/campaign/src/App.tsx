@@ -10,7 +10,7 @@ import Shell, { useCampaignWorkspace } from './workspace/Shell';
 import { PlayerCharactersEntry } from './workspace/Characters';
 import CampaignOverview from './workspace/CampaignOverview';
 import CampaignManagement, { campaignManagementRouteElements } from './workspace/CampaignManagement';
-import CharacterSheetSections, { characterSheetSectionRouteElements } from './workspace/CharacterSheetSections';
+import SystemSections, { systemSectionRouteElements } from './workspace/SystemSections';
 import { CatalogRoute, catalogRouteElements } from './workspace/Catalog';
 import { WorldTabbedScreen, worldTabRouteElements } from './workspace/World';
 import CharacterSheet from './workspace/CharacterSheet';
@@ -50,18 +50,12 @@ const LegacySectionEntry: React.FC<{ target: 'members' | 'settings' | 'templates
   const resource = useResource(`${sessionKey}:${id}:legacy-section`, () => api.campaignPermissions(id));
   if (resource.loading) return <p>Загрузка прав кампании…</p>;
   if (resource.error) return <ApiError error={resource.error} onRetry={resource.reload} />;
-  return <Navigate to={path(`/${id}/${resource.data?.canWrite ? target === 'templates' ? 'gm/templates' : target === 'members' ? 'gm/settings/members' : 'gm/settings' : 'player/characters'}`)} replace />;
+  return <Navigate to={path(`/${id}/${resource.data?.canWrite ? target === 'templates' ? 'gm/system/templates' : target === 'members' ? 'gm/settings/members' : 'gm/settings' : 'player/characters'}`)} replace />;
 };
 const LegacyMembersEntry: React.FC = () => {
   const { groupId = '' } = useParams();
   const { path } = useWorkspace();
   return <Navigate to={path(`/${groupId}/gm/settings/members`)} replace />;
-};
-const LegacyCharacterSheetSection: React.FC<{ section: 'templates' | 'formulas' | 'views' }> = ({ section }) => {
-  const { groupId = '' } = useParams();
-  const location = useLocation();
-  const { path } = useWorkspace();
-  return <Navigate to={{ pathname: path(`/${groupId}/gm/character-sheet/${section}`), search: location.search, hash: location.hash }} replace />;
 };
 const GuardedRoutes: React.FC = () => {
   const accepted = useAcceptedLocation();
@@ -70,13 +64,14 @@ const GuardedRoutes: React.FC = () => {
     <Route path=":groupId" element={<Shell />}>
       <Route index element={<ModeEntry />} />
       <Route path="gm/overview" element={<CampaignOverview />} />
-      <Route path="gm/character-sheet" element={<CharacterSheetSections />}>
-        <Route index element={<Navigate to="templates" replace />} />
-        {characterSheetSectionRouteElements()}
+      <Route path="gm/system" element={<SystemSections />}>
+        <Route index element={<Navigate to="rules" replace />} />
+        {systemSectionRouteElements('gm')}
       </Route>
-      <Route path="gm/templates" element={<LegacyCharacterSheetSection section="templates" />} />
-      <Route path="gm/formulas" element={<LegacyCharacterSheetSection section="formulas" />} />
-      <Route path="gm/views" element={<LegacyCharacterSheetSection section="views" />} />
+      <Route path="player/system" element={<SystemSections />}>
+        <Route index element={<Navigate to="rules" replace />} />
+        {systemSectionRouteElements('player')}
+      </Route>
       <Route path="gm/catalog">
         <Route index element={<Navigate to="items" replace />} />
         <Route element={<CatalogRoute />} >{catalogRouteElements()}</Route>

@@ -12,7 +12,7 @@ vi.mock('./ViewEditor', () => ({ default: () => null }));
 
 const view = { id: 'view-id', key: 'view-key', campaignId: 4, name: 'New view', metadataRevision: 1 };
 const content = { campaignId: 4, resourceId: view.id, contentRevision: 2, data: { roots: [] } };
-const tree = () => <MemoryRouter initialEntries={['/4/gm/views']}><Routes><Route path=":groupId/gm/views" element={<Views />} /></Routes></MemoryRouter>;
+const tree = () => <MemoryRouter initialEntries={['/4/gm/system/views']}><Routes><Route path=":groupId/gm/system/views" element={<Views />} /></Routes></MemoryRouter>;
 
 describe('Views creation', () => {
   beforeEach(() => {
