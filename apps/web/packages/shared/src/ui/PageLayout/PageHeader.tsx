@@ -3,6 +3,7 @@ import styles from './PageLayout.module.css';
 
 export interface PageHeaderProps {
   title: React.ReactNode;
+  titleLeading?: React.ReactNode;
   titleAside?: React.ReactNode;
   subtitle?: React.ReactNode;
   imageUrl?: string;
@@ -14,6 +15,7 @@ export interface PageHeaderProps {
 
 const PageHeader: React.FC<PageHeaderProps> = ({
   title,
+  titleLeading,
   titleAside,
   subtitle,
   imageUrl,
@@ -33,10 +35,11 @@ const PageHeader: React.FC<PageHeaderProps> = ({
         />
       )}
       <div className={styles.headerText}>
-        {titleAside != null ? (
+        {titleLeading != null || titleAside != null ? (
           <div className={styles.headerTitleRow}>
+            {titleLeading}
             <Heading id={id} className={styles.headerTitle}>{title}</Heading>
-            <div className={styles.headerTitleAside}>{titleAside}</div>
+            {titleAside != null && <div className={styles.headerTitleAside}>{titleAside}</div>}
           </div>
         ) : (
           <Heading id={id} className={styles.headerTitle}>{title}</Heading>
