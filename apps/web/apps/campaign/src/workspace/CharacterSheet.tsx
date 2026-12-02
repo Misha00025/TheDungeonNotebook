@@ -7,7 +7,7 @@ import { useOptionalCampaignWorkspace } from './Shell';
 import { useVisitHistory } from './VisitHistory';
 import { useMutation, useResource } from './hooks';
 import { CampaignApiError } from './api';
-import type { CharacterMetadata, ChoiceOption, ComputedSheet, FieldReference, JsonValue, Permissions, PlayerCharacterScreen, PresentationEnvelope, ResolvedPresentation, Revision, ValueType } from './types';
+import type { CharacterContentEnvelope, CharacterMetadata, ChoiceOption, ComputedSheet, FieldReference, JsonValue, Permissions, PlayerCharacterScreen, PresentationEnvelope, ResolvedPresentation, Revision, ValueType } from './types';
 import { ValueInput, validateFieldValue } from './ValueInput';
 import { stringifyJson } from './json';
 import { ApiError } from './Feedback';
@@ -19,6 +19,7 @@ import { normalizeRoots, readPages, surfaceContextKeys } from './presentationMod
 import { editableBaseFields } from './CharacterPresentation';
 import InlineValueEditor from './InlineValueEditor';
 import CharacterStatsTable from './CharacterStatsTable';
+import CharacterContent from './CharacterContent';
 import { CharacterCatalogScope } from './CharacterCatalogContext';
 import CharacterCatalogPanel from './CharacterCatalogPanel';
 import { PresentationCatalogProvider } from './PresentationCatalog';
@@ -30,7 +31,7 @@ const importanceLabel: Record<string, string> = { Background: 'Фоновый', 
 type MetadataDraft = { name: string; importance: CharacterMetadata['importance'] };
 type FieldFingerprint = { valueType: ValueType; typeRevision: Revision; options: ChoiceOption[]; baselineValue: JsonValue };
 type PendingFieldWrite = { value: JsonValue; raw?: string; fingerprint: FieldFingerprint };
-type ContentWriter = <T extends { contentRevision: Revision }>(operation: (revision: Revision) => Promise<T>, confirmed: (result: T) => void, refreshComputed?: boolean) => Promise<void>;
+type ContentWriter = <T extends { contentRevision: Revision }>(operation: (revision: Revision) => Promise<T>, confirmed: (result: T) => void, refreshComputed?: boolean) => Promise<boolean>;
 const sheetSchemaFingerprint = (value: ComputedSheet) => stringifyJson({ templateContentRevision: value.templateContentRevision, baseFields: value.baseFields.map(field => ({ id: field.id, key: field.key, title: field.title, description: field.description, valueType: field.valueType, typeRevision: field.typeRevision, options: field.options })) });
 const fieldFingerprint = (field: ComputedSheet['baseFields'][number]): FieldFingerprint => ({ valueType: field.valueType, typeRevision: field.typeRevision, options: field.options.map(option => ({ optionKey: option.optionKey, title: option.title })), baselineValue: field.effectiveValue });
 const sameFingerprint = (left: FieldFingerprint, right: FieldFingerprint) => left.valueType === right.valueType && stringifyJson(left.typeRevision) === stringifyJson(right.typeRevision) && stringifyJson(left.options) === stringifyJson(right.options);
@@ -54,14 +55,18 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
   const mode = useLocation().pathname.includes('/gm/') ? 'gm' : 'player';
   const gmStatsPage = variant === 'sheet' && mode === 'gm' && pageKey === 'all-stats';
   const gmCatalogPage = variant === 'sheet' && mode === 'gm' && (pageKey === 'inventory' || pageKey === 'skills');
+  const contentPage = variant === 'sheet' && pageKey === 'content';
   const gmServicePage = gmStatsPage || gmCatalogPage;
   const scope = `${sessionKey}:${campaignId}:${characterId}`;
-  const playerScreenMode = variant === 'sheet' && mode === 'player';
+  const playerScreenMode = variant === 'sheet' && mode === 'player' && !contentPage;
   const choosePlayerCharacter = useConfirmedPlayerCharacterSelection(campaignId, playerSelectionKey(sessionKey, campaignId), id => navigate(path(`/${campaignId}/player/characters/${encodeURIComponent(id)}`)));
   const playerScreenResource = useResource<PlayerCharacterScreen>(`${scope}:player-screen`, () => api.getPlayerCharacterScreen(campaignId, characterId), playerScreenMode);
-  const metadataResource = useResource<CharacterMetadata>(`${scope}:metadata`, () => api.getCharacter(campaignId, characterId), variant === 'sheet' && mode === 'gm' || variant === 'card' && !initialMetadata);
-  const permissionResource = useResource<Permissions>(`${scope}:character-permissions`, () => api.characterPermissions(campaignId, characterId), !playerScreenMode);
-  const sheetResource = useResource<ComputedSheet>(`${scope}:computed-sheet`, () => api.getComputedSheet(campaignId, characterId), !playerScreenMode);
+  const metadataResource = useResource<CharacterMetadata>(`${scope}:metadata`, () => api.getCharacter(campaignId, characterId), variant === 'sheet' && (mode === 'gm' || contentPage || Boolean(playerScreenResource.error)) || variant === 'card' && !initialMetadata);
+  const permissionResource = useResource<Permissions>(`${scope}:character-permissions`, () => api.characterPermissions(campaignId, characterId), !playerScreenMode || Boolean(playerScreenResource.error));
+  const sheetResource = useResource<ComputedSheet>(`${scope}:computed-sheet`, () => api.getComputedSheet(campaignId, characterId), !playerScreenMode || Boolean(playerScreenResource.error));
+  const playerScreenPermissions = playerScreenResource.data?.permissions;
+  const contentAccess = permissionResource.data ?? playerScreenPermissions;
+  const characterContentResource = useResource<CharacterContentEnvelope>(`${scope}:character-content`, () => api.getCharacterContent(campaignId, characterId), variant === 'sheet' && Boolean(contentAccess && (contentAccess.canRead || contentAccess.canWrite)));
   const presentationResource = useResource<PresentationEnvelope>(`${scope}:presentation`, () => api.getPresentation(campaignId), variant === 'sheet' && mode === 'gm');
   const [metadata, setMetadata] = useState<CharacterMetadata | undefined>(initialMetadata);
   const [metadataDraft, setMetadataDraft] = useState<MetadataDraft>();
@@ -69,6 +74,11 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
   const sheetRef = useRef(sheet);
   const [presentationRefreshKey, setPresentationRefreshKey] = useState(0);
   const [descriptionDraft, setDescriptionDraft] = useState<string>();
+  const [contentEditing, setContentEditing] = useState(false);
+  const [contentDraft, setContentDraft] = useState<string>();
+  const [contentServerSnapshot, setContentServerSnapshot] = useState<CharacterContentEnvelope>();
+  const [contentCheckError, setContentCheckError] = useState<unknown>();
+  const [contentChecking, setContentChecking] = useState(false);
   const [fieldDrafts, setFieldDrafts] = useState<Record<string, JsonValue>>({});
   const [rawDrafts, setRawDrafts] = useState<Record<string, string>>({});
   const [fieldFingerprints, setFieldFingerprints] = useState<Record<string, FieldFingerprint>>({});
@@ -124,6 +134,7 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
   const runContentRef = useRef<ContentWriter | undefined>(undefined);
   const contentBusyRef = useRef(false);
   const contentRevisionRef = useRef<Revision | undefined>(undefined);
+  const contentCheckBusyRef = useRef(false);
   const metadataBusyRef = useRef(false);
   const snapshotGenerationRef = useRef(0);
   const snapshotBusyRef = useRef(false);
@@ -141,6 +152,11 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
     const next = update(sheetRef.current);
     sheetRef.current = next;
     setSheet(next);
+  };
+  const syncContentRevision = (revision: Revision) => {
+    contentRevisionRef.current = revision;
+    updateSheet(current => current ? { ...current, contentRevision: revision } : current);
+    if (sheetResource.data) sheetResource.setData({ ...sheetResource.data, contentRevision: revision });
   };
   const stopPendingFields = () => {
     for (const fieldId of pendingFieldWritesRef.current.keys()) failedFieldWritesRef.current.add(fieldId);
@@ -181,6 +197,9 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
     contentRevisionRef.current = sheetResource.data.contentRevision;
   }, [sheetResource.data, sheetResource.loading, sheetResource.error]);
   useEffect(() => {
+    if (characterContentResource.data && contentRevisionRef.current === undefined) syncContentRevision(characterContentResource.data.contentRevision);
+  }, [characterContentResource.data]);
+  useEffect(() => {
     const status = sheetResource.error && typeof sheetResource.error === 'object' && 'status' in sheetResource.error ? Number(sheetResource.error.status) : undefined;
     if (status === 403 || status === 404) setSheetReadBlocked(true);
     else if (sheetResource.data && !sheetResource.loading && !sheetResource.error) setSheetReadBlocked(false);
@@ -212,6 +231,8 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
   }, [variant, playerScreenMode, metadata, sessionKey, campaignId, characterId, metadataResource.data, metadataResource.loading, metadataResource.error, permissionSnapshot, permissionResource.data, permissionResource.loading, permissionCheckError, visitCharacter]);
 
   const fieldDirty = Object.keys(fieldDrafts).length > 0 || Object.keys(rawDrafts).length > 0;
+  const contentBody = characterContentResource.data?.body ?? null;
+  const characterPageDirty = Boolean(contentEditing && contentDraft !== undefined && contentDraft !== (contentBody ?? ''));
   const contentDirty = Boolean(
     (descriptionDraft !== undefined && descriptionDraft !== sheet?.description) || fieldDirty ||
     Object.values(validity).some(Boolean)
@@ -221,6 +242,9 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
   ));
   const currentPermissions = permissionSnapshot ?? permissionResource.data;
   const permissionError = permissionCheckError ?? (permissionDirectVerified ? undefined : permissionResource.error);
+  const contentCanWrite = Boolean(currentPermissions?.canWrite && !permissionError && !permissionResource.loading && !permissionResource.error);
+  const contentReadAllowed = Boolean(currentPermissions && !permissionError && (currentPermissions.canRead || currentPermissions.canWrite));
+  const contentTabVisible = contentCanWrite || Boolean(characterContentResource.data?.body?.trim() && !characterContentResource.loading && !characterContentResource.error);
   const metadataStatus = metadataResource.error && typeof metadataResource.error === 'object' && 'status' in metadataResource.error ? Number(metadataResource.error.status) : undefined;
   const metadataConfirmed = Boolean(metadata && metadataStatus !== 403 && metadataStatus !== 404);
   const catalogAccessPending = !currentPermissions || permissionResource.loading || Boolean(permissionError) || !metadataConfirmed;
@@ -255,7 +279,10 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
     return () => notify(characterId, { dirty: false, busy: false });
   }, [variant, characterId, onCardStateChange]);
   const pageBase = path(`/${campaignId}/${mode}/characters/${encodeURIComponent(characterId)}`);
-  const pageTabs: CampaignTabItem[] = pages.map(page => ({ id: page.key, label: page.title, path: page.key }));
+  const pageTabs: CampaignTabItem[] = [
+    ...pages.map(page => ({ id: page.key, label: page.title, path: page.key })),
+    ...(variant === 'sheet' && contentReadAllowed && contentTabVisible ? [{ id: 'content', label: 'Контент', path: 'content' }] : []),
+  ];
   const toolTabs: CampaignTabItem[] = [
     { id: 'all-stats', label: 'Все характеристики', path: 'all-stats' },
     { id: 'inventory', label: 'Инвентарь', path: 'inventory' },
@@ -265,7 +292,7 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
     { ariaLabel: 'Страницы персонажа', tabs: pageTabs },
     ...(mode === 'gm' ? [{ ariaLabel: 'Инструменты мастера', tabs: toolTabs, wrapperClassName: characterStyles.toolTabs }] : []),
   ];
-  const routeDirty = contentDirty || metadataDirty;
+  const routeDirty = contentDirty || characterPageDirty || metadataDirty;
   const canManageViews = Boolean(campaignWorkspace?.permissions.canWrite && !campaignWorkspace.permissionsLoading);
   canWriteRef.current = canWrite;
   blockedRef.current = sheetBlocked;
@@ -291,6 +318,8 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
   };
   const explicitDraftDirty = Boolean(
     (descriptionDraft !== undefined && descriptionDraft !== sheet?.description) ||
+    characterPageDirty ||
+    Boolean(contentServerSnapshot) ||
     (variant === 'sheet' && metadataDirty)
   );
   const clearCharacterDirty = useDirtyDraft(`${variant === 'card' ? 'character-card' : 'character-sheet'}-${scope}`, explicitDraftDirty);
@@ -311,6 +340,9 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
     if (playerScreenMode) refreshAllRef.current?.();
     else permissionResource.reload();
   };
+  useEffect(() => {
+    if (characterContentResource.error instanceof CampaignApiError && characterContentResource.error.status === 403) refreshPermissions();
+  }, [characterContentResource.error]);
   const deletePermissionAllowed = Boolean(mode === 'gm' && variant === 'sheet' && campaignWorkspace?.mode === 'gm' && !campaignWorkspace.permissionsLoading && campaignWorkspace.permissions.canWrite && campaignWorkspace.permissions.canManageAccess);
   const deleteOperationBusy = deleteBusy || contentBusy || contentBusyRef.current || metadataBusyRef.current || snapshotBusy || snapshotBusyRef.current || computedReadBusy || computedReadBusyRef.current || processorBusyRef.current || pendingFieldWritesRef.current.size > 0;
   const reconcileDeletion = async () => {
@@ -519,24 +551,26 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
     confirmed: (result: T) => void,
     refreshComputed = false
   ) => {
-    if (!canWriteRef.current || blockedRef.current || contentBusyRef.current || computedReadBusyRef.current || snapshotBusyRef.current || contentRevisionRef.current === undefined) return;
+    if (!canWriteRef.current || blockedRef.current || contentBusyRef.current || computedReadBusyRef.current || snapshotBusyRef.current || contentRevisionRef.current === undefined) return false;
     contentBusyRef.current = true;
     setContentBusy(true);
     setWriteError(undefined);
     const expectedRevision = contentRevisionRef.current;
     try {
       const result = await operation(expectedRevision);
-      if (!activeRef.current) return;
+      if (!activeRef.current) return false;
       contentRevisionRef.current = result.contentRevision;
       confirmed(result);
       if (refreshComputed) await refreshComputedSheet(true);
+      return true;
     } catch (error) {
-      if (!activeRef.current) return;
+      if (!activeRef.current) return false;
       stopPendingFields();
       setWriteError(error);
       setWriteStatus('');
       if (error instanceof CampaignApiError && error.status === 403) { setPermissionCheckError(undefined); refreshPermissions(); }
       setSnapshotError(undefined); blockedRef.current = true; setSheetBlocked(true);
+      return false;
     } finally {
       contentBusyRef.current = false;
       if (activeRef.current) setContentBusy(false);
@@ -544,6 +578,93 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
     }
   };
   runContentRef.current = runContent;
+
+  const checkCharacterContent = async () => {
+    if (!activeRef.current || contentCheckBusyRef.current || !contentReadAllowed) return;
+    contentCheckBusyRef.current = true;
+    setContentChecking(true);
+    setContentCheckError(undefined);
+    setContentServerSnapshot(undefined);
+    try {
+      const latest = await api.getCharacterContent(campaignId, characterId);
+      if (!activeRef.current) return;
+      setContentServerSnapshot(latest);
+    } catch (error) {
+      if (!activeRef.current) return;
+      setContentCheckError(error);
+      if (error instanceof CampaignApiError && error.status === 403) refreshPermissions();
+    } finally {
+      contentCheckBusyRef.current = false;
+      if (activeRef.current) setContentChecking(false);
+    }
+  };
+  const adoptContentSnapshot = (snapshot: CharacterContentEnvelope) => {
+    characterContentResource.setData(snapshot);
+    syncContentRevision(snapshot.contentRevision);
+    setContentServerSnapshot(undefined);
+    setContentCheckError(undefined);
+    if (!serverSheetSnapshot) {
+      setWriteError(undefined);
+      blockedRef.current = false;
+      setSheetBlocked(false);
+      setSnapshotError(undefined);
+    }
+  };
+  const useContentSnapshotAsBase = (revision: Revision) => {
+    const snapshot = contentServerSnapshot;
+    if (!snapshot || stringifyJson(snapshot.contentRevision) !== stringifyJson(revision)) return;
+    adoptContentSnapshot(snapshot);
+  };
+  const loadContentSnapshot = (snapshot: CharacterContentEnvelope) => {
+    if (characterPageDirty && !window.confirm('Заменить черновик контента серверной версией?')) return;
+    adoptContentSnapshot(snapshot);
+    setContentDraft(undefined);
+    setContentEditing(false);
+  };
+  const saveCharacterContent = async () => {
+    const baseline = characterContentResource.data;
+    const submitted = contentDraft;
+    if (!baseline || submitted === undefined || !submitted.trim() || !contentCanWrite || contentBusyRef.current || sheetBlocked || snapshotBusy || snapshotError) return;
+    if (contentRevisionRef.current === undefined || stringifyJson(baseline.contentRevision) !== stringifyJson(contentRevisionRef.current)) {
+      await checkCharacterContent();
+      return;
+    }
+    const saved = await runContent(
+      revision => api.putCharacterContent(campaignId, characterId, { body: submitted, expectedRevision: revision }),
+      result => {
+        characterContentResource.setData(result);
+        syncContentRevision(result.contentRevision);
+        setContentDraft(undefined);
+        setContentEditing(false);
+        setContentServerSnapshot(undefined);
+        setContentCheckError(undefined);
+        showWriteStatus('Контент сохранён.');
+      }
+    );
+    if (!saved) await checkCharacterContent();
+  };
+  const deleteCharacterContent = async () => {
+    const baseline = characterContentResource.data;
+    if (!baseline?.body?.trim() || !contentCanWrite || contentBusyRef.current || sheetBlocked || snapshotBusy || snapshotError) return;
+    if (!window.confirm('Удалить текст страницы контента персонажа? Это действие нельзя отменить.')) return;
+    if (contentRevisionRef.current === undefined || stringifyJson(baseline.contentRevision) !== stringifyJson(contentRevisionRef.current)) {
+      await checkCharacterContent();
+      return;
+    }
+    const deleted = await runContent(
+      revision => api.deleteCharacterContent(campaignId, characterId, revision),
+      result => {
+        characterContentResource.setData(result);
+        syncContentRevision(result.contentRevision);
+        setContentDraft(undefined);
+        setContentEditing(false);
+        setContentServerSnapshot(undefined);
+        setContentCheckError(undefined);
+        showWriteStatus('Текст удалён.');
+      }
+    );
+    if (!deleted) await checkCharacterContent();
+  };
 
   const drainFieldWrites = async () => {
     if (processorBusyRef.current) return;
@@ -754,7 +875,7 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
   const pageNavigable = Boolean(presentation && !presentationPending && !presentationUnavailable && readAllowed);
   useEffect(() => {
     if (variant === 'card') return;
-    if (gmServicePage) { setPageRefreshConflict(false); return; }
+    if (gmServicePage || contentPage) { setPageRefreshConflict(false); return; }
     if (!pageNavigable) return;
     const first = pages[0];
     if (!pageKey) {
@@ -767,7 +888,7 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
     if (routeDirty || hasUnconfirmedDrafts()) { setPageRefreshConflict(true); setPageVisibleFieldIds([]); return; }
     setPageRefreshConflict(false);
     navigate(first ? `${pageBase}/${first.key}` : mode === 'gm' ? `${pageBase}/all-stats` : pageBase, { replace: true });
-  }, [variant, gmServicePage, mode, pageNavigable, pages, pageKey, routeDirty, navigate, pageBase]);
+  }, [variant, gmServicePage, contentPage, mode, pageNavigable, pages, pageKey, routeDirty, navigate, pageBase]);
   useEffect(() => { if (!gmStatsPage) setPageVisibleFieldIds([]); }, [pageKey, gmStatsPage]);
   const goToPage = (key: string) => navigate(`${pageBase}/${key}`);
   const loadedRecovery = recoveryFields.map(fieldId => {
@@ -829,7 +950,7 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
     </section>);
   }
 
-  if (!metadata || (!sheet && !gmCatalogPage)) {
+  if (!metadata || (!sheet && !gmCatalogPage && !contentPage)) {
     return <section className={characterStyles.sheetSection} aria-busy={!metadataResource.error && !sheetResource.error}>
       {(playerScreenResource.error || metadataResource.error || sheetResource.error) ? <ApiError error={playerScreenResource.error ?? metadataResource.error ?? sheetResource.error} onRetry={retryInitialLoad} /> : <StatePanel kind="loading">Загрузка листа персонажа…</StatePanel>}
     </section>;
@@ -883,14 +1004,14 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
   const baseEntryWithDraft = Boolean(!gmStatsPage && !gmCatalogPage && !pageKey && pages[0] && (routeDirty || hasUnconfirmedDrafts()));
   const displayedPageKey = pageKey ?? (baseEntryWithDraft ? pages[0]?.key : undefined);
   const visiblePage = Boolean(displayedPageKey && pages.some(page => page.key === displayedPageKey));
-  const shellBusy = (!gmStatsPage && !gmCatalogPage && presentationPending) || snapshotBusy || computedReadBusy || (permissionResource.loading && !permissionSnapshot);
+  const shellBusy = (!gmStatsPage && !gmCatalogPage && !contentPage && presentationPending) || snapshotBusy || computedReadBusy || (permissionResource.loading && !permissionSnapshot);
   const activePageContent = <>
     {gmCatalogPage && catalogCanRead && <CharacterCatalogScope kind={pageKey === 'inventory' ? 'Item' : 'Skill'}><CharacterCatalogPanel kind={pageKey === 'inventory' ? 'Item' : 'Skill'} canPublishDefinition={canManageViews} audience="gm" characterName={metadata.name} definitionPermissionsPending={campaignWorkspace?.permissionsLoading ?? false} onDefinitionForbidden={() => campaignWorkspace?.reloadPermissions()} /></CharacterCatalogScope>}
     {gmCatalogPage && Boolean(sheetResource.error) && <ApiError error={sheetResource.error} onRetry={sheetResource.reload} />}
     {gmCatalogPage && !sheet && !sheetResource.error && <StatePanel kind="loading">Загрузка характеристик…</StatePanel>}
     {baseEntryWithDraft && pages.length > 0 && <div className={characterStyles.pageConflict}><Notification kind="info" eventKey={`${scope}:base-entry`}>Черновые значения сохранены. Сейчас показана первая доступная страница без смены адреса.</Notification><Button variant="secondary" type="button" onClick={() => goToPage(pages[0].key)}>Открыть страницу «{pages[0].title}»</Button></div>}
-    {!gmServicePage && !presentationUnavailable && pages.length === 0 && <StatePanel kind="empty" title="Страницы кампании">Для кампании ещё не настроены страницы.{canManageViews && <LinkButton to={path(`/${campaignId}/gm/views`)}>Настроить страницы</LinkButton>}</StatePanel>}
-    {!gmServicePage && !presentationUnavailable && pageRefreshConflict && <div className={characterStyles.pageConflict}><Notification kind="warning" eventKey={`${scope}:${pageKey ?? ''}`}>Текущая страница больше не назначена. Неподтверждённые значения сохранены ниже.</Notification>{pages.length > 0 && <Button type="button" onClick={openCurrentPage}>Перейти к доступной странице «{pages[0].title}»</Button>}</div>}
+    {!gmServicePage && !contentPage && !presentationUnavailable && pages.length === 0 && <StatePanel kind="empty" title="Страницы кампании">Для кампании ещё не настроены страницы.{canManageViews && <LinkButton to={path(`/${campaignId}/gm/views`)}>Настроить страницы</LinkButton>}</StatePanel>}
+    {!gmServicePage && !contentPage && !presentationUnavailable && pageRefreshConflict && <div className={characterStyles.pageConflict}><Notification kind="warning" eventKey={`${scope}:${pageKey ?? ''}`}>Текущая страница больше не назначена. Неподтверждённые значения сохранены ниже.</Notification>{pages.length > 0 && <Button type="button" onClick={openCurrentPage}>Перейти к доступной странице «{pages[0].title}»</Button>}</div>}
     {serverSheetSnapshot ? <div className={characterStyles.pageConflict}><Notification kind="warning" eventKey={String(serverSheetSnapshot.contentRevision)}>Лист изменился на сервере. Черновые значения сохранены и не отправлены.</Notification><ActionRow><Button type="button" onClick={useServerSheetAsBase}>Использовать актуальную ревизию</Button><Button variant="secondary" type="button" onClick={loadServerSheet}>Загрузить серверную версию</Button></ActionRow></div> : null}
     {serverMetadataSnapshot ? <div className={characterStyles.pageConflict}><Notification kind="warning" eventKey={String(serverMetadataSnapshot.metadataRevision)}>Метаданные персонажа изменились на сервере.</Notification><ActionRow><Button type="button" onClick={useServerMetadataAsBase}>Использовать актуальную ревизию</Button><Button variant="secondary" type="button" onClick={loadServerMetadata}>Загрузить серверную версию</Button></ActionRow></div> : null}
     {(sheetBlocked || metadataBlocked) && !serverSheetSnapshot && !serverMetadataSnapshot && <div className={characterStyles.pageConflict}><Notification kind="warning" eventKey={`${sheetBlocked}:${metadataBlocked}`}>Проверяем результат сохранения. Повторная запись автоматически не выполняется.</Notification><Button variant="secondary" type="button" disabled={snapshotBusy} onClick={retrySnapshot}>Проверить данные и права</Button></div>}
@@ -898,11 +1019,37 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
     {Boolean(computedReadError) && <><ApiError error={computedReadError} /><Button variant="secondary" type="button" disabled={computedReadBusy || contentBusy || snapshotBusy} onClick={() => void refreshComputedSheet()}>Повторить обновление расчётов</Button></>}
     {gmStatsPage && readAllowed && presentationSheet && <CharacterStatsTable sheet={presentationSheet} renderValue={editorAllowed ? renderValue : undefined} onVisibleFieldsChange={onPageVisibleFieldsChange} />}
     {pageNavigable && visiblePage && !pageRefreshConflict && presentationSheet && <CharacterPresentation campaignId={campaignId} characterId={characterId} pageKey={displayedPageKey!} surface="page" sheet={presentationSheet} conditionSheet={sheet} refreshKey={presentationRefreshKey} resolvedPresentation={playerScreen?.resolvedPresentations[displayedPageKey!]} onRetryResolved={playerScreenMode ? () => void refreshAll() : undefined} renderValue={editorAllowed ? renderValue : undefined} onVisibleFieldsChange={onPageVisibleFieldsChange} />}
+    {contentPage && <CharacterContent
+      envelope={characterContentResource.data}
+      loading={characterContentResource.loading || permissionResource.loading && !permissionResource.data}
+      error={characterContentResource.error}
+      onRetry={() => characterContentResource.reload()}
+      canWrite={contentCanWrite}
+      busy={contentBusy || computedReadBusy || snapshotBusy}
+      blocked={sheetBlocked || Boolean(snapshotError) || Boolean(contentServerSnapshot)}
+      editing={contentEditing}
+      draft={contentDraft ?? ''}
+      onDraftChange={setContentDraft}
+      onEdit={() => { setContentDraft(characterContentResource.data?.body ?? ''); setContentEditing(true); setWriteError(undefined); }}
+      onSave={() => void saveCharacterContent()}
+      onCancel={() => {
+        if (characterPageDirty && !window.confirm('Отменить черновик контента?')) return;
+        setContentDraft(undefined);
+        setContentEditing(false);
+      }}
+      onDelete={() => void deleteCharacterContent()}
+      serverSnapshot={contentServerSnapshot}
+      serverSnapshotError={contentCheckError}
+      checking={contentChecking}
+      onCheck={() => void checkCharacterContent()}
+      onUseServerAsBase={useContentSnapshotAsBase}
+      onLoadServer={loadContentSnapshot}
+    />}
     {Boolean(writeError) && <ApiError error={writeError} onRetry={() => void refreshAll()} />}{Boolean(metadataError) && <ApiError error={metadataError} onRetry={() => void refreshAll()} />}
     {writeStatus && <Notification kind={writeStatusKind} eventKey={writeStatusEvent}>{writeStatus}</Notification>}
   </>;
   return withCatalogs(<section className={characterStyles.sheetSection} aria-busy={shellBusy}>
-    {!(gmCatalogPage ? catalogCanRead : readAllowed) ? <div className={characterStyles.accessState}>
+    {!(contentPage ? contentReadAllowed : gmCatalogPage ? catalogCanRead : readAllowed) ? <div className={characterStyles.accessState}>
        {Boolean(permissionError || snapshotError) ? <><ApiError error={permissionError ?? snapshotError} onRetry={() => void refreshAll()} /><Button variant="secondary" type="button" onClick={() => void refreshAll()}>Проверить доступ и данные</Button></> : <Notification kind="warning" eventKey={`${scope}:permission`}>Доступ к актуальным данным персонажа не подтверждён.</Notification>}
        {Boolean(writeError) && <ApiError error={writeError} onRetry={() => void refreshAll()} />}{Boolean(metadataError) && <ApiError error={metadataError} onRetry={() => void refreshAll()} />}
       </div> : <List layout="vertical" stretch>

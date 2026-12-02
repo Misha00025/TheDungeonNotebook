@@ -61,7 +61,7 @@ const CampaignShell: React.FC = () => {
   const targetMode = (next: 'gm' | 'player') => path(`/${id}/${next === 'gm' ? 'gm/overview' : 'player/characters'}`);
   const switchMode = async (target: 'gm' | 'player') => {
     if (target === mode || busy.current || permission.loading || permission.error) return;
-      const sheetRoute = location.pathname.match(/\/(?:gm|player)\/characters\/([^/]+)(?:\/(page_[1-9]\d*|overview|stats|all-stats|inventory|skills))?$/);
+      const sheetRoute = location.pathname.match(/\/(?:gm|player)\/characters\/([^/]+)(?:\/(page_[1-9]\d*|overview|stats|all-stats|inventory|skills|content))?$/);
     if (!sheetRoute) { navigate(targetMode(target)); return; }
     busy.current = true; const current = ++sequence.current; const pathname = location.pathname; setSwitchBusy(true); setSwitchError(undefined);
     try {
@@ -69,7 +69,7 @@ const CampaignShell: React.FC = () => {
       if (mounted.current && sequence.current === current && route.current === pathname) {
         if (target === 'gm' && !canEnterGm) navigate(targetMode(target));
          else if (access.canRead || access.canWrite) {
-           const page = sheetRoute[2]?.startsWith('page_') ? `/${sheetRoute[2]}` : '';
+            const page = sheetRoute[2]?.startsWith('page_') || sheetRoute[2] === 'content' ? `/${sheetRoute[2]}` : '';
            navigate(path(`/${id}/${target}/characters/${encodeURIComponent(decodeURIComponent(sheetRoute[1]))}${page}`));
          }
         else navigate(targetMode(target));

@@ -121,6 +121,7 @@ const CharacterSheetRoute: React.FC = () => {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(characterId)) return <NotFound />;
   if (pageKey === 'all-stats' && mode !== 'gm') return <NotFound />;
   if (pageKey === 'all-stats') return <CharacterSheet key={`${sessionKey}:${groupId}:${characterId}`} campaignId={Number(groupId)} characterId={characterId} pageKey={pageKey} />;
+  if (pageKey === 'content') return <CharacterSheet key={`${sessionKey}:${groupId}:${characterId}`} campaignId={Number(groupId)} characterId={characterId} pageKey={pageKey} />;
   if (['inventory', 'skills'].includes(pageKey ?? '')) {
     if (mode !== 'gm') return <NotFound />;
     return <CharacterSheet key={`${sessionKey}:${groupId}:${characterId}`} campaignId={Number(groupId)} characterId={characterId} pageKey={pageKey} />;

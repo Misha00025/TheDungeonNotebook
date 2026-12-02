@@ -66,6 +66,7 @@ export interface ViewSourcesResponse { viewContentRevision: Revision; contentRev
 export interface FormulaContentEnvelope extends ContentEnvelope<FormulaContent> {}
 export interface ViewContentEnvelope extends ContentEnvelope<ViewContent> {}
 export interface CharacterSheetEnvelope extends BasicSheet {}
+export interface CharacterContentEnvelope { body: string | null; contentRevision: Revision }
 export interface VirtualFieldsEnvelope { contentRevision: Revision; virtualFields: VirtualField[] }
 export interface OverridesEnvelope { contentRevision: Revision; overrides: { virtualFieldId: string; expression: string }[] }
 export interface ContentRevisionDto { contentRevision: Revision }
