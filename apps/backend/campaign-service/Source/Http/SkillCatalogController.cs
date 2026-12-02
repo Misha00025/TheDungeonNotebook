@@ -16,6 +16,11 @@ public sealed class SkillCatalogController(CatalogService<SkillCatalog> catalog)
         var result = await catalog.CreateAsync(ReadSubject(), campaignId, request, ct);
         return Created($"/api/campaigns/{campaignId}/catalog/skills/{result.Entry.Id}", result);
     }
+
+    [HttpGet("creation/{requestId:guid}")]
+    public async Task<ActionResult<CatalogCreationStatusDto>> CreationStatus(int campaignId, Guid requestId, CancellationToken ct) =>
+        Ok(await catalog.GetCreationStatusAsync(ReadSubject(), campaignId, requestId, ct));
+
     [HttpGet("{entryId:guid}")]
     public async Task<ActionResult<CatalogEntryDto>> Get(int campaignId, Guid entryId, CancellationToken ct) => Ok(await catalog.GetAsync(ReadSubject(), campaignId, entryId, ct));
     [HttpPut("{entryId:guid}")]

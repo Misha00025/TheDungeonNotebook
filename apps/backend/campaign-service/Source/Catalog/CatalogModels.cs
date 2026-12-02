@@ -91,6 +91,7 @@ public sealed record CatalogAttributeValue(
 public sealed record CatalogContent(string Description, CatalogAttributeValue[] Attributes);
 public sealed record CatalogContentEnvelope(int CampaignId, Guid ResourceId, long ContentRevision, CatalogContent Data);
 public sealed record CatalogCreateResult(CatalogEntryDto Entry, CatalogContentEnvelope Content);
+public sealed record CatalogCreationStatusDto(Guid RequestId, string State, CatalogCreateResult? Result);
 public sealed record CatalogDefinitionPreparation<TCatalog>(CatalogEntry<TCatalog> Entry, CatalogContent Content, CatalogAttributeSchemaEnvelope Schema) where TCatalog : ICatalogType;
 public sealed record CharacterCatalogContent(CatalogAttributeValue[] Attributes);
 public sealed record CharacterCatalogEntryDto(Guid Id, int CampaignId, Guid CharacterId, Guid CatalogEntryId, decimal? Quantity, long MetadataRevision);

@@ -49,13 +49,14 @@ Catalog PAT access covers only the exact existing item and skill routes below. E
 | `GET` | `/api/campaigns/{campaignId}/catalog/items/groups/configuration` | `/api/campaigns/{campaignId}/catalog/skills/groups/configuration` | `catalog.read` |
 | `GET` | `/api/campaigns/{campaignId}/catalog/items/groups/{groupId}/entries` | `/api/campaigns/{campaignId}/catalog/skills/groups/{groupId}/entries` | `catalog.read` |
 | `POST` | `/api/campaigns/{campaignId}/catalog/items` | `/api/campaigns/{campaignId}/catalog/skills` | `catalog.create` |
+| `GET` | `/api/campaigns/{campaignId}/catalog/items/creation/{requestId}` | `/api/campaigns/{campaignId}/catalog/skills/creation/{requestId}` | `catalog.create` |
 | `PUT` | `/api/campaigns/{campaignId}/catalog/items/{entryId}` | `/api/campaigns/{campaignId}/catalog/skills/{entryId}` | `catalog.update` |
 | `PUT` | `/api/campaigns/{campaignId}/catalog/items/{entryId}/content` | `/api/campaigns/{campaignId}/catalog/skills/{entryId}/content` | `catalog.update` |
 | `PUT` | `/api/campaigns/{campaignId}/catalog/items/attributes` | `/api/campaigns/{campaignId}/catalog/skills/attributes` | `catalog.update` |
 | `PUT` | `/api/campaigns/{campaignId}/catalog/items/groups` | `/api/campaigns/{campaignId}/catalog/skills/groups` | `catalog.update` |
 | `DELETE` | `/api/campaigns/{campaignId}/catalog/items/{entryId}` | `/api/campaigns/{campaignId}/catalog/skills/{entryId}` | `catalog.delete` |
 
-These are exact route grants, not a prefix-wide catalog permission. Campaign Service continues to enforce campaign access, hidden-definition visibility, creator/admin access, and revisions. Schema and group PUTs remain full replacements and require only `catalog.update`. `catalog.*` grants do not authorize `/characters/{characterId}/items/create` or `/skills/create`; inventory assignment remains under the existing character grants. Definition deletion retains the catalog cascade: attached instances and their local content, add receipts, and explicit group references are removed, while other definitions and characters remain. See the Campaign Service [catalog contract](../campaign-service/docs/catalog.md).
+These are exact route grants, not a prefix-wide catalog permission. Campaign Service continues to enforce campaign access, hidden-definition visibility, creator/admin access, and revisions. Creation-status GETs require current campaign-admin access in Campaign Service and `catalog.create` only in Gateway; they do not grant catalog read access. Schema and group PUTs remain full replacements and require only `catalog.update`. `catalog.*` grants do not authorize `/characters/{characterId}/items/create` or `/skills/create`; inventory assignment remains under the existing character grants. Definition deletion retains the catalog cascade: attached instances and their local content, add receipts, and explicit group references are removed, while other definitions and characters remain. See the Campaign Service [catalog contract](../campaign-service/docs/catalog.md).
 
 PATs can be selected and managed through the Account API exposed by the BFF. This does not imply PAT support in the Web UI.
 

@@ -17,27 +17,88 @@ public sealed class CatalogServiceTests
     {
         var item = Create<ItemCatalog>();
         var skill = Create<SkillCatalog>(item.Sheets);
-        var id = Guid.NewGuid();
+        var requestId = Guid.NewGuid();
         Assert.Equal(0, (await skill.Service.GetAttributesAsync(Member, 7, default)).ContentRevision);
         var itemSchema = await item.Service.UpdateAttributesAsync(GlobalAdmin, 7, SchemaRequest(0, Def(null, "Item trait", "string")), default);
         var skillSchema = await skill.Service.UpdateAttributesAsync(GlobalAdmin, 7, SchemaRequest(0, Def(null, "Skill trait", "integer")), default);
         Assert.NotEqual(Assert.Single(itemSchema.Data.Definitions).Id, Assert.Single(skillSchema.Data.Definitions).Id);
         Assert.Equal(1, itemSchema.ContentRevision);
         Assert.Equal(1, skillSchema.ContentRevision);
-        var itemCreated = await item.Service.CreateAsync(GlobalAdmin, 7, CreateRequest(id, "Same id", QuantityUnit.Whole, false, []), default);
-        var skillCreated = await skill.Service.CreateAsync(GlobalAdmin, 7, CreateRequest(id, "Same id", null, false, []), default);
-        Assert.Equal(id, itemCreated.Entry.Id);
-        Assert.Equal(id, skillCreated.Entry.Id);
+        var itemCreated = await item.Service.CreateAsync(GlobalAdmin, 7, CreateRequest(requestId, "Same id", QuantityUnit.Whole, false, []), default);
+        var skillCreated = await skill.Service.CreateAsync(GlobalAdmin, 7, CreateRequest(requestId, "Same id", null, false, []), default);
+        Assert.NotEqual(requestId, itemCreated.Entry.Id);
+        Assert.NotEqual(requestId, skillCreated.Entry.Id);
+        Assert.NotEqual(itemCreated.Entry.Id, skillCreated.Entry.Id);
         Assert.Equal(1, itemCreated.Content.ContentRevision);
         Assert.Equal(1, skillCreated.Content.ContentRevision);
-        Assert.NotNull(item.Sheets.Content.GetData<CatalogContent>("itemContents", 7, id));
-        Assert.NotNull(item.Sheets.Content.GetData<CatalogContent>("skillContents", 7, id));
+        Assert.NotNull(item.Sheets.Content.GetData<CatalogContent>("itemContents", 7, itemCreated.Entry.Id));
+        Assert.NotNull(item.Sheets.Content.GetData<CatalogContent>("skillContents", 7, skillCreated.Entry.Id));
 
-        var itemGroup = await item.Groups.UpdateConfigurationAsync(GlobalAdmin, 7, new CatalogGroupsUpdateRequest { ExpectedRevision = 0, Groups = [new() { Title = "Items", EntryIds = [id] }] }, default);
-        var skillGroup = await skill.Groups.UpdateConfigurationAsync(GlobalAdmin, 7, new CatalogGroupsUpdateRequest { ExpectedRevision = 0, Groups = [new() { Title = "Skills", EntryIds = [id] }] }, default);
+        var itemGroup = await item.Groups.UpdateConfigurationAsync(GlobalAdmin, 7, new CatalogGroupsUpdateRequest { ExpectedRevision = 0, Groups = [new() { Title = "Items", EntryIds = [itemCreated.Entry.Id] }] }, default);
+        var skillGroup = await skill.Groups.UpdateConfigurationAsync(GlobalAdmin, 7, new CatalogGroupsUpdateRequest { ExpectedRevision = 0, Groups = [new() { Title = "Skills", EntryIds = [skillCreated.Entry.Id] }] }, default);
         Assert.NotEqual(Assert.Single(itemGroup.Data.Groups).Id, Assert.Single(skillGroup.Data.Groups).Id);
         Assert.Equal(1, itemGroup.ContentRevision);
         Assert.Equal(1, skillGroup.ContentRevision);
+    }
+
+    [Fact]
+    public async Task SharedItemCreationRetryAndStatusReturnOriginalServerIdAndSnapshot()
+    {
+        var f = Create<ItemCatalog>();
+        var schema = await f.Service.UpdateAttributesAsync(
+            GlobalAdmin, 7, SchemaRequest(0, Def(null, "damage", "integer")), default);
+        var attributeId = Assert.Single(schema.Data.Definitions).Id;
+        var requestId = Guid.NewGuid();
+        var occurrence = Value(attributeId, "9223372036854775807", AttributeEditLevel.Definition);
+        var request = new CatalogCreateRequest
+        {
+            RequestId = requestId,
+            Name = "Iron sword",
+            IsHidden = false,
+            QuantityUnit = QuantityUnit.Single,
+            AllowNegative = false,
+            Description = "Original description",
+            Attributes = [occurrence]
+        };
+
+        var original = await f.Service.CreateAsync(GlobalAdmin, 7, request, default);
+        await f.Service.UpdateMetadataAsync(GlobalAdmin, 7, original.Entry.Id,
+            new CatalogMetadataUpdateRequest { Name = "Renamed", ExpectedRevision = 1 }, default);
+        await f.Service.UpdateContentAsync(GlobalAdmin, 7, original.Entry.Id,
+            new CatalogContentUpdateRequest
+            {
+                ExpectedRevision = 1,
+                Description = "Current description",
+                Attributes = [occurrence with { Value = Json("7") }]
+            }, default);
+
+        var retry = await f.Service.CreateAsync(GlobalAdmin, 7, request, default);
+        var status = await f.Service.GetCreationStatusAsync(GlobalAdmin, 7, requestId, default);
+        var statusResult = Assert.IsType<CatalogCreateResult>(status.Result);
+
+        Assert.NotEqual(requestId, original.Entry.Id);
+        Assert.Equal(original.Entry.Id, retry.Entry.Id);
+        Assert.Equal(original.Entry.Id, statusResult.Entry.Id);
+        Assert.Equal(requestId, status.RequestId);
+        Assert.Equal("completed", status.State);
+        Assert.Equal("Iron sword", retry.Entry.Name);
+        Assert.Equal(1, retry.Entry.MetadataRevision);
+        Assert.Equal(original.Content.ResourceId, retry.Content.ResourceId);
+        Assert.Equal(1, retry.Content.ContentRevision);
+        Assert.Equal("Original description", retry.Content.Data.Description);
+        var replayedOccurrence = Assert.Single(retry.Content.Data.Attributes);
+        Assert.Equal(occurrence.Id, replayedOccurrence.Id);
+        Assert.Equal(attributeId, replayedOccurrence.AttributeId);
+        Assert.Equal(AttributeEditLevel.Definition, replayedOccurrence.EditLevel);
+        Assert.Equal("9223372036854775807", replayedOccurrence.Value.GetRawText());
+        Assert.Equal("Original description", statusResult.Content.Data.Description);
+        Assert.Equal("9223372036854775807", Assert.Single(statusResult.Content.Data.Attributes).Value.GetRawText());
+        Assert.Single(f.Store.Entries);
+        Assert.Equal(1, f.Store.CreateCount);
+        Assert.Equal(1, f.Sheets.Content.Count(ItemCatalog.ContentsCollection, 7));
+        Assert.Equal("Renamed", (await f.Service.GetAsync(GlobalAdmin, 7, original.Entry.Id, default)).Name);
+        Assert.Equal("Current description", (await f.Service.GetContentAsync(GlobalAdmin, 7, original.Entry.Id, default)).Data.Description);
+        Assert.Equal("7", (await f.Service.GetContentAsync(GlobalAdmin, 7, original.Entry.Id, default)).Data.Attributes.Single().Value.GetRawText());
     }
 
     [Fact]
@@ -211,10 +272,8 @@ public sealed class CatalogServiceTests
         var characterA = await characters.AddCharacterAsync();
         var characterB = await characters.AddCharacterAsync();
         var unrelatedCharacter = await characters.AddCharacterAsync();
-        var doomedId = Guid.NewGuid();
-        var keptId = Guid.NewGuid();
-        await f.Service.CreateAsync(GlobalAdmin, 7, CreateRequest(doomedId, "Doomed", QuantityUnit.Single, false, []), default);
-        await f.Service.CreateAsync(GlobalAdmin, 7, CreateRequest(keptId, "Kept", QuantityUnit.Single, false, []), default);
+        var doomedId = (await f.Service.CreateAsync(GlobalAdmin, 7, CreateRequest(Guid.NewGuid(), "Doomed", QuantityUnit.Single, false, []), default)).Entry.Id;
+        var keptId = (await f.Service.CreateAsync(GlobalAdmin, 7, CreateRequest(Guid.NewGuid(), "Kept", QuantityUnit.Single, false, []), default)).Entry.Id;
         var characterCatalog = new CharacterCatalogService<ItemCatalog>(f.Sheets.Sheets, f.Service, f.Store, f.Records, f.Sheets.Content);
 
         async Task<CharacterCatalogAddResponse> Attach(Guid characterId, Guid definitionId)
@@ -284,7 +343,7 @@ public sealed class CatalogServiceTests
         var store = new FakeCatalogStore<T>();
         var records = new FakeCharacterCatalogStore<T>(store, (_, _) => true, store);
         var campaigns = new Tdn.Campaigns.Campaigns.CampaignService(sheets.Campaigns);
-        var service = new CatalogService<T>(campaigns, store, sheets.Content, records);
+        var service = new CatalogService<T>(campaigns, store, sheets.Content, records, sheets.Operations);
         return new Fixture<T>(sheets, store, records, service, new CatalogGroupService<T>(campaigns, service, store, sheets.Content));
     }
 

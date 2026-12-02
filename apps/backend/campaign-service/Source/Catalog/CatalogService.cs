@@ -1,16 +1,27 @@
 using System.Data.Common;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Tdn.Campaigns.Access;
 using Tdn.Campaigns.Campaigns;
+using Tdn.Campaigns.Operations;
 using Tdn.Campaigns.Persistence;
 using Tdn.Campaigns.Sheets;
 
 namespace Tdn.Campaigns.Catalog;
 
-public sealed class CatalogService<TCatalog>(CampaignService campaigns, ICatalogStore<TCatalog> store, IContentStore content, ICharacterCatalogStore<TCatalog> characterCatalog) where TCatalog : ICatalogType
+public sealed class CatalogService<TCatalog>(
+    CampaignService campaigns,
+    ICatalogStore<TCatalog> store,
+    IContentStore content,
+    ICharacterCatalogStore<TCatalog> characterCatalog,
+    RedisOperationExecutor? operations = null) where TCatalog : ICatalogType
 {
     private static string SchemaCollection => TCatalog.AttributeDefinitionsCollection;
     private static string ContentCollection => TCatalog.ContentsCollection;
+    private static string OperationScope => typeof(TCatalog) == typeof(ItemCatalog)
+        ? "catalog.items.create"
+        : "catalog.skills.create";
+    private static readonly JsonSerializerOptions FingerprintJsonOptions = new(JsonSerializerDefaults.Web);
 
     public async Task<CatalogAttributeSchemaEnvelope> GetAttributesAsync(Subject? subject, int campaignId, CancellationToken ct)
     {
@@ -54,20 +65,85 @@ public sealed class CatalogService<TCatalog>(CampaignService campaigns, ICatalog
     {
         var access = await campaigns.GetAccessAsync(subject, campaignId, ct);
         EnsureAdmin(access);
-        var id = RequireRequestId(request.RequestId);
+        var command = await PrepareSharedCreationAsync(access, campaignId, request, ct);
+        var fingerprint = Fingerprint(command);
+        var operationExecutor = operations ?? throw new InvalidOperationException("The Redis operation executor is required for shared catalog creation.");
+        return await operationExecutor.ExecuteAsync(
+            OperationScope,
+            campaignId,
+            access.Subject,
+            command.RequestId,
+            fingerprint,
+            (resourceId, ensureLeaseAsync, token) =>
+                PublishSharedCreationAsync(campaignId, command, resourceId, ensureLeaseAsync, token),
+            ct);
+    }
+
+    public async Task<CatalogCreationStatusDto> GetCreationStatusAsync(Subject? subject, int campaignId, Guid requestId, CancellationToken ct)
+    {
+        var access = await campaigns.GetAccessAsync(subject, campaignId, ct);
+        EnsureAdmin(access);
+        var operationExecutor = operations ?? throw new InvalidOperationException("The Redis operation executor is required for shared catalog creation status.");
+        var status = await operationExecutor.GetStatusAsync<CatalogCreateResult>(
+            OperationScope, campaignId, access.Subject, requestId, ct);
+        return new CatalogCreationStatusDto(status.RequestId, status.State, status.Result);
+    }
+
+    private async Task<SharedCatalogCreation> PrepareSharedCreationAsync(CampaignAccess access, int campaignId, CatalogCreateRequest request, CancellationToken ct)
+    {
+        var requestId = RequireRequestId(request.RequestId);
         var metadata = ValidateMetadata(request.Name, request.QuantityUnit, request.AllowNegative);
         if (request.IsHidden is null || request.Description is null || request.Attributes is null) throw BadRequest("invalid_content", "Required fields are missing.");
-        if (await store.GetAsync(campaignId, id, ct) is not null) throw AlreadyPublished(id);
         var schema = await ReadSchema(campaignId, ct);
         var data = CatalogAttributeValues.ValidateContent(new CatalogContent(request.Description, request.Attributes), schema.Data, null);
+        return new SharedCatalogCreation(
+            requestId,
+            request.Name!,
+            access.Subject.Type == SubjectType.User ? access.Subject.Id : null,
+            request.IsHidden.Value,
+            metadata.Unit,
+            metadata.Negative,
+            data,
+            schema);
+    }
+
+    private async Task<CatalogCreateResult> PublishSharedCreationAsync(
+        int campaignId,
+        SharedCatalogCreation command,
+        Guid resourceId,
+        Func<CancellationToken, Task> ensureLeaseAsync,
+        CancellationToken ct)
+    {
+        await ensureLeaseAsync(ct);
         ContentEnvelope<CatalogContent> prepared;
-        try { prepared = await content.CreateAsync(ContentCollection, campaignId, id, data, ct); }
-        catch (ContentAlreadyPreparedException) { throw new DomainException(409, "content_already_prepared", "Content for this resource is already prepared.", id, id); }
-        var entity = new CatalogEntry<TCatalog> { Id = id, CampaignId = campaignId, Name = request.Name!, CreatorUserId = access.Subject.Type == SubjectType.User ? access.Subject.Id : null, IsHidden = request.IsHidden.Value, QuantityUnit = metadata.Unit, AllowNegative = metadata.Negative };
-        try { return new(ToDto(await store.CreateAsync(entity, ct)), ToEnvelope(prepared, CatalogAttributeValues.FilterReadable(prepared.Data, schema.Data))); }
-        catch (DuplicateResourceException) { throw AlreadyPublished(id); }
+        try { prepared = await content.CreateAsync(ContentCollection, campaignId, resourceId, command.Content, ct); }
+        catch (ContentAlreadyPreparedException)
+        {
+            throw new DomainException(503, "publication_outcome_unknown", "The catalog creation outcome could not be confirmed.", resourceId, command.RequestId);
+        }
+
+        await ensureLeaseAsync(ct);
+        var entity = new CatalogEntry<TCatalog>
+        {
+            Id = resourceId,
+            CampaignId = campaignId,
+            Name = command.Name,
+            CreatorUserId = command.CreatorUserId,
+            IsHidden = command.IsHidden,
+            QuantityUnit = command.QuantityUnit,
+            AllowNegative = command.AllowNegative
+        };
+        try
+        {
+            var metadata = await store.CreateAsync(entity, ct);
+            return new(ToDto(metadata), ToEnvelope(prepared, CatalogAttributeValues.FilterReadable(prepared.Data, command.Schema.Data)));
+        }
+        catch (DuplicateResourceException) { throw AlreadyPublished(resourceId, command.RequestId); }
         catch (OperationCanceledException) { throw; }
-        catch (Exception exception) when (exception is DbException or DbUpdateException or ResourceStoreException or CampaignStoreException) { throw new DomainException(503, "publication_outcome_unknown", "The metadata publication outcome could not be confirmed.", id, id); }
+        catch (Exception exception) when (exception is DbException or DbUpdateException or ResourceStoreException or CampaignStoreException)
+        {
+            throw new DomainException(503, "publication_outcome_unknown", "The metadata publication outcome could not be confirmed.", resourceId, command.RequestId);
+        }
     }
 
     public async Task<CatalogEntryDto> UpdateMetadataAsync(Subject? subject, int campaignId, Guid id, CatalogMetadataUpdateRequest request, CancellationToken ct)
@@ -292,6 +368,19 @@ public sealed class CatalogService<TCatalog>(CampaignService campaigns, ICatalog
     }
     private async Task<CatalogEntry<TCatalog>> RequireEntry(int campaignId, Guid id, CancellationToken ct) => await store.GetAsync(campaignId, id, ct) ?? throw NotFound();
     private static CatalogContentEnvelope ToEnvelope(ContentEnvelope<CatalogContent> raw, CatalogContent data) => new(raw.CampaignId, raw.ResourceId, raw.ContentRevision, data);
+    private static string Fingerprint(SharedCatalogCreation command)
+    {
+        var payload = JsonSerializer.SerializeToElement(new
+        {
+            command.Name,
+            command.IsHidden,
+            command.QuantityUnit,
+            command.AllowNegative,
+            command.Content.Description,
+            command.Content.Attributes
+        }, FingerprintJsonOptions);
+        return CanonicalJsonFingerprint.Compute(payload);
+    }
     private static CatalogEntryDto ToDto(CatalogEntry<TCatalog> entry) => new(entry.Id, entry.CampaignId, entry.Name, entry.CreatorUserId, entry.IsHidden, entry.QuantityUnit, entry.AllowNegative, entry.MetadataRevision);
     private static bool CanRead(CampaignAccess access, CatalogEntry<TCatalog> entry) => !entry.IsHidden || access.IsAdmin || access.Subject.Type == SubjectType.User && entry.CreatorUserId == access.Subject.Id;
     private static Guid RequireRequestId(Guid? id) => id is { } value && value != Guid.Empty ? value : throw BadRequest("invalid_request_id", "A non-empty requestId is required.");
@@ -300,5 +389,16 @@ public sealed class CatalogService<TCatalog>(CampaignService campaigns, ICatalog
     private static DomainException Forbidden() => new(403, "forbidden", "The operation is not permitted.");
     private static DomainException NotFound() => new(404, "not_found", "The requested resource was not found.");
     private static DomainException Conflict(object id, string code) => new(409, code, "The resource revision no longer matches.", id);
+    private static DomainException AlreadyPublished(Guid resourceId, Guid requestId) => new(409, "already_published", "The resource has already been published.", resourceId, requestId);
     private static DomainException AlreadyPublished(Guid id) => new(409, "already_published", "The resource has already been published.", id, id);
+
+    private sealed record SharedCatalogCreation(
+        Guid RequestId,
+        string Name,
+        int? CreatorUserId,
+        bool IsHidden,
+        QuantityUnit? QuantityUnit,
+        bool AllowNegative,
+        CatalogContent Content,
+        CatalogAttributeSchemaEnvelope Schema);
 }

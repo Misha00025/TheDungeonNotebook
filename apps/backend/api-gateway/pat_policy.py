@@ -82,6 +82,7 @@ for _scope in ("items", "skills"):
     ):
         _add("GET", _catalog + _suffix, "catalog.read")
     _add("POST", _catalog, "catalog.create")
+    _add("GET", _catalog + "/creation/{requestId}", "catalog.create")
     for _suffix in ("/{entryId}", "/{entryId}/content", "/attributes", "/groups"):
         _add("PUT", _catalog + _suffix, "catalog.update")
     _add("DELETE", _catalog + "/{entryId}", "catalog.delete")

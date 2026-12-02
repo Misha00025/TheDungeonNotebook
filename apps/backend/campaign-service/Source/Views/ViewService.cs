@@ -1,6 +1,4 @@
 using System.Data.Common;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Tdn.Campaigns.Access;
@@ -316,35 +314,7 @@ public sealed class ViewService(
     private static string Fingerprint(string name, ViewNode[] roots)
     {
         var payload = JsonSerializer.SerializeToElement(new { Name = name, Roots = roots }, FingerprintJsonOptions);
-        using var buffer = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(buffer))
-            WriteCanonical(payload, writer);
-        return Convert.ToHexString(SHA256.HashData(buffer.ToArray()));
-    }
-
-    private static void WriteCanonical(JsonElement element, Utf8JsonWriter writer)
-    {
-        switch (element.ValueKind)
-        {
-            case JsonValueKind.Object:
-                writer.WriteStartObject();
-                foreach (var property in element.EnumerateObject().OrderBy(property => property.Name, StringComparer.Ordinal))
-                {
-                    writer.WritePropertyName(property.Name);
-                    WriteCanonical(property.Value, writer);
-                }
-                writer.WriteEndObject();
-                break;
-            case JsonValueKind.Array:
-                writer.WriteStartArray();
-                foreach (var item in element.EnumerateArray())
-                    WriteCanonical(item, writer);
-                writer.WriteEndArray();
-                break;
-            default:
-                element.WriteTo(writer);
-                break;
-        }
+        return CanonicalJsonFingerprint.Compute(payload);
     }
 
     private static void RequireName(string? name)

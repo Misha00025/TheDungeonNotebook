@@ -16,7 +16,8 @@ internal sealed class CharacterCatalogTestFixture<TCatalog> where TCatalog : ICa
         CatalogStore = new FakeCatalogStore<TCatalog>();
         Store = new FakeCharacterCatalogStore<TCatalog>(CatalogStore, (campaignId, characterId) =>
             Sheets.Resources.Characters.Any(x => x.CampaignId == campaignId && x.Id == characterId), CatalogStore);
-        Catalog = new CatalogService<TCatalog>(new Tdn.Campaigns.Campaigns.CampaignService(Sheets.Campaigns), CatalogStore, Sheets.Content, Store);
+        Catalog = new CatalogService<TCatalog>(
+            new Tdn.Campaigns.Campaigns.CampaignService(Sheets.Campaigns), CatalogStore, Sheets.Content, Store, Sheets.Operations);
         Service = new CharacterCatalogService<TCatalog>(Sheets.Sheets, Catalog, CatalogStore, Store, Sheets.Content);
         Groups = new CatalogGroupService<TCatalog>(new Tdn.Campaigns.Campaigns.CampaignService(Sheets.Campaigns), Catalog, CatalogStore, Sheets.Content);
     }
