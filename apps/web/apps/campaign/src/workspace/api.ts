@@ -1,7 +1,7 @@
 import { makeAuthenticatedRequest } from '@tdn/shared';
 import type { AuthenticatedRequest } from '@tdn/shared';
 import { parseJson, stringifyJson } from './json';
-import type { Assignment, BaseFieldInput, Campaign, CharacterContentEnvelope, CharacterMetadata, CharacterSheetEnvelope, ComputedSheet, ContentRevisionDto, DefinitionCreate, DefinitionMetadata, FormulaContent, FormulaContentEnvelope, FormulaMetadata, Importance, JsonValue, MaterialKind, Member, OverridesEnvelope, Permissions, PlayerCharacterScreen, PlayerCharactersResponse, PresentationEnvelope, ResolvedPresentation, TemplateContentEnvelope, TemplateMetadata, User, ViewContentEnvelope, ViewMetadata, ViewNode, ViewSourcesResponse, VirtualFieldInput, VirtualFieldsEnvelope, WorldKind, WorldMaterial, WorldMaterialBody, WorldMaterialBodyUpdateRequest, WorldMaterialCreateRequest, WorldMaterialCreateResult, WorldMaterialSecret, WorldMaterialSecretUpdateRequest, WorldMaterialUpdateRequest } from './types';
+import type { Assignment, BaseFieldInput, Campaign, CharacterContentEnvelope, CharacterCreationStatus, CharacterMetadata, CharacterSheetEnvelope, ComputedSheet, ContentRevisionDto, DefinitionCreate, DefinitionMetadata, FormulaContent, FormulaContentEnvelope, FormulaMetadata, Importance, JsonValue, MaterialKind, Member, OverridesEnvelope, Permissions, PlayerCharacterScreen, PlayerCharactersResponse, PresentationEnvelope, ResolvedPresentation, TemplateContentEnvelope, TemplateMetadata, User, ViewContentEnvelope, ViewMetadata, ViewNode, ViewSourcesResponse, VirtualFieldInput, VirtualFieldsEnvelope, WorldKind, WorldMaterial, WorldMaterialBody, WorldMaterialBodyUpdateRequest, WorldMaterialCreateRequest, WorldMaterialCreateResult, WorldMaterialSecret, WorldMaterialSecretUpdateRequest, WorldMaterialUpdateRequest } from './types';
 import type { CatalogAttributeSchemaEnvelope, CatalogContentEnvelope, CatalogCreateRequest, CatalogCreateResult, CatalogCreateResultDto, CatalogGroupConfigurationEnvelope, CatalogGroupEntriesDto, CatalogGroupInput, CatalogGroupsEnvelope, CatalogKind, CatalogMetadata, CatalogMetadataDto, CharacterCatalogAddRequest, CharacterCatalogAddResponse, CharacterCatalogAdditionDto, CharacterCatalogAttributesUpdateRequest, CharacterCatalogCreateRequest, CharacterCatalogEntryDto, CharacterCatalogEntryEnvelope, CharacterCatalogQuantityUpdateRequest } from './catalogTypes';
 
 export interface Problem { code: string; title: string; detail: string; errors?: Record<string, string[]>; resourceId?: string; requestId?: string }
@@ -47,7 +47,7 @@ export function createCampaignApi(request: AuthenticatedRequest) {
       if (value.errors && typeof value.errors === 'object') p.errors = value.errors as Record<string, string[]>;
       if (value.resourceId !== undefined) p.resourceId = String(value.resourceId);
       if (value.requestId !== undefined) p.requestId = String(value.requestId);
-      const uncertainCode = ['write_outcome_unknown', 'publication_outcome_unknown', 'content_write_outcome_unknown', 'deletion_outcome_unknown', 'unknown_outcome'].includes(p.code);
+       const uncertainCode = ['write_outcome_unknown', 'publication_outcome_unknown', 'content_write_outcome_unknown', 'deletion_outcome_unknown', 'operation_outcome_unknown', 'unknown_outcome'].includes(p.code);
       const uncertainGateway = response.status === 502 || response.status === 504;
       throw new CampaignApiError(response.status, p, method !== 'GET' && (uncertainCode || uncertainGateway));
     }
@@ -136,6 +136,22 @@ export function createCampaignApi(request: AuthenticatedRequest) {
     getCharacter: (id: number, charId: Id) => send<CharacterMetadata>(`${characters(id)}/${enc(charId)}`),
     deleteCharacter: (id: number, charId: Id, expectedRevision: RevisionPayload['expectedRevision']) => send<void>(`${characters(id)}/${enc(charId)}`, 'DELETE', undefined, revQuery(expectedRevision)),
     createCharacter: (id: number, body: { requestId: Id; name: string; importance?: Importance }) => create<CharacterMetadata>(characters(id), body),
+    characterCreationStatus: async (id: number, requestId: Id): Promise<CharacterCreationStatus> => {
+      const value = await send<unknown>(`${characters(id)}/creation/${enc(requestId)}`);
+      const invalid = (): never => { throw new CampaignApiError(200, { code: 'invalid_response', title: 'Invalid response', detail: 'Character creation status response was malformed.' }); };
+      if (!value || typeof value !== 'object') return invalid();
+      const status = value as Record<string, unknown>;
+      if (status.requestId !== requestId || !['running', 'completed', 'unknown'].includes(String(status.state))) return invalid();
+      if (status.state === 'running' || status.state === 'unknown') {
+        if (status.result !== null) return invalid();
+        return status as unknown as CharacterCreationStatus;
+      }
+      if (!status.result || typeof status.result !== 'object') return invalid();
+      const result = status.result as Record<string, unknown>;
+      if (typeof result.id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(result.id) || result.id === '00000000-0000-0000-0000-000000000000' || result.campaignId !== id) return invalid();
+      if (typeof result.name !== 'string' || !['Background', 'Secondary', 'Key'].includes(String(result.importance)) || result.metadataRevision === undefined) return invalid();
+      return status as unknown as CharacterCreationStatus;
+    },
     putCharacter: (id: number, charId: Id, body: { name: string; importance: Importance; expectedRevision: RevisionPayload['expectedRevision'] }) => put<CharacterMetadata>(`${characters(id)}/${enc(charId)}`, body),
     characterPermissions: (id: number, charId: Id) => send<Permissions>(`${characters(id)}/${enc(charId)}/permissions`, 'GET', undefined, undefined, true),
     getSheet: (id: number, charId: Id) => send<CharacterSheetEnvelope>(`${characters(id)}/${enc(charId)}/sheet`),
