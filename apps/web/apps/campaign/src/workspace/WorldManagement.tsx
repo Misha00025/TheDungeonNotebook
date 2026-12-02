@@ -5,6 +5,7 @@ import { useCampaignWorkspace } from './Shell';
 import { useResource } from './hooks';
 import { CampaignApiError } from './api';
 import type { WorldKind, WorldMaterial, WorldMaterialBody, WorldMaterialCreateResult } from './types';
+import { worldMaterialLabels } from './worldMaterialLabels';
 import { WorldErrorPanel } from './WorldErrorPanel';
 import WorldMaterialSecrets from './WorldMaterialSecrets';
 import styles from './World.module.css';
@@ -284,7 +285,7 @@ export const CreateWorldMaterialPage: React.FC<{
     }
   };
 
-  return <Panel className={styles.createPage}>
+  return <Panel className={styles.createPage} title={`Тип материала: ${worldMaterialLabels[kind].createLabel}`}>
       <>
           <div className={styles.createFields}>
             <Field label="Название" htmlFor={titleId} error={titleError || undefined}>

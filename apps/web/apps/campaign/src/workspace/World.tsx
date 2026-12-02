@@ -8,6 +8,7 @@ import Characters from './Characters';
 import { useResource } from './hooks';
 import { CampaignApiError } from './api';
 import type { WorldKind, WorldMaterial, WorldMaterialBody } from './types';
+import { worldMaterialLabels } from './worldMaterialLabels';
 import { CreateWorldMaterialPage, WorldErrorPanel, WorldMaterialDetail } from './WorldManagement';
 import { CampaignTabbedScreen, tabRoutes } from './TabbedScreen';
 import type { CampaignTab } from './TabbedScreen';
@@ -146,7 +147,7 @@ const WorldCreateRoute: React.FC<{ kind: WorldKind }> = ({ kind }) => {
 export const getWorldTabs = (mode: 'gm' | 'player'): CampaignTab[] => [
   ...worldKinds.map(kind => ({
     id: kind,
-    label: kind === 'lore' ? 'Лор' : kind === 'locations' ? 'Локации' : 'Организации',
+    label: worldMaterialLabels[kind].tabLabel,
     path: kind,
     element: <Outlet />,
     children: [
