@@ -2,7 +2,7 @@
 
 This standalone local container exposes campaign discovery, world-material, character, and character-catalog tools through the official MCP Streamable HTTP transport. It is a single-user local service; it has no database, local content cache, current-campaign state, resources, prompts, batch jobs, or approval workflow. Tool availability is static. The Gateway enforces the configured PAT's grants on every API request.
 
-The current service registers 62 tools across discovery, world materials, characters/sheets, character items/skills, and campaign definitions/views.
+The current service registers 65 tools across discovery, world materials, characters/sheets, character items/skills, and campaign definitions/views.
 
 The first iteration contains nine discovery/world-material tools:
 
@@ -29,7 +29,7 @@ Secrets are private world-material Markdown and all three operations require cam
 
 ## Characters and sheets
 
-The second iteration adds 16 character tools. Every operation requires an explicit positive int32 `campaign_id`; character and field IDs are non-zero UUIDs.
+The second iteration adds 19 character tools. Every operation requires an explicit positive int32 `campaign_id`; character and field IDs are non-zero UUIDs.
 
 | Tool | Gateway operation | PAT grant |
 |---|---|---|
@@ -42,6 +42,9 @@ The second iteration adds 16 character tools. Every operation requires an explic
 | `get_character_sheet` | `GET /api/campaigns/{campaignId}/characters/{characterId}/sheet` | `characters.read` |
 | `get_computed_character_sheet` | `GET /api/campaigns/{campaignId}/characters/{characterId}/computed-sheet` | `characters.read` |
 | `replace_character_description` | `PUT /api/campaigns/{campaignId}/characters/{characterId}/description` | `characters.update` |
+| `get_character_content` | `GET /api/campaigns/{campaignId}/characters/{characterId}/content` | `characters.read` |
+| `replace_character_content` | `PUT /api/campaigns/{campaignId}/characters/{characterId}/content` | `characters.update` |
+| `delete_character_content` | `DELETE /api/campaigns/{campaignId}/characters/{characterId}/content?expectedRevision=` | `characters.delete` |
 | `set_character_base_value` | `PUT /api/campaigns/{campaignId}/characters/{characterId}/base-values/{fieldId}` | `characters.update` |
 | `reset_character_base_value` | `DELETE /api/campaigns/{campaignId}/characters/{characterId}/base-values/{fieldId}?expectedRevision=` | `characters.delete` |
 | `get_character_virtual_fields` | `GET /api/campaigns/{campaignId}/characters/{characterId}/custom-virtual-fields` | `characters.read` |
@@ -56,9 +59,11 @@ To create and populate a character, first use `create_character`, then `get_char
 
 `set_character_base_value` accepts JSON text to preserve native JSON type distinctions and int64 precision. For example, pass `value_json="9223372036854775807"` for an integer, `value_json="true"` for a boolean, or `value_json="\"Mira\""` for a JSON string. Do not wrap numeric JSON text in additional JSON quotes. JSON `null` and non-finite numbers are rejected; the service determines the field type and validates the value.
 
-Character `metadataRevision` governs metadata replacement, patch, and deletion. Character sheet `contentRevision` governs description, base values, custom virtual fields, and overrides. `templateContentRevision` is a separate campaign-template revision; formula `contentRevision` values in a computed-sheet response identify the observed revisions of individual formulas. Revisions and `typeRevision` are exposed as decimal strings; Integer effective/base values and Integer computed virtual values are also strings, while Number values remain native doubles. These values must not be interchanged.
+Character `metadataRevision` governs metadata replacement, patch, and deletion. Character sheet `contentRevision` governs the short description, the separate About-character Markdown page, base values, custom virtual fields, and overrides. `templateContentRevision` is a separate campaign-template revision; formula `contentRevision` values in a computed-sheet response identify the observed revisions of individual formulas. Revisions and `typeRevision` are exposed as decimal strings; Integer effective/base values and Integer computed virtual values are also strings, while Number values remain native doubles. These values must not be interchanged.
 
 `patch_character_metadata` requires both read and update grants because it reads the current metadata before replacing it; `replace_character_metadata` requires only update and does not perform that read. A patch preserves omitted fields, rejects explicit nulls, checks the supplied revision, and does not retry conflicts. A read-only PAT does not gain access to write tools by their static visibility.
+
+The About-character content tools perform full replacement without a preliminary read or automatic retry. `body` must contain non-whitespace Markdown; empty content is not interpreted as deletion. If a write outcome is unknown, check the page with `get_character_content` before deciding what to do; do not retry automatically.
 
 ## Character items and skills
 

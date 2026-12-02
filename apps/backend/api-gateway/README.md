@@ -41,7 +41,7 @@ Campaign Service routes are forwarded one-to-one under `/api/campaigns/...`; the
 
 Character deletion uses `DELETE /api/campaigns/{campaignId}/characters/{characterId}?expectedRevision={revision}` on the existing character route. Gateway forwards the verified subject and revision unchanged; the service enforces admin-only access.
 
-Character Markdown content uses explicit `GET`, `PUT`, and `DELETE` methods on `/api/campaigns/{campaignId}/characters/{characterId}/content`. Gateway forwards the verified subject, query, and body unchanged. This Markdown page is distinct from the short character `description`; content mutations use the same `contentRevision` as the rest of the character sheet.
+Character Markdown content uses explicit `GET`, `PUT`, and `DELETE` methods on `/api/campaigns/{campaignId}/characters/{characterId}/content`, authorized for PATs by the existing `characters.read`, `characters.update`, and `characters.delete` grants respectively. Gateway forwards the verified subject, query, and body unchanged. This Markdown page is distinct from the short character `description`; content mutations use the same `contentRevision` as the rest of the character sheet. Campaign Service continues to enforce campaign and character access.
 
 Campaign deletion uses `DELETE /api/campaigns/{campaignId}?expectedRevision={revision}` on the existing campaign route. Gateway forwards the verified subject and revision unchanged; campaign-service enforces campaign-admin access and removes campaign-owned SQL, MongoDB, and world-content data.
 

@@ -249,6 +249,79 @@ def register_character_tools(server: Any) -> None:
         )
 
     @server.tool(
+        name="get_character_content",
+        description="Read the character's separate About character / О персонаже Markdown page. body is null when no page exists. contentRevision is shared with the character sheet and is distinct from the short description. Requires characters.read.",
+        structured_output=False,
+    )
+    async def get_character_content(
+        campaign_id: Annotated[CampaignId, Field(description="Positive int32 campaign ID.")],
+        character_id: Annotated[MaterialUUID, Field(description="Non-zero character UUID.")],
+        ctx: Context = None,
+    ) -> CallToolResult:
+        return await call_gateway(
+            ctx,
+            "GET",
+            f"{_character_path(campaign_id, _id(character_id))}/content",
+            expected="character_content",
+            read_tool_name="get_character_content",
+        )
+
+    @server.tool(
+        name="replace_character_content",
+        description="Replace the complete About character / О персонаже Markdown page; this is separate from the short character description. body must contain non-whitespace Markdown. expected_revision is the shared character sheet contentRevision. Full replacement sends the supplied revision without a preliminary GET or automatic retry. Requires characters.update.",
+        structured_output=False,
+    )
+    async def replace_character_content(
+        campaign_id: Annotated[CampaignId, Field(description="Positive int32 campaign ID.")],
+        character_id: Annotated[MaterialUUID, Field(description="Non-zero character UUID.")],
+        body: Annotated[str, Field(description="Complete replacement Markdown body; whitespace-only content is rejected.")],
+        expected_revision: Annotated[Revision, Field(description="Expected shared character sheet contentRevision as a decimal int64 string.")],
+        ctx: Context = None,
+    ) -> CallToolResult:
+        resource_id = _id(character_id)
+        if not body.strip():
+            return error_result(
+                "invalid_body",
+                "Character content body must contain non-whitespace Markdown.",
+                None,
+                resource_id,
+                read_tool_name="get_character_content",
+            )
+        return await call_gateway(
+            ctx,
+            "PUT",
+            f"{_character_path(campaign_id, resource_id)}/content",
+            body={"body": body, "expectedRevision": parse_revision(expected_revision)},
+            write=True,
+            resource_id=resource_id,
+            expected="character_content",
+            read_tool_name="get_character_content",
+        )
+
+    @server.tool(
+        name="delete_character_content",
+        description="Delete the About character / О персонаже Markdown page using the shared character sheet contentRevision. Returns the content envelope with body null. Requires characters.delete.",
+        structured_output=False,
+    )
+    async def delete_character_content(
+        campaign_id: Annotated[CampaignId, Field(description="Positive int32 campaign ID.")],
+        character_id: Annotated[MaterialUUID, Field(description="Non-zero character UUID.")],
+        expected_revision: Annotated[Revision, Field(description="Expected shared character sheet contentRevision as a decimal int64 string.")],
+        ctx: Context = None,
+    ) -> CallToolResult:
+        resource_id = _id(character_id)
+        return await call_gateway(
+            ctx,
+            "DELETE",
+            f"{_character_path(campaign_id, resource_id)}/content",
+            params={"expectedRevision": parse_revision(expected_revision)},
+            write=True,
+            resource_id=resource_id,
+            expected="character_content",
+            read_tool_name="get_character_content",
+        )
+
+    @server.tool(
         name="set_character_base_value",
         description="Set one active base field's native JSON value. Pass value_json as JSON text (for example 9223372036854775807, true, or \"text\"); integral decimals are encoded as exact integers and non-integral numbers as finite doubles. JSON null is not a value. expected_revision is the character sheet contentRevision. The server determines the field type and validates the value. Requires characters.update.",
         structured_output=False,

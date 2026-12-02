@@ -70,6 +70,59 @@ class CampaignResponseBuilder:
 
 
 class PersonalAccessTokenTests(unittest.TestCase):
+    def test_scoped_pat_can_manage_character_content_only_with_matching_grant_and_campaign_scope(self):
+        route_path = "/api/campaigns/{campaignId}/characters/{characterId}/content"
+        path = "/api/campaigns/7/characters/12/content"
+        allowed_requests = (
+            ("GET", "characters.read"),
+            ("PUT", "characters.update"),
+            ("DELETE", "characters.delete"),
+        )
+        upstream = []
+
+        for method, grant in allowed_requests:
+            context = request_context(
+                method,
+                path,
+                route_path,
+                {**CAMPAIGN_SCOPE, "characterId": "12"},
+                {**PAT, "permissions": [grant]},
+            )
+            principal = make_validator(context)(context)
+            self.assertIsNotNone(principal)
+            self.assertEqual(len(context.services.account.calls), 1)
+            upstream.append((method, path))
+
+        self.assertEqual(
+            upstream,
+            [("GET", path), ("PUT", path), ("DELETE", path)],
+        )
+
+        missing_grant = request_context(
+            "PUT",
+            path,
+            route_path,
+            {**CAMPAIGN_SCOPE, "characterId": "12"},
+            {**PAT, "permissions": ["characters.read", "characters.delete"]},
+        )
+        with self.assertRaises(HTTPException) as raised:
+            make_validator(missing_grant)(missing_grant)
+        self.assertEqual(raised.exception.status_code, 403)
+        self.assertEqual(len(missing_grant.services.account.calls), 1)
+
+        other_campaign = request_context(
+            "GET",
+            "/api/campaigns/8/characters/12/content",
+            route_path,
+            {"campaignId": "8", "characterId": "12"},
+            {**PAT, "permissions": ["characters.read"]},
+        )
+        with self.assertRaises(HTTPException) as raised:
+            make_validator(other_campaign)(other_campaign)
+        self.assertEqual(raised.exception.status_code, 403)
+        self.assertEqual(len(other_campaign.services.account.calls), 1)
+        self.assertEqual(upstream, [("GET", path), ("PUT", path), ("DELETE", path)])
+
     def test_scoped_pat_can_manage_world_material_secrets_only_with_grant_and_campaign_scope(self):
         grants = ["world.read", "world.update", "world.delete"]
         allowed_requests = (

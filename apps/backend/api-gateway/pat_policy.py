@@ -27,6 +27,7 @@ def _add(method, path, *grants):
 for _path in (
     "/api/campaigns/{campaignId}/characters/{characterId}",
     "/api/campaigns/{campaignId}/characters/{characterId}/sheet",
+    "/api/campaigns/{campaignId}/characters/{characterId}/content",
     "/api/campaigns/{campaignId}/characters/{characterId}/computed-sheet",
     "/api/campaigns/{campaignId}/characters/{characterId}/custom-virtual-fields",
     "/api/campaigns/{campaignId}/characters/{characterId}/virtual-overrides",
@@ -42,6 +43,7 @@ for _path in (
 for _path in (
     "/api/campaigns/{campaignId}/characters/{characterId}",
     "/api/campaigns/{campaignId}/characters/{characterId}/description",
+    "/api/campaigns/{campaignId}/characters/{characterId}/content",
     "/api/campaigns/{campaignId}/characters/{characterId}/base-values/{fieldId}",
     "/api/campaigns/{campaignId}/characters/{characterId}/custom-virtual-fields",
     "/api/campaigns/{campaignId}/characters/{characterId}/virtual-overrides/{virtualFieldId}",
@@ -53,6 +55,7 @@ for _path in (
 
 for _path in (
     "/api/campaigns/{campaignId}/characters/{characterId}",
+    "/api/campaigns/{campaignId}/characters/{characterId}/content",
     "/api/campaigns/{campaignId}/characters/{characterId}/base-values/{fieldId}",
     "/api/campaigns/{campaignId}/characters/{characterId}/virtual-overrides/{virtualFieldId}",
     "/api/campaigns/{campaignId}/characters/{characterId}/items/{entryId}",

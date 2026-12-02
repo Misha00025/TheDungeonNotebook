@@ -4,7 +4,7 @@ from typing import Any
 from mcp.server.mcpserver.context import Context
 from mcp_types import CallToolResult
 
-from tdn_mcp.gateway import GatewayClient, GatewayError
+from tdn_mcp.gateway import GatewayClient, GatewayError, parse_revision
 from tdn_mcp.results import error_result, success_result
 
 
@@ -102,6 +102,12 @@ async def call_gateway(
             or expected == "content_revision"
             and isinstance(data, dict)
             and isinstance(data.get("contentRevision"), str)
+            or expected == "character_content"
+            and isinstance(data, dict)
+            and "body" in data
+            and (data["body"] is None or isinstance(data["body"], str))
+            and isinstance(data.get("contentRevision"), str)
+            and _is_revision(data["contentRevision"])
             or expected == "virtual_fields"
             and isinstance(data, dict)
             and isinstance(data.get("contentRevision"), str)
@@ -226,3 +232,11 @@ def _is_catalog_envelope(data: Any) -> bool:
         and isinstance(data.get("effectiveAttributes"), list)
         and isinstance(data.get("explicitAttributes"), list)
     )
+
+
+def _is_revision(value: Any) -> bool:
+    try:
+        parse_revision(value)
+    except (TypeError, ValueError):
+        return False
+    return True

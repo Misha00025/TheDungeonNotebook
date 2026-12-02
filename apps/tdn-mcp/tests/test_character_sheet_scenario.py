@@ -174,3 +174,128 @@ async def test_create_character_set_integer_base_value_and_read_effective_sheets
         assert state["template_default"] == template_default
     finally:
         await gateway.close()
+
+
+@pytest.mark.asyncio
+async def test_character_content_lifecycle_through_registered_mcp_tools():
+    campaign_id = 17
+    character_id = UUID("b1dc4a77-465a-4c48-b365-967ff13c040f")
+    initial_revision = 9007199254741039
+    markdown = "# Mira\n\nA complete character page.\n"
+    state = {
+        "body": None,
+        "revision": initial_revision,
+        "description": "Keep the short description unchanged.",
+        "requests": [],
+    }
+
+    def content_envelope():
+        return {"body": state["body"], "contentRevision": state["revision"]}
+
+    def gateway_handler(request: httpx.Request) -> httpx.Response:
+        content_path = f"/api/campaigns/{campaign_id}/characters/{character_id}/content"
+        state["requests"].append(request)
+        if request.url.path == content_path and request.method == "GET":
+            return httpx.Response(200, json=content_envelope())
+        if request.url.path == content_path and request.method == "PUT":
+            payload = json.loads(request.content)
+            assert type(payload["expectedRevision"]) is int
+            if payload["expectedRevision"] != state["revision"]:
+                return httpx.Response(
+                    409,
+                    json={"detail": {"code": "content_revision_conflict"}},
+                )
+            state["body"] = payload["body"]
+            state["revision"] += 1
+            return httpx.Response(200, json=content_envelope())
+        if request.url.path == content_path and request.method == "DELETE":
+            assert request.url.params["expectedRevision"] == str(state["revision"])
+            state["body"] = None
+            state["revision"] += 1
+            return httpx.Response(200, json=content_envelope())
+        return httpx.Response(404, json={"detail": {"error": "not_found"}})
+
+    settings = Settings(
+        gateway_url="https://gateway.test",
+        pat="test-pat",
+        request_timeout_seconds=30,
+        mcp_host="127.0.0.1",
+        mcp_port=8000,
+        allowed_hosts=("localhost:*", "127.0.0.1:*"),
+        allowed_origins=("http://localhost:*", "http://127.0.0.1:*"),
+    )
+    gateway = GatewayClient(settings)
+    await gateway._client._transport.aclose()
+    gateway._client._transport = httpx.MockTransport(gateway_handler)
+    server = create_server(settings)
+
+    async def call(name: str, arguments: dict):
+        request_context = ServerRequestContext(
+            session=None,
+            lifespan_context={"gateway": gateway},
+            protocol_version="2025-11-25",
+            method="tools/call",
+            params={"name": name, "arguments": arguments},
+        )
+        context = Context(request_context=request_context, mcp_server=server)
+        return await server.call_tool(name, arguments, context=context)
+
+    common = {"campaign_id": campaign_id, "character_id": str(character_id)}
+    try:
+        absent = await call("get_character_content", common)
+        assert absent.is_error is False
+        assert absent.structured_content["data"] == {
+            "body": None,
+            "contentRevision": str(initial_revision),
+        }
+
+        replaced = await call(
+            "replace_character_content",
+            {**common, "body": markdown, "expected_revision": str(initial_revision)},
+        )
+        assert replaced.is_error is False
+        assert replaced.structured_content["data"] == {
+            "body": markdown,
+            "contentRevision": str(initial_revision + 1),
+        }
+        write_request = state["requests"][-1]
+        assert write_request.method == "PUT"
+        assert json.loads(write_request.content) == {
+            "body": markdown,
+            "expectedRevision": initial_revision,
+        }
+        assert type(json.loads(write_request.content)["expectedRevision"]) is int
+
+        persisted = await call("get_character_content", common)
+        assert persisted.is_error is False
+        assert persisted.structured_content["data"] == {
+            "body": markdown,
+            "contentRevision": str(initial_revision + 1),
+        }
+
+        requests_before_conflict = len(state["requests"])
+        conflict = await call(
+            "replace_character_content",
+            {**common, "body": "# Stale", "expected_revision": str(initial_revision)},
+        )
+        assert conflict.is_error is True
+        assert conflict.structured_content["error"]["httpStatus"] == 409
+        assert len(state["requests"]) == requests_before_conflict + 1
+        assert state["body"] == markdown
+
+        deleted = await call(
+            "delete_character_content",
+            {
+                **common,
+                "expected_revision": persisted.structured_content["data"]["contentRevision"],
+            },
+        )
+        assert deleted.is_error is False
+        assert deleted.structured_content["data"] == {
+            "body": None,
+            "contentRevision": str(initial_revision + 2),
+        }
+        assert state["description"] == "Keep the short description unchanged."
+        assert all(not request.url.path.endswith("/description") for request in state["requests"])
+    finally:
+        await gateway.close()
