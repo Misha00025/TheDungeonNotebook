@@ -3,7 +3,7 @@ from fastapi import HTTPException
 
 _CHARACTERS = "characters"
 _WORLD = "world"
-_SHEET = "sheet"
+_SYSTEM = "system"
 _READ = "read"
 _CREATE = "create"
 _UPDATE = "update"
@@ -85,13 +85,27 @@ for _path in (
 _add("DELETE", "/api/campaigns/{campaignId}/world/{kind}/{id}", _WORLD + "." + _DELETE)
 _add("DELETE", "/api/campaigns/{campaignId}/world/{kind}/{id}/secrets", _WORLD + "." + _DELETE)
 
+_add("GET", "/api/campaigns/{campaignId}/system/materials/rules", _SYSTEM + "." + _READ)
+_add("POST", "/api/campaigns/{campaignId}/system/materials/rules", _SYSTEM + "." + _CREATE)
+for _path in (
+    "/api/campaigns/{campaignId}/system/materials/rules/{id}",
+    "/api/campaigns/{campaignId}/system/materials/rules/{id}/body",
+    "/api/campaigns/{campaignId}/system/materials/rules/{id}/secrets",
+):
+    _add("GET", _path, _SYSTEM + "." + _READ)
+_add("PUT", "/api/campaigns/{campaignId}/system/materials/rules/{id}", _SYSTEM + "." + _UPDATE)
+_add("PUT", "/api/campaigns/{campaignId}/system/materials/rules/{id}/body", _SYSTEM + "." + _UPDATE)
+_add("PUT", "/api/campaigns/{campaignId}/system/materials/rules/{id}/secrets", _SYSTEM + "." + _UPDATE)
+_add("DELETE", "/api/campaigns/{campaignId}/system/materials/rules/{id}", _SYSTEM + "." + _DELETE)
+_add("DELETE", "/api/campaigns/{campaignId}/system/materials/rules/{id}/secrets", _SYSTEM + "." + _DELETE)
+
 for _path in (
     "/api/campaigns/{campaignId}/template",
     "/api/campaigns/{campaignId}/template/content",
     "/api/campaigns/{campaignId}/template/virtual-fields",
 ):
-    _add("GET", _path, _SHEET + "." + _READ)
-    _add("PUT", _path, _SHEET + "." + _UPDATE)
+    _add("GET", _path, _SYSTEM + "." + _READ)
+    _add("PUT", _path, _SYSTEM + "." + _UPDATE)
 
 for _path in (
     "/api/campaigns/{campaignId}/views",
@@ -101,30 +115,30 @@ for _path in (
     "/api/campaigns/{campaignId}/formulas/{formulaId}",
     "/api/campaigns/{campaignId}/formulas/{formulaId}/content",
 ):
-    _add("GET", _path, _SHEET + "." + _READ)
+    _add("GET", _path, _SYSTEM + "." + _READ)
 _add("GET", "/api/campaigns/{campaignId}/views/{viewId}/sources",
-     _SHEET + "." + _READ, _CHARACTERS + "." + _READ)
+     _SYSTEM + "." + _READ, _CHARACTERS + "." + _READ)
 for _path in (
     "/api/campaigns/{campaignId}/views/{viewId}",
     "/api/campaigns/{campaignId}/views/{viewId}/content",
     "/api/campaigns/{campaignId}/formulas/{formulaId}",
     "/api/campaigns/{campaignId}/formulas/{formulaId}/content",
 ):
-    _add("PUT", _path, _SHEET + "." + _UPDATE)
+    _add("PUT", _path, _SYSTEM + "." + _UPDATE)
 for _path in (
     "/api/campaigns/{campaignId}/views",
     "/api/campaigns/{campaignId}/formulas",
 ):
-    _add("POST", _path, _SHEET + "." + _CREATE)
+    _add("POST", _path, _SYSTEM + "." + _CREATE)
 for _path in (
     "/api/campaigns/{campaignId}/views/{viewId}",
     "/api/campaigns/{campaignId}/formulas/{formulaId}",
 ):
-    _add("DELETE", _path, _SHEET + "." + _DELETE)
+    _add("DELETE", _path, _SYSTEM + "." + _DELETE)
 
 _VALID_GRANTS = {
     f"{domain}.{action}"
-    for domain in ("characters", "world", "sheet")
+    for domain in ("characters", "world", "system")
     for action in ("read", "create", "update", "delete")
 }
 _WORLD_KINDS = {"locations", "organizations", "lore"}
@@ -148,7 +162,7 @@ def route_pat_grants(ctx):
         if not 1 <= parsed_id <= 2147483647 or str(parsed_id) != campaign_id:
             raise HTTPException(status_code=403, detail={"error": "insufficient_scope"})
     kind = params.get("kind")
-    if kind is not None and kind not in _WORLD_KINDS:
+    if kind is not None and route.path.startswith("/api/campaigns/{campaignId}/world/") and kind not in _WORLD_KINDS:
         raise HTTPException(status_code=403, detail={"error": "insufficient_scope"})
     return grants
 

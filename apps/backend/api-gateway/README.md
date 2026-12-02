@@ -26,12 +26,12 @@ The PAT route policy is in [`pat_policy.py`](pat_policy.py). Its allowed operati
 | `world.create` | Location, organization, and lore creation |
 | `world.update` | Location, organization, and lore updates, including publishing and secrets replacement |
 | `world.delete` | Location, organization, and lore/secrets deletion |
-| `sheet.read` | Template, view, and formula reads |
-| `sheet.create` | View and formula creation |
-| `sheet.update` | Template, view, and formula updates |
-| `sheet.delete` | View and formula deletion |
+| `system.read` | Template, view, formula, and published system-rule reads |
+| `system.create` | View, formula, and system-rule creation |
+| `system.update` | Template, view, formula, and system-rule updates |
+| `system.delete` | View, formula, and system-rule deletion |
 
-`GET /api/campaigns` is discovery and requires any valid, non-empty PAT grant set. For a campaign-scoped PAT, the Gateway validates the response and returns only the matching campaign. Other campaign-root operations, catalog definitions, member/assignment and permission endpoints, users, `whoami`, presentation routes, and template/view/formula routes not listed above are not PAT-enabled. `GET /views/{viewId}/sources` requires both `sheet.read` and `characters.read`. Full-replacement updates retain their existing service semantics.
+`GET /api/campaigns` is discovery and requires any valid, non-empty PAT grant set. For a campaign-scoped PAT, the Gateway validates the response and returns only the matching campaign. Other campaign-root operations, catalog definitions, member/assignment and permission endpoints, users, `whoami`, presentation routes, and template/view/formula routes not listed above are not PAT-enabled. `GET /views/{viewId}/sources` requires both `system.read` and `characters.read`. System rules use the explicit `/api/campaigns/{campaignId}/system/materials/rules` route family; no general `/system` or presentation permission is granted. Full-replacement updates retain their existing service semantics.
 
 PATs can be selected and managed through the Account API exposed by the BFF. This does not imply PAT support in the Web UI.
 
@@ -52,6 +52,8 @@ Separate item and skill routes use `/api/campaigns/{campaignId}/catalog/items` a
 Character items and skills use separate explicit routes under `/api/campaigns/{campaignId}/characters/{characterId}/items` and `/skills`; see the campaign-service [character catalog contract](../campaign-service/docs/character-catalog.md). These routes forward the verified `X-Subject` one-to-one and do not add policy hooks or parameter injection.
 
 World materials are proxied one-to-one under `/api/campaigns/{campaignId}/world/{kind}`, including metadata, `/body`, and explicit `/{id}/secrets` routes (`GET`, `PUT`, `DELETE`). They use the existing campaign upstream/response hooks and verified `X-Subject`; query parameters and bodies are not rewritten, so list `search` and secret `expectedVersion` pass through unchanged. The former exact `tag` filter is not part of the service contract. The supported kinds and service behavior are documented in the campaign-service [world content contract](../campaign-service/docs/world-content.md).
+
+System rules are proxied one-to-one under `/api/campaigns/{campaignId}/system/materials/rules`, including collection, metadata, `/body`, and `/secrets` routes. They use the same campaign hooks and verified `X-Subject`; query parameters and bodies pass through unchanged. The literal `rules` route is separately authorized and is not covered by the world kind policy.
 
 Item and skill groups use separate route families under `/api/campaigns/{campaignId}/catalog/items/groups` and `/catalog/skills/groups`. Campaign administrators manage groups through full-configuration PUT with `expectedRevision`; omitting a group and its descendants removes them while preserving catalog definitions and instances. See the campaign-service [catalog groups contract](../campaign-service/docs/catalog-groups.md).
 

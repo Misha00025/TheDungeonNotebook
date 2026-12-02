@@ -12,6 +12,7 @@ Current API contracts:
 - [Character items and skills, quantities, local state, and add receipts](character-catalog.md)
 - [Independent item and skill groups and conditional selection](catalog-groups.md)
 - [World materials and file-backed bodies](world-content.md)
+- [System rules and file-backed bodies](world-content.md#system-rules)
 - [API Gateway routing](gateway.md)
 - [Singleton-template Web handoff](singleton-template-web.md)
 

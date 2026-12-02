@@ -69,6 +69,39 @@ class CampaignResponseBuilder:
         self.passthrough_called = True
 
 
+class RulesHttpUpstreamStub:
+    def __init__(self):
+        self.calls = []
+        self.rules = {}
+
+    def request(self, method, path, body=None):
+        self.calls.append((method, path, body))
+        parts = path.split("/")
+        if method == "POST" and path == "/api/campaigns/7/system/materials/rules":
+            rule = {
+                **body,
+                "isPublished": False,
+                "metadataRevision": 1,
+            }
+            self.rules[rule["requestId"]] = rule
+            return 201, rule
+        if len(parts) == 8 and parts[6] == "rules" and method == "PUT":
+            rule = self.rules[parts[7]]
+            rule.update(body)
+            rule["metadataRevision"] += 1
+            return 200, rule
+        if len(parts) == 9 and parts[6] == "rules" and parts[8] == "body" and method == "GET":
+            rule = self.rules[parts[7]]
+            if not rule["isPublished"]:
+                return 404, None
+            return 200, {"body": rule["body"]}
+        if len(parts) == 9 and parts[6] == "rules" and parts[8] == "body" and method == "PUT":
+            rule = self.rules[parts[7]]
+            rule["body"] = body["body"]
+            return 200, {"body": rule["body"]}
+        raise AssertionError(f"unexpected upstream request: {method} {path}")
+
+
 class PersonalAccessTokenTests(unittest.TestCase):
     def test_scoped_pat_can_manage_character_content_only_with_matching_grant_and_campaign_scope(self):
         route_path = "/api/campaigns/{campaignId}/characters/{characterId}/content"
@@ -180,6 +213,87 @@ class PersonalAccessTokenTests(unittest.TestCase):
         self.assertEqual(raised.exception.status_code, 403)
         self.assertEqual(len(other_campaign.services.account.calls), 1)
         self.assertEqual(len(upstream), 3)
+
+    def test_system_rules_pat_can_create_publish_and_read_but_read_only_pat_cannot_write(self):
+        upstream = RulesHttpUpstreamStub()
+        grants = ["system.create", "system.update", "system.read"]
+        rule_id = "3f48a3ea-4a2f-4bb3-9eb3-a5b1d83b3675"
+        collection_path = "/api/campaigns/7/system/materials/rules"
+        item_path = f"{collection_path}/{rule_id}"
+        body_path = f"{item_path}/body"
+        markdown = "# Emberfall Rules\n\n## Momentum\n\nA hero gains momentum after a risky success."
+
+        def send(method, path, route_path, path_params, permissions, body=None):
+            context = request_context(
+                method,
+                path,
+                route_path,
+                path_params,
+                {**PAT, "permissions": permissions},
+            )
+            principal = make_validator(context)(context)
+            self.assertIsNotNone(principal)
+            return upstream.request(method, path, body)
+
+        create_status, draft = send(
+            "POST",
+            collection_path,
+            "/api/campaigns/{campaignId}/system/materials/rules",
+            CAMPAIGN_SCOPE,
+            grants,
+            {
+                "requestId": rule_id,
+                "title": "Emberfall Rules",
+                "description": "Rules for momentum.",
+                "tags": ["combat"],
+                "body": markdown,
+            },
+        )
+        self.assertEqual(201, create_status)
+        self.assertFalse(draft["isPublished"])
+        self.assertEqual(markdown, draft["body"])
+
+        publish_status, published = send(
+            "PUT",
+            item_path,
+            "/api/campaigns/{campaignId}/system/materials/rules/{id}",
+            {**CAMPAIGN_SCOPE, "id": rule_id},
+            grants,
+            {
+                "title": "Emberfall Rules",
+                "description": "Rules for momentum.",
+                "tags": ["combat"],
+                "isPublished": True,
+                "expectedRevision": 1,
+            },
+        )
+        self.assertEqual(200, publish_status)
+        self.assertTrue(published["isPublished"])
+        self.assertEqual(2, published["metadataRevision"])
+
+        read_status, read_body = send(
+            "GET",
+            body_path,
+            "/api/campaigns/{campaignId}/system/materials/rules/{id}/body",
+            {**CAMPAIGN_SCOPE, "id": rule_id},
+            ["system.read"],
+        )
+        self.assertEqual(200, read_status)
+        self.assertEqual(markdown, read_body["body"])
+
+        upstream_call_count = len(upstream.calls)
+        denied = request_context(
+            "PUT",
+            body_path,
+            "/api/campaigns/{campaignId}/system/materials/rules/{id}/body",
+            {**CAMPAIGN_SCOPE, "id": rule_id},
+            {**PAT, "permissions": ["system.read"]},
+        )
+        with self.assertRaises(HTTPException) as raised:
+            make_validator(denied)(denied)
+        self.assertEqual(403, raised.exception.status_code)
+        self.assertEqual(upstream_call_count, len(upstream.calls))
+        self.assertEqual(markdown, upstream.rules[rule_id]["body"])
 
     def test_scoped_pat_reads_updates_filters_and_revalidates_current_grants(self):
         upstream = []

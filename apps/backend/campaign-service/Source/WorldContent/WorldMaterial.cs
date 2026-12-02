@@ -9,6 +9,7 @@ public sealed class WorldMaterial
     public int CampaignId { get; set; }
     public Tdn.Campaigns.Campaigns.Campaign Campaign { get; set; } = null!;
     public string Kind { get; set; } = string.Empty;
+    public string Scope { get; set; } = "world";
     public string Title { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;
     public string Tags { get; set; } = "[]";

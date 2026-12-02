@@ -13,7 +13,8 @@ namespace Tdn.Campaigns.WorldContent;
 public sealed class WorldMaterialService(CampaignService campaigns, IWorldMaterialStore store, IOptions<WorldContentOptions> options)
 {
     private readonly string root = Path.GetFullPath(options.Value.RootPath);
-    private static readonly HashSet<string> Kinds = new(StringComparer.Ordinal) { "locations", "organizations", "lore" };
+    private static readonly HashSet<string> WorldKinds = new(StringComparer.Ordinal) { "locations", "organizations", "lore" };
+    private static readonly HashSet<string> SystemKinds = new(StringComparer.Ordinal) { "rules" };
 
     public Task DeleteCampaignBodiesAsync(int campaignId, CancellationToken ct)
     {
@@ -26,11 +27,14 @@ public sealed class WorldMaterialService(CampaignService campaigns, IWorldMateri
     }
 
     public async Task<IReadOnlyList<WorldMaterialDto>> ListAsync(Subject? subject, int campaignId, string kind, string? search, CancellationToken ct)
+        => await ListAsync(subject, campaignId, "world", kind, search, ct);
+
+    public async Task<IReadOnlyList<WorldMaterialDto>> ListAsync(Subject? subject, int campaignId, string scope, string kind, string? search, CancellationToken ct)
     {
         var access = await campaigns.GetAccessAsync(subject, campaignId, ct);
-        RequireKind(kind);
+        RequireKind(scope, kind);
         var term = search?.Trim();
-        return (await store.ListAsync(campaignId, kind, ct))
+        return (await store.ListAsync(campaignId, scope, kind, ct))
             .Where(x => access.IsAdmin || x.IsPublished)
             .Select(ToDto)
             .Where(x => string.IsNullOrEmpty(term)
@@ -41,22 +45,28 @@ public sealed class WorldMaterialService(CampaignService campaigns, IWorldMateri
     }
 
     public async Task<WorldMaterialDto> GetAsync(Subject? subject, int campaignId, string kind, Guid id, CancellationToken ct)
+        => await GetAsync(subject, campaignId, "world", kind, id, ct);
+
+    public async Task<WorldMaterialDto> GetAsync(Subject? subject, int campaignId, string scope, string kind, Guid id, CancellationToken ct)
     {
         var access = await campaigns.GetAccessAsync(subject, campaignId, ct);
-        RequireKind(kind);
-        return ToDto(await RequireReadable(access, campaignId, kind, id, ct));
+        RequireKind(scope, kind);
+        return ToDto(await RequireReadable(access, campaignId, scope, kind, id, ct));
     }
 
     public async Task<WorldMaterialCreatedDto> CreateAsync(Subject? subject, int campaignId, string kind, WorldMaterialCreateRequest request, CancellationToken ct)
+        => await CreateAsync(subject, campaignId, "world", kind, request, ct);
+
+    public async Task<WorldMaterialCreatedDto> CreateAsync(Subject? subject, int campaignId, string scope, string kind, WorldMaterialCreateRequest request, CancellationToken ct)
     {
         var access = await campaigns.GetAccessAsync(subject, campaignId, ct);
         EnsureAdmin(access);
-        RequireKind(kind);
+        RequireKind(scope, kind);
         if (request.RequestId is not { } id || id == Guid.Empty) throw BadRequest("invalid_request_id", "A non-empty requestId is required.");
         Validate(request.Title, request.Description, request.Tags);
         if (request.Body is null) throw BadRequest("invalid_content", "body is required.");
         using var held = await LockAsync(campaignId, id, ct);
-        if (await store.GetAsync(campaignId, kind, id, ct) is not null) throw NotFoundMaterial();
+        if (await store.GetAsync(campaignId, scope, kind, id, ct) is not null) throw NotFoundMaterial();
         var path = BodyPath(campaignId, id);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         if (File.Exists(path)) throw PreparedContent(id);
@@ -72,7 +82,7 @@ public sealed class WorldMaterialService(CampaignService campaigns, IWorldMateri
             catch (IOException) when (File.Exists(path)) { throw PreparedContent(id); }
         }
         finally { if (File.Exists(temp)) File.Delete(temp); }
-        var entity = new WorldMaterial { Id = id, CampaignId = campaignId, Kind = kind, Title = request.Title!, Description = request.Description!, Tags = JsonSerializer.Serialize(request.Tags), IsPublished = false };
+        var entity = new WorldMaterial { Id = id, CampaignId = campaignId, Scope = scope, Kind = kind, Title = request.Title!, Description = request.Description!, Tags = JsonSerializer.Serialize(request.Tags), IsPublished = false };
         try
         {
             var created = await store.CreateAsync(entity, ct);
@@ -87,38 +97,47 @@ public sealed class WorldMaterialService(CampaignService campaigns, IWorldMateri
     }
 
     public async Task<WorldMaterialDto> UpdateAsync(Subject? subject, int campaignId, string kind, Guid id, WorldMaterialUpdateRequest request, CancellationToken ct)
+        => await UpdateAsync(subject, campaignId, "world", kind, id, request, ct);
+
+    public async Task<WorldMaterialDto> UpdateAsync(Subject? subject, int campaignId, string scope, string kind, Guid id, WorldMaterialUpdateRequest request, CancellationToken ct)
     {
         var access = await campaigns.GetAccessAsync(subject, campaignId, ct);
         EnsureAdmin(access);
-        RequireKind(kind);
+        RequireKind(scope, kind);
         Validate(request.Title, request.Description, request.Tags);
         if (request.ExpectedRevision is not > 0) throw BadRequest("invalid_revision", "expectedRevision must be at least 1.");
-        var current = await store.GetAsync(campaignId, kind, id, ct) ?? throw NotFoundMaterial();
+        var current = await store.GetAsync(campaignId, scope, kind, id, ct) ?? throw NotFoundMaterial();
         if (current.MetadataRevision != request.ExpectedRevision) throw Conflict(id);
-        if (!await store.UpdateAsync(campaignId, kind, id, request.Title!, request.Description!, JsonSerializer.Serialize(request.Tags), request.IsPublished!.Value, request.ExpectedRevision.Value, ct))
+        if (!await store.UpdateAsync(campaignId, scope, kind, id, request.Title!, request.Description!, JsonSerializer.Serialize(request.Tags), request.IsPublished!.Value, request.ExpectedRevision.Value, ct))
             throw Conflict(id);
         return new(id, campaignId, kind, request.Title!, request.Description!, request.Tags!, request.IsPublished.Value, request.ExpectedRevision.Value + 1);
     }
 
     public async Task<WorldMaterialBodyDto> GetBodyAsync(Subject? subject, int campaignId, string kind, Guid id, CancellationToken ct)
+        => await GetBodyAsync(subject, campaignId, "world", kind, id, ct);
+
+    public async Task<WorldMaterialBodyDto> GetBodyAsync(Subject? subject, int campaignId, string scope, string kind, Guid id, CancellationToken ct)
     {
         var access = await campaigns.GetAccessAsync(subject, campaignId, ct);
-        RequireKind(kind);
-        await RequireReadable(access, campaignId, kind, id, ct);
+        RequireKind(scope, kind);
+        await RequireReadable(access, campaignId, scope, kind, id, ct);
         var bytes = await File.ReadAllBytesAsync(BodyPath(campaignId, id), ct);
         return new(Encoding.UTF8.GetString(bytes), Hash(bytes));
     }
 
     public async Task<WorldMaterialBodyDto> UpdateBodyAsync(Subject? subject, int campaignId, string kind, Guid id, WorldMaterialBodyUpdateRequest request, CancellationToken ct)
+        => await UpdateBodyAsync(subject, campaignId, "world", kind, id, request, ct);
+
+    public async Task<WorldMaterialBodyDto> UpdateBodyAsync(Subject? subject, int campaignId, string scope, string kind, Guid id, WorldMaterialBodyUpdateRequest request, CancellationToken ct)
     {
         var access = await campaigns.GetAccessAsync(subject, campaignId, ct);
         EnsureAdmin(access);
-        RequireKind(kind);
+        RequireKind(scope, kind);
         if (request.Body is null || string.IsNullOrEmpty(request.ExpectedVersion)) throw BadRequest("invalid_content", "body and expectedVersion are required.");
         using var held = await LockAsync(campaignId, id, ct);
         access = await campaigns.GetAccessAsync(subject, campaignId, ct);
         EnsureAdmin(access);
-        await RequireReadable(access, campaignId, kind, id, ct);
+        await RequireReadable(access, campaignId, scope, kind, id, ct);
         var path = BodyPath(campaignId, id);
         var current = await File.ReadAllBytesAsync(path, ct);
         if (!string.Equals(Hash(current), request.ExpectedVersion, StringComparison.Ordinal)) throw Conflict(id);
@@ -134,11 +153,14 @@ public sealed class WorldMaterialService(CampaignService campaigns, IWorldMateri
     }
 
     public async Task<WorldMaterialSecretDto> GetSecretAsync(Subject? subject, int campaignId, string kind, Guid id, CancellationToken ct)
+        => await GetSecretAsync(subject, campaignId, "world", kind, id, ct);
+
+    public async Task<WorldMaterialSecretDto> GetSecretAsync(Subject? subject, int campaignId, string scope, string kind, Guid id, CancellationToken ct)
     {
         var access = await campaigns.GetAccessAsync(subject, campaignId, ct);
         EnsureAdmin(access);
-        RequireKind(kind);
-        await RequireMaterial(campaignId, kind, id, ct);
+        RequireKind(scope, kind);
+        await RequireMaterial(campaignId, scope, kind, id, ct);
         var path = SecretPath(campaignId, id);
         if (!File.Exists(path)) return new(null, null);
         var bytes = await File.ReadAllBytesAsync(path, ct);
@@ -146,16 +168,19 @@ public sealed class WorldMaterialService(CampaignService campaigns, IWorldMateri
     }
 
     public async Task<WorldMaterialBodyDto> UpdateSecretAsync(Subject? subject, int campaignId, string kind, Guid id, WorldMaterialSecretUpdateRequest request, CancellationToken ct)
+        => await UpdateSecretAsync(subject, campaignId, "world", kind, id, request, ct);
+
+    public async Task<WorldMaterialBodyDto> UpdateSecretAsync(Subject? subject, int campaignId, string scope, string kind, Guid id, WorldMaterialSecretUpdateRequest request, CancellationToken ct)
     {
         var access = await campaigns.GetAccessAsync(subject, campaignId, ct);
         EnsureAdmin(access);
-        RequireKind(kind);
+        RequireKind(scope, kind);
         if (request.Body is null) throw BadRequest("invalid_content", "body is required.");
         if (request.ExpectedVersion is { Length: 0 }) throw BadRequest("invalid_content", "expectedVersion must not be empty.");
         using var held = await LockAsync(campaignId, id, ct);
         access = await campaigns.GetAccessAsync(subject, campaignId, ct);
         EnsureAdmin(access);
-        await RequireMaterial(campaignId, kind, id, ct);
+        await RequireMaterial(campaignId, scope, kind, id, ct);
         var path = SecretPath(campaignId, id);
         var exists = File.Exists(path);
         if (request.ExpectedVersion is null ? exists : !exists)
@@ -177,15 +202,18 @@ public sealed class WorldMaterialService(CampaignService campaigns, IWorldMateri
     }
 
     public async Task DeleteSecretAsync(Subject? subject, int campaignId, string kind, Guid id, string? expectedVersion, CancellationToken ct)
+        => await DeleteSecretAsync(subject, campaignId, "world", kind, id, expectedVersion, ct);
+
+    public async Task DeleteSecretAsync(Subject? subject, int campaignId, string scope, string kind, Guid id, string? expectedVersion, CancellationToken ct)
     {
         var access = await campaigns.GetAccessAsync(subject, campaignId, ct);
         EnsureAdmin(access);
-        RequireKind(kind);
+        RequireKind(scope, kind);
         if (string.IsNullOrEmpty(expectedVersion)) throw BadRequest("invalid_content", "A non-empty expectedVersion is required.");
         using var held = await LockAsync(campaignId, id, ct);
         access = await campaigns.GetAccessAsync(subject, campaignId, ct);
         EnsureAdmin(access);
-        await RequireMaterial(campaignId, kind, id, ct);
+        await RequireMaterial(campaignId, scope, kind, id, ct);
         var path = SecretPath(campaignId, id);
         if (!File.Exists(path)) throw SecretConflict(id);
         var current = await File.ReadAllBytesAsync(path, ct);
@@ -194,31 +222,34 @@ public sealed class WorldMaterialService(CampaignService campaigns, IWorldMateri
     }
 
     public async Task DeleteAsync(Subject? subject, int campaignId, string kind, Guid id, long expectedRevision, CancellationToken ct)
+        => await DeleteAsync(subject, campaignId, "world", kind, id, expectedRevision, ct);
+
+    public async Task DeleteAsync(Subject? subject, int campaignId, string scope, string kind, Guid id, long expectedRevision, CancellationToken ct)
     {
         var access = await campaigns.GetAccessAsync(subject, campaignId, ct);
         EnsureAdmin(access);
-        RequireKind(kind);
+        RequireKind(scope, kind);
         if (expectedRevision < 1) throw BadRequest("invalid_revision", "expectedRevision must be at least 1.");
         using var held = await LockAsync(campaignId, id, ct);
         access = await campaigns.GetAccessAsync(subject, campaignId, ct);
         EnsureAdmin(access);
-        if (!await store.DeleteAsync(campaignId, kind, id, expectedRevision, ct))
+        if (!await store.DeleteAsync(campaignId, scope, kind, id, expectedRevision, ct))
         {
-            if (await store.GetAsync(campaignId, kind, id, ct) is null) throw NotFoundMaterial();
+            if (await store.GetAsync(campaignId, scope, kind, id, ct) is null) throw NotFoundMaterial();
             throw Conflict(id);
         }
         File.Delete(BodyPath(campaignId, id));
         File.Delete(SecretPath(campaignId, id));
     }
 
-    private async Task<WorldMaterial> RequireReadable(CampaignAccess access, int campaignId, string kind, Guid id, CancellationToken ct)
+    private async Task<WorldMaterial> RequireReadable(CampaignAccess access, int campaignId, string scope, string kind, Guid id, CancellationToken ct)
     {
-        var material = await store.GetAsync(campaignId, kind, id, ct) ?? throw NotFoundMaterial();
+        var material = await store.GetAsync(campaignId, scope, kind, id, ct) ?? throw NotFoundMaterial();
         return access.IsAdmin || material.IsPublished ? material : throw NotFoundMaterial();
     }
 
-    private async Task<WorldMaterial> RequireMaterial(int campaignId, string kind, Guid id, CancellationToken ct) =>
-        await store.GetAsync(campaignId, kind, id, ct) ?? throw NotFoundMaterial();
+    private async Task<WorldMaterial> RequireMaterial(int campaignId, string scope, string kind, Guid id, CancellationToken ct) =>
+        await store.GetAsync(campaignId, scope, kind, id, ct) ?? throw NotFoundMaterial();
 
     private async Task<FileStream> LockAsync(int campaignId, Guid id, CancellationToken ct)
     {
@@ -236,7 +267,11 @@ public sealed class WorldMaterialService(CampaignService campaigns, IWorldMateri
     private string SecretPath(int campaignId, Guid id) => Path.Combine(root, campaignId.ToString(System.Globalization.CultureInfo.InvariantCulture), id.ToString("N") + ".gm.md");
     private static string Hash(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
     private static WorldMaterialDto ToDto(WorldMaterial item) => new(item.Id, item.CampaignId, item.Kind, item.Title, item.Description, JsonSerializer.Deserialize<string[]>(item.Tags)!, item.IsPublished, item.MetadataRevision);
-    private static void RequireKind(string kind) { if (!Kinds.Contains(kind)) throw NotFoundMaterial(); }
+    private static void RequireKind(string scope, string kind)
+    {
+        var allowed = scope switch { "world" => WorldKinds, "system" => SystemKinds, _ => null };
+        if (allowed is null || !allowed.Contains(kind)) throw NotFoundMaterial();
+    }
     private static void Validate(string? title, string? description, string[]? tags)
     {
         if (string.IsNullOrWhiteSpace(title)) throw BadRequest("invalid_title", "A non-whitespace title is required.");

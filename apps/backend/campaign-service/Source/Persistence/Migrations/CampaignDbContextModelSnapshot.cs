@@ -141,12 +141,13 @@ public sealed class CampaignDbContextModelSnapshot : ModelSnapshot
         material.Property(x => x.Id).ValueGeneratedNever().HasColumnType("char(36)");
         material.Property(x => x.CampaignId).HasColumnType("int");
         material.Property(x => x.Kind).IsRequired().HasColumnType("varchar(32)");
+        material.Property(x => x.Scope).IsRequired().ValueGeneratedOnAdd().HasColumnType("varchar(32)").HasDefaultValue("world");
         material.Property(x => x.Title).IsRequired().HasColumnType("longtext");
         material.Property(x => x.Description).IsRequired().HasColumnType("longtext");
         material.Property(x => x.Tags).IsRequired().HasColumnType("longtext");
         material.Property(x => x.IsPublished).IsRequired().ValueGeneratedOnAdd().HasColumnType("tinyint(1)").HasDefaultValue(false);
         material.Property(x => x.MetadataRevision).IsConcurrencyToken().HasColumnType("bigint");
-        material.HasIndex(x => new { x.CampaignId, x.Kind });
+        material.HasIndex(x => new { x.CampaignId, x.Scope, x.Kind });
         modelBuilder.Entity<WorldMaterial>().HasOne(x => x.Campaign).WithMany().HasForeignKey(x => x.CampaignId).OnDelete(DeleteBehavior.Restrict).IsRequired();
 
     }

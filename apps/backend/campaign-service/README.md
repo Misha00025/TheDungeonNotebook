@@ -8,7 +8,7 @@ The separate item and skill catalog APIs, schemas, and content contracts are doc
 
 Character-attached catalog records, quantities, local values, and add receipts are documented in [`docs/character-catalog.md`](docs/character-catalog.md).
 
-Campaign-scoped locations, organizations, and lore materials with file-backed Markdown bodies are documented in [`docs/world-content.md`](docs/world-content.md). Configure `WorldContent:RootPath` to select their storage root; the default is the relative path `world-content`.
+Campaign-scoped world materials (locations, organizations, lore) and system rules with file-backed Markdown bodies are documented in [`docs/world-content.md`](docs/world-content.md). Configure `WorldContent:RootPath` to select their shared storage root; the default is the relative path `world-content`.
 
 Independent item and skill group navigation and conditional membership are documented in [`docs/catalog-groups.md`](docs/catalog-groups.md).
 

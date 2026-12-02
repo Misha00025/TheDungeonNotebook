@@ -24,3 +24,17 @@ Campaign access is required. Campaign administrators (campaign master, matching 
 Each body is stored as UTF-8 Markdown at `{WorldContent:RootPath}/{campaignId}/{guid}.md`; the administrator-only secret is a separate UTF-8 Markdown file at `{WorldContent:RootPath}/{campaignId}/{guid}.gm.md`. Secret content is not included in cards, search, or publication. Titles, kinds, and request paths do not form filesystem paths. The default root path is the relative `world-content`. The existing per-material lock file serializes creation, body/secret replacement, and deletion across processes. Deleting a material removes its regular and secret body files; deleting a campaign removes its campaign directory recursively. SQL metadata and files do not share a transaction. A failed SQL publication with an unknown outcome returns `publication_outcome_unknown` and retains the prepared file. Missing published regular body files are content errors, not empty bodies. Secret operations require campaign access and administrator rights; members receive `403` before secret-file existence is checked, while non-members retain the campaign `404` access contract.
 
 The route proxy definitions are in the Gateway [`routes.yaml`](../../api-gateway/configs/routes.yaml), with the routing overview in [`gateway.md`](gateway.md).
+
+## System rules
+
+System rules reuse the same metadata, publication, revision, Markdown body, and administrator-only secret behavior. They are stored in `WorldMaterials` with `Scope = system` and `Kind = rules`; existing world records retain the default `Scope = world`. The system API has the fixed base path `/api/campaigns/{campaignId}/system/materials/rules`; it does not accept a kind selector.
+
+| Method and path | Contract |
+| --- | --- |
+| `GET /` and `POST /` | List visible rules (optional `search`) and create an unpublished rule using the same request and response DTOs as world materials. |
+| `GET /{id}` and `PUT /{id}` | Read a visible card and update/publish it using the same metadata revision contract. |
+| `DELETE /{id}?expectedRevision=` | Delete rule metadata and both existing Markdown files. |
+| `GET /{id}/body` and `PUT /{id}/body` | Read or replace the Markdown body using its independent SHA-256 body version. |
+| `GET /{id}/secrets`, `PUT /{id}/secrets`, `DELETE /{id}/secrets?expectedVersion=` | Administrator-only secret operations, with the same version contract as world materials. |
+
+Campaign administrators can create, edit, publish, and read drafts. Other members can read only published rules; they cannot write or access secrets. Campaign deletion continues to remove every material scope and the shared campaign directory. Bodies remain at the existing `WorldContent:RootPath/{campaignId}/{guid}.md` and `.gm.md` paths; the root configuration and volume are unchanged.

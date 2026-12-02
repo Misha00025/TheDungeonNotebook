@@ -11,7 +11,7 @@ export type PersonalAccessToken = {
 export type CampaignOption = { id: number; name: string };
 export type Permission = 'characters.read' | 'characters.create' | 'characters.update' | 'characters.delete'
   | 'world.read' | 'world.create' | 'world.update' | 'world.delete'
-  | 'sheet.read' | 'sheet.create' | 'sheet.update' | 'sheet.delete';
+  | 'system.read' | 'system.create' | 'system.update' | 'system.delete';
 
 export type CreatedPersonalAccessToken = PersonalAccessToken & { token: string };
 
@@ -60,8 +60,8 @@ export const permissions: { key: Permission; label: string }[] = [
   { key: 'world.create', label: 'Создание' },
   { key: 'world.update', label: 'Изменение' },
   { key: 'world.delete', label: 'Удаление' },
-  { key: 'sheet.read', label: 'Чтение' },
-  { key: 'sheet.create', label: 'Создание' },
-  { key: 'sheet.update', label: 'Изменение' },
-  { key: 'sheet.delete', label: 'Удаление' },
+  { key: 'system.read', label: 'Чтение' },
+  { key: 'system.create', label: 'Создание' },
+  { key: 'system.update', label: 'Изменение' },
+  { key: 'system.delete', label: 'Удаление' },
 ];

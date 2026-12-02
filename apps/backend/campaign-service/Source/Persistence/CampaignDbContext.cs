@@ -91,12 +91,13 @@ public sealed class CampaignDbContext(DbContextOptions<CampaignDbContext> option
         material.HasAlternateKey(x => new { x.CampaignId, x.Id });
         material.Property(x => x.Id).ValueGeneratedNever();
         material.Property(x => x.Kind).IsRequired().HasColumnType("varchar(32)");
+        material.Property(x => x.Scope).IsRequired().HasColumnType("varchar(32)").HasDefaultValue("world");
         material.Property(x => x.Title).IsRequired().HasColumnType("longtext");
         material.Property(x => x.Description).IsRequired().HasColumnType("longtext");
         material.Property(x => x.Tags).IsRequired().HasColumnType("longtext");
         material.Property(x => x.IsPublished).IsRequired().HasDefaultValue(false);
         material.Property(x => x.MetadataRevision).IsRequired().IsConcurrencyToken();
-        material.HasIndex(x => new { x.CampaignId, x.Kind });
+        material.HasIndex(x => new { x.CampaignId, x.Scope, x.Kind });
         material.HasOne(x => x.Campaign).WithMany().HasForeignKey(x => x.CampaignId).OnDelete(DeleteBehavior.Restrict);
     }
 
