@@ -15,7 +15,7 @@ public class PresentationServiceTests
     {
         var fixture = SheetServiceTests.CreateFixture(membersCanReadDefinitions: false);
         var views = new ViewService(fixture.Resources, fixture.Content, fixture.Sheets,
-            new ComputedSheetService(fixture.Resources, fixture.Content, fixture.Sheets), new PresentationDeletionFence(fixture.Content));
+            new ComputedSheetService(fixture.Resources, fixture.Content, fixture.Sheets), new PresentationDeletionFence(fixture.Content), fixture.Operations);
         var service = new PresentationService(fixture.Resources, fixture.Content, fixture.Sheets, views);
 
         var denied = await Assert.ThrowsAsync<DomainException>(() => service.GetAsync(new Subject(SubjectType.User, 200), 7, default));
@@ -29,7 +29,7 @@ public class PresentationServiceTests
     {
         var fixture = SheetServiceTests.CreateFixture();
         var views = new ViewService(fixture.Resources, fixture.Content, fixture.Sheets,
-            new ComputedSheetService(fixture.Resources, fixture.Content, fixture.Sheets), new PresentationDeletionFence(fixture.Content));
+            new ComputedSheetService(fixture.Resources, fixture.Content, fixture.Sheets), new PresentationDeletionFence(fixture.Content), fixture.Operations);
         var service = new PresentationService(fixture.Resources, fixture.Content, fixture.Sheets, views);
         var before = fixture.Content.WriteCount;
 
@@ -40,12 +40,12 @@ public class PresentationServiceTests
         Assert.Empty(empty.ContextParams);
         Assert.Equal(before, fixture.Content.WriteCount);
 
-        var id = Guid.NewGuid();
-        await views.CreateAsync(Admin, 7, new ViewCreateRequest { RequestId = id, Name = "View", Roots = [] }, default);
+        var requestId = Guid.NewGuid();
+        var view = await views.CreateAsync(Admin, 7, new ViewCreateRequest { RequestId = requestId, Name = "View", Roots = [] }, default);
         var created = await service.UpdateAsync(Admin, 7, new PresentationUpdateRequest
         {
             ExpectedRevision = 0,
-            Defaults = new Dictionary<string, string> { ["future/custom-context"] = id.ToString("D") },
+            Defaults = new Dictionary<string, string> { ["future/custom-context"] = view.Id.ToString("D") },
             ContextParams = new Dictionary<string, JsonElement>
             {
                 ["future/custom-context"] = Json("{\"unknown\":[1,true,null]}"),
@@ -54,11 +54,11 @@ public class PresentationServiceTests
         }, default);
 
         Assert.Equal(1, created.ContentRevision);
-        Assert.Equal(id.ToString("N"), created.Defaults["future/custom-context"]);
+        Assert.Equal(view.Id.ToString("N"), created.Defaults["future/custom-context"]);
         Assert.Equal(JsonValueKind.Null, created.ContextParams["future/unconfigured-context"].ValueKind);
         var resolved = await service.ResolveAsync(Admin, 7, "future/custom-context", default);
         Assert.Equal("future/custom-context", resolved.ContextKey);
-        Assert.Equal(id, resolved.ViewMetadata.Id);
+        Assert.Equal(view.Id, resolved.ViewMetadata.Id);
         Assert.Equal(1, resolved.ContentRevision);
         Assert.Equal(JsonValueKind.Array, resolved.ContextParams!.Value.GetProperty("unknown").ValueKind);
     }
@@ -68,7 +68,7 @@ public class PresentationServiceTests
     {
         var fixture = SheetServiceTests.CreateFixture();
         var views = new ViewService(fixture.Resources, fixture.Content, fixture.Sheets,
-            new ComputedSheetService(fixture.Resources, fixture.Content, fixture.Sheets), new PresentationDeletionFence(fixture.Content));
+            new ComputedSheetService(fixture.Resources, fixture.Content, fixture.Sheets), new PresentationDeletionFence(fixture.Content), fixture.Operations);
         var service = new PresentationService(fixture.Resources, fixture.Content, fixture.Sheets, views);
         var foreignId = Guid.NewGuid();
         fixture.Resources.Views.Add(new Tdn.Campaigns.Sheets.ViewMetadata { Id = foreignId, CampaignId = 8, Name = "Foreign" });

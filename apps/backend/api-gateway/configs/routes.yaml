@@ -759,6 +759,17 @@ routes:
     auth: required
     methods: [GET]
 
+  - path: /api/campaigns/{campaignId}/system/views/creation/{requestId}
+    proxy:
+      service: campaign
+      path: /api/campaigns/{campaignId}/system/views/creation/{requestId}
+      headers:
+        X-Subject: "{state.x_subject}"
+    pre_request_handler: campaign_upstream
+    response_handler: campaign_response
+    auth: required
+    methods: [GET]
+
   - path: /api/campaigns/{campaignId}/system/views/{viewId}/content
     proxy:
       service: campaign

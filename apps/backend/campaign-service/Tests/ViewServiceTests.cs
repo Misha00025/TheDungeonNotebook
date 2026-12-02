@@ -80,16 +80,54 @@ public class ViewServiceTests
     }
 
     [Fact]
+    public async Task CompletedViewCreationReturnsSameServerIdAfterRetryAndStatusRead()
+    {
+        var fixture = SheetServiceTests.CreateFixture();
+        var service = CreateViewService(fixture);
+        var requestId = Guid.NewGuid();
+        var roots = new ViewNode[]
+        {
+            new LayoutNode("root", "Root", Json("{\"large\":1234567890123456789,\"nested\":{\"enabled\":true,\"items\":[null,\"opaque\"]}}"),
+                [new LayoutNode("child", "Child", Json("[1, false, null]"), [])])
+        };
+        var request = new ViewCreateRequest { RequestId = requestId, Name = "Retryable", Roots = roots };
+
+        await service.CreateAsync(Admin, 7, request, default);
+        var retry = await service.CreateAsync(Admin, 7, request, default);
+        var status = await service.GetCreationStatusAsync(Admin, 7, requestId, default);
+
+        Assert.NotEqual(requestId, retry.Id);
+        Assert.Equal(retry, status.Result);
+        Assert.Equal(requestId, status.RequestId);
+        Assert.Equal("completed", status.State);
+        Assert.Single(fixture.Resources.Views);
+        Assert.Equal(1, fixture.Resources.ViewCreates);
+        Assert.Equal(1, fixture.Content.CreateCount);
+        var storedView = Assert.Single(fixture.Resources.Views);
+        Assert.Equal(retry.Id, storedView.Id);
+        var storedContent = fixture.Content.GetData<ViewContent>("viewContents", 7, storedView.Id);
+        var storedRoot = Assert.IsType<LayoutNode>(Assert.Single(storedContent.Roots));
+        Assert.Equal("child", Assert.IsType<LayoutNode>(Assert.Single(storedRoot.Children)).NodeKey);
+        Assert.Equal(
+            "{\"large\":1234567890123456789,\"nested\":{\"enabled\":true,\"items\":[null,\"opaque\"]}}",
+            storedRoot.Params.GetRawText());
+        Assert.Equal("1234567890123456789", storedRoot.Params.GetProperty("large").GetRawText());
+        Assert.Equal(JsonValueKind.True, storedRoot.Params.GetProperty("nested").GetProperty("enabled").ValueKind);
+        Assert.Equal(JsonValueKind.Null, storedRoot.Params.GetProperty("nested").GetProperty("items").EnumerateArray().First().ValueKind);
+        Assert.Equal(JsonValueKind.Array, Assert.IsType<LayoutNode>(Assert.Single(storedRoot.Children)).Params.ValueKind);
+    }
+
+    [Fact]
     public async Task NestedWidgetSourcesAreValidatedAndProjectionReturnsOnlyDeclaredSources()
     {
         var fixture = SheetServiceTests.CreateFixture();
         await CreateTemplate(fixture);
         var template = fixture.Content.GetData<TemplateContent>("campaignTemplates", 7, Guid.Empty);
-        var characterId = Guid.NewGuid();
-        await SheetServiceTests.CreateCharacter(fixture, new CharacterCreateRequest
+        var character = await SheetServiceTests.CreateCharacter(fixture, new CharacterCreateRequest
         {
-            RequestId = characterId, Name = "Character"
+            RequestId = Guid.NewGuid(), Name = "Character"
         });
+        var characterId = character.Id;
         var source = new WidgetSource(FieldSourceKind.Base, template.BaseFields.Single().Id);
         var roots = new ViewNode[]
         {
@@ -168,21 +206,29 @@ public class ViewServiceTests
         var unknown = await Assert.ThrowsAsync<DomainException>(() => service.CreateAsync(Admin, 7,
             new ViewCreateRequest { RequestId = id, Name = "Uncertain", Roots = [] }, default));
         Assert.Equal(503, unknown.StatusCode);
-        Assert.Equal(id, Assert.IsType<Guid>(unknown.ResourceId));
+        Assert.Equal("operation_outcome_unknown", unknown.Code);
+        var resourceId = Assert.IsType<Guid>(unknown.ResourceId);
+        Assert.NotEqual(id, resourceId);
+        Assert.Equal(id, unknown.RequestId);
+        Assert.True(fixture.Content.Contains("viewContents", 7, resourceId));
         Assert.Equal(1, fixture.Resources.ViewCreates);
         Assert.Equal(1, fixture.Content.CreateCount);
         var retry = await Assert.ThrowsAsync<DomainException>(() => service.CreateAsync(Admin, 7,
             new ViewCreateRequest { RequestId = id, Name = "Uncertain", Roots = [] }, default));
-        Assert.Equal("content_already_prepared", retry.Code);
+        Assert.Equal("operation_outcome_unknown", retry.Code);
         Assert.Equal(1, fixture.Resources.ViewCreates);
-        Assert.Equal(2, fixture.Content.CreateCount);
+        Assert.Equal(1, fixture.Content.CreateCount);
 
         var preparedFixture = SheetServiceTests.CreateFixture();
         preparedFixture.Content.CreateFailure = new ContentAlreadyPreparedException();
         var preparedService = CreateViewService(preparedFixture);
+        var preparedRequestId = Guid.NewGuid();
         var prepared = await Assert.ThrowsAsync<DomainException>(() => preparedService.CreateAsync(Admin, 7,
-            new ViewCreateRequest { RequestId = Guid.NewGuid(), Name = "Prepared", Roots = [] }, default));
-        Assert.Equal(409, prepared.StatusCode);
+            new ViewCreateRequest { RequestId = preparedRequestId, Name = "Prepared", Roots = [] }, default));
+        Assert.Equal(503, prepared.StatusCode);
+        Assert.Equal("operation_outcome_unknown", prepared.Code);
+        Assert.NotEqual(preparedRequestId, Assert.IsType<Guid>(prepared.ResourceId));
+        Assert.Equal(preparedRequestId, prepared.RequestId);
         Assert.Equal(0, preparedFixture.Resources.ViewCreates);
     }
 
@@ -285,7 +331,7 @@ public class ViewServiceTests
         var fixture = SheetServiceTests.CreateFixture();
         var fence = new PresentationDeletionFence(fixture.Content);
         var views = new ViewService(fixture.Resources, fixture.Content, fixture.Sheets,
-            new ComputedSheetService(fixture.Resources, fixture.Content, fixture.Sheets), fence);
+            new ComputedSheetService(fixture.Resources, fixture.Content, fixture.Sheets), fence, fixture.Operations);
         var presentation = new PresentationService(fixture.Resources, fixture.Content, fixture.Sheets, views);
         var view = await views.CreateAsync(Admin, 7,
             new ViewCreateRequest { RequestId = Guid.NewGuid(), Name = "Assigned", Roots = [] }, default);
@@ -330,7 +376,7 @@ public class ViewServiceTests
 
     private static ViewService CreateViewService(SheetServiceTests.Fixture fixture) =>
         new(fixture.Resources, fixture.Content, fixture.Sheets, new ComputedSheetService(fixture.Resources, fixture.Content, fixture.Sheets),
-            new PresentationDeletionFence(fixture.Content));
+            new PresentationDeletionFence(fixture.Content), fixture.Operations);
 
     private static Task<TemplateContentEnvelope> CreateTemplate(SheetServiceTests.Fixture fixture)
     {

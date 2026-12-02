@@ -1,17 +1,28 @@
 using System.Data.Common;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Tdn.Campaigns.Access;
 using Tdn.Campaigns.Campaigns;
 using Tdn.Campaigns.Computation;
+using Tdn.Campaigns.Operations;
 using Tdn.Campaigns.Persistence;
 using Tdn.Campaigns.Sheets;
 
 namespace Tdn.Campaigns.Views;
 
-public sealed class ViewService(IResourceStore resources, IContentStore content, SheetService sheets, ComputedSheetService computed, PresentationDeletionFence deletionFence)
+public sealed class ViewService(
+    IResourceStore resources,
+    IContentStore content,
+    SheetService sheets,
+    ComputedSheetService computed,
+    PresentationDeletionFence deletionFence,
+    RedisOperationExecutor? operations = null)
 {
     private const string ViewCollection = "viewContents";
+    private const string OperationScope = "views.create";
+    private static readonly JsonSerializerOptions FingerprintJsonOptions = new(JsonSerializerDefaults.Web);
 
     public async Task<IReadOnlyList<ViewMetadataDto>> ListAsync(Subject? subject, int campaignId, CancellationToken cancellationToken)
     {
@@ -21,39 +32,70 @@ public sealed class ViewService(IResourceStore resources, IContentStore content,
 
     public async Task<ViewCreateDto> CreateAsync(Subject? subject, int campaignId, ViewCreateRequest request, CancellationToken cancellationToken)
     {
-        await sheets.EnsureAdminAsync(subject, campaignId, cancellationToken);
+        var acceptedSubject = await sheets.RequireAdminSubjectAsync(subject, campaignId, cancellationToken);
         RequireName(request.Name);
         if (request.RequestId is null || request.RequestId == Guid.Empty)
             throw BadRequest("invalid_request_id", "A non-empty requestId is required.");
-        var id = request.RequestId.Value;
         if (request.Roots is null)
             throw BadRequest("invalid_view", "roots is required.");
-        if (await resources.GetViewAsync(campaignId, id, cancellationToken) is not null)
-            throw AlreadyPublished(id);
         await ValidateTreeAsync(campaignId, request.Roots, cancellationToken);
 
+        var requestId = request.RequestId.Value;
+        var fingerprint = Fingerprint(request.Name!, request.Roots);
+        var operationExecutor = operations ?? throw new InvalidOperationException("The Redis operation executor is required for View creation.");
+        return await operationExecutor.ExecuteAsync(
+            OperationScope,
+            campaignId,
+            acceptedSubject,
+            requestId,
+            fingerprint,
+            (resourceId, ensureLeaseAsync, token) => PublishCreationAsync(
+                campaignId, requestId, request.Name!, request.Roots, resourceId, ensureLeaseAsync, token),
+            cancellationToken);
+    }
+
+    public async Task<ViewCreationStatusDto> GetCreationStatusAsync(Subject? subject, int campaignId, Guid requestId, CancellationToken cancellationToken)
+    {
+        var acceptedSubject = await sheets.RequireAdminSubjectAsync(subject, campaignId, cancellationToken);
+        var operationExecutor = operations ?? throw new InvalidOperationException("The Redis operation executor is required for View creation status.");
+        var status = await operationExecutor.GetStatusAsync<ViewCreateDto>(
+            OperationScope, campaignId, acceptedSubject, requestId, cancellationToken);
+        return new ViewCreationStatusDto(status.RequestId, status.State, status.Result);
+    }
+
+    private async Task<ViewCreateDto> PublishCreationAsync(
+        int campaignId,
+        Guid requestId,
+        string name,
+        ViewNode[] roots,
+        Guid resourceId,
+        Func<CancellationToken, Task> ensureLeaseAsync,
+        CancellationToken cancellationToken)
+    {
+        await ensureLeaseAsync(cancellationToken);
         ContentEnvelope<ViewContent> prepared;
         try
         {
-            prepared = await content.CreateAsync(ViewCollection, campaignId, id, new ViewContent(request.Roots), cancellationToken);
+            prepared = await content.CreateAsync(ViewCollection, campaignId, resourceId, new ViewContent(roots), cancellationToken);
         }
         catch (ContentAlreadyPreparedException)
         {
-            throw new DomainException(409, "content_already_prepared", "Content for this resource is already prepared.", id, id);
+            throw new DomainException(503, "publication_outcome_unknown", "The View creation outcome could not be confirmed.", resourceId, requestId);
         }
 
+        await ensureLeaseAsync(cancellationToken);
         try
         {
-            var metadata = await resources.CreateViewAsync(new ViewMetadata { Id = id, CampaignId = campaignId, Name = request.Name! }, cancellationToken);
+            var metadata = await resources.CreateViewAsync(new ViewMetadata { Id = resourceId, CampaignId = campaignId, Name = name }, cancellationToken);
             return new ViewCreateDto(metadata.Id, metadata.Id.ToString("N"), campaignId, metadata.Name, metadata.MetadataRevision, prepared.ContentRevision);
         }
         catch (DuplicateResourceException)
         {
-            throw AlreadyPublished(id);
+            throw AlreadyPublished(resourceId, requestId);
         }
         catch (Exception exception) when (IsSqlWriteFailure(exception))
         {
-            throw PublicationOutcomeUnknown(id);
+            throw PublicationOutcomeUnknown(resourceId, requestId);
         }
     }
 
@@ -271,6 +313,40 @@ public sealed class ViewService(IResourceStore resources, IContentStore content,
     private static ViewContentEnvelope ToEnvelope(ContentEnvelope<ViewContent> envelope) =>
         new(envelope.CampaignId, envelope.ResourceId, envelope.ContentRevision, envelope.Data);
 
+    private static string Fingerprint(string name, ViewNode[] roots)
+    {
+        var payload = JsonSerializer.SerializeToElement(new { Name = name, Roots = roots }, FingerprintJsonOptions);
+        using var buffer = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(buffer))
+            WriteCanonical(payload, writer);
+        return Convert.ToHexString(SHA256.HashData(buffer.ToArray()));
+    }
+
+    private static void WriteCanonical(JsonElement element, Utf8JsonWriter writer)
+    {
+        switch (element.ValueKind)
+        {
+            case JsonValueKind.Object:
+                writer.WriteStartObject();
+                foreach (var property in element.EnumerateObject().OrderBy(property => property.Name, StringComparer.Ordinal))
+                {
+                    writer.WritePropertyName(property.Name);
+                    WriteCanonical(property.Value, writer);
+                }
+                writer.WriteEndObject();
+                break;
+            case JsonValueKind.Array:
+                writer.WriteStartArray();
+                foreach (var item in element.EnumerateArray())
+                    WriteCanonical(item, writer);
+                writer.WriteEndArray();
+                break;
+            default:
+                element.WriteTo(writer);
+                break;
+        }
+    }
+
     private static void RequireName(string? name)
     {
         if (string.IsNullOrWhiteSpace(name)) throw BadRequest("invalid_name", "A non-whitespace name is required.");
@@ -280,8 +356,8 @@ public sealed class ViewService(IResourceStore resources, IContentStore content,
     private static bool IsSqlWriteFailure(Exception exception) => exception is DbUpdateException or DbException or ResourceStoreException or CampaignStoreException;
     private static DomainException InvalidTree(string message) => BadRequest("invalid_view", message);
     private static DomainException InvalidSource() => BadRequest("invalid_source", "A source must identify an active field in the campaign template.");
-    private static DomainException AlreadyPublished(Guid id) => new(409, "already_published", "The resource has already been published.", id, id);
-    private static DomainException PublicationOutcomeUnknown(Guid id) => new(503, "publication_outcome_unknown", "The metadata publication outcome could not be confirmed.", id, id);
+    private static DomainException AlreadyPublished(Guid resourceId, Guid requestId) => new(409, "already_published", "The resource has already been published.", resourceId, requestId);
+    private static DomainException PublicationOutcomeUnknown(Guid resourceId, Guid requestId) => new(503, "publication_outcome_unknown", "The metadata publication outcome could not be confirmed.", resourceId, requestId);
     private static DomainException DeletionOutcomeUnknown(Guid id) => new(503, "deletion_outcome_unknown", "View deletion has an unknown or partial outcome; retry with the same expectedRevision.", id);
     private static DomainException ContentRevisionConflict(Guid id) => new(409, "content_revision_conflict", "The content revision no longer matches.", id);
     private static DomainException RevisionConflict(Guid id) => new(409, "revision_conflict", "The resource revision no longer matches.", id);

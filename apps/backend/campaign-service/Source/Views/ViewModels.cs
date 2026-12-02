@@ -24,6 +24,7 @@ public sealed record ViewContent(ViewNode[] Roots);
 public sealed record ViewContentEnvelope(int CampaignId, Guid ResourceId, long ContentRevision, ViewContent Data);
 public sealed record ViewMetadataDto(Guid Id, string Key, int CampaignId, string Name, long MetadataRevision);
 public sealed record ViewCreateDto(Guid Id, string Key, int CampaignId, string Name, long MetadataRevision, long ContentRevision);
+public sealed record ViewCreationStatusDto(Guid RequestId, string State, ViewCreateDto? Result);
 
 public sealed class ViewCreateRequest
 {
