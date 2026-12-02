@@ -74,6 +74,18 @@
   display: block;
   max-width: 100%;
   overflow-x: auto;
+  border-collapse: collapse;
+}
+
+.viewer :global(th),
+.viewer :global(td) {
+  border: 1px solid var(--border-color);
+  padding: .5rem .75rem;
+}
+
+.viewer :global(th) {
+  background: var(--bg-secondary);
+  font-weight: 600;
 }
 
 .viewer :global(img) {
