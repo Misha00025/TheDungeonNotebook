@@ -17,7 +17,8 @@ public sealed class WorldMaterialServiceTests
         var service = new WorldMaterialService(
             new Tdn.Campaigns.Campaigns.CampaignService(campaignFixture.Campaigns),
             store,
-            Options.Create(new WorldContentOptions { RootPath = Path.GetTempPath() }));
+            Options.Create(new WorldContentOptions { RootPath = Path.GetTempPath() }),
+            campaignFixture.Operations);
         var publishedId = Guid.NewGuid();
         var unpublishedId = Guid.NewGuid();
 
@@ -60,26 +61,29 @@ public sealed class WorldMaterialServiceTests
         var service = new WorldMaterialService(
             new Tdn.Campaigns.Campaigns.CampaignService(campaignFixture.Campaigns),
             store,
-            Options.Create(new WorldContentOptions { RootPath = root }));
+            Options.Create(new WorldContentOptions { RootPath = root }),
+            campaignFixture.Operations);
         var master = new Subject(SubjectType.User, 100);
         var member = new Subject(SubjectType.User, 200);
-        var id = Guid.NewGuid();
+        var requestId = Guid.NewGuid();
         const string body = "# The Ashen Keep\n\n## Outer Wall\n\nA black stone curtain.\n\n### Gatehouse\n\nThe portcullis is sealed.";
 
         try
         {
             var created = await service.CreateAsync(master, 7, "locations", new WorldMaterialCreateRequest
             {
-                RequestId = id,
+                RequestId = requestId,
                 Title = "The Ashen Keep",
                 Description = "A fortress above the pass.",
                 Tags = ["fortress"],
                 Body = body
             }, default);
 
-            Assert.Equal(id, created.Material.Id);
+            var id = created.Material.Id;
+            Assert.NotEqual(requestId, id);
             Assert.False(created.Material.IsPublished);
             Assert.Equal(body, await File.ReadAllTextAsync(Path.Combine(root, "7", id.ToString("N") + ".md")));
+            Assert.False(File.Exists(Path.Combine(root, "7", requestId.ToString("N") + ".md")));
             Assert.Empty(await service.ListAsync(member, 7, "locations", null, default));
             Assert.Equal(404, (await Assert.ThrowsAsync<DomainException>(() => service.GetAsync(member, 7, "locations", id, default))).StatusCode);
 
@@ -107,6 +111,84 @@ public sealed class WorldMaterialServiceTests
     }
 
     [Fact]
+    public async Task LocationCreationRetryAndStatusReplayOriginalServerResourceAndBodyVersion()
+    {
+        var campaignFixture = SheetServiceTests.CreateFixture();
+        var store = new FakeWorldMaterialStore();
+        var root = Path.Combine(Path.GetTempPath(), "tdn-world-material-tests-" + Guid.NewGuid().ToString("N"));
+        var service = new WorldMaterialService(
+            new Tdn.Campaigns.Campaigns.CampaignService(campaignFixture.Campaigns),
+            store,
+            Options.Create(new WorldContentOptions { RootPath = root }),
+            campaignFixture.Operations);
+        var master = new Subject(SubjectType.User, 100);
+        var requestId = Guid.NewGuid();
+        const string body = "# Original location\n\nThe old road ends at the pass.";
+        var request = new WorldMaterialCreateRequest
+        {
+            RequestId = requestId,
+            Title = "Original title",
+            Description = "Original description",
+            Tags = ["mountain", "road"],
+            Body = body
+        };
+
+        try
+        {
+            var original = await service.CreateAsync(master, 7, "locations", request, default);
+            var resourceId = original.Material.Id;
+            var bodyPath = Path.Combine(root, "7", resourceId.ToString("N") + ".md");
+            var requestIdBodyPath = Path.Combine(root, "7", requestId.ToString("N") + ".md");
+
+            await service.UpdateAsync(master, 7, "locations", resourceId, new WorldMaterialUpdateRequest
+            {
+                Title = "Current title",
+                Description = "Current description",
+                Tags = ["changed"],
+                IsPublished = false,
+                ExpectedRevision = 1
+            }, default);
+
+            var retry = await service.CreateAsync(master, 7, "locations", request, default);
+            var status = await service.GetCreationStatusAsync(master, 7, "world", "locations", requestId, default);
+            var statusResult = Assert.IsType<WorldMaterialCreatedDto>(status.Result);
+
+            Assert.NotEqual(requestId, resourceId);
+            Assert.Equal(resourceId, retry.Material.Id);
+            Assert.Equal(resourceId, statusResult.Material.Id);
+            Assert.Equal(requestId, status.RequestId);
+            Assert.Equal("completed", status.State);
+            Assert.Equal("Original title", retry.Material.Title);
+            Assert.Equal("Original description", retry.Material.Description);
+            Assert.Equal(new[] { "mountain", "road" }, retry.Material.Tags);
+            Assert.Equal(original.Material.CampaignId, retry.Material.CampaignId);
+            Assert.Equal(original.Material.Kind, retry.Material.Kind);
+            Assert.Equal(original.Material.IsPublished, retry.Material.IsPublished);
+            Assert.Equal(original.Material.MetadataRevision, retry.Material.MetadataRevision);
+            Assert.Equal(original.BodyVersion, retry.BodyVersion);
+            Assert.Equal(original.Material.CampaignId, statusResult.Material.CampaignId);
+            Assert.Equal(original.Material.Kind, statusResult.Material.Kind);
+            Assert.Equal(original.Material.Title, statusResult.Material.Title);
+            Assert.Equal(original.Material.Description, statusResult.Material.Description);
+            Assert.Equal(original.Material.Tags, statusResult.Material.Tags);
+            Assert.Equal(original.Material.IsPublished, statusResult.Material.IsPublished);
+            Assert.Equal(original.Material.MetadataRevision, statusResult.Material.MetadataRevision);
+            Assert.Equal(original.BodyVersion, statusResult.BodyVersion);
+            Assert.Equal("Current title", (await service.GetAsync(master, 7, "locations", resourceId, default)).Title);
+            Assert.Equal(1, store.Count);
+            Assert.Equal(1, store.CreateCount);
+            Assert.True(File.Exists(bodyPath));
+            Assert.False(File.Exists(requestIdBodyPath));
+            Assert.Equal(bodyPath, Assert.Single(Directory.GetFiles(Path.Combine(root, "7"), "*.md")));
+            Assert.Equal(body, await File.ReadAllTextAsync(bodyPath));
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
     public async Task CampaignMasterPublishesPrivateSystemRuleForMemberWithExactMarkdownBody()
     {
         var campaignFixture = SheetServiceTests.CreateFixture();
@@ -115,10 +197,11 @@ public sealed class WorldMaterialServiceTests
         var service = new WorldMaterialService(
             new Tdn.Campaigns.Campaigns.CampaignService(campaignFixture.Campaigns),
             store,
-            Options.Create(new WorldContentOptions { RootPath = root }));
+            Options.Create(new WorldContentOptions { RootPath = root }),
+            campaignFixture.Operations);
         var master = new Subject(SubjectType.User, 100);
         var member = new Subject(SubjectType.User, 200);
-        var id = Guid.NewGuid();
+        var requestId = Guid.NewGuid();
         const string body = "# Emberfall Rules\n\n## Momentum\n\nA hero gains momentum after a risky success.";
         const string secret = "# GM notes\n\nThe rule's origin is concealed.";
 
@@ -126,16 +209,18 @@ public sealed class WorldMaterialServiceTests
         {
             var created = await service.CreateAsync(master, 7, "system", "rules", new WorldMaterialCreateRequest
             {
-                RequestId = id,
+                RequestId = requestId,
                 Title = "Emberfall Rules",
                 Description = "Rules for momentum.",
                 Tags = ["combat"],
                 Body = body
             }, default);
 
-            Assert.Equal(id, created.Material.Id);
+            var id = created.Material.Id;
+            Assert.NotEqual(requestId, id);
             Assert.False(created.Material.IsPublished);
             Assert.Equal(body, await File.ReadAllTextAsync(Path.Combine(root, "7", id.ToString("N") + ".md")));
+            Assert.False(File.Exists(Path.Combine(root, "7", requestId.ToString("N") + ".md")));
             Assert.Empty(await service.ListAsync(member, 7, "system", "rules", null, default));
             Assert.Equal(404, (await Assert.ThrowsAsync<DomainException>(() =>
                 service.GetAsync(member, 7, "system", "rules", id, default))).StatusCode);
@@ -191,26 +276,32 @@ public sealed class WorldMaterialServiceTests
         var service = new WorldMaterialService(
             new Tdn.Campaigns.Campaigns.CampaignService(campaignFixture.Campaigns),
             store,
-            Options.Create(new WorldContentOptions { RootPath = root }));
+            Options.Create(new WorldContentOptions { RootPath = root }),
+            campaignFixture.Operations);
         var master = new Subject(SubjectType.User, 100);
         var member = new Subject(SubjectType.User, 200);
-        var id = Guid.NewGuid();
+        var requestId = Guid.NewGuid();
         const string body = "# Public location\n\nThe old stone bridge.";
         const string secret = "# GM notes\n\nA hidden passage lies below.";
         const string updatedSecret = "# GM notes\n\nThe passage is guarded.";
-        var bodyPath = Path.Combine(root, "7", id.ToString("N") + ".md");
-        var secretPath = Path.Combine(root, "7", id.ToString("N") + ".gm.md");
+        string bodyPath;
+        string secretPath;
 
         try
         {
-            await service.CreateAsync(master, 7, "locations", new WorldMaterialCreateRequest
+            var created = await service.CreateAsync(master, 7, "locations", new WorldMaterialCreateRequest
             {
-                RequestId = id,
+                RequestId = requestId,
                 Title = "Old Bridge",
                 Description = "A crossing over the river.",
                 Tags = ["bridge"],
                 Body = body
             }, default);
+            var id = created.Material.Id;
+            bodyPath = Path.Combine(root, "7", id.ToString("N") + ".md");
+            secretPath = Path.Combine(root, "7", id.ToString("N") + ".gm.md");
+            Assert.NotEqual(requestId, id);
+            Assert.False(File.Exists(Path.Combine(root, "7", requestId.ToString("N") + ".md")));
             await service.UpdateAsync(master, 7, "locations", id, new WorldMaterialUpdateRequest
             {
                 Title = "Old Bridge",
@@ -280,6 +371,8 @@ public sealed class WorldMaterialServiceTests
     private sealed class FakeWorldMaterialStore : IWorldMaterialStore
     {
         private readonly Dictionary<(int CampaignId, string Scope, string Kind, Guid Id), WorldMaterial> materials = [];
+        public int Count => materials.Count;
+        public int CreateCount { get; private set; }
 
         public Task<IReadOnlyList<WorldMaterial>> ListAsync(int campaignId, string kind, CancellationToken ct) =>
             ListAsync(campaignId, "world", kind, ct);
@@ -297,6 +390,7 @@ public sealed class WorldMaterialServiceTests
 
         public Task<WorldMaterial> CreateAsync(WorldMaterial material, CancellationToken ct)
         {
+            CreateCount++;
             materials.Add((material.CampaignId, material.Scope, material.Kind, material.Id), material);
             return Task.FromResult(material);
         }

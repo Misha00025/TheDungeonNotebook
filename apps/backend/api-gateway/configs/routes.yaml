@@ -407,6 +407,17 @@ routes:
     auth: required
     methods: [GET, POST]
 
+  - path: /api/campaigns/{campaignId}/system/materials/rules/creation/{requestId}
+    proxy:
+      service: campaign
+      path: /api/campaigns/{campaignId}/system/materials/rules/creation/{requestId}
+      headers:
+        X-Subject: "{state.x_subject}"
+    pre_request_handler: campaign_upstream
+    response_handler: campaign_response
+    auth: required
+    methods: [GET]
+
   - path: /api/campaigns/{campaignId}/world/{kind}/{id}/body
     proxy:
       service: campaign
@@ -450,6 +461,17 @@ routes:
     response_handler: campaign_response
     auth: required
     methods: [GET, POST]
+
+  - path: /api/campaigns/{campaignId}/world/{kind}/creation/{requestId}
+    proxy:
+      service: campaign
+      path: /api/campaigns/{campaignId}/world/{kind}/creation/{requestId}
+      headers:
+        X-Subject: "{state.x_subject}"
+    pre_request_handler: campaign_upstream
+    response_handler: campaign_response
+    auth: required
+    methods: [GET]
 
   - path: /api/campaigns/{campaignId}/catalog/items/{entryId}
     proxy:

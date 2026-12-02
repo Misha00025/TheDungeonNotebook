@@ -19,6 +19,10 @@ public sealed class SystemMaterialsController(WorldMaterialService materials) : 
         return Created($"/api/campaigns/{campaignId}/system/materials/rules/{result.Material.Id}", result);
     }
 
+    [HttpGet("creation/{requestId:guid}")]
+    public async Task<ActionResult<WorldMaterialCreationStatusDto>> CreationStatus(int campaignId, Guid requestId, CancellationToken ct) =>
+        Ok(await materials.GetCreationStatusAsync(ReadSubject(), campaignId, "system", "rules", requestId, ct));
+
     [HttpGet("{id:guid}")]
     public async Task<ActionResult<WorldMaterialDto>> Get(int campaignId, Guid id, CancellationToken ct) =>
         Ok(await materials.GetAsync(ReadSubject(), campaignId, "system", "rules", id, ct));

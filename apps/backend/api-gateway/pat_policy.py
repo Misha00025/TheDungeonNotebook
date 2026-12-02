@@ -95,6 +95,7 @@ for _path in (
 ):
     _add("GET", _path, _WORLD + "." + _READ)
 _add("POST", "/api/campaigns/{campaignId}/world/{kind}", _WORLD + "." + _CREATE)
+_add("GET", "/api/campaigns/{campaignId}/world/{kind}/creation/{requestId}", _WORLD + "." + _CREATE)
 for _path in (
     "/api/campaigns/{campaignId}/world/{kind}/{id}",
     "/api/campaigns/{campaignId}/world/{kind}/{id}/body",
@@ -106,6 +107,7 @@ _add("DELETE", "/api/campaigns/{campaignId}/world/{kind}/{id}/secrets", _WORLD +
 
 _add("GET", "/api/campaigns/{campaignId}/system/materials/rules", _SYSTEM + "." + _READ)
 _add("POST", "/api/campaigns/{campaignId}/system/materials/rules", _SYSTEM + "." + _CREATE)
+_add("GET", "/api/campaigns/{campaignId}/system/materials/rules/creation/{requestId}", _SYSTEM + "." + _CREATE)
 for _path in (
     "/api/campaigns/{campaignId}/system/materials/rules/{id}",
     "/api/campaigns/{campaignId}/system/materials/rules/{id}/body",

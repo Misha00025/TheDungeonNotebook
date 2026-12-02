@@ -23,11 +23,11 @@ The PAT route policy is in [`pat_policy.py`](pat_policy.py). Its allowed operati
 | `characters.update` | Character updates, base values, custom virtual fields/overrides, and character item/skill attributes and item quantity |
 | `characters.delete` | Character, base-value, override, item, and skill deletion |
 | `world.read` | Location, organization, and lore collection/resource/body/secrets reads |
-| `world.create` | Location, organization, and lore creation |
+| `world.create` | Location, organization, and lore creation and creation-status reads |
 | `world.update` | Location, organization, and lore updates, including publishing and secrets replacement |
 | `world.delete` | Location, organization, and lore/secrets deletion |
 | `system.read` | Template, view, formula, and published system-rule reads |
-| `system.create` | View, formula, and system-rule creation |
+| `system.create` | View, formula, and system-rule creation and creation-status reads |
 | `system.update` | Template, view, formula, and system-rule updates |
 | `system.delete` | View, formula, and system-rule deletion |
 | `catalog.read` | Item/skill definitions, definition content, schemas, group summaries/configuration, and group entries |
@@ -78,9 +78,9 @@ Separate item and skill routes use `/api/campaigns/{campaignId}/catalog/items` a
 
 Character items and skills use separate explicit routes under `/api/campaigns/{campaignId}/characters/{characterId}/items` and `/skills`; see the campaign-service [character catalog contract](../campaign-service/docs/character-catalog.md). These routes forward the verified `X-Subject` one-to-one and do not add policy hooks or parameter injection.
 
-World materials are proxied one-to-one under `/api/campaigns/{campaignId}/world/{kind}`, including metadata, `/body`, and explicit `/{id}/secrets` routes (`GET`, `PUT`, `DELETE`). They use the existing campaign upstream/response hooks and verified `X-Subject`; query parameters and bodies are not rewritten, so list `search` and secret `expectedVersion` pass through unchanged. The former exact `tag` filter is not part of the service contract. The supported kinds and service behavior are documented in the campaign-service [world content contract](../campaign-service/docs/world-content.md).
+World materials are proxied one-to-one under `/api/campaigns/{campaignId}/world/{kind}`, including metadata, `/body`, explicit `/{id}/secrets` routes (`GET`, `PUT`, `DELETE`), and `GET /creation/{requestId}`. Creation-status GET requires `world.create` only; Campaign Service checks current campaign-admin access. Routes use the existing campaign upstream/response hooks and verified `X-Subject`; query parameters and bodies are not rewritten, so list `search` and secret `expectedVersion` pass through unchanged. The former exact `tag` filter is not part of the service contract. The supported kinds and service behavior are documented in the campaign-service [world content contract](../campaign-service/docs/world-content.md).
 
-System rules are proxied one-to-one under `/api/campaigns/{campaignId}/system/materials/rules`, including collection, metadata, `/body`, and `/secrets` routes. They use the same campaign hooks and verified `X-Subject`; query parameters and bodies pass through unchanged. The literal `rules` route is separately authorized and is not covered by the world kind policy.
+System rules are proxied one-to-one under `/api/campaigns/{campaignId}/system/materials/rules`, including collection, metadata, `/body`, `/secrets`, and `GET /creation/{requestId}` routes. Creation-status GET requires `system.create` only; Campaign Service checks current campaign-admin access. They use the same campaign hooks and verified `X-Subject`; query parameters and bodies pass through unchanged. The literal `rules` route is separately authorized and is not covered by the world kind policy.
 
 Item and skill groups use separate route families under `/api/campaigns/{campaignId}/catalog/items/groups` and `/catalog/skills/groups`. Campaign administrators manage groups through full-configuration PUT with `expectedRevision`; omitting a group and its descendants removes them while preserving catalog definitions and instances. See the campaign-service [catalog groups contract](../campaign-service/docs/catalog-groups.md).
 

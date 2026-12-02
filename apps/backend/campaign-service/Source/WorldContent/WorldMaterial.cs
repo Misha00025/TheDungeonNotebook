@@ -21,6 +21,7 @@ public sealed record WorldMaterialDto(Guid Id, int CampaignId, string Kind, stri
 public sealed record WorldMaterialBodyDto(string Body, string BodyVersion);
 public sealed record WorldMaterialSecretDto(string? Body, string? BodyVersion);
 public sealed record WorldMaterialCreatedDto(WorldMaterialDto Material, string BodyVersion);
+public sealed record WorldMaterialCreationStatusDto(Guid RequestId, string State, WorldMaterialCreatedDto? Result);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed class WorldMaterialCreateRequest
