@@ -53,7 +53,7 @@ async def test_template_formula_view_sources_definition_scenario():
     def gateway_handler(request: httpx.Request) -> httpx.Response:
         path = request.url.path
         campaign_root = f"/api/campaigns/{campaign_id}"
-        if request.method == "PUT" and path == f"{campaign_root}/template/content":
+        if request.method == "PUT" and path == f"{campaign_root}/system/template/content":
             payload = simplejson.loads(request.content, use_decimal=True, allow_nan=False)
             assert payload["expectedRevision"] == 0
             assert type(payload["expectedRevision"]) is int
@@ -78,7 +78,7 @@ async def test_template_formula_view_sources_definition_scenario():
             ]
             state["template_content_revision"] = 1
             return json_response(200, template_content())
-        if request.method == "POST" and path == f"{campaign_root}/formulas":
+        if request.method == "POST" and path == f"{campaign_root}/system/formulas":
             payload = simplejson.loads(request.content, use_decimal=True, allow_nan=False)
             assert payload == {
                 "requestId": str(formula_id),
@@ -107,7 +107,7 @@ async def test_template_formula_view_sources_definition_scenario():
                     "contentRevision": state["formula"]["contentRevision"],
                 },
             )
-        if request.method == "PUT" and path == f"{campaign_root}/template/virtual-fields":
+        if request.method == "PUT" and path == f"{campaign_root}/system/template/virtual-fields":
             payload = simplejson.loads(request.content, use_decimal=True, allow_nan=False)
             assert payload["expectedRevision"] == state["template_content_revision"] == 1
             assert payload["virtualFields"] == [
@@ -140,7 +140,7 @@ async def test_template_formula_view_sources_definition_scenario():
                     "virtualFields": state["virtual_fields"],
                 },
             )
-        if request.method == "POST" and path == f"{campaign_root}/views":
+        if request.method == "POST" and path == f"{campaign_root}/system/views":
             payload = simplejson.loads(request.content, use_decimal=True, allow_nan=False)
             assert payload["requestId"] == str(view_id)
             assert payload["name"] == "Strength view"
@@ -162,7 +162,7 @@ async def test_template_formula_view_sources_definition_scenario():
                 "contentRevision": 1,
             }
             return json_response(201, state["view"])
-        if request.method == "GET" and path == f"{campaign_root}/views/{view_id}/sources":
+        if request.method == "GET" and path == f"{campaign_root}/system/views/{view_id}/sources":
             assert request.url.params.get("characterId") == str(character_id)
             widget = state["view_roots"][0]["children"][0]
             source = widget["sources"][0]

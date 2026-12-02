@@ -1,37 +1,36 @@
-import re
 from typing import Annotated, Any
-from uuid import UUID
 
 from mcp.server.mcpserver.context import Context
 from mcp_types import CallToolResult
 from pydantic import Field
 
 from tdn_mcp.contracts import CampaignId, MaterialUUID, Revision, WorldKind
-from tdn_mcp.gateway import GatewayError, parse_revision
-from tdn_mcp.results import error_result, success_result
-from tdn_mcp.tools.common import call_gateway, client_for, tool_arguments
-
-_MAX_INT32 = 2147483647
-_KIND = re.compile(r"^(locations|organizations|lore)$")
-_HEX_SHA256 = re.compile(r"^[0-9a-f]{64}$")
-
-
-def _campaign_id(value: int) -> int:
-    if type(value) is not int or not 1 <= value <= _MAX_INT32:
-        raise ValueError("campaign_id must be a positive int32.")
-    return value
-
-
-def _material_id(value: UUID) -> str:
-    if value.int == 0:
-        raise ValueError("material_id must be a non-zero UUID.")
-    return str(value)
+from tdn_mcp.tools.materials import (
+    campaign_id,
+    create_material,
+    delete_material,
+    delete_secrets,
+    get_body,
+    get_metadata,
+    get_secrets,
+    list_materials,
+    material_id,
+    material_path,
+    patch_metadata,
+    replace_body,
+    replace_metadata,
+    replace_secrets,
+)
 
 
 def _kind(value: str) -> str:
-    if not _KIND.fullmatch(value):
+    if value not in ("locations", "organizations", "lore"):
         raise ValueError("kind must be locations, organizations, or lore.")
     return value
+
+
+def _path(campaign: int, kind: str) -> str:
+    return material_path(campaign, f"world/{kind}")
 
 
 def register_world_tools(server: Any) -> None:
@@ -46,15 +45,9 @@ def register_world_tools(server: Any) -> None:
         search: Annotated[str | None, Field(description="Optional literal search term; omitted or empty lists without filtering.")] = None,
         ctx: Context = None,
     ) -> CallToolResult:
-        campaign_id = _campaign_id(campaign_id)
-        kind = _kind(kind)
-        return await call_gateway(
-            ctx,
-            "GET",
-            f"/api/campaigns/{campaign_id}/world/{kind}",
-            params={"search": search} if search is not None else None,
-            expected="array",
-        )
+        campaign = campaign_id_fn(campaign_id)
+        category = _kind(kind)
+        return await list_materials(ctx, _path(campaign, category), search)
 
     @server.tool(
         name="get_world_material",
@@ -67,10 +60,10 @@ def register_world_tools(server: Any) -> None:
         material_id: Annotated[MaterialUUID, Field(description="Non-zero material UUID.")],
         ctx: Context = None,
     ) -> CallToolResult:
-        campaign_id = _campaign_id(campaign_id)
-        kind = _kind(kind)
-        material_id = _material_id(material_id)
-        return await call_gateway(ctx, "GET", f"/api/campaigns/{campaign_id}/world/{kind}/{material_id}", expected="metadata")
+        campaign = campaign_id_fn(campaign_id)
+        category = _kind(kind)
+        identifier = material_id_fn(material_id)
+        return await get_metadata(ctx, _path(campaign, category), identifier, "get_world_material")
 
     @server.tool(
         name="create_world_material",
@@ -87,25 +80,10 @@ def register_world_tools(server: Any) -> None:
         body: Annotated[str, Field(description="Markdown body; an empty string is allowed.")],
         ctx: Context = None,
     ) -> CallToolResult:
-        campaign_id = _campaign_id(campaign_id)
-        kind = _kind(kind)
-        request_id = _material_id(request_id)
-        return await call_gateway(
-            ctx,
-            "POST",
-            f"/api/campaigns/{campaign_id}/world/{kind}",
-            body={
-                "requestId": request_id,
-                "title": title,
-                "description": description,
-                "tags": tags,
-                "body": body,
-            },
-            write=True,
-            request_id=request_id,
-            resource_id=request_id,
-            expected="created",
-        )
+        campaign = campaign_id_fn(campaign_id)
+        category = _kind(kind)
+        request = material_id_fn(request_id)
+        return await create_material(ctx, _path(campaign, category), request, title, description, tags, body, "get_world_material")
 
     @server.tool(
         name="replace_world_material_metadata",
@@ -123,25 +101,10 @@ def register_world_tools(server: Any) -> None:
         expected_revision: Annotated[Revision, Field(description="Expected metadataRevision as a decimal int64 string.")],
         ctx: Context = None,
     ) -> CallToolResult:
-        campaign_id = _campaign_id(campaign_id)
-        kind = _kind(kind)
-        material_id = _material_id(material_id)
-        revision = parse_revision(expected_revision)
-        return await call_gateway(
-            ctx,
-            "PUT",
-            f"/api/campaigns/{campaign_id}/world/{kind}/{material_id}",
-            body={
-                "title": title,
-                "description": description,
-                "tags": tags,
-                "isPublished": is_published,
-                "expectedRevision": revision,
-            },
-            write=True,
-            resource_id=material_id,
-            expected="metadata",
-        )
+        campaign = campaign_id_fn(campaign_id)
+        category = _kind(kind)
+        identifier = material_id_fn(material_id)
+        return await replace_metadata(ctx, _path(campaign, category), identifier, title, description, tags, is_published, expected_revision, "get_world_material")
 
     @server.tool(
         name="patch_world_material_metadata",
@@ -159,69 +122,16 @@ def register_world_tools(server: Any) -> None:
         is_published: Annotated[bool | None, Field(description="Optional publication value; false is explicit, null is rejected.")] = None,
         ctx: Context = None,
     ) -> CallToolResult:
-        campaign_id = _campaign_id(campaign_id)
-        kind = _kind(kind)
-        material_id = _material_id(material_id)
-        revision = parse_revision(expected_revision)
-        arguments = tool_arguments(ctx)
-        names = {
+        campaign = campaign_id_fn(campaign_id)
+        category = _kind(kind)
+        identifier = material_id_fn(material_id)
+        fields = {
             "title": ("title", title),
             "description": ("description", description),
             "tags": ("tags", tags),
             "is_published": ("isPublished", is_published),
         }
-        selected = {
-            gateway_name: value
-            for argument_name, (gateway_name, value) in names.items()
-            if argument_name in arguments
-        }
-        if not selected:
-            return error_result("invalid_patch", "At least one metadata field must be provided.", None)
-        if any(value is None for value in selected.values()):
-            return error_result("invalid_patch", "Metadata fields cannot be null.", None)
-        path = f"/api/campaigns/{campaign_id}/world/{kind}/{material_id}"
-        try:
-            _, current = await client_for(ctx).request("GET", path)
-            if not isinstance(current, dict) or type(current.get("metadataRevision")) is not str:
-                return error_result("invalid_gateway_response", "Gateway returned an invalid response.", None)
-            try:
-                current_revision = parse_revision(current["metadataRevision"])
-            except ValueError:
-                return error_result("invalid_gateway_response", "Gateway returned an invalid response.", None)
-            if current_revision != revision:
-                return error_result("revision_conflict", "The resource revision no longer matches.", 409, material_id)
-            for name, value in selected.items():
-                current[name] = value
-            body = {
-                "title": current.get("title"),
-                "description": current.get("description"),
-                "tags": current.get("tags"),
-                "isPublished": current.get("isPublished"),
-                "expectedRevision": revision,
-            }
-            if (
-                not isinstance(body["title"], str)
-                or not body["title"].strip()
-                or not isinstance(body["description"], str)
-                or not isinstance(body["tags"], list)
-                or any(not isinstance(tag, str) or not tag for tag in body["tags"])
-                or type(body["isPublished"]) is not bool
-            ):
-                return error_result("invalid_gateway_response", "Gateway returned an invalid response.", None)
-            status, data = await client_for(ctx).request("PUT", path, json_body=body, write=True)
-            if not isinstance(data, dict) or not isinstance(data.get("metadataRevision"), str):
-                return error_result(
-                    "invalid_gateway_response",
-                    "Gateway returned an invalid response.",
-                    status,
-                    material_id,
-                    outcome_unknown=True,
-                )
-            return success_result(status, data)
-        except GatewayError as exc:
-            return error_result(exc.code, exc.message, exc.status, exc.resource_id or material_id, exc.request_id, exc.outcome_unknown)
-        except Exception:
-            return error_result("tool_execution_failed", "The operation could not be completed.", None, resource_id=material_id)
+        return await patch_metadata(ctx, _path(campaign, category), identifier, expected_revision, fields, "get_world_material")
 
     @server.tool(
         name="get_world_material_body",
@@ -234,10 +144,10 @@ def register_world_tools(server: Any) -> None:
         material_id: Annotated[MaterialUUID, Field(description="Non-zero material UUID.")],
         ctx: Context = None,
     ) -> CallToolResult:
-        campaign_id = _campaign_id(campaign_id)
-        kind = _kind(kind)
-        material_id = _material_id(material_id)
-        return await call_gateway(ctx, "GET", f"/api/campaigns/{campaign_id}/world/{kind}/{material_id}/body", expected="body")
+        campaign = campaign_id_fn(campaign_id)
+        category = _kind(kind)
+        identifier = material_id_fn(material_id)
+        return await get_body(ctx, _path(campaign, category), identifier, "get_world_material_body")
 
     @server.tool(
         name="replace_world_material_body",
@@ -252,20 +162,10 @@ def register_world_tools(server: Any) -> None:
         expected_version: Annotated[str, Field(description="Opaque bodyVersion SHA-256 string returned by get_world_material_body.")],
         ctx: Context = None,
     ) -> CallToolResult:
-        campaign_id = _campaign_id(campaign_id)
-        kind = _kind(kind)
-        material_id = _material_id(material_id)
-        if not _HEX_SHA256.fullmatch(expected_version):
-            return error_result("invalid_body_version", "expected_version must be a lowercase SHA-256 bodyVersion.", None)
-        return await call_gateway(
-            ctx,
-            "PUT",
-            f"/api/campaigns/{campaign_id}/world/{kind}/{material_id}/body",
-            body={"body": body, "expectedVersion": expected_version},
-            write=True,
-            resource_id=material_id,
-            expected="body",
-        )
+        campaign = campaign_id_fn(campaign_id)
+        category = _kind(kind)
+        identifier = material_id_fn(material_id)
+        return await replace_body(ctx, _path(campaign, category), identifier, body, expected_version, "get_world_material_body")
 
     @server.tool(
         name="delete_world_material",
@@ -279,19 +179,10 @@ def register_world_tools(server: Any) -> None:
         expected_revision: Annotated[Revision, Field(description="Expected metadataRevision as a decimal int64 string.")],
         ctx: Context = None,
     ) -> CallToolResult:
-        campaign_id = _campaign_id(campaign_id)
-        kind = _kind(kind)
-        material_id = _material_id(material_id)
-        revision = parse_revision(expected_revision)
-        return await call_gateway(
-            ctx,
-            "DELETE",
-            f"/api/campaigns/{campaign_id}/world/{kind}/{material_id}",
-            params={"expectedRevision": revision},
-            write=True,
-            resource_id=material_id,
-            expected="null",
-        )
+        campaign = campaign_id_fn(campaign_id)
+        category = _kind(kind)
+        identifier = material_id_fn(material_id)
+        return await delete_material(ctx, _path(campaign, category), identifier, expected_revision, "get_world_material")
 
     @server.tool(
         name="get_world_material_secrets",
@@ -304,15 +195,10 @@ def register_world_tools(server: Any) -> None:
         material_id: Annotated[MaterialUUID, Field(description="Non-zero material UUID.")],
         ctx: Context = None,
     ) -> CallToolResult:
-        campaign_id = _campaign_id(campaign_id)
-        kind = _kind(kind)
-        material_id = _material_id(material_id)
-        return await call_gateway(
-            ctx,
-            "GET",
-            f"/api/campaigns/{campaign_id}/world/{kind}/{material_id}/secrets",
-            expected="secret",
-        )
+        campaign = campaign_id_fn(campaign_id)
+        category = _kind(kind)
+        identifier = material_id_fn(material_id)
+        return await get_secrets(ctx, _path(campaign, category), identifier, "get_world_material_secrets")
 
     @server.tool(
         name="replace_world_material_secrets",
@@ -327,21 +213,10 @@ def register_world_tools(server: Any) -> None:
         expected_version: Annotated[str | None, Field(description="Current lowercase SHA-256 bodyVersion, or explicit null to create a missing secrets file.")],
         ctx: Context = None,
     ) -> CallToolResult:
-        campaign_id = _campaign_id(campaign_id)
-        kind = _kind(kind)
-        material_id = _material_id(material_id)
-        if expected_version is not None and not _HEX_SHA256.fullmatch(expected_version):
-            return error_result("invalid_body_version", "expected_version must be null or a lowercase SHA-256 bodyVersion.", None)
-        return await call_gateway(
-            ctx,
-            "PUT",
-            f"/api/campaigns/{campaign_id}/world/{kind}/{material_id}/secrets",
-            body={"body": body, "expectedVersion": expected_version},
-            write=True,
-            resource_id=material_id,
-            expected="body",
-            read_tool_name="get_world_material_secrets",
-        )
+        campaign = campaign_id_fn(campaign_id)
+        category = _kind(kind)
+        identifier = material_id_fn(material_id)
+        return await replace_secrets(ctx, _path(campaign, category), identifier, body, expected_version, "get_world_material_secrets")
 
     @server.tool(
         name="delete_world_material_secrets",
@@ -355,18 +230,11 @@ def register_world_tools(server: Any) -> None:
         expected_version: Annotated[str, Field(description="Lowercase SHA-256 bodyVersion returned by get_world_material_secrets.")],
         ctx: Context = None,
     ) -> CallToolResult:
-        campaign_id = _campaign_id(campaign_id)
-        kind = _kind(kind)
-        material_id = _material_id(material_id)
-        if not _HEX_SHA256.fullmatch(expected_version):
-            return error_result("invalid_body_version", "expected_version must be a lowercase SHA-256 bodyVersion.", None)
-        return await call_gateway(
-            ctx,
-            "DELETE",
-            f"/api/campaigns/{campaign_id}/world/{kind}/{material_id}/secrets",
-            params={"expectedVersion": expected_version},
-            write=True,
-            resource_id=material_id,
-            expected="null",
-            read_tool_name="get_world_material_secrets",
-        )
+        campaign = campaign_id_fn(campaign_id)
+        category = _kind(kind)
+        identifier = material_id_fn(material_id)
+        return await delete_secrets(ctx, _path(campaign, category), identifier, expected_version, "get_world_material_secrets")
+
+
+campaign_id_fn = campaign_id
+material_id_fn = material_id

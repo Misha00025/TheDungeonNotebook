@@ -11,6 +11,7 @@ from tdn_mcp.tools.characters import register_character_tools
 from tdn_mcp.tools.definitions import register_definition_tools
 from tdn_mcp.tools.discovery import register_discovery_tools
 from tdn_mcp.tools.world import register_world_tools
+from tdn_mcp.tools.rules import register_rule_tools
 
 
 def create_server(settings: Settings) -> MCPServer[Any]:
@@ -35,6 +36,7 @@ def create_server(settings: Settings) -> MCPServer[Any]:
     register_character_tools(server)
     register_character_catalog_tools(server)
     register_definition_tools(server)
+    register_rule_tools(server)
     return server
 
 

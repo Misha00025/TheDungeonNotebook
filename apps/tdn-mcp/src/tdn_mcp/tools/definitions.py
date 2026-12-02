@@ -21,7 +21,7 @@ from tdn_mcp.tools.common import call_gateway
 
 
 def _campaign_path(campaign_id: int) -> str:
-    return f"/api/campaigns/{campaign_id}"
+    return f"/api/campaigns/{campaign_id}/system"
 
 
 def _view_node_payload(node: LayoutNodeInput | WidgetNodeInput) -> dict[str, Any]:
@@ -62,7 +62,7 @@ def _virtual_field_payload(field: VirtualFieldInput) -> dict[str, Any]:
 def register_definition_tools(server: Any) -> None:
     @server.tool(
         name="get_template_metadata",
-        description="Read the campaign's single canonical template metadata. Requires sheet.read.",
+        description="Read the campaign's single canonical system template metadata. Requires system.read.",
         structured_output=False,
     )
     async def get_template_metadata(
@@ -73,7 +73,7 @@ def register_definition_tools(server: Any) -> None:
 
     @server.tool(
         name="rename_template",
-        description="Rename the campaign's single canonical template using metadataRevision as expected_revision. No preliminary GET. Requires sheet.update.",
+        description="Rename the campaign's single canonical system template using metadataRevision as expected_revision. No preliminary GET. Requires system.update.",
         structured_output=False,
     )
     async def rename_template(
@@ -93,7 +93,7 @@ def register_definition_tools(server: Any) -> None:
 
     @server.tool(
         name="get_template_content",
-        description="Read the full canonical template content, including base-field definitions and preserved virtual fields. Content revision zero is valid for an uninitialized template. Requires sheet.read.",
+        description="Read the full canonical template content, including base-field definitions and preserved virtual fields. Content revision zero is valid for an uninitialized template. Requires system.read.",
         structured_output=False,
     )
     async def get_template_content(
@@ -109,7 +109,7 @@ def register_definition_tools(server: Any) -> None:
 
     @server.tool(
         name="replace_template_content",
-        description="Replace the complete active baseFields array and description using the shared template contentRevision. Existing virtualFields are preserved by the service. Revision zero is allowed for first creation. Requires sheet.update.",
+        description="Replace the complete active baseFields array and description using the shared template contentRevision. Existing virtualFields are preserved by the service. Revision zero is allowed for first creation. Requires system.update.",
         structured_output=False,
     )
     async def replace_template_content(
@@ -138,7 +138,7 @@ def register_definition_tools(server: Any) -> None:
 
     @server.tool(
         name="get_template_virtual_fields",
-        description="Read the full virtual-field set and shared template contentRevision. Revision zero is valid for an uninitialized template. Requires sheet.read.",
+        description="Read the full virtual-field set and shared template contentRevision. Revision zero is valid for an uninitialized template. Requires system.read.",
         structured_output=False,
     )
     async def get_template_virtual_fields(
@@ -154,7 +154,7 @@ def register_definition_tools(server: Any) -> None:
 
     @server.tool(
         name="replace_template_virtual_fields",
-        description="Replace the complete canonical template virtualFields set while preserving description and baseFields. Uses the same template contentRevision as replace_template_content; revision zero is valid for initial creation. Requires sheet.update.",
+        description="Replace the complete canonical template virtualFields set while preserving description and baseFields. Uses the same template contentRevision as replace_template_content; revision zero is valid for initial creation. Requires system.update.",
         structured_output=False,
     )
     async def replace_template_virtual_fields(
@@ -177,7 +177,7 @@ def register_definition_tools(server: Any) -> None:
 
     @server.tool(
         name="list_views",
-        description="List campaign view metadata. Requires sheet.read.",
+        description="List campaign view metadata. Requires system.read.",
         structured_output=False,
     )
     async def list_views(
@@ -188,7 +188,7 @@ def register_definition_tools(server: Any) -> None:
 
     @server.tool(
         name="get_view",
-        description="Read view metadata by UUID. Requires sheet.read.",
+        description="Read view metadata by UUID. Requires system.read.",
         structured_output=False,
     )
     async def get_view(
@@ -205,7 +205,7 @@ def register_definition_tools(server: Any) -> None:
 
     @server.tool(
         name="create_view",
-        description="Create a view using an explicit request_id, name, and typed layout/widget roots. A view is definition data; this does not configure presentation defaults. Requires sheet.create.",
+        description="Create a view using an explicit request_id, name, and typed layout/widget roots. A view is definition data; this does not configure presentation defaults. Requires system.create.",
         structured_output=False,
     )
     async def create_view(
@@ -233,7 +233,7 @@ def register_definition_tools(server: Any) -> None:
 
     @server.tool(
         name="rename_view",
-        description="Rename a view using metadataRevision as expected_revision. No preliminary GET. Requires sheet.update.",
+        description="Rename a view using metadataRevision as expected_revision. No preliminary GET. Requires system.update.",
         structured_output=False,
     )
     async def rename_view(
@@ -255,7 +255,7 @@ def register_definition_tools(server: Any) -> None:
 
     @server.tool(
         name="delete_view",
-        description="Delete a view using metadataRevision as expected_revision. The service may reject deletion when a presentation default references it; dependency errors are returned unchanged. Requires sheet.delete.",
+        description="Delete a view using metadataRevision as expected_revision. The service may reject deletion when a presentation default references it; dependency errors are returned unchanged. Requires system.delete.",
         structured_output=False,
     )
     async def delete_view(
@@ -276,7 +276,7 @@ def register_definition_tools(server: Any) -> None:
 
     @server.tool(
         name="get_view_content",
-        description="Read a view content envelope with its current ordered layout/widget node tree. Node params are returned as JSON text in params_json. Requires sheet.read.",
+        description="Read a view content envelope with its current ordered layout/widget node tree. Node params are returned as JSON text in params_json. Requires system.read.",
         structured_output=False,
     )
     async def get_view_content(
@@ -293,7 +293,7 @@ def register_definition_tools(server: Any) -> None:
 
     @server.tool(
         name="replace_view_content",
-        description="Replace the complete ordered layout/widget root tree using the current view contentRevision. No preliminary GET or automatic conflict retry. Requires sheet.update.",
+        description="Replace the complete ordered layout/widget root tree using the current view contentRevision. No preliminary GET or automatic conflict retry. Requires system.update.",
         structured_output=False,
     )
     async def replace_view_content(
@@ -319,7 +319,7 @@ def register_definition_tools(server: Any) -> None:
 
     @server.tool(
         name="get_view_sources",
-        description="Project a view's declared widget sources for the explicitly selected character. Requires both sheet.read and characters.read. Values are returned as JSON text in value_json; source type is not inferred.",
+        description="Project a view's declared widget sources for the explicitly selected character. Requires both system.read and characters.read. Values are returned as JSON text in value_json; source type is not inferred.",
         structured_output=False,
     )
     async def get_view_sources(
@@ -338,7 +338,7 @@ def register_definition_tools(server: Any) -> None:
 
     @server.tool(
         name="list_formulas",
-        description="List campaign formula metadata. Requires sheet.read.",
+        description="List campaign formula metadata. Requires system.read.",
         structured_output=False,
     )
     async def list_formulas(
@@ -349,7 +349,7 @@ def register_definition_tools(server: Any) -> None:
 
     @server.tool(
         name="get_formula",
-        description="Read formula metadata by UUID. Requires sheet.read.",
+        description="Read formula metadata by UUID. Requires system.read.",
         structured_output=False,
     )
     async def get_formula(
@@ -366,7 +366,7 @@ def register_definition_tools(server: Any) -> None:
 
     @server.tool(
         name="create_formula",
-        description="Create a formula with an explicit request_id, name, expression, and required parameters array. The request UUID becomes the formula ID. Requires sheet.create.",
+        description="Create a formula with an explicit request_id, name, expression, and required parameters array. The request UUID becomes the formula ID. Requires system.create.",
         structured_output=False,
     )
     async def create_formula(
@@ -396,7 +396,7 @@ def register_definition_tools(server: Any) -> None:
 
     @server.tool(
         name="rename_formula",
-        description="Rename a formula using metadataRevision as expected_revision. No preliminary GET. Requires sheet.update.",
+        description="Rename a formula using metadataRevision as expected_revision. No preliminary GET. Requires system.update.",
         structured_output=False,
     )
     async def rename_formula(
@@ -418,7 +418,7 @@ def register_definition_tools(server: Any) -> None:
 
     @server.tool(
         name="delete_formula",
-        description="Delete a formula using metadataRevision as expected_revision. The service may reject formulas still referenced by template or custom virtual fields; dependency errors are returned unchanged. Requires sheet.delete.",
+        description="Delete a formula using metadataRevision as expected_revision. The service may reject formulas still referenced by template or custom virtual fields; dependency errors are returned unchanged. Requires system.delete.",
         structured_output=False,
     )
     async def delete_formula(
@@ -439,7 +439,7 @@ def register_definition_tools(server: Any) -> None:
 
     @server.tool(
         name="get_formula_content",
-        description="Read a formula content envelope containing expression and parameters. Requires sheet.read.",
+        description="Read a formula content envelope containing expression and parameters. Requires system.read.",
         structured_output=False,
     )
     async def get_formula_content(
@@ -456,7 +456,7 @@ def register_definition_tools(server: Any) -> None:
 
     @server.tool(
         name="replace_formula_content",
-        description="Replace formula expression and complete parameters array using formula contentRevision. No preliminary GET or automatic conflict retry. Requires sheet.update.",
+        description="Replace formula expression and complete parameters array using formula contentRevision. No preliminary GET or automatic conflict retry. Requires system.update.",
         structured_output=False,
     )
     async def replace_formula_content(

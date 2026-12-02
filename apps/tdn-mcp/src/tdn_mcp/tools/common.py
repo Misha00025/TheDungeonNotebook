@@ -43,12 +43,14 @@ async def call_gateway(
             read_tool_name = "get_formula_content"
         elif "/formulas" in path:
             read_tool_name = "get_formula"
-        elif path.endswith("/template/content"):
+        elif path.endswith("/system/template/content") or path.endswith("/template/content"):
             read_tool_name = "get_template_content"
-        elif path.endswith("/template/virtual-fields"):
+        elif path.endswith("/system/template/virtual-fields") or path.endswith("/template/virtual-fields"):
             read_tool_name = "get_template_virtual_fields"
         elif "/template" in path:
             read_tool_name = "get_template_metadata"
+        elif "/materials/rules" in path:
+            read_tool_name = "get_system_rule"
         else:
             read_tool_name = "get_world_material"
     try:
