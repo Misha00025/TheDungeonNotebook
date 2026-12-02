@@ -46,6 +46,14 @@ For an active field, a stored value is explicit only when field ID, `typeRevisio
 
 Admin or assigned User with `canWrite=true`. Body requires `description` (string; empty allowed) and `expectedRevision` (int64 >= 1). It replaces only the description, preserving all saved base values including hidden/incompatible entries, custom virtual fields, and formula overrides. Success is `200` with `{"contentRevision":2}`; stale content revision is `409`.
 
+## Character Markdown content
+
+`GET /api/campaigns/{campaignId}/characters/{characterId:guid}/content` is available to an admin or directly assigned User, including read-only assignments. It returns `200` with `{"body":null,"contentRevision":1}` when no page exists, or the stored Markdown body otherwise. This is a separate Markdown page, not the short character `description`; it does not change the `/sheet`, `/computed-sheet`, metadata, or list DTOs.
+
+`PUT /api/campaigns/{campaignId}/characters/{characterId:guid}/content` requires an admin or assigned User with `canWrite=true`. The body requires non-whitespace `body` and `expectedRevision` (int64 >= 1). It replaces only the Markdown page and returns the same `{body, contentRevision}` envelope with the incremented shared character-sheet `contentRevision`. Stale revisions return `409 content_revision_conflict`.
+
+`DELETE /api/campaigns/{campaignId}/characters/{characterId:guid}/content?expectedRevision={revision}` has the same write permission and requires `expectedRevision` (int64 >= 1). It returns the same envelope with `body:null`. Deleting an existing page increments the shared revision; deleting when no page exists still validates the expected revision and returns the current revision without incrementing it. All these operations preserve short description, base values, custom virtual fields, and formula overrides. Older Mongo sheet documents without `body` are read as `null`; no migration is required.
+
 ## `PUT /api/campaigns/{campaignId}/characters/{characterId:guid}/base-values/{fieldId:guid}`
 
 Admin or assigned writer. Body requires native JSON `value` and `expectedRevision` (int64 >= 1). The field must be currently active in the campaign's single template or the request returns `404`; incompatible values/options return `400`. The service reads the current template and sheet, replaces only that field's explicit record (using server-owned current type and `typeRevision`), preserves every other stored record, including custom virtual fields and formula overrides, and atomically replaces the Mongo document at the expected revision. Success returns `200` effective sheet with the new revision; stale content revision is `409`.

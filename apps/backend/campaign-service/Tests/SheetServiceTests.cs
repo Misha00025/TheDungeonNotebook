@@ -48,6 +48,53 @@ public class SheetServiceTests
     }
 
     [Fact]
+    public async Task CharacterMarkdownContentCanBeSharedAndDeletedWithoutChangingDescriptionOrBaseValues()
+    {
+        var fixture = CreateFixture();
+        await ConfigureTemplate(fixture, Field(null, "strength", FieldValueType.Integer, "8"));
+        var fieldId = GetStoredField(fixture, "strength").Id;
+        var character = await CreateCharacter(fixture);
+        await SetValue(fixture, character.Id, fieldId, "12", 1);
+        await fixture.Sheets.UpdateCharacterDescriptionAsync(Admin, 7, character.Id,
+            new CharacterDescriptionRequest { Description = "A short character summary.", ExpectedRevision = 2 }, default);
+
+        fixture.Campaigns.SeedMember(7, 201, false);
+        fixture.Resources.SeedMember(7, 201);
+        await fixture.Sheets.UpsertAssignmentAsync(Admin, 7, character.Id, 200,
+            new AssignmentRequest { CanWrite = true, ExpectedRevision = 0 }, default);
+        await fixture.Sheets.UpsertAssignmentAsync(Admin, 7, character.Id, 201,
+            new AssignmentRequest { CanWrite = false, ExpectedRevision = 0 }, default);
+        var writer = new Subject(SubjectType.User, 200);
+        var reader = new Subject(SubjectType.User, 201);
+
+        var firstDraft = await fixture.Sheets.UpdateCharacterContentAsync(writer, 7, character.Id,
+            new CharacterContentRequest { Body = "# Notes\n\nFirst draft.", ExpectedRevision = 3 }, default);
+        Assert.Equal("# Notes\n\nFirst draft.", firstDraft.Body);
+        Assert.Equal(4L, firstDraft.ContentRevision);
+
+        var gmRead = await fixture.Sheets.GetCharacterContentAsync(new Subject(SubjectType.User, 100), 7, character.Id, default);
+        var completed = await fixture.Sheets.UpdateCharacterContentAsync(new Subject(SubjectType.User, 100), 7, character.Id,
+            new CharacterContentRequest { Body = "# Notes\n\nFirst draft.\n\nGM addition.", ExpectedRevision = gmRead.ContentRevision }, default);
+        Assert.Equal(5L, completed.ContentRevision);
+
+        var readerView = await fixture.Sheets.GetCharacterContentAsync(reader, 7, character.Id, default);
+        Assert.Equal("# Notes\n\nFirst draft.\n\nGM addition.", readerView.Body);
+        Assert.Equal(completed.ContentRevision, readerView.ContentRevision);
+        var forbidden = await Assert.ThrowsAsync<DomainException>(() => fixture.Sheets.UpdateCharacterContentAsync(reader, 7, character.Id,
+            new CharacterContentRequest { Body = "Reader change", ExpectedRevision = readerView.ContentRevision }, default));
+        Assert.Equal(403, forbidden.StatusCode);
+        Assert.Equal(readerView, await fixture.Sheets.GetCharacterContentAsync(writer, 7, character.Id, default));
+
+        var deleted = await fixture.Sheets.DeleteCharacterContentAsync(writer, 7, character.Id, readerView.ContentRevision, default);
+        Assert.Null(deleted.Body);
+        Assert.Equal(6L, deleted.ContentRevision);
+        var stored = fixture.Content.GetData<CharacterSheet>("characterSheets", 7, character.Id);
+        Assert.Null(stored.Body);
+        Assert.Equal("A short character summary.", stored.Description);
+        Assert.Equal(12L, stored.BaseValues.Single().Value.GetInt64());
+    }
+
+    [Fact]
     public async Task FormulaEditsAndOverridesUseCurrentContentWithoutComputedSheetWrites()
     {
         var fixture = CreateFixture();

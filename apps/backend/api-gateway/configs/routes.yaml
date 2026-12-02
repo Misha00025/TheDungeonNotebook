@@ -286,6 +286,17 @@ routes:
     auth: required
     methods: [PUT]
 
+  - path: /api/campaigns/{campaignId}/characters/{characterId}/content
+    proxy:
+      service: campaign
+      path: /api/campaigns/{campaignId}/characters/{characterId}/content
+      headers:
+        X-Subject: "{state.x_subject}"
+    pre_request_handler: campaign_upstream
+    response_handler: campaign_response
+    auth: required
+    methods: [GET, PUT, DELETE]
+
   - path: /api/campaigns/{campaignId}/characters/{characterId}/sheet
     proxy:
       service: campaign

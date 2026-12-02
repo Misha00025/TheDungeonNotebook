@@ -26,6 +26,7 @@ public sealed record TemplateContentEnvelope(int CampaignId, long ContentRevisio
 public sealed record CharacterMetadataDto(Guid Id, int CampaignId, string Name, Importance Importance, long MetadataRevision);
 public sealed record CharacterAssignmentDto(int CampaignId, Guid CharacterId, int UserId, bool CanWrite, long MetadataRevision);
 public sealed record ContentRevisionDto(long ContentRevision);
+public sealed record CharacterContentEnvelope(string? Body, long ContentRevision);
 public sealed record CharacterSheetEnvelope(long ContentRevision, long TemplateContentRevision, string Description, IReadOnlyList<EffectiveBaseField> BaseFields);
 public sealed record EffectiveBaseField(Guid Id, string Key, string Title, string Description, ValueType ValueType, long TypeRevision, ChoiceOption[] Options, JsonElement EffectiveValue, bool IsExplicit);
 public sealed record ContentEnvelope<T>(int CampaignId, Guid ResourceId, long ContentRevision, T Data);
@@ -41,6 +42,7 @@ public sealed record CharacterSheet(string Description, SavedBaseValue[] BaseVal
 {
     public Tdn.Campaigns.Computation.VirtualFormulaOverride[] VirtualFormulaOverrides { get; init; } = [];
     public Tdn.Campaigns.Computation.VirtualField[] CustomVirtualFields { get; init; } = [];
+    public string? Body { get; init; }
 }
 
 public sealed class BaseFieldInput
@@ -105,6 +107,15 @@ public sealed class CharacterDescriptionRequest
 {
     [Required(AllowEmptyStrings = true)]
     public string? Description { get; init; }
+    [Required]
+    [Range(1, long.MaxValue)]
+    public long? ExpectedRevision { get; init; }
+}
+
+public sealed class CharacterContentRequest
+{
+    [Required]
+    public string? Body { get; init; }
     [Required]
     [Range(1, long.MaxValue)]
     public long? ExpectedRevision { get; init; }

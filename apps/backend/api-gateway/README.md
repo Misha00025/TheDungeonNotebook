@@ -41,6 +41,8 @@ Campaign Service routes are forwarded one-to-one under `/api/campaigns/...`; the
 
 Character deletion uses `DELETE /api/campaigns/{campaignId}/characters/{characterId}?expectedRevision={revision}` on the existing character route. Gateway forwards the verified subject and revision unchanged; the service enforces admin-only access.
 
+Character Markdown content uses explicit `GET`, `PUT`, and `DELETE` methods on `/api/campaigns/{campaignId}/characters/{characterId}/content`. Gateway forwards the verified subject, query, and body unchanged. This Markdown page is distinct from the short character `description`; content mutations use the same `contentRevision` as the rest of the character sheet.
+
 Campaign deletion uses `DELETE /api/campaigns/{campaignId}?expectedRevision={revision}` on the existing campaign route. Gateway forwards the verified subject and revision unchanged; campaign-service enforces campaign-admin access and removes campaign-owned SQL, MongoDB, and world-content data.
 
 The template proxy exposes only GET/PUT on `/api/campaigns/{campaignId}/template`, `/template/content`, and `/template/virtual-fields`. Plural template catalog/create routes and template-GUID routes are not active. Gateway/BFF transport and verified `X-Subject` forwarding are unchanged; see the [singleton-template Web handoff](../campaign-service/docs/singleton-template-web.md) for client contract changes.

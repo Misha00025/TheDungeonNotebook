@@ -12,6 +12,8 @@ World-material routes are explicitly proxied under `/api/campaigns/{campaignId}/
 
 Character deletion is proxied on the existing character metadata route as `DELETE /api/campaigns/{campaignId}/characters/{characterId}?expectedRevision={revision}`. Gateway forwards the verified subject and query unchanged; campaign-service enforces administrator access and returns `204`, `404`, `409`, or an explicit `503` unknown deletion outcome.
 
+Character Markdown content is proxied one-to-one at `/api/campaigns/{campaignId}/characters/{characterId}/content` for `GET`, `PUT`, and `DELETE`, with the existing campaign upstream/response hooks and verified `X-Subject`. It is a separate full Markdown page from short character `description`; its updates share the character sheet's `contentRevision`.
+
 View deletion is proxied one-to-one as `DELETE /api/campaigns/{campaignId}/views/{viewId}`. The required `expectedRevision` query is forwarded unchanged with the verified subject; campaign-service performs the administrator check and returns `204`, `409 view_in_use`/revision conflict, or an explicit `503` for an unknown or partial cleanup outcome.
 
 Full group configuration reads and PUTs are administrator-only in campaign-service; Gateway applies no group-specific access hook or parameter injection. PUT replaces the full configuration by Mongo CAS; groups omitted from the submitted configuration are removed while submitted groups, definitions, and instances are preserved. Item and skill scopes have separate group configuration and revisions.

@@ -75,6 +75,20 @@ public sealed class CharactersController(SheetService sheets, CharacterDeletionS
     public async Task<ActionResult<ContentRevisionDto>> UpdateDescription(int campaignId, Guid characterId, [FromBody] CharacterDescriptionRequest request, CancellationToken cancellationToken) =>
         Ok(await sheets.UpdateCharacterDescriptionAsync(ReadSubject(), campaignId, characterId, request, cancellationToken));
 
+    [HttpGet("{characterId:guid}/content")]
+    public async Task<ActionResult<CharacterContentEnvelope>> Content(int campaignId, Guid characterId, CancellationToken cancellationToken) =>
+        Ok(await sheets.GetCharacterContentAsync(ReadSubject(), campaignId, characterId, cancellationToken));
+
+    [HttpPut("{characterId:guid}/content")]
+    public async Task<ActionResult<CharacterContentEnvelope>> UpdateContent(int campaignId, Guid characterId, [FromBody] CharacterContentRequest request, CancellationToken cancellationToken) =>
+        Ok(await sheets.UpdateCharacterContentAsync(ReadSubject(), campaignId, characterId, request, cancellationToken));
+
+    [HttpDelete("{characterId:guid}/content")]
+    public async Task<ActionResult<CharacterContentEnvelope>> DeleteContent(int campaignId, Guid characterId,
+        [FromQuery, System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.Range(1, long.MaxValue)] long? expectedRevision,
+        CancellationToken cancellationToken) =>
+        Ok(await sheets.DeleteCharacterContentAsync(ReadSubject(), campaignId, characterId, expectedRevision!.Value, cancellationToken));
+
     [HttpPut("{characterId:guid}/base-values/{fieldId:guid}")]
     public async Task<ActionResult<CharacterSheetEnvelope>> SetBaseValue(int campaignId, Guid characterId, Guid fieldId, [FromBody] BaseValueRequest request, CancellationToken cancellationToken) =>
         Ok(await sheets.SetBaseValueAsync(ReadSubject(), campaignId, characterId, fieldId, request, cancellationToken));
