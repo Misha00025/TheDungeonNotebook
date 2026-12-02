@@ -186,10 +186,10 @@ const WorldMaterialSecrets: React.FC<{
   };
 
   if (!enabled || forbidden) return null;
-  if (secret.loading && !current) return <Panel title="Только для ГМ"><StatePanel kind="loading">Загрузка секрета…</StatePanel></Panel>;
-  if (secret.error && !current) return <Panel title="Только для ГМ"><WorldErrorPanel error={secret.error} onRetry={secret.reload} /></Panel>;
+  if (secret.loading && !current) return <Panel title="Только для ГМ" headingLevel={3}><StatePanel kind="loading">Загрузка секрета…</StatePanel></Panel>;
+  if (secret.error && !current) return <Panel title="Только для ГМ" headingLevel={3}><WorldErrorPanel error={secret.error} onRetry={secret.reload} /></Panel>;
 
-  return <Panel title="Только для ГМ">
+  return <Panel title="Только для ГМ" headingLevel={3}>
     <>
       {secret.error && <WorldErrorPanel error={secret.error} onRetry={secret.reload} />}
       {notice && <Notification kind="success" eventKey={notice.eventKey}>{notice.message}</Notification>}

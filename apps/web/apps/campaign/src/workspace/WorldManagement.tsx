@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { ActionRow, Badge, Button, Checkbox, Field, FieldSet, IconButton, Input, List, MarkdownEditor, MarkdownViewer, Notification, Panel, StatePanel, Textarea, Toolbar } from '@tdn/shared';
+import { ActionRow, Badge, Button, Checkbox, Field, FieldSet, IconButton, Input, List, MarkdownEditor, MarkdownViewer, Notification, PageHeader, Panel, StatePanel, Textarea, Toolbar } from '@tdn/shared';
 import { useDirtyDraft, useWorkspace } from './Workspace';
 import { useCampaignWorkspace } from './Shell';
 import { useResource } from './hooks';
@@ -618,13 +618,24 @@ export const WorldMaterialDetail: React.FC<{
   if (!item || unavailableToPlayer) return <StatePanel kind="empty" actions={<ActionRow>{backAction}</ActionRow>}>Материал недоступен или не найден</StatePanel>;
 
   const detailActions = <Toolbar><ActionRow justify="end">
-    {!editing && mode === 'gm' && <Button type="button" size="small" disabled={!writeAllowed || body.loading || !bodyData} onClick={startEditing}>Изменить</Button>}
-    {!editing && mode === 'gm' && <Button type="button" size="small" variant="secondary" disabled={!writeAllowed || deleteBusy || deleteBlocked} onClick={() => void deleteMaterial()}>Удалить</Button>}
     {editing && <Button type="button" size="small" variant="secondary" disabled={metadataSaving || bodySaving} onClick={cancelEditing}>Отменить изменения</Button>}
     {backAction}
   </ActionRow></Toolbar>;
   return <article className={styles.detail}><List layout="vertical" stretch>
-    <Panel title={editing ? undefined : item.title} headingLevel={2} description={editing ? undefined : item.description} status={!editing ? <Badge>{item.isPublished ? 'Открыт игрокам' : 'Закрыт'}</Badge> : undefined} actions={detailActions}>
+    {!editing && <PageHeader
+      title={item.title}
+      headingLevel={2}
+      subtitle={item.description}
+      titleAside={<Badge>{item.isPublished ? 'Открыт игрокам' : 'Закрыт'}</Badge>}
+      actions={<ActionRow justify="end">
+        {mode === 'gm' && <>
+          <IconButton icon="edit" title="Изменить материал" ariaLabel="Изменить материал" size="small" variant="secondary" disabled={!writeAllowed || body.loading || !bodyData} onClick={startEditing} />
+          <IconButton icon="delete" title="Удалить материал" ariaLabel="Удалить материал" size="small" variant="danger" disabled={!writeAllowed || deleteBusy || deleteBlocked} onClick={() => void deleteMaterial()} />
+        </>}
+        {backAction}
+      </ActionRow>}
+    />}
+    <Panel key="world-material-detail-content" title={editing ? undefined : 'Текст материала'} headingLevel={3} actions={editing ? detailActions : undefined}>
     <>
       {!editing && <WorldTagsDisplay tags={item.tags} />}
       {mode === 'gm' && permissionsLoading && <StatePanel kind="info">Проверяются права записи. Команды управления временно заблокированы.</StatePanel>}
