@@ -623,7 +623,8 @@ export const WorldMaterialDetail: React.FC<{
     {editing && <Button type="button" size="small" variant="secondary" disabled={metadataSaving || bodySaving} onClick={cancelEditing}>Отменить изменения</Button>}
     {backAction}
   </ActionRow></Toolbar>;
-  return <Panel as="article" className={styles.detail} title={editing ? undefined : item.title} headingLevel={2} description={editing ? undefined : item.description} status={!editing ? <Badge>{item.isPublished ? 'Открыт игрокам' : 'Закрыт'}</Badge> : undefined} actions={detailActions}>
+  return <article className={styles.detail}><List layout="vertical" stretch>
+    <Panel title={editing ? undefined : item.title} headingLevel={2} description={editing ? undefined : item.description} status={!editing ? <Badge>{item.isPublished ? 'Открыт игрокам' : 'Закрыт'}</Badge> : undefined} actions={detailActions}>
     <>
       {!editing && <WorldTagsDisplay tags={item.tags} />}
       {mode === 'gm' && permissionsLoading && <StatePanel kind="info">Проверяются права записи. Команды управления временно заблокированы.</StatePanel>}
@@ -632,15 +633,6 @@ export const WorldMaterialDetail: React.FC<{
       {body.loading && !bodyData && <StatePanel kind="loading">Загрузка текста материала…</StatePanel>}
       {body.error && <WorldErrorPanel error={body.error} onRetry={body.reload} />}
       {bodyData && !editing && <MarkdownViewer value={bodyData.body} className={styles.markdown} />}
-      {mode === 'gm' && writeAllowed && !permissionsLoading && <WorldMaterialSecrets
-        key={`${scope}:secrets:${materialId}`}
-        campaignId={campaignId}
-        kind={kind}
-        materialId={materialId}
-        scope={scope}
-        canWrite={canWrite}
-        permissionsLoading={permissionsLoading}
-      />}
       {editing && metadataDraft && bodyDraft !== undefined && <>
         <Panel>
           <>
@@ -700,5 +692,15 @@ export const WorldMaterialDetail: React.FC<{
       {deleteVerified && <Notification kind="info" eventKey={`${scope}:${String(item.metadataRevision)}:delete-checked`}>Карточка перечитана. Проверьте её перед отдельным запросом на удаление.</Notification>}
       {deleteFailure && !isNotFound(deleteFailure) && <WorldErrorPanel error={deleteFailure} />}
     </>
-  </Panel>;
+    </Panel>
+    {mode === 'gm' && writeAllowed && !permissionsLoading && <WorldMaterialSecrets
+      key={`${scope}:secrets:${materialId}`}
+      campaignId={campaignId}
+      kind={kind}
+      materialId={materialId}
+      scope={scope}
+      canWrite={canWrite}
+      permissionsLoading={permissionsLoading}
+    />}
+  </List></article>;
 };
