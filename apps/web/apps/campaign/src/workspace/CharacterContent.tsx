@@ -31,9 +31,9 @@ const CharacterContent: React.FC<Props> = ({
   onEdit, onSave, onCancel, onDelete, serverSnapshot, serverSnapshotError, checking, onCheck,
   onUseServerAsBase, onLoadServer
 }) => {
-  if (loading && !envelope) return <StatePanel kind="loading">Загрузка контента персонажа…</StatePanel>;
-  if (error && !envelope) return <StatePanel kind="error" actions={<ActionRow><Button type="button" variant="secondary" disabled={loading} onClick={onRetry}>Повторить загрузку</Button></ActionRow>}>Не удалось загрузить контент персонажа.</StatePanel>;
-  if (!envelope) return <StatePanel kind="empty">Контент пока недоступен.</StatePanel>;
+  if (loading && !envelope) return <StatePanel kind="loading">Загрузка текста о персонаже…</StatePanel>;
+  if (error && !envelope) return <StatePanel kind="error" actions={<ActionRow><Button type="button" variant="secondary" disabled={loading} onClick={onRetry}>Повторить загрузку</Button></ActionRow>}>Не удалось загрузить текст о персонаже.</StatePanel>;
+  if (!envelope) return <StatePanel kind="empty">Текст о персонаже пока недоступен.</StatePanel>;
 
   const hasBody = Boolean(envelope.body?.trim());
   const dirty = editing && draft !== (envelope.body ?? '');
@@ -46,13 +46,13 @@ const CharacterContent: React.FC<Props> = ({
     {editing && hasBody && <Button type="button" size="small" variant="danger" disabled={disabled} onClick={onDelete}>Удалить текст</Button>}
   </ActionRow>;
 
-  return <Panel as="article" title="Контент" headingLevel={2} actions={actions}>
+  return <Panel as="article" actions={actions}>
     <>
       {editing
-        ? <MarkdownEditor value={draft} onChange={onDraftChange} disabled={busy} height={500} preview="edit" textareaProps={{ 'aria-label': 'Контент персонажа в Markdown' }} />
+        ? <MarkdownEditor value={draft} onChange={onDraftChange} disabled={busy} height={500} preview="edit" textareaProps={{ 'aria-label': 'Текст о персонаже в Markdown' }} />
         : hasBody
           ? <MarkdownViewer value={envelope.body!} />
-          : <StatePanel kind="empty">{canWrite ? 'Страница контента ещё не добавлена.' : 'Контент персонажа отсутствует.'}</StatePanel>}
+          : <StatePanel kind="empty">{canWrite ? 'Текст о персонаже ещё не добавлен.' : 'Текст о персонаже отсутствует.'}</StatePanel>}
       {error && <ApiError error={error} onRetry={onRetry} />}
       {blocked && <StatePanel kind="info" actions={<ActionRow><Button type="button" size="small" variant="secondary" disabled={checking || busy} onClick={onCheck}>Проверить текст</Button></ActionRow>}>
         Сохранение не подтверждено. Черновик сохранён; повторная запись не выполняется.
