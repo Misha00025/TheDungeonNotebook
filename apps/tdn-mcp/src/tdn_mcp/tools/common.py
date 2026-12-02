@@ -174,6 +174,26 @@ async def call_gateway(
             and isinstance(data.get("data"), dict)
             and isinstance(data["data"].get("expression"), str)
             and isinstance(data["data"].get("parameters"), list)
+            or expected == "catalog_definitions"
+            and isinstance(data, list)
+            and all(_is_catalog_definition(item) for item in data)
+            or expected == "catalog_definition"
+            and _is_catalog_definition(data)
+            or expected == "catalog_definition_created"
+            and status == 201
+            and isinstance(data, dict)
+            and _is_catalog_definition(data.get("entry"))
+            and _is_catalog_content(data.get("content"))
+            or expected == "catalog_content"
+            and _is_catalog_content(data)
+            or expected == "catalog_attribute_schema"
+            and _is_catalog_attribute_schema(data)
+            or expected == "catalog_groups"
+            and _is_catalog_groups(data)
+            or expected == "catalog_groups_configuration"
+            and _is_catalog_groups_configuration(data)
+            or expected == "catalog_group_entries"
+            and _is_catalog_group_entries(data)
         )
         if not valid:
             return error_result(
@@ -236,9 +256,149 @@ def _is_catalog_envelope(data: Any) -> bool:
     )
 
 
+def _is_catalog_definition(data: Any) -> bool:
+    return (
+        isinstance(data, dict)
+        and isinstance(data.get("id"), str)
+        and isinstance(data.get("campaignId"), int)
+        and isinstance(data.get("name"), str)
+        and ("creatorUserId" in data)
+        and isinstance(data.get("isHidden"), bool)
+        and (data.get("quantityUnit") is None or data.get("quantityUnit") in ("Whole", "Fractional", "Single"))
+        and isinstance(data.get("allowNegative"), bool)
+        and isinstance(data.get("metadataRevision"), str)
+        and _is_revision(data["metadataRevision"])
+    )
+
+
+def _is_catalog_content(data: Any) -> bool:
+    return (
+        isinstance(data, dict)
+        and isinstance(data.get("campaignId"), int)
+        and isinstance(data.get("resourceId"), str)
+        and isinstance(data.get("contentRevision"), str)
+        and _is_revision(data["contentRevision"])
+        and isinstance(data.get("data"), dict)
+        and isinstance(data["data"].get("description"), str)
+        and isinstance(data["data"].get("attributes"), list)
+        and all(
+            isinstance(attribute, dict)
+            and isinstance(attribute.get("id"), str)
+            and isinstance(attribute.get("attributeId"), str)
+            and isinstance(attribute.get("value_json"), str)
+            and attribute.get("editLevel") in ("Definition", "Character")
+            for attribute in data["data"]["attributes"]
+        )
+    )
+
+
+def _is_catalog_attribute_schema(data: Any) -> bool:
+    return (
+        isinstance(data, dict)
+        and isinstance(data.get("campaignId"), int)
+        and isinstance(data.get("contentRevision"), str)
+        and _is_content_revision(data["contentRevision"])
+        and isinstance(data.get("data"), dict)
+        and isinstance(data["data"].get("definitions"), list)
+        and all(
+            isinstance(definition, dict)
+            and isinstance(definition.get("id"), str)
+            and isinstance(definition.get("title"), str)
+            and definition.get("typeKey") in (
+                "integer", "number", "string", "boolean", "singleChoice", "multiChoice"
+            )
+            and isinstance(definition.get("options"), list)
+            for definition in data["data"]["definitions"]
+        )
+    )
+
+
+def _is_catalog_groups(data: Any) -> bool:
+    return (
+        isinstance(data, dict)
+        and isinstance(data.get("campaignId"), int)
+        and isinstance(data.get("contentRevision"), str)
+        and _is_content_revision(data["contentRevision"])
+        and isinstance(data.get("groups"), list)
+        and all(_is_catalog_group_summary(group) for group in data["groups"])
+    )
+
+
+def _is_catalog_group_summary(data: Any) -> bool:
+    return (
+        isinstance(data, dict)
+        and isinstance(data.get("id"), str)
+        and isinstance(data.get("title"), str)
+        and ("parentId" in data)
+        and (data["parentId"] is None or isinstance(data["parentId"], str))
+    )
+
+
+def _is_catalog_groups_configuration(data: Any) -> bool:
+    if not (
+        isinstance(data, dict)
+        and isinstance(data.get("campaignId"), int)
+        and isinstance(data.get("contentRevision"), str)
+        and _is_content_revision(data["contentRevision"])
+        and isinstance(data.get("data"), dict)
+        and isinstance(data["data"].get("groups"), list)
+        and isinstance(data.get("diagnostics"), list)
+    ):
+        return False
+    return all(
+        _is_catalog_group(group)
+        for group in data["data"]["groups"]
+    )
+
+
+def _is_catalog_group(data: Any) -> bool:
+    return (
+        isinstance(data, dict)
+        and isinstance(data.get("id"), str)
+        and isinstance(data.get("title"), str)
+        and ("parentId" in data)
+        and (data["parentId"] is None or isinstance(data["parentId"], str))
+        and isinstance(data.get("entryIds"), list)
+        and all(isinstance(entry_id, str) for entry_id in data["entryIds"])
+        and ("condition" in data)
+        and (data["condition"] is None or _is_catalog_condition(data["condition"]))
+    )
+
+
+def _is_catalog_condition(data: Any) -> bool:
+    return (
+        isinstance(data, dict)
+        and data.get("operator") in ("all", "any", "not", "exists", "eq", "contains", "gt", "gte", "lt", "lte")
+        and ("attributeId" not in data or isinstance(data["attributeId"], str))
+        and ("value_json" not in data or isinstance(data["value_json"], str))
+        and ("children" not in data or isinstance(data["children"], list) and all(_is_catalog_condition(child) for child in data["children"]))
+    )
+
+
+def _is_catalog_group_entries(data: Any) -> bool:
+    return (
+        isinstance(data, dict)
+        and isinstance(data.get("campaignId"), int)
+        and isinstance(data.get("groupId"), str)
+        and isinstance(data.get("configurationRevision"), str)
+        and _is_content_revision(data["configurationRevision"])
+        and isinstance(data.get("entries"), list)
+        and all(_is_catalog_definition(entry) for entry in data["entries"])
+        and isinstance(data.get("diagnostics"), list)
+    )
+
+
 def _is_revision(value: Any) -> bool:
     try:
         parse_revision(value)
+    except (TypeError, ValueError):
+        return False
+    return True
+
+
+def _is_content_revision(value: Any) -> bool:
+    try:
+        parse_revision(value, allow_zero=True)
     except (TypeError, ValueError):
         return False
     return True

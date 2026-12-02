@@ -1,8 +1,8 @@
 # TDN MCP
 
-This standalone local container exposes campaign discovery, world-material, character, and character-catalog tools through the official MCP Streamable HTTP transport. It is a single-user local service; it has no database, local content cache, current-campaign state, resources, prompts, batch jobs, or approval workflow. Tool availability is static. The Gateway enforces the configured PAT's grants on every API request.
+This standalone local container exposes campaign discovery, world-material, character inventory, standalone catalog-definition, system-definition, and rule tools through the official MCP Streamable HTTP transport. It is a single-user local service; it has no database, local content cache, current-campaign state, resources, prompts, batch jobs, or approval workflow. Tool availability is static. The Gateway enforces the configured PAT's grants on every API request.
 
-The current service registers 76 tools across discovery, world materials, characters/sheets, character items/skills, campaign system definitions, views, formulas, and rules.
+The current service registers 89 tools across discovery, world materials, characters/sheets, character inventory, standalone item/skill catalogs, campaign system definitions, views, formulas, and rules.
 
 The first iteration contains nine discovery/world-material tools:
 
@@ -67,7 +67,7 @@ The About-character content tools perform full replacement without a preliminary
 
 ## Character items and skills
 
-The third iteration adds 13 tools for records already attached to a character. Every tool requires explicit positive int32 `campaign_id` and non-zero `character_id`. `catalog_entry_id` must identify an existing definition known to the caller; this MCP surface does not browse standalone catalogs or create catalog definitions.
+The third iteration adds 13 tools for records already attached to a character. Every tool requires explicit positive int32 `campaign_id` and non-zero `character_id`. `catalog_entry_id` must identify an existing definition known to the caller; these inventory tools do not browse standalone catalogs or create catalog definitions.
 
 | Tool | Gateway operation | PAT grant |
 |---|---|---|
@@ -91,11 +91,62 @@ For item add, `quantity` is optional and supplied as a decimal string. Skill add
 
 Record `metadataRevision` governs quantity updates and deletion. `localContentRevision` governs complete attribute replacement and must be positive; stackable item local revision zero is not accepted by that tool and remains subject to service validation. `definitionContentRevision` and `localContentRevision` are separate from the record metadata revision.
 
-An item add may return `200` when the service applies the request to an existing stack, or `201` for a new record; skill add creates a record and returns `201`. If the result is unknown, check the matching `get_character_item_addition` or `get_character_skill_addition` with the original `request_id`. Do not retry with the same or a new ID until the receipt establishes the outcome. Deleting a record does not delete its definition, receipt, or Mongo content. No standalone catalog, private-definition creation (`POST .../create`), item effects, or skill effects are exposed.
+An item add may return `200` when the service applies the request to an existing stack, or `201` for a new record; skill add creates a record and returns `201`. If the result is unknown, check the matching `get_character_item_addition` or `get_character_skill_addition` with the original `request_id`. Do not retry with the same or a new ID until the receipt establishes the outcome. Deleting a record does not delete its definition, receipt, or Mongo content. Private-definition creation (`POST .../create`), item effects, and skill effects are not exposed.
+
+## Standalone item and skill catalogs
+
+These 13 tools manage shared definitions under a campaign's `/catalog/items` or `/catalog/skills` namespace. They are separate from character inventory tools above: creating a definition does not attach it to a character, and inventory operations do not create or edit definitions. Every operation requires `campaign_id` and `catalog_kind` (`items` or `skills`). The configured PAT must have the corresponding new `catalog.*` grant; existing tokens do not gain these grants automatically.
+
+| Tool | Gateway operation | PAT grant |
+|---|---|---|
+| `list_catalog_entries` | `GET /api/campaigns/{campaignId}/catalog/{catalogKind}` | `catalog.read` |
+| `get_catalog_entry` | `GET /api/campaigns/{campaignId}/catalog/{catalogKind}/{entryId}` | `catalog.read` |
+| `create_catalog_entry` | `POST /api/campaigns/{campaignId}/catalog/{catalogKind}` | `catalog.create` |
+| `replace_catalog_entry_metadata` | `PUT /api/campaigns/{campaignId}/catalog/{catalogKind}/{entryId}` | `catalog.update` |
+| `delete_catalog_entry` | `DELETE /api/campaigns/{campaignId}/catalog/{catalogKind}/{entryId}?expectedRevision=` | `catalog.delete` |
+| `get_catalog_entry_content` | `GET /api/campaigns/{campaignId}/catalog/{catalogKind}/{entryId}/content` | `catalog.read` |
+| `replace_catalog_entry_content` | `PUT /api/campaigns/{campaignId}/catalog/{catalogKind}/{entryId}/content` | `catalog.update` |
+| `get_catalog_attribute_schema` | `GET /api/campaigns/{campaignId}/catalog/{catalogKind}/attributes` | `catalog.read` |
+| `replace_catalog_attribute_schema` | `PUT /api/campaigns/{campaignId}/catalog/{catalogKind}/attributes` | `catalog.update` |
+| `list_catalog_groups` | `GET /api/campaigns/{campaignId}/catalog/{catalogKind}/groups` | `catalog.read` |
+| `get_catalog_group_configuration` | `GET /api/campaigns/{campaignId}/catalog/{catalogKind}/groups/configuration` | `catalog.read` |
+| `replace_catalog_groups` | `PUT /api/campaigns/{campaignId}/catalog/{catalogKind}/groups` | `catalog.update` |
+| `get_catalog_group_entries` | `GET /api/campaigns/{campaignId}/catalog/{catalogKind}/groups/{groupId}/entries` | `catalog.read` |
+
+`catalogKind` is exactly `items` or `skills`.
+
+`list_catalog_entries` returns definitions visible to the caller. Hidden definitions are visible only to a campaign administrator or their creator User. Creation is administrator-only: provide an explicit `request_id`, `name`, `is_hidden`, `description`, and complete `attributes` array. Items also require `quantity_unit` (`Whole`, `Fractional`, or `Single`) and `allow_negative`; skills require `quantity_unit=null` and `allow_negative=false`. A created definition is shared catalog data, not a character inventory entry.
+
+Metadata replacement requires `name` and the current positive `metadataRevision`; optional `is_hidden`, `quantity_unit`, and `allow_negative` are sent only when supplied (including explicit false/null). Content replacement is a complete replacement of `description` and `attributes`, guarded by positive `contentRevision`. Attribute occurrences use the shared `CatalogAttributeInput` contract and exact JSON text in `value_json`; values are sent as native JSON without guessing types or losing integer precision. Attribute schema and group configuration are separate full-replacement singletons guarded by their own `contentRevision`; revision zero is valid when first creating either configuration. Schema definitions use `type_key` values `integer`, `number`, `string`, `boolean`, `singleChoice`, or `multiChoice`, and require `options` even when empty.
+
+Group configuration includes `id`, `title`, nullable `parent_id`, `entry_ids`, and nullable recursive `condition`; conditions use `operator` and only the applicable `attribute_id`, `value_json`, or `children` fields. `value_json` is exact JSON text and comparisons receive native JSON. Campaign Service validates condition shape, current schema compatibility, tree structure, IDs, and cycles. Configuration and group-entry reads expose only the visibility allowed by Campaign Service; the administrator-only configuration may include hidden explicit IDs. Reading the full group configuration is subject to the backend administrator check even though the PAT grant is `catalog.read`.
+
+Definition creation and metadata/content/schema/group replacements are not retried. After an unknown create outcome, query `get_catalog_entry` with the same `entry_id`/original `request_id`; do not create again with another ID. For unknown metadata writes/deletes use `get_catalog_entry`; content writes use `get_catalog_entry_content`; schema writes use `get_catalog_attribute_schema`; group writes use `get_catalog_group_configuration`. A 404 does not prove a write is safe to repeat. Definition deletion is administrator-only and, per Campaign Service behavior, removes its attached instances, receipts, content, and explicit group references; it preserves other definitions, characters, groups, and conditions.
+
+Example item creation and a first schema replacement (IDs are illustrative; no credential is included):
+
+```json
+{
+  "tool": "create_catalog_entry",
+  "arguments": {
+    "campaign_id": 17,
+    "catalog_kind": "items",
+    "request_id": "22222222-2222-2222-2222-222222222222",
+    "name": "Field Rations",
+    "is_hidden": false,
+    "quantity_unit": "Whole",
+    "allow_negative": false,
+    "description": "A day's provisions.",
+    "attributes": []
+  }
+}
+```
+
+For content or condition values, pass native JSON as text in `value_json` (for example `"3"` for a JSON integer, `"true"` for a boolean, or `"\"oak\""` for a JSON string); do not infer a type from an arbitrary string. Schema and group writes use their own decimal-string `expected_revision`, separate from each definition's metadata/content revisions.
 
 ## System templates, views, formulas, and rules
 
-The fourth iteration adds 21 campaign system-definition tools. Every operation requires an explicit positive int32 `campaign_id`. A campaign has one canonical template: there is no template ID, creation, or deletion tool. No presentation configuration, catalog, or permission tools are included.
+The fourth iteration adds 21 campaign system-definition tools. Every operation requires an explicit positive int32 `campaign_id`. A campaign has one canonical template: there is no template ID, creation, or deletion tool. No presentation configuration or permission tools are included; standalone catalog definitions are documented separately above.
 
 | Tool | Gateway operation | PAT grant |
 |---|---|---|

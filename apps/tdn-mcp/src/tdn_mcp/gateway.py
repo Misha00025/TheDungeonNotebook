@@ -70,9 +70,16 @@ def _normalize_node_revisions(node: dict[str, Any]) -> dict[str, Any]:
             or isinstance(result.get("data"), dict)
             and isinstance(result["data"].get("baseFields"), list)
         )
+        catalog_empty_revision = (
+            isinstance(result.get("data"), dict)
+            and isinstance(result["data"].get("definitions"), list)
+            or isinstance(result.get("data"), dict)
+            and isinstance(result["data"].get("groups"), list)
+            or isinstance(result.get("groups"), list)
+        )
         result["contentRevision"] = _revision_string(
             result["contentRevision"],
-            0 if template_empty_revision else 1,
+            0 if template_empty_revision or catalog_empty_revision else 1,
         )
     if "templateContentRevision" in result:
         result["templateContentRevision"] = _revision_string(result["templateContentRevision"], 0)
@@ -219,6 +226,33 @@ def _normalize_catalog_envelope(envelope: Any) -> Any:
     return result
 
 
+def _normalize_catalog_condition(condition: Any) -> Any:
+    if not isinstance(condition, dict):
+        return condition
+    result = dict(condition)
+    if "value" in result:
+        result["value_json"] = json.dumps(
+            result.pop("value"),
+            use_decimal=True,
+            allow_nan=False,
+            separators=(",", ":"),
+        )
+    if isinstance(result.get("children"), list):
+        result["children"] = [
+            _normalize_catalog_condition(child) for child in result["children"]
+        ]
+    return result
+
+
+def _normalize_catalog_group(group: Any) -> Any:
+    if not isinstance(group, dict):
+        return group
+    result = dict(group)
+    if "condition" in result:
+        result["condition"] = _normalize_catalog_condition(result["condition"])
+    return result
+
+
 def normalize_revisions(value: Any) -> Any:
     if isinstance(value, list):
         if all(isinstance(item, dict) and "record" in item and "definition" in item for item in value):
@@ -233,6 +267,28 @@ def normalize_revisions(value: Any) -> Any:
         result = _normalize_catalog_envelope(result)
     if isinstance(result.get("material"), dict):
         result["material"] = _normalize_node_revisions(result["material"])
+    if isinstance(result.get("entry"), dict):
+        result["entry"] = _normalize_node_revisions(result["entry"])
+    if isinstance(result.get("content"), dict):
+        content = _normalize_node_revisions(result["content"])
+        if isinstance(content.get("data"), dict) and isinstance(content["data"].get("attributes"), list):
+            content["data"] = dict(content["data"])
+            content["data"]["attributes"] = _normalize_catalog_attributes(content["data"]["attributes"])
+        result["content"] = content
+    if (
+        isinstance(result.get("data"), dict)
+        and isinstance(result["data"].get("attributes"), list)
+        and "resourceId" in result
+    ):
+        result["data"] = dict(result["data"])
+        result["data"]["attributes"] = _normalize_catalog_attributes(result["data"]["attributes"])
+    if isinstance(result.get("data"), dict) and isinstance(result["data"].get("groups"), list):
+        result["data"] = dict(result["data"])
+        result["data"]["groups"] = [
+            _normalize_catalog_group(group) for group in result["data"]["groups"]
+        ]
+    if isinstance(result.get("configurationRevision"), (str, int, Decimal)):
+        result["configurationRevision"] = _revision_string(result["configurationRevision"], 0)
     if isinstance(result.get("baseFields"), list):
         result["baseFields"] = [_normalize_base_field(field) for field in result["baseFields"]]
     data = result.get("data")
