@@ -282,7 +282,7 @@ public class FormulaBindingsTests
     }
 
     private static async Task<FormulaCreateDto> CreateFormula(SheetServiceTests.Fixture fixture, string expression, string[] parameters) =>
-        await new FormulaService(fixture.Resources, fixture.Content, fixture.Sheets).CreateAsync(Admin, 7,
+        await SheetServiceTests.CreateFormulaService(fixture).CreateAsync(Admin, 7,
             new FormulaCreateRequest { RequestId = Guid.NewGuid(), Name = "Formula", Expression = expression, Parameters = parameters }, default);
 
     private static BaseFieldInput BaseInput(string key, long value)

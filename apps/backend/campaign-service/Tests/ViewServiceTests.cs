@@ -116,7 +116,7 @@ public class ViewServiceTests
             }, default));
         Assert.Equal("invalid_source", invalid.Code);
 
-        var formula = await new FormulaService(fixture.Resources, fixture.Content, fixture.Sheets).CreateAsync(Admin, 7,
+        var formula = await SheetServiceTests.CreateFormulaService(fixture).CreateAsync(Admin, 7,
             new FormulaCreateRequest { RequestId = Guid.NewGuid(), Name = "Custom", Expression = "2", Parameters = [] }, default);
         var customFields = new VirtualFieldService(fixture.Resources, fixture.Content, fixture.Sheets);
         var custom = await customFields.UpdateCustomFieldsAsync(Admin, 7, characterId,
@@ -237,7 +237,7 @@ public class ViewServiceTests
     {
         var fixture = SheetServiceTests.CreateFixture();
         await CreateTemplate(fixture);
-        var formula = await new FormulaService(fixture.Resources, fixture.Content, fixture.Sheets).CreateAsync(Admin, 7,
+        var formula = await SheetServiceTests.CreateFormulaService(fixture).CreateAsync(Admin, 7,
             new FormulaCreateRequest { RequestId = Guid.NewGuid(), Name = "Value", Expression = "7", Parameters = [] }, default);
         var virtualField = new VirtualField(Guid.NewGuid(), "shared", "Shared", "", NumericResultType.Integer, formula.Id, new());
         var template = fixture.Content.GetData<TemplateContent>("campaignTemplates", 7, Guid.Empty);

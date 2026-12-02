@@ -28,6 +28,8 @@ Virtual-field inputs use ordinary `bindings` only; the separate parent-field pro
 
 Formula definitions are proxied under `/api/campaigns/{campaignId}/system/formulas`, including metadata and content routes. Formula deletion is available on `/api/campaigns/{campaignId}/system/formulas/{formulaId}` with `DELETE`; Gateway forwards the required `expectedRevision` query and verified subject unchanged. Campaign-service enforces admin access and rejects deletion with `409 formula_in_use` while template or custom virtual fields still reference the formula.
 
+Formula creation status `GET /api/campaigns/{campaignId}/system/formulas/creation/{requestId}` is an exact one-to-one proxy with the verified `X-Subject`. PAT authorization requires `system.create`; Campaign Service independently checks current campaign-admin access.
+
 ## Authentication and identity
 
 Protected campaign routes require the Gateway's existing Bearer authentication through Account Service. The Gateway does not trust a client-supplied `X-Subject`: it removes supplied identity and credential headers and forwards the subject produced by successful authentication. User subjects identify users; Group subjects identify a campaign and are not Party identities. The Gateway does not inject `userId` into query parameters or request bodies. Campaign-service enforces campaign and character permissions.

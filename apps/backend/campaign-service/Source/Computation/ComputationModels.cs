@@ -34,6 +34,7 @@ public sealed record VirtualResult(Guid Id, string Key, string Title, string Des
 public sealed record FormulaRevision(Guid Id, long ContentRevision);
 public sealed record ComputationResult(IReadOnlyList<VirtualResult> VirtualFields, IReadOnlyList<FormulaRevision> FormulaContentRevisions);
 public sealed record FormulaMetadataDto(Guid Id, string Key, int CampaignId, string Name, long MetadataRevision);
+public sealed record FormulaCreationStatusDto(Guid RequestId, string State, FormulaCreateDto? Result);
 public sealed record FormulaCreateRequest
 {
     [Required] public Guid? RequestId { get; init; }

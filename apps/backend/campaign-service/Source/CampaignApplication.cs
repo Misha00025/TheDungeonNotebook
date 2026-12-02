@@ -15,6 +15,7 @@ using Tdn.Campaigns.Catalog;
 using Tdn.Campaigns.WorldContent;
 using MongoDB.Driver;
 using StackExchange.Redis;
+using Tdn.Campaigns.Operations;
 
 namespace Tdn.Campaigns;
 
@@ -123,6 +124,7 @@ public static class CampaignApplication
         builder.Services.AddScoped(typeof(CharacterCatalogService<>));
         builder.Services.AddScoped(typeof(CatalogGroupService<>));
         builder.Services.AddScoped<SheetService>();
+        builder.Services.AddScoped<RedisOperationExecutor>();
         builder.Services.AddScoped<CharacterCreationExecutor>();
         builder.Services.AddScoped<CharacterDeletionService>();
         builder.Services.AddScoped<FormulaService>();

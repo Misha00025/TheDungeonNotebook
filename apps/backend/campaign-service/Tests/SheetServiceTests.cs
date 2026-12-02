@@ -4,6 +4,7 @@ using Tdn.Campaigns.Access;
 using Tdn.Campaigns.Campaigns;
 using Tdn.Campaigns.Computation;
 using Tdn.Campaigns.Configuration;
+using Tdn.Campaigns.Operations;
 using Tdn.Campaigns.Persistence;
 using Tdn.Campaigns.Sheets;
 using FieldValueType = Tdn.Campaigns.Sheets.ValueType;
@@ -99,7 +100,7 @@ public class SheetServiceTests
     {
         var fixture = CreateFixture();
         await ConfigureTemplate(fixture);
-        var formulaService = new FormulaService(fixture.Resources, fixture.Content, fixture.Sheets);
+        var formulaService = CreateFormulaService(fixture);
         var formula = await formulaService.CreateAsync(Admin, 7, new FormulaCreateRequest
         {
             RequestId = Guid.NewGuid(), Name = "Value", Expression = "2", Parameters = []
@@ -157,7 +158,7 @@ public class SheetServiceTests
     {
         var fixture = CreateFixture();
         await ConfigureTemplate(fixture);
-        var formulaService = new FormulaService(fixture.Resources, fixture.Content, fixture.Sheets);
+        var formulaService = CreateFormulaService(fixture);
         var formula = await formulaService.CreateAsync(Admin, 7, new FormulaCreateRequest
         {
             RequestId = Guid.NewGuid(), Name = "Value", Expression = "3", Parameters = []
@@ -184,7 +185,7 @@ public class SheetServiceTests
     {
         var fixture = CreateFixture();
         await ConfigureTemplate(fixture, Field(null, "score", FieldValueType.Integer, "1"));
-        var formula = await new FormulaService(fixture.Resources, fixture.Content, fixture.Sheets).CreateAsync(Admin, 7,
+        var formula = await CreateFormulaService(fixture).CreateAsync(Admin, 7,
             new FormulaCreateRequest { RequestId = Guid.NewGuid(), Name = "Score", Expression = "2", Parameters = [] }, default);
         var result = await new VirtualFieldService(fixture.Resources, fixture.Content, fixture.Sheets).UpdateTemplateFieldsAsync(Admin, 7,
             new TemplateVirtualFieldsUpdateRequest
@@ -201,17 +202,18 @@ public class SheetServiceTests
     public async Task FormulaPublicationLeavesPreparedDocumentOnUnknownSqlOutcomeAndDoesNotRetry()
     {
         var fixture = CreateFixture();
-        var formulas = new FormulaService(fixture.Resources, fixture.Content, fixture.Sheets);
+        var formulas = CreateFormulaService(fixture);
         var request = new FormulaCreateRequest { RequestId = Guid.NewGuid(), Name = "Formula", Expression = "1", Parameters = [] };
         fixture.Resources.FormulaCreateFailure = new CampaignStoreException(true);
         var unknown = await Assert.ThrowsAsync<DomainException>(() => formulas.CreateAsync(Admin, 7, request, default));
-        Assert.Equal("publication_outcome_unknown", unknown.Code);
-        Assert.NotNull(fixture.Content.GetData<FormulaContent>("formulaContents", 7, request.RequestId!.Value));
+        Assert.Equal("operation_outcome_unknown", unknown.Code);
+        Assert.Equal(1, fixture.Content.Count("formulaContents", 7));
         Assert.Empty(fixture.Resources.Formulas);
         var duplicate = await Assert.ThrowsAsync<DomainException>(() => formulas.CreateAsync(Admin, 7, request, default));
-        Assert.Equal("content_already_prepared", duplicate.Code);
+        Assert.Equal("operation_outcome_unknown", duplicate.Code);
         Assert.Empty(fixture.Resources.Formulas);
         Assert.Equal(1, fixture.Resources.FormulaCreateAttempts);
+        Assert.Equal(1, fixture.Content.Count("formulaContents", 7));
     }
 
     [Fact]
@@ -633,8 +635,20 @@ public class SheetServiceTests
         resources.SeedMember(7, 200);
         var content = new FakeContentStore();
         var sheets = CreateService(campaigns, resources, content, membersCanReadDefinitions);
-        return new Fixture(campaigns, resources, content, sheets);
+        var redis = new CharacterCreationExecutorTests.MemoryRedis();
+        var operations = new RedisOperationExecutor(
+            new Lazy<StackExchange.Redis.IConnectionMultiplexer>(() => redis.Multiplexer),
+            Options.Create(new CharacterCreationOptions
+            {
+                ConnectionString = "unused",
+                KeyPrefix = "test:",
+                Retention = TimeSpan.FromMinutes(5)
+            }));
+        return new Fixture(campaigns, resources, content, sheets, operations);
     }
+
+    internal static FormulaService CreateFormulaService(Fixture fixture) =>
+        new(fixture.Resources, fixture.Content, fixture.Sheets, fixture.Operations);
 
     private static SheetService CreateService(FakeCampaignStore campaigns, FakeResourceStore resources, FakeContentStore content, bool membersCanReadDefinitions) =>
         new(new Tdn.Campaigns.Campaigns.CampaignService(campaigns), resources, content,
@@ -681,7 +695,7 @@ public class SheetServiceTests
         fixture.Sheets.SetBaseValueAsync(Admin, 7, characterId, fieldId,
             new BaseValueRequest { Value = Element(value), ExpectedRevision = revision }, default);
 
-    internal sealed record Fixture(FakeCampaignStore Campaigns, FakeResourceStore Resources, FakeContentStore Content, SheetService Sheets);
+    internal sealed record Fixture(FakeCampaignStore Campaigns, FakeResourceStore Resources, FakeContentStore Content, SheetService Sheets, RedisOperationExecutor Operations);
 
     internal sealed class FakeCampaignStore : ICampaignStore
     {
@@ -901,6 +915,7 @@ public class SheetServiceTests
         public T GetData<T>(string collection, int campaignId, Guid id) =>
             ((ContentEnvelope<T>)_documents[(collection, campaignId, id)]).Data;
         public bool Contains(string collection, int campaignId, Guid id) => _documents.ContainsKey((collection, campaignId, id));
+        public int Count(string collection, int campaignId) => _documents.Keys.Count(x => x.Collection == collection && x.CampaignId == campaignId);
 
         public Task<ContentEnvelope<T>?> GetAsync<T>(string collection, int campaignId, Guid resourceId, CancellationToken cancellationToken)
         {

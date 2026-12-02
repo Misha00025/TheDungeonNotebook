@@ -1,15 +1,24 @@
 using System.Data.Common;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Tdn.Campaigns.Access;
 using Tdn.Campaigns.Campaigns;
 using Tdn.Campaigns.Persistence;
 using Tdn.Campaigns.Sheets;
+using Tdn.Campaigns.Operations;
 
 namespace Tdn.Campaigns.Computation;
 
-public sealed class FormulaService(IResourceStore resources, IContentStore content, SheetService sheets)
+public sealed class FormulaService(
+    IResourceStore resources,
+    IContentStore content,
+    SheetService sheets,
+    RedisOperationExecutor? operations = null)
 {
     private const string Collection = "formulaContents";
+    private const string OperationScope = "formulas.create";
 
     public async Task<IReadOnlyList<FormulaMetadataDto>> ListAsync(Subject? subject, int campaignId, CancellationToken cancellationToken)
     {
@@ -32,35 +41,62 @@ public sealed class FormulaService(IResourceStore resources, IContentStore conte
 
     public async Task<FormulaCreateDto> CreateAsync(Subject? subject, int campaignId, FormulaCreateRequest request, CancellationToken cancellationToken)
     {
-        await sheets.EnsureAdminAsync(subject, campaignId, cancellationToken);
+        var acceptedSubject = await sheets.RequireAdminSubjectAsync(subject, campaignId, cancellationToken);
         ValidateName(request.Name);
-        var id = request.RequestId is { } requestId && requestId != Guid.Empty ? requestId : throw BadRequest("invalid_request", "A non-empty requestId is required.");
-        var data = Validate(request.Expression, request.Parameters);
-        if (await resources.GetFormulaAsync(campaignId, id, cancellationToken) is not null)
-            throw new DomainException(409, "already_published", "The resource has already been published.", id, id);
+        var requestId = request.RequestId is { } value && value != Guid.Empty ? value : throw BadRequest("invalid_request", "A non-empty requestId is required.");
+        var command = new FormulaCreationCommand(requestId, request.Name!, Validate(request.Expression, request.Parameters));
+        var fingerprint = Fingerprint(command);
+        var operationExecutor = operations ?? throw new InvalidOperationException("The Redis operation executor is required for formula creation.");
+        return await operationExecutor.ExecuteAsync(
+            OperationScope,
+            campaignId,
+            acceptedSubject,
+            requestId,
+            fingerprint,
+            (resourceId, ensureLeaseAsync, token) => PublishCreationAsync(campaignId, command, resourceId, ensureLeaseAsync, token),
+            cancellationToken);
+    }
+
+    public async Task<FormulaCreationStatusDto> GetCreationStatusAsync(Subject? subject, int campaignId, Guid requestId, CancellationToken cancellationToken)
+    {
+        var acceptedSubject = await sheets.RequireAdminSubjectAsync(subject, campaignId, cancellationToken);
+        var operationExecutor = operations ?? throw new InvalidOperationException("The Redis operation executor is required for formula creation status.");
+        var status = await operationExecutor.GetStatusAsync<FormulaCreateDto>(OperationScope, campaignId, acceptedSubject, requestId, cancellationToken);
+        return new FormulaCreationStatusDto(status.RequestId, status.State, status.Result);
+    }
+
+    private async Task<FormulaCreateDto> PublishCreationAsync(
+        int campaignId,
+        FormulaCreationCommand command,
+        Guid resourceId,
+        Func<CancellationToken, Task> ensureLeaseAsync,
+        CancellationToken cancellationToken)
+    {
+        await ensureLeaseAsync(cancellationToken);
         ContentEnvelope<FormulaContent> prepared;
         try
         {
-            prepared = await content.CreateAsync(Collection, campaignId, id, data, cancellationToken);
+            prepared = await content.CreateAsync(Collection, campaignId, resourceId, command.Content, cancellationToken);
         }
         catch (ContentAlreadyPreparedException)
         {
-            throw new DomainException(409, "content_already_prepared", "Content for this resource is already prepared.", id, id);
+            throw new DomainException(503, "publication_outcome_unknown", "The formula creation outcome could not be confirmed.", resourceId, command.RequestId);
         }
+        await ensureLeaseAsync(cancellationToken);
         try
         {
-            var metadata = await resources.CreateFormulaAsync(new FormulaMetadata { Id = id, CampaignId = campaignId, Name = request.Name! }, cancellationToken);
+            var metadata = await resources.CreateFormulaAsync(new FormulaMetadata { Id = resourceId, CampaignId = campaignId, Name = command.Name }, cancellationToken);
             var dto = ToDto(metadata);
             return new FormulaCreateDto(dto.Id, dto.Key, dto.CampaignId, dto.Name, dto.MetadataRevision, prepared.ContentRevision);
         }
         catch (DuplicateResourceException)
         {
-            throw new DomainException(409, "already_published", "The resource has already been published.", id, id);
+            throw new DomainException(409, "already_published", "The resource has already been published.", resourceId, command.RequestId);
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception exception) when (exception is DbException or DbUpdateException or ResourceStoreException or CampaignStoreException)
         {
-            throw new DomainException(503, "publication_outcome_unknown", "The metadata publication outcome could not be confirmed.", id, id);
+            throw new DomainException(503, "publication_outcome_unknown", "The metadata publication outcome could not be confirmed.", resourceId, command.RequestId);
         }
     }
 
@@ -166,6 +202,16 @@ public sealed class FormulaService(IResourceStore resources, IContentStore conte
     }
 
     private static FormulaMetadataDto ToDto(FormulaMetadata metadata) => new(metadata.Id, metadata.Id.ToString("N"), metadata.CampaignId, metadata.Name, metadata.MetadataRevision);
+    private static string Fingerprint(FormulaCreationCommand command)
+    {
+        var canonical = JsonSerializer.Serialize(new
+        {
+            command.Name,
+            Expression = command.Content.Expression,
+            Parameters = command.Content.Parameters
+        });
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));
+    }
     private static FormulaContentEnvelope ToEnvelope(ContentEnvelope<FormulaContent> envelope) => new(envelope.CampaignId, envelope.ResourceId, envelope.ContentRevision, envelope.Data);
     private static void ValidateName(string? name) { if (string.IsNullOrWhiteSpace(name)) throw BadRequest("invalid_name", "A non-whitespace name is required."); }
     private static long RequireRevision(long? revision) => revision is > 0 ? revision.Value : throw BadRequest("invalid_revision", "expectedRevision must be at least 1.");
@@ -173,4 +219,6 @@ public sealed class FormulaService(IResourceStore resources, IContentStore conte
     private static DomainException NotFound() => new(404, "not_found", "The requested resource was not found.");
     private static DomainException RevisionConflict(Guid id, string code = "revision_conflict") => new(409, code, "The resource revision no longer matches.", id);
     private static DomainException FormulaInUse(Guid id) => new(409, "formula_in_use", "The formula is still referenced by virtual fields.", id);
+
+    private sealed record FormulaCreationCommand(Guid RequestId, string Name, FormulaContent Content);
 }

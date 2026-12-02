@@ -715,6 +715,17 @@ routes:
     auth: required
     methods: [GET, PUT]
 
+  - path: /api/campaigns/{campaignId}/system/formulas/creation/{requestId}
+    proxy:
+      service: campaign
+      path: /api/campaigns/{campaignId}/system/formulas/creation/{requestId}
+      headers:
+        X-Subject: "{state.x_subject}"
+    pre_request_handler: campaign_upstream
+    response_handler: campaign_response
+    auth: required
+    methods: [GET]
+
   - path: /api/campaigns/{campaignId}/system/formulas/{formulaId}
     proxy:
       service: campaign

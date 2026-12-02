@@ -136,6 +136,7 @@ for _path in (
     _add("GET", _path, _SYSTEM + "." + _READ)
 _add("GET", "/api/campaigns/{campaignId}/system/views/{viewId}/sources",
      _SYSTEM + "." + _READ, _CHARACTERS + "." + _READ)
+_add("GET", "/api/campaigns/{campaignId}/system/formulas/creation/{requestId}", _SYSTEM + "." + _CREATE)
 for _path in (
     "/api/campaigns/{campaignId}/system/views/{viewId}",
     "/api/campaigns/{campaignId}/system/views/{viewId}/content",
