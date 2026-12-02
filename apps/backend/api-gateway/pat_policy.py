@@ -68,6 +68,23 @@ _add("POST", "/api/campaigns/{campaignId}/characters/{characterId}/items",
 _add("POST", "/api/campaigns/{campaignId}/characters/{characterId}/skills",
      _CHARACTERS + "." + _CREATE)
 
+for _scope in ("items", "skills"):
+    _catalog = f"/api/campaigns/{{campaignId}}/catalog/{_scope}"
+    for _suffix in (
+        "",
+        "/{entryId}",
+        "/{entryId}/content",
+        "/attributes",
+        "/groups",
+        "/groups/configuration",
+        "/groups/{groupId}/entries",
+    ):
+        _add("GET", _catalog + _suffix, "catalog.read")
+    _add("POST", _catalog, "catalog.create")
+    for _suffix in ("/{entryId}", "/{entryId}/content", "/attributes", "/groups"):
+        _add("PUT", _catalog + _suffix, "catalog.update")
+    _add("DELETE", _catalog + "/{entryId}", "catalog.delete")
+
 for _path in (
     "/api/campaigns/{campaignId}/world/{kind}",
     "/api/campaigns/{campaignId}/world/{kind}/{id}",
@@ -138,7 +155,7 @@ for _path in (
 
 _VALID_GRANTS = {
     f"{domain}.{action}"
-    for domain in ("characters", "world", "system")
+    for domain in ("characters", "world", "system", "catalog")
     for action in ("read", "create", "update", "delete")
 }
 _WORLD_KINDS = {"locations", "organizations", "lore"}

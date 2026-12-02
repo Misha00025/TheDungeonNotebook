@@ -190,11 +190,11 @@ const PersonalAccessTokens: React.FC = () => {
 
 const PermissionChoices: React.FC<{ value: Permission[]; disabled: boolean; onChange: (value: Permission[]) => void }> = ({ value, disabled, onChange }) => {
   const idPrefix = useId();
-  const groupNames = { characters: 'Персонажи', world: 'Мир', system: 'Система' } as const;
+  const groupNames = { characters: 'Персонажи', world: 'Мир', system: 'Система', catalog: 'Каталог' } as const;
   const operations = ['read', 'create', 'update', 'delete'] as const;
   const operationNames = { read: 'Чтение', create: 'Создание', update: 'Изменение', delete: 'Удаление' } as const;
   return <>
-    <p>«Персонажи» включает данные героев, характеристики и инвентарь, но не назначения доступа. Изменения «Мира» включают публикацию. «Система» охватывает шаблоны, формулы, представления и правила; изменение правил включает публикацию.</p>
+    <p>«Персонажи» включает данные героев, характеристики и инвентарь, но не назначения доступа. Изменения «Мира» включают публикацию. «Система» охватывает шаблоны, формулы, представления и правила; изменение правил включает публикацию. «Каталог» включает определения предметов и навыков, их атрибуты и группы, но не предметы и навыки конкретного героя. Изменение заменяет схему и группы целиком; удаление определения удаляет связанные назначения.</p>
     <ActionRow><Button type="button" size="small" variant="secondary" disabled={disabled} onClick={() => onChange([...permissionKeys])}>Выбрать все разрешения</Button><Button type="button" size="small" variant="secondary" disabled={disabled} onClick={() => onChange([])}>Снять выбор</Button></ActionRow>
     <DataTable aria-label="Разрешения токена">
       <thead><tr><DataTableCell as="th" scope="col">Данные</DataTableCell>{operations.map(op => <DataTableCell key={op} as="th" scope="col">{operationNames[op]}</DataTableCell>)}</tr></thead>

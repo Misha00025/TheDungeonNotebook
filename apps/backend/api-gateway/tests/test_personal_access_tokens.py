@@ -102,6 +102,49 @@ class RulesHttpUpstreamStub:
         raise AssertionError(f"unexpected upstream request: {method} {path}")
 
 
+class ItemCatalogHttpUpstreamStub:
+    def __init__(self):
+        self.calls = []
+        self.entries = {}
+
+    def request(self, method, path, body=None):
+        self.calls.append((method, path, body))
+        parts = path.split("/")
+        if method == "POST" and path == "/api/campaigns/7/catalog/items":
+            entry_id = body["requestId"]
+            entry = {
+                "id": entry_id,
+                "campaignId": 7,
+                "name": body["name"],
+                "creatorUserId": 41,
+                "isHidden": body["isHidden"],
+                "quantityUnit": body["quantityUnit"],
+                "allowNegative": body["allowNegative"],
+                "metadataRevision": 1,
+            }
+            content = {
+                "campaignId": 7,
+                "resourceId": entry_id,
+                "contentRevision": 1,
+                "data": {
+                    "description": body["description"],
+                    "attributes": body["attributes"],
+                },
+            }
+            self.entries[entry_id] = {"entry": entry, "content": content}
+            return 201, self.entries[entry_id]
+        if len(parts) == 7 and parts[5] == "items" and method == "GET":
+            return 200, self.entries[parts[6]]["entry"]
+        if len(parts) == 8 and parts[5] == "items" and parts[7] == "content" and method == "GET":
+            return 200, self.entries[parts[6]]["content"]
+        if len(parts) == 7 and parts[5] == "items" and method == "PUT":
+            entry = self.entries[parts[6]]["entry"]
+            entry.update(body)
+            entry["metadataRevision"] += 1
+            return 200, entry
+        raise AssertionError(f"unexpected upstream request: {method} {path}")
+
+
 class PersonalAccessTokenTests(unittest.TestCase):
     def test_scoped_pat_can_manage_character_content_only_with_matching_grant_and_campaign_scope(self):
         route_path = "/api/campaigns/{campaignId}/characters/{characterId}/content"
@@ -294,6 +337,99 @@ class PersonalAccessTokenTests(unittest.TestCase):
         self.assertEqual(403, raised.exception.status_code)
         self.assertEqual(upstream_call_count, len(upstream.calls))
         self.assertEqual(markdown, upstream.rules[rule_id]["body"])
+
+    def test_catalog_pat_grants_are_separate_for_item_creation_read_and_update(self):
+        upstream = ItemCatalogHttpUpstreamStub()
+        entry_id = "9dbfd691-8dc9-4c88-b42e-559e487f400b"
+        attribute_id = "43d5f09f-88fa-43b7-a478-76a8a43db288"
+        collection_path = "/api/campaigns/7/catalog/items"
+        entry_path = f"{collection_path}/{entry_id}"
+        content_path = f"{entry_path}/content"
+        attributes = [{
+            "id": "c1f83740-a624-44ef-951b-01c21211359d",
+            "attributeId": attribute_id,
+            "value": 7,
+            "editLevel": "Definition",
+        }]
+
+        def send(method, path, route_path, path_params, permissions, body=None):
+            context = request_context(
+                method,
+                path,
+                route_path,
+                path_params,
+                {**PAT, "permissions": permissions},
+            )
+            principal = make_validator(context)(context)
+            self.assertIsNotNone(principal)
+            return upstream.request(method, path, body)
+
+        create_status, created = send(
+            "POST",
+            collection_path,
+            "/api/campaigns/{campaignId}/catalog/items",
+            CAMPAIGN_SCOPE,
+            ["catalog.create", "catalog.read"],
+            {
+                "requestId": entry_id,
+                "name": "Silver Key",
+                "isHidden": False,
+                "quantityUnit": "Whole",
+                "allowNegative": False,
+                "description": "Opens the eastern archive.",
+                "attributes": attributes,
+            },
+        )
+        self.assertEqual(201, create_status)
+        self.assertEqual("Silver Key", created["entry"]["name"])
+        self.assertEqual(attributes, created["content"]["data"]["attributes"])
+
+        read_permissions = ["catalog.read"]
+        entry_status, entry = send(
+            "GET",
+            entry_path,
+            "/api/campaigns/{campaignId}/catalog/items/{entryId}",
+            {**CAMPAIGN_SCOPE, "entryId": entry_id},
+            read_permissions,
+        )
+        content_status, content = send(
+            "GET",
+            content_path,
+            "/api/campaigns/{campaignId}/catalog/items/{entryId}/content",
+            {**CAMPAIGN_SCOPE, "entryId": entry_id},
+            read_permissions,
+        )
+        self.assertEqual(200, entry_status)
+        self.assertEqual("Silver Key", entry["name"])
+        self.assertEqual(200, content_status)
+        self.assertEqual(attributes, content["data"]["attributes"])
+
+        upstream_call_count = len(upstream.calls)
+        denied_update = request_context(
+            "PUT",
+            entry_path,
+            "/api/campaigns/{campaignId}/catalog/items/{entryId}",
+            {**CAMPAIGN_SCOPE, "entryId": entry_id},
+            {**PAT, "permissions": read_permissions},
+        )
+        with self.assertRaises(HTTPException) as raised:
+            make_validator(denied_update)(denied_update)
+        self.assertEqual(403, raised.exception.status_code)
+        self.assertEqual(upstream_call_count, len(upstream.calls))
+
+        old_grant = request_context(
+            "GET",
+            entry_path,
+            "/api/campaigns/{campaignId}/catalog/items/{entryId}",
+            {**CAMPAIGN_SCOPE, "entryId": entry_id},
+            {**PAT, "permissions": ["system.read"]},
+        )
+        with self.assertRaises(HTTPException) as raised:
+            make_validator(old_grant)(old_grant)
+        self.assertEqual(403, raised.exception.status_code)
+        self.assertEqual(upstream_call_count, len(upstream.calls))
+        self.assertEqual("Silver Key", upstream.entries[entry_id]["entry"]["name"])
+        self.assertEqual(attributes, upstream.entries[entry_id]["content"]["data"]["attributes"])
 
     def test_scoped_pat_reads_updates_filters_and_revalidates_current_grants(self):
         upstream = []

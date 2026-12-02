@@ -30,8 +30,32 @@ The PAT route policy is in [`pat_policy.py`](pat_policy.py). Its allowed operati
 | `system.create` | View, formula, and system-rule creation |
 | `system.update` | Template, view, formula, and system-rule updates |
 | `system.delete` | View, formula, and system-rule deletion |
+| `catalog.read` | Item/skill definitions, definition content, schemas, group summaries/configuration, and group entries |
+| `catalog.create` | Item/skill definition creation |
+| `catalog.update` | Item/skill metadata/content, full schema replacement, and full group-configuration replacement |
+| `catalog.delete` | Item/skill definition deletion |
 
-`GET /api/campaigns` is discovery and requires any valid, non-empty PAT grant set. For a campaign-scoped PAT, the Gateway validates the response and returns only the matching campaign. Other campaign-root operations, catalog definitions, member/assignment and permission endpoints, users, `whoami`, presentation routes, and system definition routes not listed above are not PAT-enabled. `GET /api/campaigns/{campaignId}/system/views/{viewId}/sources` requires both `system.read` and `characters.read`. System definitions and rules use explicit routes below `/api/campaigns/{campaignId}/system`; no general `/system` or presentation permission is granted. Full-replacement updates retain their existing service semantics.
+`GET /api/campaigns` is discovery and requires any valid, non-empty PAT grant set. For a campaign-scoped PAT, the Gateway validates the response and returns only the matching campaign. Other campaign-root operations, catalog routes not listed below, member/assignment and permission endpoints, users, `whoami`, presentation routes, and system definition routes not listed above are not PAT-enabled. `GET /api/campaigns/{campaignId}/system/views/{viewId}/sources` requires both `system.read` and `characters.read`. System definitions and rules use explicit routes below `/api/campaigns/{campaignId}/system`; no general `/system` or presentation permission is granted. Full-replacement updates retain their existing service semantics.
+
+Catalog PAT access covers only the exact existing item and skill routes below. Each row represents two distinct registered method/path pairs:
+
+| Method | Item path | Skill path | Grant |
+|---|---|---|---|
+| `GET` | `/api/campaigns/{campaignId}/catalog/items` | `/api/campaigns/{campaignId}/catalog/skills` | `catalog.read` |
+| `GET` | `/api/campaigns/{campaignId}/catalog/items/{entryId}` | `/api/campaigns/{campaignId}/catalog/skills/{entryId}` | `catalog.read` |
+| `GET` | `/api/campaigns/{campaignId}/catalog/items/{entryId}/content` | `/api/campaigns/{campaignId}/catalog/skills/{entryId}/content` | `catalog.read` |
+| `GET` | `/api/campaigns/{campaignId}/catalog/items/attributes` | `/api/campaigns/{campaignId}/catalog/skills/attributes` | `catalog.read` |
+| `GET` | `/api/campaigns/{campaignId}/catalog/items/groups` | `/api/campaigns/{campaignId}/catalog/skills/groups` | `catalog.read` |
+| `GET` | `/api/campaigns/{campaignId}/catalog/items/groups/configuration` | `/api/campaigns/{campaignId}/catalog/skills/groups/configuration` | `catalog.read` |
+| `GET` | `/api/campaigns/{campaignId}/catalog/items/groups/{groupId}/entries` | `/api/campaigns/{campaignId}/catalog/skills/groups/{groupId}/entries` | `catalog.read` |
+| `POST` | `/api/campaigns/{campaignId}/catalog/items` | `/api/campaigns/{campaignId}/catalog/skills` | `catalog.create` |
+| `PUT` | `/api/campaigns/{campaignId}/catalog/items/{entryId}` | `/api/campaigns/{campaignId}/catalog/skills/{entryId}` | `catalog.update` |
+| `PUT` | `/api/campaigns/{campaignId}/catalog/items/{entryId}/content` | `/api/campaigns/{campaignId}/catalog/skills/{entryId}/content` | `catalog.update` |
+| `PUT` | `/api/campaigns/{campaignId}/catalog/items/attributes` | `/api/campaigns/{campaignId}/catalog/skills/attributes` | `catalog.update` |
+| `PUT` | `/api/campaigns/{campaignId}/catalog/items/groups` | `/api/campaigns/{campaignId}/catalog/skills/groups` | `catalog.update` |
+| `DELETE` | `/api/campaigns/{campaignId}/catalog/items/{entryId}` | `/api/campaigns/{campaignId}/catalog/skills/{entryId}` | `catalog.delete` |
+
+These are exact route grants, not a prefix-wide catalog permission. Campaign Service continues to enforce campaign access, hidden-definition visibility, creator/admin access, and revisions. Schema and group PUTs remain full replacements and require only `catalog.update`. `catalog.*` grants do not authorize `/characters/{characterId}/items/create` or `/skills/create`; inventory assignment remains under the existing character grants. Definition deletion retains the catalog cascade: attached instances and their local content, add receipts, and explicit group references are removed, while other definitions and characters remain. See the Campaign Service [catalog contract](../campaign-service/docs/catalog.md).
 
 PATs can be selected and managed through the Account API exposed by the BFF. This does not imply PAT support in the Web UI.
 

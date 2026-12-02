@@ -15,7 +15,8 @@ public sealed class PatService(AccountsDbContext db, TimeProvider timeProvider)
     [
         "characters.read", "characters.create", "characters.update", "characters.delete",
         "world.read", "world.create", "world.update", "world.delete",
-        "system.read", "system.create", "system.update", "system.delete"
+        "system.read", "system.create", "system.update", "system.delete",
+        "catalog.read", "catalog.create", "catalog.update", "catalog.delete"
     ];
     private static readonly HashSet<string> GrantSet = new(Grants, StringComparer.Ordinal);
     public static IReadOnlyList<string> AvailableGrants => Grants;
