@@ -111,7 +111,7 @@ public sealed class WorldMaterialServiceTests
     }
 
     [Fact]
-    public async Task LocationCreationRetryAndStatusReplayOriginalServerResourceAndBodyVersion()
+    public async Task LocationCreationRetryReplaysOriginalServerResourceAndBodyVersion()
     {
         var campaignFixture = SheetServiceTests.CreateFixture();
         var store = new FakeWorldMaterialStore();
@@ -150,14 +150,9 @@ public sealed class WorldMaterialServiceTests
             }, default);
 
             var retry = await service.CreateAsync(master, 7, "locations", request, default);
-            var status = await service.GetCreationStatusAsync(master, 7, "world", "locations", requestId, default);
-            var statusResult = Assert.IsType<WorldMaterialCreatedDto>(status.Result);
 
             Assert.NotEqual(requestId, resourceId);
             Assert.Equal(resourceId, retry.Material.Id);
-            Assert.Equal(resourceId, statusResult.Material.Id);
-            Assert.Equal(requestId, status.RequestId);
-            Assert.Equal("completed", status.State);
             Assert.Equal("Original title", retry.Material.Title);
             Assert.Equal("Original description", retry.Material.Description);
             Assert.Equal(new[] { "mountain", "road" }, retry.Material.Tags);
@@ -166,14 +161,6 @@ public sealed class WorldMaterialServiceTests
             Assert.Equal(original.Material.IsPublished, retry.Material.IsPublished);
             Assert.Equal(original.Material.MetadataRevision, retry.Material.MetadataRevision);
             Assert.Equal(original.BodyVersion, retry.BodyVersion);
-            Assert.Equal(original.Material.CampaignId, statusResult.Material.CampaignId);
-            Assert.Equal(original.Material.Kind, statusResult.Material.Kind);
-            Assert.Equal(original.Material.Title, statusResult.Material.Title);
-            Assert.Equal(original.Material.Description, statusResult.Material.Description);
-            Assert.Equal(original.Material.Tags, statusResult.Material.Tags);
-            Assert.Equal(original.Material.IsPublished, statusResult.Material.IsPublished);
-            Assert.Equal(original.Material.MetadataRevision, statusResult.Material.MetadataRevision);
-            Assert.Equal(original.BodyVersion, statusResult.BodyVersion);
             Assert.Equal("Current title", (await service.GetAsync(master, 7, "locations", resourceId, default)).Title);
             Assert.Equal(1, store.Count);
             Assert.Equal(1, store.CreateCount);

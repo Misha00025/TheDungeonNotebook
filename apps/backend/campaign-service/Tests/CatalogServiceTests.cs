@@ -42,7 +42,7 @@ public sealed class CatalogServiceTests
     }
 
     [Fact]
-    public async Task SharedItemCreationRetryAndStatusReturnOriginalServerIdAndSnapshot()
+    public async Task SharedItemCreationRetryReturnsOriginalServerIdAndSnapshot()
     {
         var f = Create<ItemCatalog>();
         var schema = await f.Service.UpdateAttributesAsync(
@@ -73,14 +73,9 @@ public sealed class CatalogServiceTests
             }, default);
 
         var retry = await f.Service.CreateAsync(GlobalAdmin, 7, request, default);
-        var status = await f.Service.GetCreationStatusAsync(GlobalAdmin, 7, requestId, default);
-        var statusResult = Assert.IsType<CatalogCreateResult>(status.Result);
 
         Assert.NotEqual(requestId, original.Entry.Id);
         Assert.Equal(original.Entry.Id, retry.Entry.Id);
-        Assert.Equal(original.Entry.Id, statusResult.Entry.Id);
-        Assert.Equal(requestId, status.RequestId);
-        Assert.Equal("completed", status.State);
         Assert.Equal("Iron sword", retry.Entry.Name);
         Assert.Equal(1, retry.Entry.MetadataRevision);
         Assert.Equal(original.Content.ResourceId, retry.Content.ResourceId);
@@ -91,8 +86,6 @@ public sealed class CatalogServiceTests
         Assert.Equal(attributeId, replayedOccurrence.AttributeId);
         Assert.Equal(AttributeEditLevel.Definition, replayedOccurrence.EditLevel);
         Assert.Equal("9223372036854775807", replayedOccurrence.Value.GetRawText());
-        Assert.Equal("Original description", statusResult.Content.Data.Description);
-        Assert.Equal("9223372036854775807", Assert.Single(statusResult.Content.Data.Attributes).Value.GetRawText());
         Assert.Single(f.Store.Entries);
         Assert.Equal(1, f.Store.CreateCount);
         Assert.Equal(1, f.Sheets.Content.Count(ItemCatalog.ContentsCollection, 7));

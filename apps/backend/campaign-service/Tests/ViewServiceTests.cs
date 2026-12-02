@@ -80,7 +80,7 @@ public class ViewServiceTests
     }
 
     [Fact]
-    public async Task CompletedViewCreationReturnsSameServerIdAfterRetryAndStatusRead()
+    public async Task CompletedViewCreationReplayReturnsSameServerIdAndOriginalSnapshot()
     {
         var fixture = SheetServiceTests.CreateFixture();
         var service = CreateViewService(fixture);
@@ -92,14 +92,11 @@ public class ViewServiceTests
         };
         var request = new ViewCreateRequest { RequestId = requestId, Name = "Retryable", Roots = roots };
 
-        await service.CreateAsync(Admin, 7, request, default);
+        var original = await service.CreateAsync(Admin, 7, request, default);
         var retry = await service.CreateAsync(Admin, 7, request, default);
-        var status = await service.GetCreationStatusAsync(Admin, 7, requestId, default);
 
         Assert.NotEqual(requestId, retry.Id);
-        Assert.Equal(retry, status.Result);
-        Assert.Equal(requestId, status.RequestId);
-        Assert.Equal("completed", status.State);
+        Assert.Equal(original, retry);
         Assert.Single(fixture.Resources.Views);
         Assert.Equal(1, fixture.Resources.ViewCreates);
         Assert.Equal(1, fixture.Content.CreateCount);
@@ -206,7 +203,7 @@ public class ViewServiceTests
         var unknown = await Assert.ThrowsAsync<DomainException>(() => service.CreateAsync(Admin, 7,
             new ViewCreateRequest { RequestId = id, Name = "Uncertain", Roots = [] }, default));
         Assert.Equal(503, unknown.StatusCode);
-        Assert.Equal("operation_outcome_unknown", unknown.Code);
+        Assert.Equal("publication_outcome_unknown", unknown.Code);
         var resourceId = Assert.IsType<Guid>(unknown.ResourceId);
         Assert.NotEqual(id, resourceId);
         Assert.Equal(id, unknown.RequestId);
@@ -215,7 +212,7 @@ public class ViewServiceTests
         Assert.Equal(1, fixture.Content.CreateCount);
         var retry = await Assert.ThrowsAsync<DomainException>(() => service.CreateAsync(Admin, 7,
             new ViewCreateRequest { RequestId = id, Name = "Uncertain", Roots = [] }, default));
-        Assert.Equal("operation_outcome_unknown", retry.Code);
+        Assert.Equal("publication_outcome_unknown", retry.Code);
         Assert.Equal(1, fixture.Resources.ViewCreates);
         Assert.Equal(1, fixture.Content.CreateCount);
 
@@ -226,7 +223,7 @@ public class ViewServiceTests
         var prepared = await Assert.ThrowsAsync<DomainException>(() => preparedService.CreateAsync(Admin, 7,
             new ViewCreateRequest { RequestId = preparedRequestId, Name = "Prepared", Roots = [] }, default));
         Assert.Equal(503, prepared.StatusCode);
-        Assert.Equal("operation_outcome_unknown", prepared.Code);
+        Assert.Equal("publication_outcome_unknown", prepared.Code);
         Assert.NotEqual(preparedRequestId, Assert.IsType<Guid>(prepared.ResourceId));
         Assert.Equal(preparedRequestId, prepared.RequestId);
         Assert.Equal(0, preparedFixture.Resources.ViewCreates);

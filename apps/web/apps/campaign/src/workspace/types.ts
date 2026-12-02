@@ -25,7 +25,6 @@ export interface DefinitionMetadata { id: string; key: string; campaignId: numbe
 export interface DefinitionCreate extends DefinitionMetadata { contentRevision: Revision }
 export interface TemplateMetadata { campaignId: number; name: string; metadataRevision: Revision }
 export interface CharacterMetadata { id: string; campaignId: number; name: string; importance: Importance; metadataRevision: Revision }
-export interface CharacterCreationStatus { requestId: string; state: 'running' | 'completed' | 'unknown'; result: CharacterMetadata | null }
 export interface User { id: number; nickname: string; visibleName: string; imageLink?: string }
 export interface ChoiceOption { optionKey: string; title: string }
 export interface BaseFieldInput { id?: string; key: string; title: string; description: string; valueType: ValueType; value: JsonValue; options: ChoiceOption[] }

@@ -206,11 +206,11 @@ public class SheetServiceTests
         var request = new FormulaCreateRequest { RequestId = Guid.NewGuid(), Name = "Formula", Expression = "1", Parameters = [] };
         fixture.Resources.FormulaCreateFailure = new CampaignStoreException(true);
         var unknown = await Assert.ThrowsAsync<DomainException>(() => formulas.CreateAsync(Admin, 7, request, default));
-        Assert.Equal("operation_outcome_unknown", unknown.Code);
+        Assert.Equal("publication_outcome_unknown", unknown.Code);
         Assert.Equal(1, fixture.Content.Count("formulaContents", 7));
         Assert.Empty(fixture.Resources.Formulas);
         var duplicate = await Assert.ThrowsAsync<DomainException>(() => formulas.CreateAsync(Admin, 7, request, default));
-        Assert.Equal("operation_outcome_unknown", duplicate.Code);
+        Assert.Equal("publication_outcome_unknown", duplicate.Code);
         Assert.Empty(fixture.Resources.Formulas);
         Assert.Equal(1, fixture.Resources.FormulaCreateAttempts);
         Assert.Equal(1, fixture.Content.Count("formulaContents", 7));

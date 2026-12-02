@@ -28,10 +28,6 @@ public sealed class CharactersController(SheetService sheets, CharacterCreationE
         return StatusCode(StatusCodes.Status201Created, result);
     }
 
-    [HttpGet("creation/{requestId:guid}")]
-    public async Task<ActionResult<CharacterCreationStatusDto>> CreationStatus(int campaignId, Guid requestId, CancellationToken cancellationToken) =>
-        Ok(await creation.GetStatusAsync(ReadSubject(), campaignId, requestId, cancellationToken));
-
     [HttpGet("{characterId:guid}")]
     public async Task<ActionResult<CharacterMetadataDto>> Get(int campaignId, Guid characterId, CancellationToken cancellationToken) =>
         Ok(await sheets.GetCharacterAsync(ReadSubject(), campaignId, characterId, cancellationToken));

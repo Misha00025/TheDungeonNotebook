@@ -33,13 +33,6 @@ public sealed class CharacterCreationExecutor(
             cancellationToken);
     }
 
-    public async Task<CharacterCreationStatusDto> GetStatusAsync(Subject? subject, int campaignId, Guid requestId, CancellationToken cancellationToken)
-    {
-        var acceptedSubject = await sheets.RequireAdminSubjectAsync(subject, campaignId, cancellationToken);
-        var status = await operations.GetStatusAsync<CharacterMetadataDto>(OperationScope, campaignId, acceptedSubject, requestId, cancellationToken);
-        return new CharacterCreationStatusDto(status.RequestId, status.State, status.Result);
-    }
-
     private static string Fingerprint(CharacterCreationCommand command)
     {
         var canonical = JsonSerializer.Serialize(new { command.Name, Importance = (int)command.Importance });

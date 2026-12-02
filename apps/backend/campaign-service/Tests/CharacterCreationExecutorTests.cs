@@ -13,7 +13,7 @@ public sealed class CharacterCreationExecutorTests
     private static readonly Subject Admin = new(SubjectType.Admin, 9);
 
     [Fact]
-    public async Task CompletedCharacterCreationReturnsSameServerIdAfterRetryAndStatusRead()
+    public async Task CompletedCharacterCreationReplayReturnsSameServerIdAndCreatesOnlyOnce()
     {
         var fixture = SheetServiceTests.CreateFixture();
         var redis = new MemoryRedis();
@@ -30,14 +30,11 @@ public sealed class CharacterCreationExecutorTests
         var request = new CharacterCreateRequest { RequestId = requestId, Name = "Mira", Importance = Importance.Key };
         var writesBefore = fixture.Content.WriteCount;
 
-        await executor.CreateAsync(Admin, 7, request, default);
+        var original = await executor.CreateAsync(Admin, 7, request, default);
         var retry = await executor.CreateAsync(Admin, 7, request, default);
-        var status = await executor.GetStatusAsync(Admin, 7, requestId, default);
 
         Assert.NotEqual(requestId, retry.Id);
-        Assert.Equal(retry, status.Result);
-        Assert.Equal(requestId, status.RequestId);
-        Assert.Equal("completed", status.State);
+        Assert.Equal(original, retry);
         Assert.Single(fixture.Resources.Characters);
         Assert.Equal(1, fixture.Resources.CharacterCreates);
         Assert.Equal(1, fixture.Content.CreateCount);

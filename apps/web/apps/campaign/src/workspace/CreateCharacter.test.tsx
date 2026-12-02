@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import CreateCharacter from './CreateCharacter';
 import { CampaignApiError } from './api';
 
-const shared = vi.hoisted(() => ({ mode: 'gm' as 'gm' | 'player', canWrite: true, permissionsLoading: false, api: { createCharacter: vi.fn(), characterCreationStatus: vi.fn() }, navigate: vi.fn(), close: vi.fn() }));
+const shared = vi.hoisted(() => ({ mode: 'gm' as 'gm' | 'player', canWrite: true, permissionsLoading: false, api: { createCharacter: vi.fn(), getCharacter: vi.fn() }, navigate: vi.fn(), close: vi.fn() }));
 vi.mock('./Workspace', () => ({ useWorkspace: () => ({ api: shared.api, path: (value: string) => `/app${value}`, navigate: shared.navigate, sessionKey: 'user' }), useDirtyDraft: () => vi.fn() }));
 vi.mock('./Shell', () => ({ useCampaignWorkspace: () => ({ campaign: { id: 4 }, mode: shared.mode, permissions: { canWrite: shared.canWrite && !shared.permissionsLoading }, lastKnownPermissions: { canWrite: shared.canWrite }, permissionsLoading: shared.permissionsLoading }) }));
 
@@ -50,10 +50,10 @@ describe('CreateCharacter', () => {
     expect(shared.api.createCharacter.mock.calls[0][1]).toEqual({ requestId: expect.stringMatching(/^[0-9a-f-]{36}$/i), name: 'Hero', importance: 'Key' });
   });
 
-  it('keeps request ID fixed while an unknown outcome is checked manually', async () => {
-    shared.api.createCharacter.mockRejectedValueOnce(new CampaignApiError(0, { code: 'unknown_outcome', title: 'Unknown', detail: 'Unknown' }, true));
-    shared.api.characterCreationStatus
-      .mockRejectedValueOnce(new CampaignApiError(404, { code: 'operation_not_found', title: 'Missing', detail: 'Missing' }));
+  it('requires an explicit same-payload POST retry after unknown outcome', async () => {
+    shared.api.createCharacter
+      .mockRejectedValueOnce(new CampaignApiError(503, { code: 'publication_outcome_unknown', title: 'Unknown', detail: 'Unknown' }, true))
+      .mockResolvedValueOnce(character);
     renderForm();
     const dialog = await screen.findByRole('dialog', { name: 'Создать персонажа' });
     const name = within(dialog).getByLabelText('Имя');
@@ -69,24 +69,23 @@ describe('CreateCharacter', () => {
     expect(confirm).toHaveBeenCalledTimes(2);
     expect(name).toHaveValue('Hero');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Создать' }));
-    await within(dialog).findByRole('button', { name: 'Проверить создание' });
+    await within(dialog).findByRole('button', { name: 'Повторить отправку' });
+    const originalPayload = shared.api.createCharacter.mock.calls[0][1];
+    expect(originalPayload).toEqual({ requestId: expect.any(String), name: 'Hero' });
+    expect(shared.api.createCharacter).toHaveBeenCalledTimes(1);
     confirm.mockReturnValue(false);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Закрыть' }));
-    expect(confirm).toHaveBeenLastCalledWith('Отказаться от проверки операции? Результат создания может оставаться неизвестным.');
+    expect(confirm).toHaveBeenLastCalledWith('Отказаться от операции с неизвестным результатом?');
     expect(screen.getByRole('dialog', { name: 'Создать персонажа' })).toBeInTheDocument();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Проверить создание' }));
-    await screen.findByText('Ресурс не найден.');
-    const requestId = shared.api.createCharacter.mock.calls[0][1].requestId;
-    expect(shared.api.characterCreationStatus).toHaveBeenNthCalledWith(1, 4, requestId);
     expect(within(dialog).getByLabelText('Имя')).toBeDisabled();
-    expect(shared.api.createCharacter).toHaveBeenCalledTimes(1);
     expect(shared.navigate).not.toHaveBeenCalled();
-    shared.api.characterCreationStatus.mockResolvedValueOnce({ requestId, state: 'completed', result: character });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Проверить создание' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Повторить отправку' }));
     await waitFor(() => expect(shared.navigate).toHaveBeenCalledWith(`/app/4/gm/characters/${character.id}`));
-    expect(shared.api.characterCreationStatus).toHaveBeenNthCalledWith(2, 4, requestId);
+    const requestId = originalPayload.requestId;
+    expect(shared.api.createCharacter).toHaveBeenCalledTimes(2);
+    expect(shared.api.createCharacter.mock.calls[1][1]).toEqual(originalPayload);
     expect(character.id).not.toBe(requestId);
-    expect(shared.api.createCharacter).toHaveBeenCalledTimes(1);
+    expect(shared.api.getCharacter).not.toHaveBeenCalled();
     confirm.mockRestore();
   });
 

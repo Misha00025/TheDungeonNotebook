@@ -20,10 +20,6 @@ public sealed class ViewsController(ViewService views) : ControllerBase
         return CreatedAtAction(nameof(Get), new { campaignId, viewId = created.Id }, created);
     }
 
-    [HttpGet("creation/{requestId:guid}")]
-    public async Task<ActionResult<ViewCreationStatusDto>> CreationStatus(int campaignId, Guid requestId, CancellationToken cancellationToken) =>
-        Ok(await views.GetCreationStatusAsync(ReadSubject(), campaignId, requestId, cancellationToken));
-
     [HttpGet("{viewId:guid}")]
     public async Task<ActionResult<ViewMetadataDto>> Get(int campaignId, Guid viewId, CancellationToken cancellationToken) =>
         Ok(await views.GetAsync(ReadSubject(), campaignId, viewId, cancellationToken));

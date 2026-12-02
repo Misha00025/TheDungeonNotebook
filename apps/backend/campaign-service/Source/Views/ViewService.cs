@@ -52,15 +52,6 @@ public sealed class ViewService(
             cancellationToken);
     }
 
-    public async Task<ViewCreationStatusDto> GetCreationStatusAsync(Subject? subject, int campaignId, Guid requestId, CancellationToken cancellationToken)
-    {
-        var acceptedSubject = await sheets.RequireAdminSubjectAsync(subject, campaignId, cancellationToken);
-        var operationExecutor = operations ?? throw new InvalidOperationException("The Redis operation executor is required for View creation status.");
-        var status = await operationExecutor.GetStatusAsync<ViewCreateDto>(
-            OperationScope, campaignId, acceptedSubject, requestId, cancellationToken);
-        return new ViewCreationStatusDto(status.RequestId, status.State, status.Result);
-    }
-
     private async Task<ViewCreateDto> PublishCreationAsync(
         int campaignId,
         Guid requestId,

@@ -14,7 +14,6 @@ PAT_ROUTE_GRANTS = {
     ("GET", "/api/campaigns"): None,
     ("GET", "/api/campaigns/{campaignId}/characters"): {_CHARACTERS + "." + _READ},
     ("POST", "/api/campaigns/{campaignId}/characters"): {_CHARACTERS + "." + _CREATE},
-    ("GET", "/api/campaigns/{campaignId}/characters/creation/{requestId}"): {_CHARACTERS + "." + _CREATE},
 }
 
 
@@ -82,7 +81,6 @@ for _scope in ("items", "skills"):
     ):
         _add("GET", _catalog + _suffix, "catalog.read")
     _add("POST", _catalog, "catalog.create")
-    _add("GET", _catalog + "/creation/{requestId}", "catalog.create")
     for _suffix in ("/{entryId}", "/{entryId}/content", "/attributes", "/groups"):
         _add("PUT", _catalog + _suffix, "catalog.update")
     _add("DELETE", _catalog + "/{entryId}", "catalog.delete")
@@ -95,7 +93,6 @@ for _path in (
 ):
     _add("GET", _path, _WORLD + "." + _READ)
 _add("POST", "/api/campaigns/{campaignId}/world/{kind}", _WORLD + "." + _CREATE)
-_add("GET", "/api/campaigns/{campaignId}/world/{kind}/creation/{requestId}", _WORLD + "." + _CREATE)
 for _path in (
     "/api/campaigns/{campaignId}/world/{kind}/{id}",
     "/api/campaigns/{campaignId}/world/{kind}/{id}/body",
@@ -107,7 +104,6 @@ _add("DELETE", "/api/campaigns/{campaignId}/world/{kind}/{id}/secrets", _WORLD +
 
 _add("GET", "/api/campaigns/{campaignId}/system/materials/rules", _SYSTEM + "." + _READ)
 _add("POST", "/api/campaigns/{campaignId}/system/materials/rules", _SYSTEM + "." + _CREATE)
-_add("GET", "/api/campaigns/{campaignId}/system/materials/rules/creation/{requestId}", _SYSTEM + "." + _CREATE)
 for _path in (
     "/api/campaigns/{campaignId}/system/materials/rules/{id}",
     "/api/campaigns/{campaignId}/system/materials/rules/{id}/body",
@@ -139,8 +135,6 @@ for _path in (
     _add("GET", _path, _SYSTEM + "." + _READ)
 _add("GET", "/api/campaigns/{campaignId}/system/views/{viewId}/sources",
      _SYSTEM + "." + _READ, _CHARACTERS + "." + _READ)
-_add("GET", "/api/campaigns/{campaignId}/system/formulas/creation/{requestId}", _SYSTEM + "." + _CREATE)
-_add("GET", "/api/campaigns/{campaignId}/system/views/creation/{requestId}", _SYSTEM + "." + _CREATE)
 for _path in (
     "/api/campaigns/{campaignId}/system/views/{viewId}",
     "/api/campaigns/{campaignId}/system/views/{viewId}/content",

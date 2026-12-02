@@ -79,16 +79,6 @@ public sealed class CatalogService<TCatalog>(
             ct);
     }
 
-    public async Task<CatalogCreationStatusDto> GetCreationStatusAsync(Subject? subject, int campaignId, Guid requestId, CancellationToken ct)
-    {
-        var access = await campaigns.GetAccessAsync(subject, campaignId, ct);
-        EnsureAdmin(access);
-        var operationExecutor = operations ?? throw new InvalidOperationException("The Redis operation executor is required for shared catalog creation status.");
-        var status = await operationExecutor.GetStatusAsync<CatalogCreateResult>(
-            OperationScope, campaignId, access.Subject, requestId, ct);
-        return new CatalogCreationStatusDto(status.RequestId, status.State, status.Result);
-    }
-
     private async Task<SharedCatalogCreation> PrepareSharedCreationAsync(CampaignAccess access, int campaignId, CatalogCreateRequest request, CancellationToken ct)
     {
         var requestId = RequireRequestId(request.RequestId);

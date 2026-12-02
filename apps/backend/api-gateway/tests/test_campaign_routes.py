@@ -50,88 +50,47 @@ def controller_endpoints():
 
 
 class CampaignRouteTests(unittest.TestCase):
-    def test_character_creation_status_route_uses_subject_proxy_and_create_pat_grant(self):
+    def test_creation_status_routes_are_absent_while_original_create_and_receipt_routes_remain(self):
         config = yaml.safe_load((GATEWAY / "configs" / "routes.yaml").read_text())
-        path = "/api/campaigns/{campaignId}/characters/creation/{requestId}"
-        route = next(route for route in config["routes"] if isinstance(route, dict) and route.get("path") == path)
-
-        self.assertEqual(["GET"], route["methods"])
-        self.assertEqual(path, route["proxy"]["path"])
-        self.assertEqual("campaign", route["proxy"]["service"])
-        self.assertEqual({"X-Subject": "{state.x_subject}"}, route["proxy"]["headers"])
-        self.assertEqual("campaign_upstream", route["pre_request_handler"])
-        self.assertEqual("campaign_response", route["response_handler"])
-        self.assertEqual("required", route["auth"])
-        self.assertEqual({"characters.create"}, PAT_ROUTE_GRANTS[("GET", path)])
-
-    def test_formula_creation_status_route_uses_subject_proxy_and_create_pat_grant(self):
-        config = yaml.safe_load((GATEWAY / "configs" / "routes.yaml").read_text())
-        path = "/api/campaigns/{campaignId}/system/formulas/creation/{requestId}"
-        route = next(route for route in config["routes"] if isinstance(route, dict) and route.get("path") == path)
-
-        self.assertEqual(["GET"], route["methods"])
-        self.assertEqual(path, route["proxy"]["path"])
-        self.assertEqual("campaign", route["proxy"]["service"])
-        self.assertEqual({"X-Subject": "{state.x_subject}"}, route["proxy"]["headers"])
-        self.assertEqual("campaign_upstream", route["pre_request_handler"])
-        self.assertEqual("campaign_response", route["response_handler"])
-        self.assertEqual("required", route["auth"])
-        self.assertEqual({"system.create"}, PAT_ROUTE_GRANTS[("GET", path)])
-
-    def test_view_creation_status_route_uses_subject_proxy_and_create_pat_grant(self):
-        config = yaml.safe_load((GATEWAY / "configs" / "routes.yaml").read_text())
-        path = "/api/campaigns/{campaignId}/system/views/creation/{requestId}"
-        route = next(route for route in config["routes"] if isinstance(route, dict) and route.get("path") == path)
-
-        self.assertEqual(["GET"], route["methods"])
-        self.assertEqual(path, route["proxy"]["path"])
-        self.assertEqual("campaign", route["proxy"]["service"])
-        self.assertEqual({"X-Subject": "{state.x_subject}"}, route["proxy"]["headers"])
-        self.assertEqual("campaign_upstream", route["pre_request_handler"])
-        self.assertEqual("campaign_response", route["response_handler"])
-        self.assertEqual("required", route["auth"])
-        self.assertEqual({"system.create"}, PAT_ROUTE_GRANTS[("GET", path)])
-
-    def test_catalog_creation_status_routes_use_create_pat_grant_without_read_grant(self):
-        config = yaml.safe_load((GATEWAY / "configs" / "routes.yaml").read_text())
-        for scope in ("items", "skills"):
-            path = f"/api/campaigns/{{campaignId}}/catalog/{scope}/creation/{{requestId}}"
-            with self.subTest(scope=scope):
-                route = next(route for route in config["routes"] if isinstance(route, dict) and route.get("path") == path)
-
-                self.assertEqual(["GET"], route["methods"])
-                self.assertEqual(path, route["proxy"]["path"])
-                self.assertEqual("campaign", route["proxy"]["service"])
-                self.assertEqual({"X-Subject": "{state.x_subject}"}, route["proxy"]["headers"])
-                self.assertEqual("campaign_upstream", route["pre_request_handler"])
-                self.assertEqual("campaign_response", route["response_handler"])
-                self.assertEqual("required", route["auth"])
-                self.assertEqual({"catalog.create"}, PAT_ROUTE_GRANTS[("GET", path)])
-
-    def test_world_and_rule_creation_status_routes_use_their_create_pat_grants_only(self):
-        config = yaml.safe_load((GATEWAY / "configs" / "routes.yaml").read_text())
-        paths_and_grants = (
-            (
-                "/api/campaigns/{campaignId}/world/{kind}/creation/{requestId}",
-                "world.create",
-            ),
-            (
-                "/api/campaigns/{campaignId}/system/materials/rules/creation/{requestId}",
-                "system.create",
-            ),
+        routes = {route["path"]: route for route in config["routes"] if isinstance(route, dict)}
+        removed = (
+            "/api/campaigns/{campaignId}/characters/creation/{requestId}",
+            "/api/campaigns/{campaignId}/catalog/items/creation/{requestId}",
+            "/api/campaigns/{campaignId}/catalog/skills/creation/{requestId}",
+            "/api/campaigns/{campaignId}/world/{kind}/creation/{requestId}",
+            "/api/campaigns/{campaignId}/system/materials/rules/creation/{requestId}",
+            "/api/campaigns/{campaignId}/system/formulas/creation/{requestId}",
+            "/api/campaigns/{campaignId}/system/views/creation/{requestId}",
         )
-        for path, grant in paths_and_grants:
+        for path in removed:
             with self.subTest(path=path):
-                route = next(route for route in config["routes"] if isinstance(route, dict) and route.get("path") == path)
+                self.assertNotIn(path, routes)
+                self.assertNotIn(("GET", path), PAT_ROUTE_GRANTS)
 
-                self.assertEqual(["GET"], route["methods"])
-                self.assertEqual(path, route["proxy"]["path"])
-                self.assertEqual("campaign", route["proxy"]["service"])
-                self.assertEqual({"X-Subject": "{state.x_subject}"}, route["proxy"]["headers"])
-                self.assertEqual("campaign_upstream", route["pre_request_handler"])
-                self.assertEqual("campaign_response", route["response_handler"])
-                self.assertEqual("required", route["auth"])
-                self.assertEqual({grant}, PAT_ROUTE_GRANTS[("GET", path)])
+        campaign_creation = "/api/campaigns/creation/{requestId}"
+        self.assertEqual(["GET"], routes[campaign_creation]["methods"])
+        self.assertEqual(campaign_creation, routes[campaign_creation]["proxy"]["path"])
+        self.assertNotIn(("GET", campaign_creation), PAT_ROUTE_GRANTS)
+
+        create_routes = {
+            "/api/campaigns/{campaignId}/characters": ("characters.create", ["GET", "POST"]),
+            "/api/campaigns/{campaignId}/catalog/items": ("catalog.create", ["GET", "POST"]),
+            "/api/campaigns/{campaignId}/catalog/skills": ("catalog.create", ["GET", "POST"]),
+            "/api/campaigns/{campaignId}/world/{kind}": ("world.create", ["GET", "POST"]),
+            "/api/campaigns/{campaignId}/system/materials/rules": ("system.create", ["GET", "POST"]),
+            "/api/campaigns/{campaignId}/system/formulas": ("system.create", ["GET", "POST"]),
+            "/api/campaigns/{campaignId}/system/views": ("system.create", ["GET", "POST"]),
+        }
+        for path, (grant, methods) in create_routes.items():
+            with self.subTest(path=path):
+                self.assertEqual(methods, routes[path]["methods"])
+                self.assertEqual({grant}, PAT_ROUTE_GRANTS[("POST", path)])
+
+        for scope in ("items", "skills"):
+            path = f"/api/campaigns/{{campaignId}}/characters/{{characterId}}/{scope}/additions/{{requestId}}"
+            with self.subTest(path=path):
+                self.assertEqual(["GET"], routes[path]["methods"])
+                self.assertEqual({"characters.read"}, PAT_ROUTE_GRANTS[("GET", path)])
 
     def test_character_content_route_has_explicit_methods_and_verified_subject_hooks(self):
         config = yaml.safe_load((GATEWAY / "configs" / "routes.yaml").read_text())

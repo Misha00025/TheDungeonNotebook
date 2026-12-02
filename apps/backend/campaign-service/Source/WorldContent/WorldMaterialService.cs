@@ -84,23 +84,6 @@ public sealed class WorldMaterialService(
             ct);
     }
 
-    public async Task<WorldMaterialCreationStatusDto> GetCreationStatusAsync(
-        Subject? subject,
-        int campaignId,
-        string scope,
-        string kind,
-        Guid requestId,
-        CancellationToken ct)
-    {
-        var access = await campaigns.GetAccessAsync(subject, campaignId, ct);
-        EnsureAdmin(access);
-        RequireKind(scope, kind);
-        var operationExecutor = operations ?? throw new InvalidOperationException("The Redis operation executor is required for world-material creation status.");
-        var status = await operationExecutor.GetStatusAsync<WorldMaterialCreatedDto>(
-            CreationScope(scope, kind), campaignId, access.Subject, requestId, ct);
-        return new WorldMaterialCreationStatusDto(status.RequestId, status.State, status.Result);
-    }
-
     private async Task<WorldMaterialCreatedDto> PublishCreationAsync(
         int campaignId,
         string scope,

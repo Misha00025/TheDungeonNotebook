@@ -38,7 +38,7 @@ def register_character_tools(server: Any) -> None:
 
     @server.tool(
         name="create_character",
-        description="Create a character using request_id only as the operation identity; the returned character has an independent server-generated UUID. importance is optional; when omitted, the campaign service applies its configured default. If the outcome is unknown, call get_character_creation_status with the same campaign_id and request_id; do not retry automatically or use get_character with request_id. Requires characters.create.",
+        description="Create a character using request_id only as the operation identity; the returned character has an independent server-generated UUID. importance is optional; when omitted, the campaign service applies its configured default. If the outcome is unknown, it remains unknown; do not automatically retry, use request_id with get_character, or infer a resource ID. An explicit repeat of the same command with the same request_id and original payload within five minutes is deduplicated. Requires characters.create.",
         structured_output=False,
     )
     async def create_character(
@@ -60,28 +60,7 @@ def register_character_tools(server: Any) -> None:
             request_id=_id(request_id),
             expected="character_created",
             expected_campaign_id=campaign_id,
-            read_tool_name="get_character_creation_status",
-            recovery_instruction=f"Check the operation with get_character_creation_status using campaign_id={campaign_id} and the original request_id={_id(request_id)}. A 404 operation_not_found does not prove that creation did not happen. Do not retry automatically or use get_character with request_id.",
-        )
-
-    @server.tool(
-        name="get_character_creation_status",
-        description="Read the status of a character creation operation using its original request_id. A completed result contains the server-generated character UUID; running and unknown states have no result. A 404 operation_not_found does not prove creation did not happen. Requires characters.create and campaign-administrator access.",
-        structured_output=False,
-    )
-    async def get_character_creation_status(
-        campaign_id: Annotated[CampaignId, Field(description="Positive int32 campaign ID.")],
-        request_id: Annotated[MaterialUUID, Field(description="Original non-zero UUID used for this creation operation.")],
-        ctx: Context = None,
-    ) -> CallToolResult:
-        operation_id = _id(request_id)
-        return await call_gateway(
-            ctx,
-            "GET",
-            f"{_character_path(campaign_id)}/creation/{operation_id}",
-            expected="character_creation_status",
-            expected_request_id=operation_id,
-            expected_campaign_id=campaign_id,
+            recovery_instruction="The creation outcome is unknown. Do not retry automatically or use request_id as a resource ID. If explicitly requested, repeat the same command with the same request_id and original payload within five minutes; the service deduplicates it.",
         )
 
     @server.tool(

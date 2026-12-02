@@ -18,10 +18,6 @@ public sealed class CatalogController(CatalogService<ItemCatalog> catalog) : Con
         return Created($"/api/campaigns/{campaignId}/catalog/items/{result.Entry.Id}", result);
     }
 
-    [HttpGet("creation/{requestId:guid}")]
-    public async Task<ActionResult<CatalogCreationStatusDto>> CreationStatus(int campaignId, Guid requestId, CancellationToken ct) =>
-        Ok(await catalog.GetCreationStatusAsync(ReadSubject(), campaignId, requestId, ct));
-
     [HttpGet("{entryId:guid}")]
     public async Task<ActionResult<CatalogEntryDto>> Get(int campaignId, Guid entryId, CancellationToken ct) => Ok(await catalog.GetAsync(ReadSubject(), campaignId, entryId, ct));
 

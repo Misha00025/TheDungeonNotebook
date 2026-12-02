@@ -23,11 +23,11 @@ The PAT route policy is in [`pat_policy.py`](pat_policy.py). Its allowed operati
 | `characters.update` | Character updates, base values, custom virtual fields/overrides, and character item/skill attributes and item quantity |
 | `characters.delete` | Character, base-value, override, item, and skill deletion |
 | `world.read` | Location, organization, and lore collection/resource/body/secrets reads |
-| `world.create` | Location, organization, and lore creation and creation-status reads |
+| `world.create` | Location, organization, and lore creation |
 | `world.update` | Location, organization, and lore updates, including publishing and secrets replacement |
 | `world.delete` | Location, organization, and lore/secrets deletion |
 | `system.read` | Template, view, formula, and published system-rule reads |
-| `system.create` | View, formula, and system-rule creation and creation-status reads |
+| `system.create` | View, formula, and system-rule creation |
 | `system.update` | Template, view, formula, and system-rule updates |
 | `system.delete` | View, formula, and system-rule deletion |
 | `catalog.read` | Item/skill definitions, definition content, schemas, group summaries/configuration, and group entries |
@@ -49,14 +49,13 @@ Catalog PAT access covers only the exact existing item and skill routes below. E
 | `GET` | `/api/campaigns/{campaignId}/catalog/items/groups/configuration` | `/api/campaigns/{campaignId}/catalog/skills/groups/configuration` | `catalog.read` |
 | `GET` | `/api/campaigns/{campaignId}/catalog/items/groups/{groupId}/entries` | `/api/campaigns/{campaignId}/catalog/skills/groups/{groupId}/entries` | `catalog.read` |
 | `POST` | `/api/campaigns/{campaignId}/catalog/items` | `/api/campaigns/{campaignId}/catalog/skills` | `catalog.create` |
-| `GET` | `/api/campaigns/{campaignId}/catalog/items/creation/{requestId}` | `/api/campaigns/{campaignId}/catalog/skills/creation/{requestId}` | `catalog.create` |
 | `PUT` | `/api/campaigns/{campaignId}/catalog/items/{entryId}` | `/api/campaigns/{campaignId}/catalog/skills/{entryId}` | `catalog.update` |
 | `PUT` | `/api/campaigns/{campaignId}/catalog/items/{entryId}/content` | `/api/campaigns/{campaignId}/catalog/skills/{entryId}/content` | `catalog.update` |
 | `PUT` | `/api/campaigns/{campaignId}/catalog/items/attributes` | `/api/campaigns/{campaignId}/catalog/skills/attributes` | `catalog.update` |
 | `PUT` | `/api/campaigns/{campaignId}/catalog/items/groups` | `/api/campaigns/{campaignId}/catalog/skills/groups` | `catalog.update` |
 | `DELETE` | `/api/campaigns/{campaignId}/catalog/items/{entryId}` | `/api/campaigns/{campaignId}/catalog/skills/{entryId}` | `catalog.delete` |
 
-These are exact route grants, not a prefix-wide catalog permission. Campaign Service continues to enforce campaign access, hidden-definition visibility, creator/admin access, and revisions. Creation-status GETs require current campaign-admin access in Campaign Service and `catalog.create` only in Gateway; they do not grant catalog read access. Schema and group PUTs remain full replacements and require only `catalog.update`. `catalog.*` grants do not authorize `/characters/{characterId}/items/create` or `/skills/create`; inventory assignment remains under the existing character grants. Definition deletion retains the catalog cascade: attached instances and their local content, add receipts, and explicit group references are removed, while other definitions and characters remain. See the Campaign Service [catalog contract](../campaign-service/docs/catalog.md).
+These are exact route grants, not a prefix-wide catalog permission. Campaign Service continues to enforce campaign access, hidden-definition visibility, creator/admin access, and revisions. Schema and group PUTs remain full replacements and require only `catalog.update`. `catalog.*` grants do not authorize `/characters/{characterId}/items/create` or `/skills/create`; inventory assignment remains under the existing character grants. Definition deletion retains the catalog cascade: attached instances and their local content, add receipts, and explicit group references are removed, while other definitions and characters remain. See the Campaign Service [catalog contract](../campaign-service/docs/catalog.md).
 
 PATs can be selected and managed through the Account API exposed by the BFF. This does not imply PAT support in the Web UI.
 
@@ -66,7 +65,6 @@ Campaign Service routes are forwarded one-to-one under `/api/campaigns/...`; the
 
 Character deletion uses `DELETE /api/campaigns/{campaignId}/characters/{characterId}?expectedRevision={revision}` on the existing character route. Gateway forwards the verified subject and revision unchanged; the service enforces admin-only access.
 
-Character creation-status `GET /api/campaigns/{campaignId}/characters/creation/{requestId}` is PAT-authorized by `characters.create` only. Campaign Service checks current campaign-admin access and does not grant character read/content access through this status route.
 
 Character Markdown content uses explicit `GET`, `PUT`, and `DELETE` methods on `/api/campaigns/{campaignId}/characters/{characterId}/content`, authorized for PATs by the existing `characters.read`, `characters.update`, and `characters.delete` grants respectively. Gateway forwards the verified subject, query, and body unchanged. This Markdown page is distinct from the short character `description`; content mutations use the same `contentRevision` as the rest of the character sheet. Campaign Service continues to enforce campaign and character access.
 
@@ -78,16 +76,16 @@ Separate item and skill routes use `/api/campaigns/{campaignId}/catalog/items` a
 
 Character items and skills use separate explicit routes under `/api/campaigns/{campaignId}/characters/{characterId}/items` and `/skills`; see the campaign-service [character catalog contract](../campaign-service/docs/character-catalog.md). These routes forward the verified `X-Subject` one-to-one and do not add policy hooks or parameter injection.
 
-World materials are proxied one-to-one under `/api/campaigns/{campaignId}/world/{kind}`, including metadata, `/body`, explicit `/{id}/secrets` routes (`GET`, `PUT`, `DELETE`), and `GET /creation/{requestId}`. Creation-status GET requires `world.create` only; Campaign Service checks current campaign-admin access. Routes use the existing campaign upstream/response hooks and verified `X-Subject`; query parameters and bodies are not rewritten, so list `search` and secret `expectedVersion` pass through unchanged. The former exact `tag` filter is not part of the service contract. The supported kinds and service behavior are documented in the campaign-service [world content contract](../campaign-service/docs/world-content.md).
+World materials are proxied one-to-one under `/api/campaigns/{campaignId}/world/{kind}`, including metadata, `/body`, and explicit `/{id}/secrets` routes (`GET`, `PUT`, `DELETE`). Routes use the existing campaign upstream/response hooks and verified `X-Subject`; query parameters and bodies are not rewritten, so list `search` and secret `expectedVersion` pass through unchanged. The former exact `tag` filter is not part of the service contract. The supported kinds and service behavior are documented in the campaign-service [world content contract](../campaign-service/docs/world-content.md).
 
-System rules are proxied one-to-one under `/api/campaigns/{campaignId}/system/materials/rules`, including collection, metadata, `/body`, `/secrets`, and `GET /creation/{requestId}` routes. Creation-status GET requires `system.create` only; Campaign Service checks current campaign-admin access. They use the same campaign hooks and verified `X-Subject`; query parameters and bodies pass through unchanged. The literal `rules` route is separately authorized and is not covered by the world kind policy.
+System rules are proxied one-to-one under `/api/campaigns/{campaignId}/system/materials/rules`, including collection, metadata, `/body`, and `/secrets` routes. They use the same campaign hooks and verified `X-Subject`; query parameters and bodies pass through unchanged. The literal `rules` route is separately authorized and is not covered by the world kind policy.
 
 Item and skill groups use separate route families under `/api/campaigns/{campaignId}/catalog/items/groups` and `/catalog/skills/groups`. Campaign administrators manage groups through full-configuration PUT with `expectedRevision`; omitting a group and its descendants removes them while preserving catalog definitions and instances. See the campaign-service [catalog groups contract](../campaign-service/docs/catalog-groups.md).
 
 Virtual-field requests use ordinary `bindings` only; separate parent-field properties are not part of the service contract. Existing template/custom virtual-field and override routes pass bodies through without rewrites.
 
-View definitions are proxied under `/api/campaigns/{campaignId}/system/views`, including metadata, content, and sources. Deletion is available at `DELETE /api/campaigns/{campaignId}/system/views/{viewId}?expectedRevision={revision}`. The verified subject and revision query are forwarded unchanged; the service enforces administrator access and can reject Views still selected by presentation defaults. View creation status `GET /api/campaigns/{campaignId}/system/views/creation/{requestId}` is an exact subject-scoped proxy and requires PAT grant `system.create` only; Campaign Service checks current campaign-admin access. `/presentation` and `/presentation/resolve` remain unchanged.
+View definitions are proxied under `/api/campaigns/{campaignId}/system/views`, including metadata, content, and sources. Deletion is available at `DELETE /api/campaigns/{campaignId}/system/views/{viewId}?expectedRevision={revision}`. The verified subject and revision query are forwarded unchanged; the service enforces administrator access and can reject Views still selected by presentation defaults. `/presentation` and `/presentation/resolve` remain unchanged.
 
-Formula definitions are proxied under `/api/campaigns/{campaignId}/system/formulas`, including metadata and content routes. Formula deletion uses `DELETE /api/campaigns/{campaignId}/system/formulas/{formulaId}?expectedRevision={revision}`. Gateway forwards the verified subject and query unchanged; the service requires admin access and rejects deletion while virtual-field references remain. Formula creation-status `GET /api/campaigns/{campaignId}/system/formulas/creation/{requestId}` requires PAT grant `system.create` only; the Campaign Service checks current campaign-admin access.
+Formula definitions are proxied under `/api/campaigns/{campaignId}/system/formulas`, including metadata and content routes. Formula deletion uses `DELETE /api/campaigns/{campaignId}/system/formulas/{formulaId}?expectedRevision={revision}`. Gateway forwards the verified subject and query unchanged; the service requires admin access and rejects deletion while virtual-field references remain.
 
 **Внимание:** root-команда `make test` очищает тестовые данные баз данных перед запуском интеграционных тестов.

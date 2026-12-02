@@ -81,16 +81,7 @@ Parameters and format are opaque to this service: it preserves JSON values and s
 - **Access:** campaign administrator.
 - **201:** original create DTO `{id, key, campaignId, name, metadataRevision, contentRevision}` and `Location` pointing to `GET /system/views/{id}`. `id` is a server-generated GUID independent of `requestId`; `key` is `id` in `N` format. A retry of the same accepted command returns the same DTO and `Location`.
 - **Idempotency:** an atomic Redis operation is scoped to campaign, verified administrator subject, `views.create`, and `requestId`. The fingerprint covers the accepted `name` and full `roots` tree. Object properties (including opaque `params`) are serialized in deterministic ordinal order; array order and JSON value types are preserved. Numeric JSON values are written from their original `JsonElement` representation to avoid precision loss. The request body/tree is not stored in Redis; only operation metadata and the original metadata/revision create DTO are retained, not View content.
-- **Errors:** `400` invalid body/tree/source or unknown node kind; source must be an active field of this campaign's canonical template; `403` absent/invalid subject or access denied; `404` campaign not found; `409 request_id_conflict` when the request ID is reused with a different accepted body, or `409 operation_in_progress` while the matching operation is running; `503 operation_outcome_unknown` when publication cannot be confirmed, or `503 dependency_unavailable` when Redis is unavailable. An unknown publication outcome includes the server `resourceId` separately from `requestId`; prepared content is not deleted and the service does not automatically retry publication.
-
-### `GET /system/views/creation/{requestId}`
-
-- **Headers:** required `X-Subject`.
-- **Path:** required integer `campaignId` and non-empty GUID `requestId`.
-- **Query/body:** none.
-- **Access:** current campaign administrator.
-- **200:** `{requestId, state, result}`. `state` is `running`, `completed`, or `unknown`; `result` is `null` unless completed, when it is the original View create DTO (metadata and revisions only, no tree/content).
-- **Errors:** `403` absent/invalid subject or current access denied; `404 operation_not_found` when the Redis operation is absent or expired. A missing status is not proof that no View was published. The operation record uses the configured Campaign Operations Redis retention (default five minutes). PAT access requires `system.create` only.
+- **Errors:** `400` invalid body/tree/source or unknown node kind; source must be an active field of this campaign's canonical template; `403` absent/invalid subject or access denied; `404` campaign not found; `409 already_published` when the request ID is reused with a different accepted body, or `409 content_already_prepared` while the matching operation is running; `503 publication_outcome_unknown` when publication cannot be confirmed, or `503 dependency_unavailable` when Redis is unavailable. An unknown publication outcome includes `requestId` separately from a known server `resourceId`; prepared content is not deleted and the service does not automatically retry publication.
 
 ### `GET /system/views/{id}`
 

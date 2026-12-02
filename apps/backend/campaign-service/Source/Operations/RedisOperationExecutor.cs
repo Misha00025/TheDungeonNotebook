@@ -79,14 +79,12 @@ public sealed class RedisOperationExecutor(
                 throw OperationUnknown(requestId, resourceId);
             return result;
         }
-        catch (DomainException exception) when (exception.Code is "publication_outcome_unknown" or "operation_outcome_unknown")
+        catch (DomainException exception) when (exception.Code == "publication_outcome_unknown")
         {
             await MarkUnknownBestEffortAsync<TResult>(database, key, owner, fingerprint, running.CreatedAt);
-            if (exception.Code == "publication_outcome_unknown")
-                throw OperationUnknown(requestId, exception.ResourceId ?? resourceId);
-            throw;
+            throw OperationUnknown(requestId, exception.ResourceId ?? resourceId);
         }
-        catch (Exception exception) when (writeStarted && exception is not DomainException { Code: "operation_outcome_unknown" })
+        catch (Exception exception) when (writeStarted && exception is not DomainException { Code: "publication_outcome_unknown" })
         {
             await MarkUnknownBestEffortAsync<TResult>(database, key, owner, fingerprint, running.CreatedAt);
             throw OperationUnknown(requestId, resourceId);
@@ -103,30 +101,6 @@ public sealed class RedisOperationExecutor(
             leaseCancellation.Cancel();
             try { await renewal; } catch (OperationCanceledException) { }
         }
-    }
-
-    public async Task<RedisOperationStatus<TResult>> GetStatusAsync<TResult>(
-        string scope,
-        int campaignId,
-        Subject subject,
-        Guid requestId,
-        CancellationToken cancellationToken)
-        where TResult : class
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        var key = BuildKey(scope, campaignId, subject, requestId);
-        OperationRecord<TResult>? record;
-        try
-        {
-            record = await ReadCurrentRecordAsync<TResult>(redis.Value.GetDatabase(), key);
-        }
-        catch (RedisException)
-        {
-            throw RedisUnavailable();
-        }
-        if (record is null)
-            throw new DomainException(404, "operation_not_found", "The creation operation was not found.", resourceId: null, requestId: requestId);
-        return new RedisOperationStatus<TResult>(requestId, record.State, record.Result);
     }
 
     private async Task RenewLeaseAsync(IDatabase database, RedisKey key, string owner, CancellationToken cancellationToken, Action lost)
@@ -190,11 +164,11 @@ public sealed class RedisOperationExecutor(
         if (record is null)
             throw RedisUnavailable();
         if (!string.Equals(record.Fingerprint, fingerprint, StringComparison.Ordinal))
-            throw new DomainException(409, "request_id_conflict", "The requestId was already used with a different command.", resourceId: null, requestId: requestId);
+            throw new DomainException(409, "already_published", "The creation request is already in use.", resourceId: null, requestId: requestId);
         return record.State switch
         {
             "completed" when record.Result is not null => record.Result,
-            "running" => throw new DomainException(409, "operation_in_progress", "The creation operation is still in progress.", resourceId: null, requestId: requestId),
+            "running" => throw new DomainException(409, "content_already_prepared", "The creation operation is still in progress.", resourceId: null, requestId: requestId),
             _ => throw OperationUnknown(requestId)
         };
     }
@@ -207,7 +181,7 @@ public sealed class RedisOperationExecutor(
 
     private static DomainException RedisUnavailable() => new(503, "dependency_unavailable", "The operation store is temporarily unavailable.");
     private static DomainException OperationUnknown(Guid requestId, object? resourceId = null) =>
-        new(503, "operation_outcome_unknown", "The creation operation outcome could not be confirmed.", resourceId, requestId);
+        new(503, "publication_outcome_unknown", "The creation operation outcome could not be confirmed.", resourceId, requestId);
 
     private sealed record OperationRecord<TResult>(string State, string Fingerprint, string? Owner, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, TResult? Result)
         where TResult : class
@@ -231,6 +205,3 @@ public sealed class RedisOperationExecutor(
         }
     }
 }
-
-public sealed record RedisOperationStatus<TResult>(Guid RequestId, string State, TResult? Result)
-    where TResult : class;

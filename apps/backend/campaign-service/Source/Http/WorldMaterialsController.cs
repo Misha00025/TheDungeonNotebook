@@ -18,10 +18,6 @@ public sealed class WorldMaterialsController(WorldMaterialService materials) : C
         return Created($"/api/campaigns/{campaignId}/world/{kind}/{result.Material.Id}", result);
     }
 
-    [HttpGet("creation/{requestId:guid}")]
-    public async Task<ActionResult<WorldMaterialCreationStatusDto>> CreationStatus(int campaignId, string kind, Guid requestId, CancellationToken ct) =>
-        Ok(await materials.GetCreationStatusAsync(ReadSubject(), campaignId, "world", kind, requestId, ct));
-
     [HttpGet("{id:guid}")]
     public async Task<ActionResult<WorldMaterialDto>> Get(int campaignId, string kind, Guid id, CancellationToken ct) => Ok(await materials.GetAsync(ReadSubject(), campaignId, kind, id, ct));
 

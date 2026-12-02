@@ -198,17 +198,6 @@ routes:
     auth: required
     methods: [PUT, DELETE]
 
-  - path: /api/campaigns/{campaignId}/characters/creation/{requestId}
-    proxy:
-      service: campaign
-      path: /api/campaigns/{campaignId}/characters/creation/{requestId}
-      headers:
-        X-Subject: "{state.x_subject}"
-    pre_request_handler: campaign_upstream
-    response_handler: campaign_response
-    auth: required
-    methods: [GET]
-
   - path: /api/campaigns/{campaignId}/characters/{characterId}/permissions
     proxy:
       service: campaign
@@ -352,17 +341,6 @@ routes:
     auth: required
     methods: [GET, POST]
 
-  - path: /api/campaigns/{campaignId}/catalog/items/creation/{requestId}
-    proxy:
-      service: campaign
-      path: /api/campaigns/{campaignId}/catalog/items/creation/{requestId}
-      headers:
-        X-Subject: "{state.x_subject}"
-    pre_request_handler: campaign_upstream
-    response_handler: campaign_response
-    auth: required
-    methods: [GET]
-
   - path: /api/campaigns/{campaignId}/system/materials/rules/{id}/body
     proxy:
       service: campaign
@@ -407,17 +385,6 @@ routes:
     auth: required
     methods: [GET, POST]
 
-  - path: /api/campaigns/{campaignId}/system/materials/rules/creation/{requestId}
-    proxy:
-      service: campaign
-      path: /api/campaigns/{campaignId}/system/materials/rules/creation/{requestId}
-      headers:
-        X-Subject: "{state.x_subject}"
-    pre_request_handler: campaign_upstream
-    response_handler: campaign_response
-    auth: required
-    methods: [GET]
-
   - path: /api/campaigns/{campaignId}/world/{kind}/{id}/body
     proxy:
       service: campaign
@@ -461,17 +428,6 @@ routes:
     response_handler: campaign_response
     auth: required
     methods: [GET, POST]
-
-  - path: /api/campaigns/{campaignId}/world/{kind}/creation/{requestId}
-    proxy:
-      service: campaign
-      path: /api/campaigns/{campaignId}/world/{kind}/creation/{requestId}
-      headers:
-        X-Subject: "{state.x_subject}"
-    pre_request_handler: campaign_upstream
-    response_handler: campaign_response
-    auth: required
-    methods: [GET]
 
   - path: /api/campaigns/{campaignId}/catalog/items/{entryId}
     proxy:
@@ -549,17 +505,6 @@ routes:
     response_handler: campaign_response
     auth: required
     methods: [GET, POST]
-
-  - path: /api/campaigns/{campaignId}/catalog/skills/creation/{requestId}
-    proxy:
-      service: campaign
-      path: /api/campaigns/{campaignId}/catalog/skills/creation/{requestId}
-      headers:
-        X-Subject: "{state.x_subject}"
-    pre_request_handler: campaign_upstream
-    response_handler: campaign_response
-    auth: required
-    methods: [GET]
 
   - path: /api/campaigns/{campaignId}/catalog/skills/{entryId}
     proxy:
@@ -759,17 +704,6 @@ routes:
     auth: required
     methods: [GET, PUT]
 
-  - path: /api/campaigns/{campaignId}/system/formulas/creation/{requestId}
-    proxy:
-      service: campaign
-      path: /api/campaigns/{campaignId}/system/formulas/creation/{requestId}
-      headers:
-        X-Subject: "{state.x_subject}"
-    pre_request_handler: campaign_upstream
-    response_handler: campaign_response
-    auth: required
-    methods: [GET]
-
   - path: /api/campaigns/{campaignId}/system/formulas/{formulaId}
     proxy:
       service: campaign
@@ -796,17 +730,6 @@ routes:
     proxy:
       service: campaign
       path: /api/campaigns/{campaignId}/system/views/{viewId}/sources
-      headers:
-        X-Subject: "{state.x_subject}"
-    pre_request_handler: campaign_upstream
-    response_handler: campaign_response
-    auth: required
-    methods: [GET]
-
-  - path: /api/campaigns/{campaignId}/system/views/creation/{requestId}
-    proxy:
-      service: campaign
-      path: /api/campaigns/{campaignId}/system/views/creation/{requestId}
       headers:
         X-Subject: "{state.x_subject}"
     pre_request_handler: campaign_upstream

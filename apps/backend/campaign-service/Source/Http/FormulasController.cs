@@ -19,10 +19,6 @@ public sealed class FormulasController(FormulaService formulas) : ControllerBase
         return Created($"/api/campaigns/{campaignId}/system/formulas/{result.Id}", result);
     }
 
-    [HttpGet("creation/{requestId:guid}")]
-    public async Task<ActionResult<FormulaCreationStatusDto>> CreationStatus(int campaignId, Guid requestId, CancellationToken cancellationToken) =>
-        Ok(await formulas.GetCreationStatusAsync(ReadSubject(), campaignId, requestId, cancellationToken));
-
     [HttpGet("{formulaId:guid}")]
     public async Task<ActionResult<FormulaMetadataDto>> Get(int campaignId, Guid formulaId, CancellationToken cancellationToken) =>
         Ok(await formulas.GetAsync(ReadSubject(), campaignId, formulaId, cancellationToken));

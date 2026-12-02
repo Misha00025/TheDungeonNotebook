@@ -57,14 +57,6 @@ public sealed class FormulaService(
             cancellationToken);
     }
 
-    public async Task<FormulaCreationStatusDto> GetCreationStatusAsync(Subject? subject, int campaignId, Guid requestId, CancellationToken cancellationToken)
-    {
-        var acceptedSubject = await sheets.RequireAdminSubjectAsync(subject, campaignId, cancellationToken);
-        var operationExecutor = operations ?? throw new InvalidOperationException("The Redis operation executor is required for formula creation status.");
-        var status = await operationExecutor.GetStatusAsync<FormulaCreateDto>(OperationScope, campaignId, acceptedSubject, requestId, cancellationToken);
-        return new FormulaCreationStatusDto(status.RequestId, status.State, status.Result);
-    }
-
     private async Task<FormulaCreateDto> PublishCreationAsync(
         int campaignId,
         FormulaCreationCommand command,

@@ -30,7 +30,6 @@ async def call_gateway(
     request_id: str | None = None,
     resource_id: str | None = None,
     expected: str | None = None,
-    expected_request_id: str | None = None,
     expected_campaign_id: int | None = None,
     recovery_instruction: str | None = None,
     read_tool_name: str | None = None,
@@ -90,17 +89,6 @@ async def call_gateway(
             or expected == "null" and data is None
             or expected == "character_created"
             and _is_character_metadata(data, expected_campaign_id)
-            or expected == "character_creation_status"
-            and isinstance(data, dict)
-            and data.get("requestId") == expected_request_id
-            and "result" in data
-            and data.get("state") in ("running", "completed", "unknown")
-            and (
-                data.get("state") == "completed"
-                and _is_character_metadata(data.get("result"), expected_campaign_id)
-                or data.get("state") in ("running", "unknown")
-                and data.get("result") is None
-            )
             or expected == "sheet"
             and isinstance(data, dict)
             and isinstance(data.get("contentRevision"), str)
