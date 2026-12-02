@@ -3,6 +3,7 @@ import { matchRoutes, Outlet, Route, useLocation } from 'react-router-dom';
 import type { ComponentType, PropsWithChildren, ReactElement, ReactNode } from 'react';
 import type { RouteObject } from 'react-router-dom';
 import { TabBar } from '@tdn/shared';
+import styles from './TabbedScreen.module.css';
 
 export type CampaignTabItem = {
   id: string;
@@ -16,6 +17,7 @@ export type CampaignTabGroup = {
   ariaLabel: string;
   tabs: CampaignTabItem[];
   wrapperClassName?: string;
+  showLabel?: boolean;
 };
 
 export type CampaignRoute = {
@@ -116,6 +118,12 @@ export const CampaignTabbedScreen: React.FC<{
   const tabBars = groups.map((group, index) => {
     const activeGroupTab = activeGroupTabs[index];
     const bar = <TabBar key={group.ariaLabel} aria-label={group.ariaLabel} basePath={basePath} tabs={group.tabs} activeTabId={activeGroupTab?.id ?? null} />;
+    if (group.showLabel && group.tabs.length > 0) {
+      return <div key={`group:${group.ariaLabel}`} className={[styles.tabGroup, group.wrapperClassName].filter(Boolean).join(' ')}>
+        <div className={styles.tabGroupLabel}>{group.ariaLabel}</div>
+        {bar}
+      </div>;
+    }
     return group.wrapperClassName
       ? <div key={`wrapper:${group.ariaLabel}`} className={group.wrapperClassName}>{bar}</div>
       : bar;

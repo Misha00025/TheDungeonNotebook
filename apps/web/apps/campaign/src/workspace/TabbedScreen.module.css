@@ -1,0 +1,12 @@
+.tabGroup {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.tabGroupLabel {
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  font-weight: normal;
+}

@@ -300,8 +300,8 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
     { id: 'skills', label: 'Навыки', path: 'skills' },
   ];
   const characterTabGroups: CampaignTabGroup[] = [
-    { ariaLabel: 'Страницы персонажа', tabs: pageTabs },
-    ...(mode === 'gm' ? [{ ariaLabel: 'Инструменты мастера', tabs: toolTabs, wrapperClassName: characterStyles.toolTabs }] : []),
+    { ariaLabel: 'Страницы персонажа', tabs: pageTabs, showLabel: mode === 'gm' },
+    ...(mode === 'gm' ? [{ ariaLabel: 'Инструменты мастера', tabs: toolTabs, wrapperClassName: characterStyles.toolTabs, showLabel: true }] : []),
   ];
   const routeDirty = contentDirty || characterPageDirty || metadataDirty;
   const canManageViews = Boolean(campaignWorkspace?.permissions.canWrite && !campaignWorkspace.permissionsLoading);
