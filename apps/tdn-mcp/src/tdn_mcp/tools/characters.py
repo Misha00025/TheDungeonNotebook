@@ -38,12 +38,12 @@ def register_character_tools(server: Any) -> None:
 
     @server.tool(
         name="create_character",
-        description="Create a character with explicit request_id as its resource UUID. importance is optional; when omitted, the campaign service applies its configured default. Requires characters.create.",
+        description="Create a character using request_id only as the operation identity; the returned character has an independent server-generated UUID. importance is optional; when omitted, the campaign service applies its configured default. If the outcome is unknown, call get_character_creation_status with the same campaign_id and request_id; do not retry automatically or use get_character with request_id. Requires characters.create.",
         structured_output=False,
     )
     async def create_character(
         campaign_id: Annotated[CampaignId, Field(description="Positive int32 campaign ID.")],
-        request_id: Annotated[MaterialUUID, Field(description="Explicit non-zero UUID used as requestId and character ID.")],
+        request_id: Annotated[MaterialUUID, Field(description="Explicit non-zero UUID used only as the creation operation requestId.")],
         name: Annotated[str, Field(description="Non-whitespace character name.")],
         importance: Annotated[Importance | None, Field(description="Optional importance: Background, Secondary, or Key. Omit to use the service default.")] = None,
         ctx: Context = None,
@@ -51,16 +51,37 @@ def register_character_tools(server: Any) -> None:
         body: dict[str, Any] = {"requestId": _id(request_id), "name": name}
         if importance is not None:
             body["importance"] = importance
-        resource_id = _id(request_id)
         return await call_gateway(
             ctx,
             "POST",
             _character_path(campaign_id),
             body=body,
             write=True,
-            request_id=resource_id,
-            resource_id=resource_id,
+            request_id=_id(request_id),
             expected="character_created",
+            expected_campaign_id=campaign_id,
+            read_tool_name="get_character_creation_status",
+            recovery_instruction=f"Check the operation with get_character_creation_status using campaign_id={campaign_id} and the original request_id={_id(request_id)}. A 404 operation_not_found does not prove that creation did not happen. Do not retry automatically or use get_character with request_id.",
+        )
+
+    @server.tool(
+        name="get_character_creation_status",
+        description="Read the status of a character creation operation using its original request_id. A completed result contains the server-generated character UUID; running and unknown states have no result. A 404 operation_not_found does not prove creation did not happen. Requires characters.create and campaign-administrator access.",
+        structured_output=False,
+    )
+    async def get_character_creation_status(
+        campaign_id: Annotated[CampaignId, Field(description="Positive int32 campaign ID.")],
+        request_id: Annotated[MaterialUUID, Field(description="Original non-zero UUID used for this creation operation.")],
+        ctx: Context = None,
+    ) -> CallToolResult:
+        operation_id = _id(request_id)
+        return await call_gateway(
+            ctx,
+            "GET",
+            f"{_character_path(campaign_id)}/creation/{operation_id}",
+            expected="character_creation_status",
+            expected_request_id=operation_id,
+            expected_campaign_id=campaign_id,
         )
 
     @server.tool(

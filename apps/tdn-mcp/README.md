@@ -2,7 +2,7 @@
 
 This standalone local container exposes campaign discovery, world-material, character inventory, standalone catalog-definition, system-definition, and rule tools through the official MCP Streamable HTTP transport. It is a single-user local service; it has no database, local content cache, current-campaign state, resources, prompts, batch jobs, or approval workflow. Tool availability is static. The Gateway enforces the configured PAT's grants on every API request.
 
-The current service registers 89 tools across discovery, world materials, characters/sheets, character inventory, standalone item/skill catalogs, campaign system definitions, views, formulas, and rules.
+The current service registers 90 tools across discovery, world materials, characters/sheets, character inventory, standalone item/skill catalogs, campaign system definitions, views, formulas, and rules.
 
 The first iteration contains nine discovery/world-material tools:
 
@@ -35,6 +35,7 @@ The second iteration adds 19 character tools. Every operation requires an explic
 |---|---|---|
 | `list_characters` | `GET /api/campaigns/{campaignId}/characters` | `characters.read` |
 | `create_character` | `POST /api/campaigns/{campaignId}/characters` | `characters.create` |
+| `get_character_creation_status` | `GET /api/campaigns/{campaignId}/characters/creation/{requestId}` | `characters.create` |
 | `get_character` | `GET /api/campaigns/{campaignId}/characters/{characterId}` | `characters.read` |
 | `replace_character_metadata` | `PUT /api/campaigns/{campaignId}/characters/{characterId}` | `characters.update` |
 | `patch_character_metadata` | Read metadata, compare revision, then `PUT` | `characters.read` and `characters.update` |
@@ -53,7 +54,9 @@ The second iteration adds 19 character tools. Every operation requires an explic
 | `set_character_virtual_override` | `PUT /api/campaigns/{campaignId}/characters/{characterId}/virtual-overrides/{virtualFieldId}` | `characters.update` |
 | `reset_character_virtual_override` | `DELETE /api/campaigns/{campaignId}/characters/{characterId}/virtual-overrides/{virtualFieldId}?expectedRevision=` | `characters.delete` |
 
-Character creation requires a non-zero `request_id`, which becomes the character UUID. `importance` is optional; omit it to use the campaign service's configured default. Available values are `Background`, `Secondary`, and `Key`. The service creates an empty character sheet and does not copy template defaults into stored values.
+Character creation requires a non-zero `request_id`, used only as the operation identity; the character receives an independent server-generated UUID returned in the metadata DTO. `importance` is optional; omit it to use the campaign service's configured default. Available values are `Background`, `Secondary`, and `Key`. The service creates an empty character sheet and does not copy template defaults into stored values.
+
+If character creation reports `outcome: "unknown"` (including `503 operation_outcome_unknown`), call `get_character_creation_status` with the same `campaign_id` and `request_id`. It requires `characters.create`; Campaign Service additionally requires current campaign-admin access. `running` and `unknown` return `result: null`; `completed` returns the server's character metadata. The operation record has a server-configured retention window (default five minutes). A `404 operation_not_found` can mean the operation record is absent or expired and does not prove that no character was created. Do not retry creation automatically, use a new request ID, or pass `request_id` to `get_character`; only use a returned character DTO's `id` as the character UUID. Conflicting reuse returns `409 request_id_conflict`; an in-progress duplicate returns `409 operation_in_progress`.
 
 To create and populate a character, first use `create_character`, then `get_character_sheet` to read active field IDs, effective values, and the character `contentRevision`. Use `set_character_base_value` with a field ID from that sheet and its `contentRevision` as `expected_revision`; read the effective result with `get_character_sheet` or calculated virtual results with `get_computed_character_sheet`. Campaign template content, template virtual fields, and formulas can be managed with the definition tools below; these use campaign-level revisions, not the character's sheet revision.
 
@@ -248,7 +251,7 @@ The listener binds to `0.0.0.0` in the container, while Compose publishes it onl
 
 Tool results provide `structuredContent` and an equivalent JSON text block. Gateway errors retain their HTTP status and safe application code/message. Gateway access errors such as invalid credentials, insufficient scope, hidden/not-found resources, conflicts, and service-unavailable responses are errors, never successful data.
 
-There are no automatic retries. If a write reports `outcome: "unknown"`, do not immediately repeat it. For a known material UUID, use `get_world_material` if the PAT has read permission; secrets writes must be checked with `get_world_material_secrets`. For system rules, check metadata/create with `get_system_rule`, body writes with `get_system_rule_body`, and secrets writes with `get_system_rule_secrets`. For an item/skill add, use its matching receipt lookup with the original `request_id`; for template, view, or formula content writes, use the matching content read tool. Metadata writes can be checked with `get_template_metadata`, `get_view`, or `get_formula`. A `404` does not prove that the original write is safe to repeat. Create uses `request_id` as its resource identity. For a connection failure before a response, the result does not claim that a write did or did not happen.
+There are no automatic retries. If a write reports `outcome: "unknown"`, do not immediately repeat it. For a known material UUID, use `get_world_material` if the PAT has read permission; secrets writes must be checked with `get_world_material_secrets`. For character creation, use `get_character_creation_status` with the original `request_id`; a `404 operation_not_found` does not establish that creation did not happen. For system rules, check metadata/create with `get_system_rule`, body writes with `get_system_rule_body`, and secrets writes with `get_system_rule_secrets`. For an item/skill add, use its matching receipt lookup with the original `request_id`; for template, view, or formula content writes, use the matching content read tool. Metadata writes can be checked with `get_template_metadata`, `get_view`, or `get_formula`. A `404` does not prove that the original write is safe to repeat. Character creation uses `request_id` as operation identity and gets its resource UUID from the server; other create operations retain their existing resource-identity behavior. For a connection failure before a response, the result does not claim that a write did or did not happen.
 
 ## Local Python environment
 

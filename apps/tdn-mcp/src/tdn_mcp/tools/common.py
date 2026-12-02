@@ -1,5 +1,6 @@
 from collections.abc import Mapping
 from typing import Any
+from uuid import UUID
 
 from mcp.server.mcpserver.context import Context
 from mcp_types import CallToolResult
@@ -29,6 +30,8 @@ async def call_gateway(
     request_id: str | None = None,
     resource_id: str | None = None,
     expected: str | None = None,
+    expected_request_id: str | None = None,
+    expected_campaign_id: int | None = None,
     recovery_instruction: str | None = None,
     read_tool_name: str | None = None,
 ) -> CallToolResult:
@@ -86,9 +89,18 @@ async def call_gateway(
             )
             or expected == "null" and data is None
             or expected == "character_created"
+            and _is_character_metadata(data, expected_campaign_id)
+            or expected == "character_creation_status"
             and isinstance(data, dict)
-            and isinstance(data.get("id"), str)
-            and isinstance(data.get("metadataRevision"), str)
+            and data.get("requestId") == expected_request_id
+            and "result" in data
+            and data.get("state") in ("running", "completed", "unknown")
+            and (
+                data.get("state") == "completed"
+                and _is_character_metadata(data.get("result"), expected_campaign_id)
+                or data.get("state") in ("running", "unknown")
+                and data.get("result") is None
+            )
             or expected == "sheet"
             and isinstance(data, dict)
             and isinstance(data.get("contentRevision"), str)
@@ -260,7 +272,7 @@ def _is_catalog_definition(data: Any) -> bool:
     return (
         isinstance(data, dict)
         and isinstance(data.get("id"), str)
-        and isinstance(data.get("campaignId"), int)
+        and type(data.get("campaignId")) is int
         and isinstance(data.get("name"), str)
         and ("creatorUserId" in data)
         and isinstance(data.get("isHidden"), bool)
@@ -394,6 +406,27 @@ def _is_revision(value: Any) -> bool:
     except (TypeError, ValueError):
         return False
     return True
+
+
+def _is_character_metadata(data: Any, campaign_id: int | None) -> bool:
+    return (
+        isinstance(data, dict)
+        and isinstance(data.get("id"), str)
+        and _is_nonzero_uuid(data["id"])
+        and type(data.get("campaignId")) is int
+        and (campaign_id is None or data["campaignId"] == campaign_id)
+        and isinstance(data.get("name"), str)
+        and data.get("importance") in ("Background", "Secondary", "Key")
+        and isinstance(data.get("metadataRevision"), str)
+        and _is_revision(data["metadataRevision"])
+    )
+
+
+def _is_nonzero_uuid(value: str) -> bool:
+    try:
+        return UUID(value).int != 0
+    except (ValueError, AttributeError):
+        return False
 
 
 def _is_content_revision(value: Any) -> bool:
