@@ -1,3 +1,8 @@
+.characters {
+  min-width: 0;
+  width: 100%;
+}
+
 .entryWrapper {
   display: flex;
   flex-direction: column;

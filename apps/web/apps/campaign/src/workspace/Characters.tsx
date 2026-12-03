@@ -157,7 +157,7 @@ const Characters: React.FC<{ compact?: boolean; worldTab?: boolean }> = ({ compa
   const headingId = React.useId();
   if (resource.loading && !resource.data) return <StatePanel kind="loading">Загрузка персонажей…</StatePanel>;
   if (resource.error && !resource.data) return <ApiError error={resource.error} onRetry={resource.reload} />;
-  return <section aria-label={!compact ? (mode === 'gm' ? 'Персонажи кампании' : 'Мои персонажи') : undefined} aria-busy={resource.loading || !settled || (!compact && (presentationResource.loading || Boolean(hasCardAssignment && cardPresentationResource.loading))) || undefined}><List layout="vertical" stretch>
+  return <section className={styles.characters} aria-label={!compact ? (mode === 'gm' ? 'Персонажи кампании' : 'Мои персонажи') : undefined} aria-busy={resource.loading || !settled || (!compact && (presentationResource.loading || Boolean(hasCardAssignment && cardPresentationResource.loading))) || undefined}><List layout="vertical" stretch>
     {!compact && <>
       <CampaignSearchToolbar
         search={{ searchTerm: search, onSearchChange: setSearch, placeholder: 'Поиск…', 'aria-label': 'Поиск персонажей' }}
