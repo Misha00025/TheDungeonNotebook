@@ -4,10 +4,11 @@ import { useDirtyDraft, useWorkspace } from './Workspace';
 import { useCampaignWorkspace } from './Shell';
 import { useResource } from './hooks';
 import { CampaignApiError } from './api';
-import type { MaterialKind, WorldMaterial, WorldMaterialBody, WorldMaterialCreateRequest, WorldMaterialCreateResult } from './types';
+import type { MaterialKind, Revision, WorldMaterial, WorldMaterialBody, WorldMaterialCreateRequest, WorldMaterialCreateResult } from './types';
 import { materialLabels } from './materialLabels';
 import { WorldErrorPanel } from './WorldErrorPanel';
 import WorldMaterialSecrets from './WorldMaterialSecrets';
+import ConfirmationDialog from './ConfirmationDialog';
 import styles from './World.module.css';
 
 export { WorldErrorPanel };
@@ -364,6 +365,8 @@ export const WorldMaterialDetail: React.FC<{
   const [metadataSaving, setMetadataSaving] = useState(false);
   const [bodySaving, setBodySaving] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<{ id: string; title: string; metadataRevision: Revision }>();
+  const pendingDeleteScopeRef = useRef(`${scope}:${materialId}`);
   const [deleteBlocked, setDeleteBlocked] = useState(false);
   const [deleteFailure, setDeleteFailure] = useState<unknown>();
   const [deleteCheckFailure, setDeleteCheckFailure] = useState<unknown>();
@@ -401,6 +404,10 @@ export const WorldMaterialDetail: React.FC<{
   useEffect(() => {
     if (!permissionsLoading && canWrite) setForbidden(false);
   }, [canWrite, permissionsLoading]);
+  useEffect(() => {
+    pendingDeleteScopeRef.current = `${scope}:${materialId}`;
+    setPendingDelete(undefined);
+  }, [scope, materialId]);
   useEffect(() => {
     if (metadata.error instanceof CampaignApiError && metadata.error.status === 403) {
       setForbidden(true);
@@ -569,9 +576,24 @@ export const WorldMaterialDetail: React.FC<{
     setBodyCheckFailure(undefined);
   };
 
-  const deleteMaterial = async () => {
+  const openDeleteConfirmation = () => {
     if (!writeAllowed || !item || deleteBlocked || deleteBusyRef.current || metadataBusyRef.current || bodyBusyRef.current) return;
-    if (!window.confirm(`Удалить ${materialLabels[kind].entityLabel} «${item.title}»?`)) return;
+    pendingDeleteScopeRef.current = `${scope}:${materialId}`;
+    setPendingDelete({ id: materialId, title: item.title, metadataRevision: item.metadataRevision });
+  };
+
+  const deleteMaterial = async (target: { id: string; title: string; metadataRevision: Revision }) => {
+    if (
+      !writeAllowed
+      || !item
+      || target.id !== materialId
+      || item.id !== target.id
+      || String(item.metadataRevision) !== String(target.metadataRevision)
+      || deleteBlocked
+      || deleteBusyRef.current
+      || metadataBusyRef.current
+      || bodyBusyRef.current
+    ) return;
     deleteBusyRef.current = true;
     setDeleteBusy(true);
     setDeleteFailure(undefined);
@@ -590,6 +612,29 @@ export const WorldMaterialDetail: React.FC<{
       deleteBusyRef.current = false;
       setDeleteBusy(false);
     }
+  };
+
+  const confirmDeleteMaterial = () => {
+    const target = pendingDelete;
+    const latest = metadata.data;
+    if (
+      !target
+      || pendingDeleteScopeRef.current !== `${scope}:${materialId}`
+      || target.id !== materialId
+      || !latest
+      || latest.id !== target.id
+      || String(latest.metadataRevision) !== String(target.metadataRevision)
+      || !writeAllowed
+      || deleteBlocked
+      || deleteBusyRef.current
+      || metadataBusyRef.current
+      || bodyBusyRef.current
+    ) {
+      setPendingDelete(undefined);
+      return;
+    }
+    setPendingDelete(undefined);
+    void deleteMaterial(target);
   };
 
   const checkDelete = async () => {
@@ -627,7 +672,8 @@ export const WorldMaterialDetail: React.FC<{
     {editing && <Button type="button" size="small" variant="secondary" disabled={metadataSaving || bodySaving} onClick={cancelEditing}>Отменить изменения</Button>}
     {backAction}
   </ActionRow></Toolbar>;
-  return <article className={styles.detail}><List layout="vertical" stretch>
+  return <>
+    <article className={styles.detail}><List layout="vertical" stretch>
     {!editing && <PageHeader
       title={item.title}
       headingLevel={2}
@@ -636,7 +682,7 @@ export const WorldMaterialDetail: React.FC<{
       actions={<ActionRow justify="end">
         {mode === 'gm' && <>
           <IconButton icon="edit" title={`Изменить ${materialLabels[kind].entityLabel}`} ariaLabel={`Изменить ${materialLabels[kind].entityLabel}`} size="small" variant="secondary" disabled={!writeAllowed || body.loading || !bodyData} onClick={startEditing} />
-          <IconButton icon="delete" title={`Удалить ${materialLabels[kind].entityLabel}`} ariaLabel={`Удалить ${materialLabels[kind].entityLabel}`} size="small" variant="danger" disabled={!writeAllowed || deleteBusy || deleteBlocked} onClick={() => void deleteMaterial()} />
+          <IconButton icon="delete" title={`Удалить ${materialLabels[kind].entityLabel}`} ariaLabel={`Удалить ${materialLabels[kind].entityLabel}`} size="small" variant="danger" disabled={!writeAllowed || deleteBusy || deleteBlocked} onClick={openDeleteConfirmation} />
         </>}
         {backAction}
       </ActionRow>}
@@ -719,5 +765,16 @@ export const WorldMaterialDetail: React.FC<{
       canWrite={canWrite}
       permissionsLoading={permissionsLoading}
     />}
-  </List></article>;
+    </List></article>
+    <ConfirmationDialog
+      isOpen={Boolean(pendingDelete && pendingDeleteScopeRef.current === `${scope}:${materialId}`)}
+      title={`Подтверждение удаления: ${materialLabels[kind].entityLabel}`}
+      confirmLabel="Удалить"
+      disabled={deleteBusy}
+      onConfirm={confirmDeleteMaterial}
+      onCancel={() => setPendingDelete(undefined)}
+    >
+      Удалить {materialLabels[kind].entityLabel} «{pendingDelete?.title ?? ''}»?
+    </ConfirmationDialog>
+  </>;
 };

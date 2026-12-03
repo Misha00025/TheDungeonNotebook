@@ -16,6 +16,8 @@ import type { DefinitionDialogState } from './CatalogDialogState';
 import { useCatalogCreateDialog } from './CatalogCreate';
 import CampaignSearchToolbar from './CampaignSearchToolbar';
 import { CatalogCreateAction } from './CatalogCreate';
+import ConfirmationDialog from './ConfirmationDialog';
+import type { Revision } from './types';
 
 export { CatalogAttributeValuesEditor };
 
@@ -52,6 +54,9 @@ const CatalogBrowser: React.FC<CatalogBrowserProps> = ({ campaignId, kind, audie
   const [groupsOpen, setGroupsOpen] = useState(false);
   const [previewVersions, setPreviewVersions] = useState<Record<string, number>>({});
   const [deletingEntryId, setDeletingEntryId] = useState<string>();
+  const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string; metadataRevision: Revision }>();
+  const pendingDeleteIdentityRef = useRef(identity);
+  const deleteBusyRef = useRef(false);
   const [deleteRecovery, setDeleteRecovery] = useState<'uncertain' | 'confirmed-refresh-failed'>();
   const [deleteRecoveryBusy, setDeleteRecoveryBusy] = useState(false);
   const previewPromises = useMemo(() => new Map<string, Promise<CatalogContentEnvelope>>(), [api, identity]);
@@ -96,6 +101,10 @@ const CatalogBrowser: React.FC<CatalogBrowserProps> = ({ campaignId, kind, audie
       setGroupsOpen(false);
     }
   }, [canKeepManagementDialogs]);
+  useEffect(() => {
+    pendingDeleteIdentityRef.current = identity;
+    setPendingDelete(undefined);
+  }, [identity]);
 
   const rootCatalogForbidden = rootCatalog.error instanceof CampaignApiError
     && (rootCatalog.error.status === 403 || rootCatalog.error.status === 404);
@@ -147,7 +156,7 @@ const CatalogBrowser: React.FC<CatalogBrowserProps> = ({ campaignId, kind, audie
   const editEntry = (entry: CatalogMetadata) => setDefinitionDialog({ entryId: entry.id, initialKind: entry.kind, initialMode: 'edit' });
   const canEditEntry = (entry: CatalogMetadata) => !onSelectEntry && !permissionsPending && !deleteRecovery
     && (canManage || entry.creatorUserId !== null && entry.creatorUserId === Number(auth.userId));
-  const canDeleteEntry = () => canManage && !onSelectEntry && !deleteRecovery && !deletingEntryId;
+  const canDeleteEntry = () => canManage && !onSelectEntry && !deleteRecovery && !deletingEntryId && !deleteBusyRef.current;
   const acceptCatalogSnapshot = (entries: CatalogMetadata[], groupEnvelope: CatalogGroupsEnvelope) => {
     rootCatalog.setData(entries);
     summaries.setData(groupEnvelope);
@@ -170,10 +179,26 @@ const CatalogBrowser: React.FC<CatalogBrowserProps> = ({ campaignId, kind, audie
     }
     setDeleteRecoveryBusy(false);
   };
-  const deleteEntry = async (entry: CatalogMetadata) => {
+  const deleteEntry = (entry: CatalogMetadata) => {
     if (!canDeleteEntry()) return;
-    const label = kind === 'Item' ? 'предмет' : 'навык';
-    if (!window.confirm(`Удалить определение ${label} «${entry.name}»? Все экземпляры этого определения у персонажей и их локальные значения будут удалены. Явные ссылки на запись в группах будут обновлены; сами группы сохранятся.`)) return;
+    pendingDeleteIdentityRef.current = identity;
+    setPendingDelete({ id: entry.id, name: entry.name, metadataRevision: entry.metadataRevision });
+  };
+  const confirmDeleteEntry = async () => {
+    const target = pendingDelete;
+    const entry = target && rootCatalog.data?.find(candidate => candidate.id === target.id);
+    if (
+      !target
+      || pendingDeleteIdentityRef.current !== identity
+      || !entry
+      || String(entry.metadataRevision) !== String(target.metadataRevision)
+      || !canDeleteEntry()
+    ) {
+      setPendingDelete(undefined);
+      return;
+    }
+    setPendingDelete(undefined);
+    deleteBusyRef.current = true;
     setDeletingEntryId(entry.id);
     try {
       await api.deleteCatalogDefinition(campaignId, kind, entry.id, entry.metadataRevision);
@@ -195,6 +220,7 @@ const CatalogBrowser: React.FC<CatalogBrowserProps> = ({ campaignId, kind, audie
       }
     } finally {
       setDeletingEntryId(undefined);
+      deleteBusyRef.current = false;
     }
   };
   const acceptSavedMetadata = (saved: CatalogMetadata, content?: CatalogContentEnvelope) => {
@@ -277,6 +303,16 @@ const CatalogBrowser: React.FC<CatalogBrowserProps> = ({ campaignId, kind, audie
     {definitionDialog && <CatalogDefinitionDialog key={`${identity}:${definitionDialog.entryId ?? `new-${definitionDialog.initialKind}`}`} campaignId={campaignId} entryId={definitionDialog.entryId} initialMode={definitionDialog.initialMode} initialKind={definitionDialog.initialKind} canAdmin={canManage} audience={audience} permissionsPending={permissionsPending} onClose={() => setDefinitionDialog(undefined)} onSaved={acceptSavedMetadata} onForbidden={onForbidden} />}
     {canKeepManagementDialogs && attributesOpen && <CatalogAttributesDialog key={`${identity}:attributes`} campaignId={campaignId} kind={kind} canManage={canManage} permissionsPending={permissionsPending} onClose={() => setAttributesOpen(false)} onSaved={acceptSavedSchema} onForbidden={onForbidden} />}
     {canKeepManagementDialogs && groupsOpen && <CatalogGroupsDialog key={`${identity}:groups`} campaignId={campaignId} kind={kind} canManage={canManage} permissionsPending={permissionsPending} onClose={() => setGroupsOpen(false)} onSaved={(result: CatalogGroupConfigurationEnvelope) => summaries.setData({ campaignId: result.campaignId, contentRevision: result.contentRevision, groups: result.data.groups.map(({ id, title, parentId }) => ({ id, title, parentId })) })} onForbidden={onForbidden} />}
+    <ConfirmationDialog
+      isOpen={Boolean(pendingDelete && pendingDeleteIdentityRef.current === identity)}
+      title={`Удалить определение ${kind === 'Item' ? 'предмет' : 'навык'} «${pendingDelete?.name ?? ''}»?`}
+      confirmLabel="Удалить"
+      disabled={Boolean(deletingEntryId)}
+      onConfirm={() => void confirmDeleteEntry()}
+      onCancel={() => setPendingDelete(undefined)}
+    >
+      Все экземпляры этого определения у персонажей и их локальные значения будут удалены. Явные ссылки на запись в группах будут обновлены; сами группы сохранятся.
+    </ConfirmationDialog>
   </>;
 };
 
