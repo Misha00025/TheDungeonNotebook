@@ -10,7 +10,10 @@ declare -A MENU_UPDATE_LEAVES=([backend]="" [web]="" [keycloak]="")
 declare -A MENU_UPDATE_DISABLED=([backend]="" [web]="" [keycloak]="")
 declare -A MENU_UPDATE_EXPANDED=([backend]=1 [web]=1 [keycloak]=1)
 declare -A MENU_UPDATE_SELECTED=()
+declare -A MENU_DOTENV_VALUES=()
 declare -a MENU_COMPOSE_ARGS=() MENU_COMPOSE_FILES=() MENU_SCREEN_BODY=() MENU_SCREEN_ACTIONS=() MENU_MAIN_NOTICE_LINES=()
+declare -a MENU_DOTENV_KEYS=() MENU_DOTENV_ORDER=() MENU_TEMP_DIRS=()
+declare -a MENU_COMPOSE_MISSING_KEYS=() MENU_COMPOSE_REQUIRED_KEYS=()
 declare -a MENU_OUTPUT_LINES=() MENU_SERVICES=() MENU_PROJECTS=() MENU_PROJECT_OPTIONS=()
 declare -a MENU_UPDATE_LOG_LINES=() MENU_UPDATE_ROWS=() MENU_UPDATE_ROW_TYPE=() MENU_UPDATE_ROW_AREA=() MENU_UPDATE_ROW_SERVICE=()
 declare -a MENU_TEMP_FILES=()
@@ -27,6 +30,9 @@ MENU_UPDATE_CHECK_STATE=not-started
 MENU_UPDATE_CHECK_NOTICE=
 MENU_BACKEND_REVISION_STATE=unmanaged
 MENU_WEB_REVISION_STATE=unmanaged
+MENU_BACKEND_COMPOSE_STATE=unmanaged
+MENU_WEB_COMPOSE_STATE=unmanaged
+MENU_KEYCLOAK_COMPOSE_STATE=unmanaged
 MENU_STTY=
 MENU_SCREEN=0
 MENU_CHILD=
@@ -55,6 +61,9 @@ MENU_EDITING=0
 MENU_EDIT_VALUE=
 MENU_EDIT_POS=0
 MENU_EDIT_AREA=
+MENU_EDIT_SECRET=0
+MENU_EDIT_TITLE=
+MENU_EDIT_HELP=
 MENU_UPDATE_PICKING=0
 MENU_RUN_BATCH=0
 MENU_UPDATE_FOCUS=0
@@ -93,6 +102,10 @@ menu_update_check_stop() {
     fi
     [[ -z $MENU_UPDATE_CHECK_DIR ]] || rm -rf -- "$MENU_UPDATE_CHECK_DIR"
     MENU_UPDATE_CHECK_DIR=
+    if ((${#MENU_TEMP_DIRS[@]})); then
+        rm -rf -- "${MENU_TEMP_DIRS[@]}"
+        MENU_TEMP_DIRS=()
+    fi
 }
 
 menu_cleanup() {
@@ -132,8 +145,41 @@ menu_enter() {
     menu_geometry
 }
 
+menu_compose_write_status() {
+    local directory=$1 area=$2 state=$3 temp=$1/$2.compose-status.tmp
+    printf '%s\n' "$state" > "$temp" && mv -fT -- "$temp" "$directory/$area.compose-status"
+}
+
+menu_compose_check_snapshot() {
+    local repository_dir=$1 target_revision=$2 area=$3 install_dir=$4 compose_name source_path installed_path source_file normalized_file managed_line count status
+    MENU_COMPOSE_RESULT=unknown
+    case $area in
+        backend|web) compose_name=docker-compose.yaml ;;
+        keycloak) compose_name=docker-compose.yml ;;
+        *) return ;;
+    esac
+    installed_path=$install_dir/$compose_name
+    [[ -f $installed_path && ! -L $installed_path ]] || return
+    source_path=deploy/$area/$compose_name
+    source_file=$MENU_UPDATE_CHECK_DIR/$area.compose
+    normalized_file=$MENU_UPDATE_CHECK_DIR/$area.normalized-compose
+    if ! git -C "$repository_dir" show "$target_revision:$source_path" > "$source_file" 2>/dev/null; then return; fi
+    if [[ $area == keycloak ]]; then
+        managed_line='      TDN_BFF_CLIENT_SECRET: ${TDN_BFF_CLIENT_SECRET:?Set TDN_BFF_CLIENT_SECRET in .env}'
+        if ! awk -v managed="$managed_line" '$0 == managed { count++; next } { print } END { if (count > 1) exit 2 }' "$installed_path" > "$normalized_file"; then return; fi
+        if cmp -s -- "$source_file" "$normalized_file"; then MENU_COMPOSE_RESULT=current
+        else status=$?; ((status == 1)) && MENU_COMPOSE_RESULT=available
+        fi
+    elif cmp -s -- "$source_file" "$installed_path"; then
+        MENU_COMPOSE_RESULT=current
+    else
+        status=$?
+        ((status == 1)) && MENU_COMPOSE_RESULT=available
+    fi
+}
+
 menu_update_check_worker() {
-    local directory=$1 source=$2 target=$3 repository=$4 ref=$5 backend_dir=$6 web_dir=$7
+    local directory=$1 source=$2 target=$3 repository=$4 ref=$5 backend_dir=$6 web_dir=$7 keycloak_dir=$8
     local downloaded=$1/menu.sh status_tmp=$1/status.tmp first compare_rc result=unavailable
     local repo_dir=$1/revisions.git target_revision area area_dir area_result
     local -A fetched_revisions=()
@@ -159,6 +205,11 @@ menu_update_check_worker() {
             menu_revision_write_status "$directory" "$area" unknown
         fi
     done
+    for area in backend web keycloak; do
+        case $area in backend) area_dir=$backend_dir ;; web) area_dir=$web_dir ;; keycloak) area_dir=$keycloak_dir ;; esac
+        [[ -n $area_dir && -d $area_dir ]] || continue
+        menu_compose_write_status "$directory" "$area" unknown
+    done
     if ! command -v git >/dev/null 2>&1 || ! command -v timeout >/dev/null 2>&1; then
         for area in backend web; do
             case $area in backend) area_dir=$backend_dir ;; web) area_dir=$web_dir ;; esac
@@ -167,11 +218,17 @@ menu_update_check_worker() {
         done
         return
     fi
-    local has_revisions=0
-    for area_dir in "$backend_dir" "$web_dir"; do
-        [[ -n $area_dir && -d $area_dir && -f $area_dir/.tdn-deployed-revisions.tsv && ! -L $area_dir/.tdn-deployed-revisions.tsv && -s $area_dir/.tdn-deployed-revisions.tsv ]] && has_revisions=1
+    local has_targets=0
+    for area in backend web keycloak; do
+        case $area in
+            backend) area_dir=$backend_dir; compose_name=docker-compose.yaml ;;
+            web) area_dir=$web_dir; compose_name=docker-compose.yaml ;;
+            keycloak) area_dir=$keycloak_dir; compose_name=docker-compose.yml ;;
+        esac
+        [[ -n $area_dir && -d $area_dir ]] || continue
+        if [[ -f $area_dir/.tdn-deployed-revisions.tsv && ! -L $area_dir/.tdn-deployed-revisions.tsv && -s $area_dir/.tdn-deployed-revisions.tsv || -f $area_dir/$compose_name && ! -L $area_dir/$compose_name ]]; then has_targets=1; fi
     done
-    ((has_revisions)) || return
+    ((has_targets)) || return
     if ! GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=/bin/false SSH_ASKPASS=/bin/false timeout --signal=TERM 10s git init --bare --quiet "$repo_dir" 2>/dev/null ||
         ! GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=/bin/false SSH_ASKPASS=/bin/false timeout --signal=TERM 10s git -C "$repo_dir" fetch --quiet --depth=1 --no-tags "$repository" "$ref" 2>/dev/null; then
         for area in backend web; do
@@ -190,6 +247,12 @@ menu_update_check_worker() {
         done
         return
     fi
+    for area in backend web keycloak; do
+        case $area in backend) area_dir=$backend_dir ;; web) area_dir=$web_dir ;; keycloak) area_dir=$keycloak_dir ;; esac
+        [[ -n $area_dir && -d $area_dir ]] || continue
+        menu_compose_check_snapshot "$repo_dir" "$target_revision" "$area" "$area_dir"
+        menu_compose_write_status "$directory" "$area" "$MENU_COMPOSE_RESULT"
+    done
     for area in backend web; do
         case $area in backend) area_dir=$backend_dir ;; web) area_dir=$web_dir ;; esac
         [[ -n $area_dir && -d $area_dir && -f $area_dir/.tdn-deployed-revisions.tsv && ! -L $area_dir/.tdn-deployed-revisions.tsv && -s $area_dir/.tdn-deployed-revisions.tsv ]] || continue
@@ -267,17 +330,32 @@ menu_update_check_start() {
     if [[ -z ${MENU_PATHS[web]} ]]; then MENU_WEB_REVISION_STATE=unmanaged
     elif [[ -d ${MENU_PATHS[web]} ]]; then MENU_WEB_REVISION_STATE=pending
     else MENU_WEB_REVISION_STATE=missing; fi
+    if [[ -z ${MENU_PATHS[backend]} ]]; then MENU_BACKEND_COMPOSE_STATE=unmanaged
+    elif [[ -d ${MENU_PATHS[backend]} ]]; then MENU_BACKEND_COMPOSE_STATE=pending
+    else MENU_BACKEND_COMPOSE_STATE=missing; fi
+    if [[ -z ${MENU_PATHS[web]} ]]; then MENU_WEB_COMPOSE_STATE=unmanaged
+    elif [[ -d ${MENU_PATHS[web]} ]]; then MENU_WEB_COMPOSE_STATE=pending
+    else MENU_WEB_COMPOSE_STATE=missing; fi
+    if [[ -z ${MENU_PATHS[keycloak]} ]]; then MENU_KEYCLOAK_COMPOSE_STATE=unmanaged
+    elif [[ -d ${MENU_PATHS[keycloak]} ]]; then MENU_KEYCLOAK_COMPOSE_STATE=pending
+    else MENU_KEYCLOAK_COMPOSE_STATE=missing; fi
     if ! command -v git >/dev/null 2>&1 || ! command -v timeout >/dev/null 2>&1; then
         [[ ${MENU_BACKEND_REVISION_STATE} != pending ]] || MENU_BACKEND_REVISION_STATE=unknown
         [[ ${MENU_WEB_REVISION_STATE} != pending ]] || MENU_WEB_REVISION_STATE=unknown
+        [[ ${MENU_BACKEND_COMPOSE_STATE} != pending ]] || MENU_BACKEND_COMPOSE_STATE=unknown
+        [[ ${MENU_WEB_COMPOSE_STATE} != pending ]] || MENU_WEB_COMPOSE_STATE=unknown
+        [[ ${MENU_KEYCLOAK_COMPOSE_STATE} != pending ]] || MENU_KEYCLOAK_COMPOSE_STATE=unknown
     fi
     MENU_UPDATE_CHECK_DIR=$(umask 077; mktemp -d "${TMPDIR:-/tmp}/tdn-menu-check.XXXXXX") || {
         [[ $MENU_UPDATE_CHECK_STATE != pending ]] || { MENU_UPDATE_CHECK_STATE=unavailable; MENU_UPDATE_CHECK_NOTICE='Проверка обновления menu.sh недоступна.'; }
         [[ $MENU_BACKEND_REVISION_STATE != pending ]] || MENU_BACKEND_REVISION_STATE=unknown
         [[ $MENU_WEB_REVISION_STATE != pending ]] || MENU_WEB_REVISION_STATE=unknown
+        [[ $MENU_BACKEND_COMPOSE_STATE != pending ]] || MENU_BACKEND_COMPOSE_STATE=unknown
+        [[ $MENU_WEB_COMPOSE_STATE != pending ]] || MENU_WEB_COMPOSE_STATE=unknown
+        [[ $MENU_KEYCLOAK_COMPOSE_STATE != pending ]] || MENU_KEYCLOAK_COMPOSE_STATE=unknown
         return
     }
-    menu_update_check_worker "$MENU_UPDATE_CHECK_DIR" "$MENU_RAW_URL" "$MENU_SCRIPT" "$MENU_REPOSITORY" "$MENU_REF" "${MENU_PATHS[backend]}" "${MENU_PATHS[web]}" >/dev/null 2>&1 &
+    menu_update_check_worker "$MENU_UPDATE_CHECK_DIR" "$MENU_RAW_URL" "$MENU_SCRIPT" "$MENU_REPOSITORY" "$MENU_REF" "${MENU_PATHS[backend]}" "${MENU_PATHS[web]}" "${MENU_PATHS[keycloak]}" >/dev/null 2>&1 &
     MENU_UPDATE_CHECK_PID=$!
 }
 
@@ -306,6 +384,21 @@ menu_update_check_refresh() {
         IFS= read -r result < "$MENU_UPDATE_CHECK_DIR/$area.status" || result=unknown
         case $result in available|current|unknown) state=$result ;; *) state=unknown ;; esac
         if [[ $area == backend ]]; then MENU_BACKEND_REVISION_STATE=$state; else MENU_WEB_REVISION_STATE=$state; fi
+    done
+    for area in backend web keycloak; do
+        case $area in
+            backend) state=$MENU_BACKEND_COMPOSE_STATE ;;
+            web) state=$MENU_WEB_COMPOSE_STATE ;;
+            keycloak) state=$MENU_KEYCLOAK_COMPOSE_STATE ;;
+        esac
+        [[ $state == pending && -s $MENU_UPDATE_CHECK_DIR/$area.compose-status ]] || continue
+        IFS= read -r result < "$MENU_UPDATE_CHECK_DIR/$area.compose-status" || result=unknown
+        case $result in available|current|unknown) state=$result ;; *) state=unknown ;; esac
+        case $area in
+            backend) MENU_BACKEND_COMPOSE_STATE=$state ;;
+            web) MENU_WEB_COMPOSE_STATE=$state ;;
+            keycloak) MENU_KEYCLOAK_COMPOSE_STATE=$state ;;
+        esac
     done
 }
 
@@ -651,18 +744,20 @@ menu_update_picker() {
 }
 
 menu_main_notice_lines() {
-    local area label path state text
+    local area label path state compose_state text compose_text
     MENU_MAIN_NOTICE_LINES=()
     [[ -z $MENU_UPDATE_CHECK_NOTICE ]] || MENU_MAIN_NOTICE_LINES+=("$MENU_UPDATE_CHECK_NOTICE")
     for area in backend web; do
         case $area in
-            backend) label=Backend; path=${MENU_PATHS[backend]}; state=$MENU_BACKEND_REVISION_STATE ;;
-            web) label=Web; path=${MENU_PATHS[web]}; state=$MENU_WEB_REVISION_STATE ;;
+            backend) label=Backend; path=${MENU_PATHS[backend]}; state=$MENU_BACKEND_REVISION_STATE; compose_state=$MENU_BACKEND_COMPOSE_STATE ;;
+            web) label=Web; path=${MENU_PATHS[web]}; state=$MENU_WEB_REVISION_STATE; compose_state=$MENU_WEB_COMPOSE_STATE ;;
         esac
         if [[ -z $path ]]; then
             text='не управляется на этом хосте'
+            compose_text='не управляется на этом хосте'
         elif [[ $state == missing ]]; then
             text='установка не найдена'
+            compose_text='установка не найдена'
         else
             case $state in
                 available) text='доступно изменение' ;;
@@ -670,9 +765,31 @@ menu_main_notice_lines() {
                 pending) text='проверяется…' ;;
                 *) text='версия установки неизвестна' ;;
             esac
+            case $compose_state in
+                available) compose_text='доступно обновление' ;;
+                current) compose_text='актуален' ;;
+                pending) compose_text='проверяется…' ;;
+                missing) compose_text='установка не найдена' ;;
+                unmanaged) compose_text='не управляется на этом хосте' ;;
+                *) compose_text='версия неизвестна' ;;
+            esac
         fi
         MENU_MAIN_NOTICE_LINES+=("$label: $text")
+        MENU_MAIN_NOTICE_LINES+=("$label Compose: $compose_text")
     done
+    case ${MENU_PATHS[keycloak]} in
+        '') MENU_MAIN_NOTICE_LINES+=('Keycloak Compose: не управляется на этом хосте') ;;
+        *)
+            case $MENU_KEYCLOAK_COMPOSE_STATE in
+                available) text='доступно обновление' ;;
+                current) text='актуален' ;;
+                pending) text='проверяется…' ;;
+                missing) text='установка не найдена' ;;
+                *) text='версия неизвестна' ;;
+            esac
+            MENU_MAIN_NOTICE_LINES+=("Keycloak Compose: $text")
+            ;;
+    esac
 }
 
 screen_select() {
@@ -837,7 +954,7 @@ menu_normalize_path() {
 }
 
 menu_draw_editor() {
-    local width viewport shown title help
+    local width viewport shown title help cursor_column
     menu_geometry
     if ((MENU_ROWS < 8 || MENU_COLS < 30)); then
         MENU_SMALL=1
@@ -848,23 +965,29 @@ menu_draw_editor() {
     fi
     MENU_SMALL=0
     width=$((MENU_COLS-2))
-    viewport=$((MENU_EDIT_POS-width+1))
-    ((viewport < 0)) && viewport=0
-    shown=${MENU_EDIT_VALUE:viewport:width}
-    [[ -n $shown ]] || shown='не управляется на этом хосте'
-    title="Путь установки — $MENU_EDIT_AREA"
+    if ((MENU_EDIT_SECRET)); then
+        shown='[скрыто]'
+        cursor_column=${#shown}
+    else
+        viewport=$((MENU_EDIT_POS-width+1))
+        ((viewport < 0)) && viewport=0
+        shown=${MENU_EDIT_VALUE:viewport:width}
+        [[ -n $shown ]] || shown='не управляется на этом хосте'
+        cursor_column=$((MENU_EDIT_POS-viewport))
+    fi
+    title=${MENU_EDIT_TITLE:-"Путь установки — $MENU_EDIT_AREA"}
     title=${title:0:MENU_COLS-1}
-    help='Enter применить  Esc отмена  Ctrl+U очистить'
+    help=${MENU_EDIT_HELP:-'Enter применить  Esc отмена  Ctrl+U очистить'}
     help=${help:0:MENU_COLS-1}
     printf '\033[H\033[2J%s\033[2;1H%s\033[3;1H\033[K%s' "$title" "$help" "$shown"
     tput cnorm 2>/dev/null || :
-    tput cup 2 "$((MENU_EDIT_POS-viewport))" 2>/dev/null || :
+    tput cup 2 "$cursor_column" 2>/dev/null || :
 }
 
 menu_edit_field() {
     local area=$1 value=${MENU_DRAFT[$1]} key pos viewport shown width
     pos=${#value}
-    MENU_EDITING=1 MENU_EDIT_AREA=$area
+    MENU_EDITING=1 MENU_EDIT_AREA=$area MENU_EDIT_SECRET=0 MENU_EDIT_TITLE="Путь установки — $area" MENU_EDIT_HELP='Enter применить  Esc отмена  Ctrl+U очистить'
     while :; do
         MENU_EDIT_VALUE=$value MENU_EDIT_POS=$pos
         menu_draw_editor
@@ -889,6 +1012,164 @@ menu_edit_field() {
             *) [[ ${#key} == 1 && $key != $'\e' && $key != $'\177' ]] && { value=${value:0:pos}$key${value:pos}; ((pos++)); } ;;
         esac
     done
+}
+
+menu_edit_dotenv_value() {
+    local key=$1 value=$2 required=$3 secret=$4 key_input pos
+    MENU_DOTENV_RESULT=
+    pos=${#value}
+    MENU_EDITING=1 MENU_EDIT_AREA=$key MENU_EDIT_SECRET=$secret
+    MENU_EDIT_TITLE="Значение Compose — $key"
+    MENU_EDIT_HELP='Enter принять предложенное значение  Esc отменить обновление  Ctrl+U очистить'
+    while :; do
+        MENU_EDIT_VALUE=$value MENU_EDIT_POS=$pos
+        menu_draw_editor
+        if ((MENU_SMALL)); then
+            menu_read_key || { MENU_EDITING=0; return 1; }
+            [[ $MENU_KEY == ESC ]] && { MENU_EDITING=0; tput civis 2>/dev/null || :; return 1; }
+            continue
+        fi
+        menu_read_key || { MENU_EDITING=0; return 1; }
+        key_input=$MENU_KEY
+        case $key_input in
+            ENTER)
+                if ((required)) && [[ -z $value ]]; then
+                    MENU_EDIT_HELP='Значение обязательно; введите непустое значение.'
+                    continue
+                fi
+                MENU_DOTENV_RESULT=$value
+                MENU_EDITING=0 MENU_EDIT_SECRET=0
+                tput civis 2>/dev/null || :
+                return 0
+                ;;
+            ESC)
+                MENU_EDITING=0 MENU_EDIT_SECRET=0
+                tput civis 2>/dev/null || :
+                return 1
+                ;;
+            TAB|BACKTAB|UP|DOWN|UNKNOWN) ;;
+            LEFT) ((pos>0)) && ((pos--)) ;;
+            RIGHT) ((pos<${#value})) && ((pos++)) ;;
+            HOME) pos=0 ;;
+            END) pos=${#value} ;;
+            $'\177'|$'\b') if ((pos>0)); then value=${value:0:pos-1}${value:pos}; ((pos--)); fi ;;
+            DELETE|$'\004') if ((pos<${#value})); then value=${value:0:pos}${value:pos+1}; fi ;;
+            $'\025') value=; pos=0 ;;
+            *) [[ ${#key_input} == 1 && $key_input != $'\e' && $key_input != $'\177' && $key_input != $'\n' && $key_input != $'\r' ]] && { value=${value:0:pos}$key_input${value:pos}; ((pos++)); } ;;
+        esac
+    done
+}
+
+menu_dotenv_parse_line() {
+    local line=$1 raw char next quote= escaped=0 closed=0 rest previous
+    local value= i length comment_at=-1
+    MENU_DOTENV_KEY= MENU_DOTENV_VALUE=
+    [[ $line =~ ^[[:space:]]*(export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]] || return 1
+    MENU_DOTENV_KEY=${BASH_REMATCH[2]}
+    raw=${BASH_REMATCH[3]}
+    while [[ $raw == ' '* || $raw == $'\t'* ]]; do raw=${raw:1}; done
+    length=${#raw}
+    if ((length == 0)); then return 0; fi
+    if [[ ${raw:0:1} == "'" || ${raw:0:1} == '"' ]]; then
+        quote=${raw:0:1}
+        for ((i=1; i<length; i++)); do
+            char=${raw:i:1}
+            if ((escaped)); then
+                if [[ $quote == '"' ]]; then
+                    case $char in
+                        n) value+=$'\n' ;;
+                        r) value+=$'\r' ;;
+                        t) value+=$'\t' ;;
+                        *) value+=$char ;;
+                    esac
+                else value+=$char
+                fi
+                escaped=0
+                continue
+            fi
+            if [[ $char == '\' ]]; then
+                next=${raw:i+1:1}
+                if [[ $quote == '"' && ( $next == n || $next == r || $next == t || $next == '"' || $next == '\' ) ]]; then
+                    escaped=1
+                elif [[ $quote == "'" && ( $next == "$quote" || $next == '\' ) ]]; then
+                    escaped=1
+                else value+=$char
+                fi
+                continue
+            fi
+            if [[ $char == "$quote" ]]; then closed=1; ((i++)); break; fi
+            value+=$char
+        done
+        ((closed)) || return 1
+        rest=${raw:i}
+        if [[ -n $rest ]]; then
+            [[ $rest == ' '* || $rest == $'\t'* ]] || return 1
+            while [[ $rest == ' '* || $rest == $'\t'* ]]; do rest=${rest:1}; done
+            [[ -z $rest || ${rest:0:1} == '#' ]] || return 1
+        fi
+        [[ $value != *$'\n'* && $value != *$'\r'* ]] || return 1
+    else
+        for ((i=0; i<length; i++)); do
+            char=${raw:i:1}
+            [[ $char != "'" && $char != '"' ]] || return 1
+            if [[ $char == '#' && $i -gt 0 ]]; then
+                previous=${raw:i-1:1}
+                if [[ $previous == ' ' || $previous == $'\t' ]]; then comment_at=$i; break; fi
+            fi
+        done
+        ((comment_at < 0)) || raw=${raw:0:comment_at}
+        while [[ $raw == *' ' || $raw == *$'\t' ]]; do raw=${raw:0:${#raw}-1}; done
+        value=$raw
+    fi
+    MENU_DOTENV_VALUE=$value
+}
+
+menu_dotenv_load_file() {
+    local file=$1 strict_duplicates=$2 line trimmed key
+    MENU_DOTENV_VALUES=() MENU_DOTENV_ORDER=()
+    [[ -f $file && ! -L $file && -r $file ]] || { MENU_DOTENV_ERROR='Файл dotenv отсутствует, недоступен или является symlink.'; return 1; }
+    while IFS= read -r line || [[ -n $line ]]; do
+        [[ $line == *$'\r' ]] && line=${line%$'\r'}
+        trimmed=$line
+        while [[ $trimmed == ' '* || $trimmed == $'\t'* ]]; do trimmed=${trimmed:1}; done
+        [[ -z $trimmed || ${trimmed:0:1} == '#' ]] && continue
+        if ! menu_dotenv_parse_line "$line"; then
+            MENU_DOTENV_ERROR='Формат dotenv не поддерживается (только однострочные KEY=value / export KEY=value, комментарии и простые кавычки).'
+            return 1
+        fi
+        key=$MENU_DOTENV_KEY
+        if [[ -n ${MENU_DOTENV_VALUES[$key]+x} && $strict_duplicates == yes ]]; then
+            MENU_DOTENV_ERROR='В шаблоне dotenv повторяется имя ключа.'
+            return 1
+        fi
+        [[ -n ${MENU_DOTENV_VALUES[$key]+x} ]] || MENU_DOTENV_ORDER+=("$key")
+        MENU_DOTENV_VALUES[$key]=$MENU_DOTENV_VALUE
+    done < "$file"
+    MENU_DOTENV_ERROR=
+}
+
+menu_dotenv_append_value() {
+    local file=$1 key=$2 value=$3 quoted last
+    [[ $key =~ ^[A-Za-z_][A-Za-z0-9_]*$ && $value != *$'\n'* && $value != *$'\r'* ]] || return 1
+    quoted=${value//\\/\\\\}
+    quoted=${quoted//\'/\\\'}
+    if [[ -s $file ]]; then
+        last=$(tail -c 1 -- "$file" 2>/dev/null; printf '.')
+        last=${last%.}
+        [[ $last == $'\n' ]] || printf '\n' >> "$file" || return 1
+    fi
+    printf "%s='%s'\n" "$key" "$quoted" >> "$file"
+}
+
+menu_compose_required_key() {
+    local line
+    while IFS= read -r line; do
+        if [[ $line =~ required\ variable\ ([A-Za-z_][A-Za-z0-9_]*)\ is\ missing\ a\ value ]]; then
+            printf '%s' "${BASH_REMATCH[1]}"
+            return 0
+        fi
+    done < "$1"
+    return 1
 }
 
 menu_config_form() {
@@ -1417,6 +1698,301 @@ menu_record_deployed_revisions() {
     if ! chmod 600 "$temp" || ! mv -fT -- "$temp" "$marker"; then rm -f -- "$temp"; return 1; fi
 }
 
+menu_compose_patch_keycloak_integration() {
+    local installed=$1 staged=$2 temp=$3 line count=0 exact=0 staged_count=0 staged_exact=0
+    local managed='      TDN_BFF_CLIENT_SECRET: ${TDN_BFF_CLIENT_SECRET:?Set TDN_BFF_CLIENT_SECRET in .env}'
+    while IFS= read -r line || [[ -n $line ]]; do
+        [[ $line == *TDN_BFF_CLIENT_SECRET* ]] || continue
+        ((count++))
+        [[ $line == "$managed" ]] && ((exact++))
+    done < "$installed"
+    ((count == exact && exact <= 1)) || return 1
+    while IFS= read -r line || [[ -n $line ]]; do
+        [[ $line == *TDN_BFF_CLIENT_SECRET* ]] || continue
+        ((staged_count++))
+        [[ $line == "$managed" ]] && ((staged_exact++))
+    done < "$staged"
+    ((staged_count == staged_exact && staged_exact <= 1)) || return 1
+    ((exact == 1)) || return 0
+    ((staged_exact == 1)) && return 0
+    local anchor='      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Run the Keycloak setup script first}'
+    awk -v anchor="$anchor" -v managed="$managed" '$0 == anchor { count++; print; print managed; next } { print } END { if (count != 1) exit 1 }' "$staged" > "$temp" || return 1
+    mv -fT -- "$temp" "$staged"
+}
+
+menu_compose_update_key_is_secret() {
+    local normalized=${1,,}
+    [[ $normalized =~ (^|_)(password|secret|token|key)(_|$) || $normalized == *apikey* ]]
+}
+
+menu_compose_update_append_key() {
+    local file=$1 key=$2 value=$3
+    menu_dotenv_append_value "$file" "$key" "$value"
+}
+
+menu_compose_update_stage() {
+    local area=$1 install=$2 stage_dir=$3 compose_name source_rel target_revision source_env
+    local live_compose live_env=$2/.env live_example=$2/.env.example
+    local staged_compose=$3/compose.next staged_env=$3/env.next staged_example=$3/env-example.next
+    local log_file=$3/compose-config.log key default secret lower required_value result existing_present candidate
+    local -A existing_values=() example_values=()
+    local -a example_keys=() candidate_files=()
+    MENU_COMPOSE_MISSING_KEYS=() MENU_COMPOSE_REQUIRED_KEYS=()
+    MENU_OUTPUT_LINES=()
+    case $area in
+        backend|web) compose_name=docker-compose.yaml ;;
+        keycloak) compose_name=docker-compose.yml ;;
+        *) MENU_OUTPUT_LINES=('Неизвестная область установки.'); return 1 ;;
+    esac
+    live_compose=$install/$compose_name
+    [[ -f $live_compose && ! -L $live_compose ]] || { MENU_OUTPUT_LINES=("Compose-файл не найден или является symlink: $live_compose"); return 1; }
+    [[ -f $live_env && ! -L $live_env && -r $live_env ]] || { MENU_OUTPUT_LINES=("Требуется читаемый обычный .env; существующий файл не изменён: $live_env"); return 1; }
+    if [[ -e $live_example || -L $live_example ]]; then
+        [[ -f $live_example && ! -L $live_example ]] || { MENU_OUTPUT_LINES=("Файл .env.example является symlink или не обычным файлом: $live_example"); return 1; }
+    fi
+    for candidate in compose.yaml compose.yml docker-compose.yaml docker-compose.yml; do
+        [[ -f $install/$candidate ]] || continue
+        candidate_files+=("$install/$candidate")
+    done
+    if ((${#candidate_files[@]} != 1)) || [[ ${candidate_files[0]} != "$live_compose" ]]; then
+        MENU_OUTPUT_LINES=("В $install найден неоднозначный набор Compose-файлов; автоматическое обновление остановлено.")
+        return 1
+    fi
+    for candidate in "$live_compose.previous" "$live_env.previous" "$live_example.previous"; do
+        if [[ -e $candidate || -L $candidate ]]; then
+            [[ -f $candidate && ! -L $candidate ]] || { MENU_OUTPUT_LINES=("Путь резервной копии занят symlink или не-обычным файлом: $candidate"); return 1; }
+        fi
+    done
+    if ! menu_compose_clear_env env GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=/bin/false SSH_ASKPASS=/bin/false bash -c 'git init --bare --quiet "$1" && timeout --signal=TERM 10s git -C "$1" fetch --quiet --depth=1 --no-tags "$2" "$3"' _ "$stage_dir/source.git" "$MENU_REPOSITORY" "$MENU_REF"; then
+        MENU_OUTPUT_LINES=('Не удалось получить Compose-шаблон из настроенного Git-источника; установленные файлы не менялись.')
+        return 1
+    fi
+    target_revision=$(git -C "$stage_dir/source.git" rev-parse --verify 'FETCH_HEAD^{commit}' 2>/dev/null) || target_revision=
+    [[ $target_revision =~ ^[[:xdigit:]]{40}([[:xdigit:]]{24})?$ ]] || { MENU_OUTPUT_LINES=('Удалённый источник не вернул commit; установленные файлы не менялись.'); return 1; }
+    source_rel=deploy/$area/$compose_name
+    source_env=deploy/$area/.env.example
+    if ! git -C "$stage_dir/source.git" show "$target_revision:$source_rel" > "$staged_compose" 2>/dev/null ||
+        ! git -C "$stage_dir/source.git" show "$target_revision:$source_env" > "$staged_example" 2>/dev/null; then
+        MENU_OUTPUT_LINES=('В выбранном commit отсутствует ожидаемый Compose bundle; установленные файлы не менялись.')
+        return 1
+    fi
+    [[ -s $staged_compose && -s $staged_example ]] || { MENU_OUTPUT_LINES=('Compose bundle пуст; установленные файлы не менялись.'); return 1; }
+    cp -- "$live_compose" "$stage_dir/compose.original" && cp -- "$live_env" "$stage_dir/env.original" || {
+        MENU_OUTPUT_LINES=('Не удалось подготовить безопасную staging-копию; установленные файлы не менялись.')
+        return 1
+    }
+    if [[ -f $live_example ]]; then cp -- "$live_example" "$stage_dir/env-example.original" || { MENU_OUTPUT_LINES=('Не удалось подготовить staging-копию .env.example; установленные файлы не менялись.'); return 1; }; fi
+    cp -- "$stage_dir/env.original" "$staged_env" || { MENU_OUTPUT_LINES=('Не удалось подготовить staging .env; установленные файлы не менялись.'); return 1; }
+    if [[ $area == keycloak ]] && ! menu_compose_patch_keycloak_integration "$live_compose" "$staged_compose" "$stage_dir/compose.patch"; then
+        MENU_OUTPUT_LINES=('Keycloak Compose содержит неизвестное изменение BFF client integration; автоматическое обновление остановлено без изменения файлов.')
+        return 1
+    fi
+    if ! menu_dotenv_load_file "$staged_env" no; then MENU_OUTPUT_LINES=("$MENU_DOTENV_ERROR" 'Установленные файлы не менялись.'); return 1; fi
+    for key in "${MENU_DOTENV_ORDER[@]}"; do existing_values[$key]=${MENU_DOTENV_VALUES[$key]}; done
+    if ! menu_dotenv_load_file "$staged_example" yes; then MENU_OUTPUT_LINES=("$MENU_DOTENV_ERROR" 'Установленные файлы не менялись.'); return 1; fi
+    example_keys=("${MENU_DOTENV_ORDER[@]}")
+    for key in "${example_keys[@]}"; do example_values[$key]=${MENU_DOTENV_VALUES[$key]}; done
+    : > "$stage_dir/missing-key-names"
+    for key in "${example_keys[@]}"; do
+        [[ -n ${existing_values[$key]+x} ]] && continue
+        default=${example_values[$key]}
+        secret=0
+        menu_compose_update_key_is_secret "$key" && secret=1
+        if ! menu_edit_dotenv_value "$key" "$default" 0 "$secret"; then return 2; fi
+        result=$MENU_DOTENV_RESULT
+        if [[ $result == *$'\n'* || $result == *$'\r'* ]] || ! menu_compose_update_append_key "$staged_env" "$key" "$result"; then
+            MENU_OUTPUT_LINES=("Не удалось добавить ключ $key: поддерживаются только однострочные dotenv-значения.")
+            return 1
+        fi
+        existing_values[$key]=$result
+        MENU_COMPOSE_MISSING_KEYS+=("$key")
+    done
+    chmod --reference="$live_compose" "$staged_compose" || { MENU_OUTPUT_LINES=('Не удалось сохранить права Compose staging-файла.'); return 1; }
+    chmod 600 "$staged_env" || { MENU_OUTPUT_LINES=('Не удалось защитить staged .env.'); return 1; }
+    if [[ -f $live_example ]]; then chmod --reference="$live_example" "$staged_example" || { MENU_OUTPUT_LINES=('Не удалось сохранить права .env.example.'); return 1; }
+    else chmod 644 "$staged_example" || { MENU_OUTPUT_LINES=('Не удалось установить права .env.example.'); return 1; }
+    fi
+    while ! menu_compose_clear_env docker compose --project-directory "$install" --env-file "$staged_env" -f "$staged_compose" config --quiet > "$log_file" 2>&1; do
+        required_value=$(menu_compose_required_key "$log_file") || required_value=
+        if [[ -z $required_value ]]; then
+            MENU_OUTPUT_LINES=('Compose config validation завершилась ошибкой; установленные файлы не менялись. Причина не относится к распознанному пустому обязательному .env ключу.')
+            return 1
+        fi
+        if [[ -n ${existing_values[$required_value]+x} && -n ${existing_values[$required_value]} ]]; then
+            MENU_OUTPUT_LINES=("Compose сообщил об обязательном ключе $required_value, но его staged значение непустое; автоматическое исправление остановлено.")
+            return 1
+        fi
+        default=${example_values[$required_value]-}
+        secret=0
+        menu_compose_update_key_is_secret "$required_value" && secret=1
+        if ! menu_edit_dotenv_value "$required_value" "$default" 1 "$secret"; then return 2; fi
+        result=$MENU_DOTENV_RESULT
+        if [[ $result == *$'\n'* || $result == *$'\r'* ]] || ! menu_compose_update_append_key "$staged_env" "$required_value" "$result"; then
+            MENU_OUTPUT_LINES=("Не удалось сохранить обязательный ключ $required_value; установленные файлы не менялись.")
+            return 1
+        fi
+        existing_values[$required_value]=$result
+        existing_present=0
+        for candidate in "${MENU_COMPOSE_REQUIRED_KEYS[@]}"; do [[ $candidate != "$required_value" ]] || existing_present=1; done
+        ((existing_present)) || MENU_COMPOSE_REQUIRED_KEYS+=("$required_value")
+    done
+    return 0
+}
+
+menu_compose_update_save_backup() {
+    local source=$1 backup=$2 mode_reference=$3 private=$4 directory=${2%/*} name=${2##*/} temp
+    temp=$(umask 077; mktemp "$directory/.$name.XXXXXX") || return 1
+    MENU_TEMP_FILES+=("$temp")
+    if ! cp -- "$source" "$temp"; then rm -f -- "$temp"; return 1; fi
+    if ((private)); then chmod 600 "$temp" || { rm -f -- "$temp"; return 1; }
+    elif ! chmod --reference="$mode_reference" "$temp"; then rm -f -- "$temp"; return 1
+    fi
+    if ! mv -fT -- "$temp" "$backup"; then rm -f -- "$temp"; return 1; fi
+}
+
+menu_compose_update_restore() {
+    local original=$1 live=$2 private=$3 directory=${2%/*} name=${2##*/} temp
+    temp=$(umask 077; mktemp "$directory/.$name.rollback.XXXXXX") || return 1
+    if ! cp -- "$original" "$temp"; then rm -f -- "$temp"; return 1; fi
+    if ((private)); then chmod 600 "$temp" || { rm -f -- "$temp"; return 1; }
+    elif ! chmod --reference="$live" "$temp"; then rm -f -- "$temp"; return 1
+    fi
+    if ! mv -fT -- "$temp" "$live"; then rm -f -- "$temp"; return 1; fi
+}
+
+menu_compose_update_commit() {
+    local area=$1 install=$2 stage_dir=$3 compose_name=$4 live_compose=$2/$4 live_env=$2/.env live_example=$2/.env.example
+    local backup_compose=$2/$4.previous backup_env=$2/.env.previous backup_example=$2/.env.example.previous
+    local rollback_failed=0
+    MENU_OUTPUT_LINES=()
+    if ! cmp -s -- "$live_compose" "$stage_dir/compose.original" ||
+        ! cmp -s -- "$live_env" "$stage_dir/env.original"; then
+        MENU_OUTPUT_LINES=('Установленные файлы изменились во время подготовки; обновление отменено без их перезаписи.')
+        return 1
+    fi
+    if [[ -f $stage_dir/env-example.original ]]; then
+        [[ -f $live_example && ! -L $live_example ]] && cmp -s -- "$live_example" "$stage_dir/env-example.original" || {
+            MENU_OUTPUT_LINES=('Файл .env.example изменился во время подготовки; обновление отменено без перезаписи.')
+            return 1
+        }
+    elif [[ -e $live_example || -L $live_example ]]; then
+        MENU_OUTPUT_LINES=('Файл .env.example появился во время подготовки; обновление отменено без перезаписи.')
+        return 1
+    fi
+    if ! menu_compose_update_save_backup "$stage_dir/compose.original" "$backup_compose" "$live_compose" 0 ||
+        ! menu_compose_update_save_backup "$stage_dir/env.original" "$backup_env" "$live_env" 1; then
+        MENU_OUTPUT_LINES=('Не удалось подготовить резервные копии; Compose и .env не изменены.')
+        return 1
+    fi
+    if [[ -f $stage_dir/env-example.original ]] &&
+        ! menu_compose_update_save_backup "$stage_dir/env-example.original" "$backup_example" "$live_example" 0; then
+        MENU_OUTPUT_LINES=('Не удалось подготовить резервную копию .env.example; Compose и .env не изменены.')
+        return 1
+    fi
+    if ! mv -fT -- "$stage_dir/compose.next" "$live_compose"; then
+        MENU_OUTPUT_LINES=("Не удалось заменить $live_compose; файлы установки сохранены.")
+        return 1
+    fi
+    if ! mv -fT -- "$stage_dir/env.next" "$live_env"; then
+        menu_compose_update_restore "$stage_dir/compose.original" "$live_compose" 0 || rollback_failed=1
+        if ((rollback_failed)); then
+            MENU_OUTPUT_LINES=("Не удалось заменить .env и восстановить Compose. Проверьте $live_compose и резервную копию $backup_compose.")
+        else MENU_OUTPUT_LINES=("Не удалось заменить .env; Compose восстановлен из staging-копии. Резервная копия: $backup_compose.")
+        fi
+        return 1
+    fi
+    if ! mv -fT -- "$stage_dir/env-example.next" "$live_example"; then
+        menu_compose_update_restore "$stage_dir/env.original" "$live_env" 1 || rollback_failed=1
+        menu_compose_update_restore "$stage_dir/compose.original" "$live_compose" 0 || rollback_failed=1
+        if [[ ! -f $stage_dir/env-example.original && -e $live_example ]]; then rm -f -- "$live_example" || rollback_failed=1; fi
+        if ((rollback_failed)); then
+            MENU_OUTPUT_LINES=("Не удалось обновить .env.example и полностью откатить файлы. Проверьте Compose, .env и резервные копии в $install.")
+        else
+            MENU_OUTPUT_LINES=("Не удалось заменить .env.example; Compose и .env восстановлены. Резервные копии сохранены.")
+        fi
+        return 1
+    fi
+    MENU_OUTPUT_LINES=("Compose обновлён для $area." "Сервисы не перезапускались." "Резервные копии: $backup_compose, $backup_env, $backup_example")
+    return 0
+}
+
+menu_update_compose() {
+    local MENU_RUN_BATCH=1 area install stage_dir compose_name rc choice
+    local -a area_names=() area_actions=() body=() confirmation=()
+    local selected_label
+    MENU_OUTPUT_LINES=() MENU_UPDATE_LOG_LINES=()
+    for area in backend web keycloak; do
+        [[ -n ${MENU_PATHS[$area]} && -d ${MENU_PATHS[$area]} ]] || continue
+        area_names+=("$area")
+        case $area in backend) area_actions+=('Backend + BFF') ;; web) area_actions+=('Web') ;; keycloak) area_actions+=('Keycloak') ;; esac
+    done
+    if ((${#area_names[@]} == 0)); then
+        MENU_OUTPUT_LINES=('Нет настроенных установок Backend, Web или Keycloak.')
+        menu_result 'Обновление Compose'
+        return
+    fi
+    area_actions+=('Назад')
+    body=('Выберите одну установку для обновления Compose-шаблона.')
+    screen_select 'Обновление Compose — область' body area_actions || return
+    choice=$MENU_CHOICE
+    ((choice < ${#area_names[@]})) || return
+    area=${area_names[choice]}
+    selected_label=${area_actions[choice]}
+    install=$(realpath -e -- "${MENU_PATHS[$area]}") || {
+        MENU_OUTPUT_LINES=("Каталог установки $area недоступен.")
+        menu_result 'Обновление Compose'
+        return
+    }
+    case $area in backend|web) compose_name=docker-compose.yaml ;; keycloak) compose_name=docker-compose.yml ;; esac
+    stage_dir=$(umask 077; mktemp -d "$install/.tdn-compose-update.XXXXXX") || {
+        MENU_OUTPUT_LINES=("Не удалось создать приватный staging-каталог в $install.")
+        menu_result 'Обновление Compose'
+        return
+    }
+    MENU_TEMP_DIRS+=("$stage_dir")
+    if ! menu_require git timeout docker setsid tail awk cmp cp chmod mv mktemp; then
+        MENU_OUTPUT_LINES=("${MENU_OUTPUT_LINES[@]}" 'Операция остановлена до изменения установленных файлов.')
+        rc=1
+    elif ! docker compose version >/dev/null 2>&1; then
+        MENU_OUTPUT_LINES=('Требуется Docker Compose v2; установленные файлы не менялись.')
+        rc=1
+    else
+        MENU_UPDATE_LOG_LINES=()
+        if menu_compose_update_stage "$area" "$install" "$stage_dir"; then
+            confirmation=("Область: $selected_label" "Compose: $install/$compose_name" ".env: $install/.env" ".env.example: $install/.env.example")
+            if ((${#MENU_COMPOSE_MISSING_KEYS[@]})); then confirmation+=("Добавить отсутствующие ключи: ${MENU_COMPOSE_MISSING_KEYS[*]}"); else confirmation+=('Новых ключей .env нет.'); fi
+            if ((${#MENU_COMPOSE_REQUIRED_KEYS[@]})); then confirmation+=("Исправляемые обязательные пустые ключи: ${MENU_COMPOSE_REQUIRED_KEYS[*]}"); fi
+            if [[ -f $install/.env.example ]]; then
+                confirmation+=("Резервные копии: $install/$compose_name.previous, $install/.env.previous, $install/.env.example.previous")
+            else
+                confirmation+=("Резервные копии: $install/$compose_name.previous, $install/.env.previous")
+            fi
+            confirmation+=('Обновление заменит Compose и шаблон .env.example; существующие значения .env сохранятся. Сервисы не запускаются и не перезапускаются.')
+            if menu_confirm 'Подтвердите обновление Compose' confirmation; then
+                menu_compose_update_commit "$area" "$install" "$stage_dir" "$compose_name"
+                rc=$?
+                if ((rc == 0)); then
+                    case $area in
+                        backend) MENU_BACKEND_COMPOSE_STATE=unknown ;;
+                        web) MENU_WEB_COMPOSE_STATE=unknown ;;
+                        keycloak) MENU_KEYCLOAK_COMPOSE_STATE=unknown ;;
+                    esac
+                fi
+            else
+                MENU_OUTPUT_LINES=('Обновление отменено; установленные файлы не менялись.')
+                rc=2
+            fi
+        else rc=$?; fi
+    fi
+    rm -rf -- "$stage_dir"
+    local -a remaining_dirs=()
+    for stage_dir in "${MENU_TEMP_DIRS[@]}"; do [[ $stage_dir == "$install"/.tdn-compose-update.* ]] || remaining_dirs+=("$stage_dir"); done
+    MENU_TEMP_DIRS=("${remaining_dirs[@]}")
+    MENU_UPDATE_LOG_LINES=()
+    ((rc == 2)) && return
+    menu_result 'Обновление Compose'
+}
+
 menu_dashboard() {
     local -a actions=('Обновить сервисы' 'Перезапустить сервисы' 'Выключить сервисы' 'Обновить состояние' 'Назад')
     while :; do
@@ -1467,14 +2043,15 @@ menu_update_script() {
 }
 
 menu_configuration() {
-    local -a body=() actions=('Расположение установок' 'Обновить menu.sh' 'Назад')
+    local -a body=() actions=('Расположение установок' 'Обновить Compose' 'Обновить menu.sh' 'Назад')
     while :; do
         body=("Конфигурация: $MENU_CONFIG" "Backend + BFF: ${MENU_PATHS[backend]:-не управляется на этом хосте}" "Web: ${MENU_PATHS[web]:-не управляется на этом хосте}" "Keycloak: ${MENU_PATHS[keycloak]:-не управляется на этом хосте}" '' 'Настраивайте только нужные области')
         screen_select 'Управление конфигурацией' body actions || return
         case $MENU_CHOICE in
             0) menu_config_form ;;
-            1) menu_update_script ;;
-            2) return ;;
+            1) menu_update_compose ;;
+            2) menu_update_script ;;
+            3) return ;;
         esac
     done
 }
