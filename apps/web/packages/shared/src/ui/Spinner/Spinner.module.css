@@ -1,0 +1,42 @@
+.spinner {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  color: var(--tdn-text-secondary, currentColor);
+  line-height: 0;
+  vertical-align: middle;
+}
+
+.graphic {
+  display: block;
+  flex: 0 0 auto;
+  transform-origin: center;
+  animation: spin 0.8s linear infinite;
+}
+
+.track,
+.arc {
+  stroke: currentColor;
+  stroke-width: 2;
+}
+
+.track {
+  opacity: 0.25;
+}
+
+.arc {
+  stroke-linecap: round;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .graphic {
+    animation: none;
+  }
+}

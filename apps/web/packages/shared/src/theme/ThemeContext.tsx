@@ -52,12 +52,15 @@ export function getEditorColorMode(config: ThemeConfig): 'dark' | 'light' {
 
 function applyPreset(name: PresetTheme) {
   document.documentElement.setAttribute('data-theme', name);
+  const colors = PRESET_COLORS[name] ?? PRESET_COLORS.clean;
+  document.documentElement.style.setProperty('--tdn-current-text-on-accent', computeTextOnAccent(colors.accentColor));
   const existing = document.getElementById('custom-theme-styles');
   if (existing) existing.remove();
 }
 
 function applyCustom(colors: CustomColors) {
   document.documentElement.removeAttribute('data-theme');
+  document.documentElement.style.removeProperty('--tdn-current-text-on-accent');
   let styleEl = document.getElementById('custom-theme-styles') as HTMLStyleElement | null;
   if (!styleEl) {
     styleEl = document.createElement('style');
@@ -74,6 +77,7 @@ function applyCustom(colors: CustomColors) {
       --border-color: ${computeBorderColor(colors.bgPrimary, colors.textPrimary)};
       --danger-color: ${computeDangerColor(colors.accentColor)};
       --text-on-accent: ${computeTextOnAccent(colors.accentColor)};
+      --tdn-current-text-on-accent: ${computeTextOnAccent(colors.accentColor)};
       --text-shadow: ${computeTextShadow(colors.bgPrimary, colors.textPrimary)};
       --progress-bar-from: ${colors.progressFrom || computeProgressFrom()};
       --progress-bar-to: ${colors.progressTo || computeProgressTo(colors.bgPrimary)};

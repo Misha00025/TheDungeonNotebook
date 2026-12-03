@@ -26,6 +26,97 @@
     --bg-hover: color-mix(in srgb, var(--text-primary) 8%, transparent);
     --bg-active: color-mix(in srgb, var(--text-primary) 14%, transparent);
   }
+
+:root {
+  --tdn-surface-base: var(--bg-primary);
+  --tdn-surface-panel: color-mix(in srgb, var(--bg-primary), var(--text-primary) 4%);
+  --tdn-surface-subtle: color-mix(in srgb, var(--bg-primary), var(--text-primary) 8%);
+  --tdn-surface-input: color-mix(in srgb, var(--bg-primary), var(--text-primary) 6%);
+  --tdn-surface-elevated: color-mix(in srgb, var(--bg-primary), var(--text-primary) 10%);
+  --tdn-surface-hover: color-mix(in srgb, var(--bg-primary), var(--text-primary) 12%);
+  --tdn-surface-pressed: color-mix(in srgb, var(--bg-primary), var(--text-primary) 16%);
+  --tdn-surface-selected: color-mix(in srgb, var(--bg-primary), var(--accent-color) 16%);
+  --tdn-surface-disabled: color-mix(in srgb, var(--bg-primary), var(--text-primary) 6%);
+  --tdn-surface-overlay: color-mix(in srgb, var(--text-primary) 40%, transparent);
+  --tdn-border-subtle: color-mix(in srgb, var(--bg-primary), var(--text-primary) 16%);
+  --tdn-border-default: color-mix(in srgb, var(--bg-primary), var(--text-primary) 24%);
+  --tdn-border-strong: color-mix(in srgb, var(--bg-primary), var(--text-primary) 40%);
+  --tdn-border-focus: var(--accent-color);
+  --tdn-text-primary: var(--text-primary);
+  --tdn-text-secondary: color-mix(in srgb, var(--text-primary), var(--bg-primary) 22%);
+  --tdn-text-muted: color-mix(in srgb, var(--text-primary), var(--bg-primary) 34%);
+  --tdn-text-disabled: color-mix(in srgb, var(--text-primary), var(--bg-primary) 55%);
+  --tdn-text-on-accent: var(--tdn-current-text-on-accent, var(--text-on-accent));
+  --tdn-icon-primary: var(--tdn-text-primary);
+  --tdn-icon-secondary: var(--tdn-text-secondary);
+  --tdn-accent: var(--accent-color);
+  --tdn-accent-hover: color-mix(in srgb, var(--accent-color), var(--text-primary) 8%);
+  --tdn-accent-pressed: color-mix(in srgb, var(--accent-color), var(--text-primary) 16%);
+  --tdn-accent-subtle: color-mix(in srgb, var(--bg-primary), var(--accent-color) 16%);
+  --tdn-success: color-mix(in srgb, var(--accent-color), var(--bg-primary) 15%);
+  --tdn-warning: color-mix(in srgb, var(--accent-color), var(--text-primary) 25%);
+  --tdn-danger: color-mix(in srgb, var(--accent-color), var(--text-primary) 50%);
+  --tdn-info: var(--tdn-text-secondary);
+  --tdn-progress-track: var(--tdn-surface-subtle);
+  --tdn-progress-fill: var(--tdn-text-secondary);
+  --tdn-space-0: 0;
+  --tdn-space-1: 4px;
+  --tdn-space-2: 8px;
+  --tdn-space-3: 12px;
+  --tdn-space-4: 16px;
+  --tdn-space-6: 24px;
+  --tdn-space-8: 32px;
+  --tdn-space-12: 48px;
+  --tdn-radius-none: 0;
+  --tdn-radius-sm: 4px;
+  --tdn-radius-md: 6px;
+  --tdn-radius-lg: 8px;
+  --tdn-radius-full: 9999px;
+  --tdn-font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', sans-serif;
+  --tdn-font-xs: 12px;
+  --tdn-font-sm: 13px;
+  --tdn-font-base: 14px;
+  --tdn-font-lg: 16px;
+  --tdn-font-heading-sm: 16px;
+  --tdn-font-heading-md: 20px;
+  --tdn-font-heading-lg: 24px;
+  --tdn-font-heading-xl: 28px;
+  --tdn-font-numeric-primary: 20px;
+  --tdn-font-numeric-large: 28px;
+  --tdn-font-weight-regular: 400;
+  --tdn-font-weight-medium: 500;
+  --tdn-font-weight-semibold: 600;
+  --tdn-line-xs: 16px;
+  --tdn-line-sm: 20px;
+  --tdn-line-base: 20px;
+  --tdn-line-lg: 24px;
+  --tdn-line-heading-sm: 24px;
+  --tdn-line-heading-md: 28px;
+  --tdn-line-heading-lg: 32px;
+  --tdn-line-heading-xl: 36px;
+  --tdn-line-numeric-primary: 28px;
+  --tdn-line-numeric-large: 36px;
+  --tdn-size-compact: 28px;
+  --tdn-size-default: 36px;
+  --tdn-size-large: 44px;
+  --tdn-border-width: 1px;
+  --tdn-focus-border-width: 2px;
+  --tdn-elevation-0: none;
+  --tdn-elevation-1: 0 2px 8px color-mix(in srgb, var(--text-primary) 12%, transparent);
+  --tdn-elevation-2: 0 4px 16px color-mix(in srgb, var(--text-primary) 16%, transparent);
+  --tdn-elevation-3: 0 8px 32px color-mix(in srgb, var(--text-primary) 20%, transparent);
+  --tdn-motion-fast: 100ms;
+  --tdn-motion-normal: 160ms;
+  --tdn-motion-slow: 240ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --tdn-motion-fast: 0ms;
+    --tdn-motion-normal: 0ms;
+    --tdn-motion-slow: 0ms;
+  }
+}
   
 
 /* Чистая тема */

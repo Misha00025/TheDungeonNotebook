@@ -1,0 +1,13 @@
+.divider {
+  background-color: var(--tdn-border-subtle);
+}
+
+.horizontal {
+  inline-size: 100%;
+  block-size: 1px;
+}
+
+.vertical {
+  inline-size: 1px;
+  align-self: stretch;
+}
