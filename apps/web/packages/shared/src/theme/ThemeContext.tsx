@@ -53,6 +53,7 @@ export function getEditorColorMode(config: ThemeConfig): 'dark' | 'light' {
 function applyPreset(name: PresetTheme) {
   document.documentElement.setAttribute('data-theme', name);
   const colors = PRESET_COLORS[name] ?? PRESET_COLORS.clean;
+  document.documentElement.style.setProperty('--danger-color', computeDangerColor(colors.accentColor));
   document.documentElement.style.setProperty('--tdn-current-text-on-accent', computeTextOnAccent(colors.accentColor));
   const existing = document.getElementById('custom-theme-styles');
   if (existing) existing.remove();
@@ -60,6 +61,7 @@ function applyPreset(name: PresetTheme) {
 
 function applyCustom(colors: CustomColors) {
   document.documentElement.removeAttribute('data-theme');
+  document.documentElement.style.removeProperty('--danger-color');
   document.documentElement.style.removeProperty('--tdn-current-text-on-accent');
   let styleEl = document.getElementById('custom-theme-styles') as HTMLStyleElement | null;
   if (!styleEl) {

@@ -1,0 +1,47 @@
+.characteristicList {
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.items {
+  width: 100%;
+}
+
+.grid {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--characteristic-min-width, 8rem)), 1fr));
+  column-gap: var(--characteristic-column-gap, var(--tdn-space-2));
+  row-gap: var(--characteristic-row-gap, var(--tdn-space-2));
+}
+
+.grid.controlledColumns {
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(
+      min(
+        100%,
+        max(
+          var(--characteristic-min-width, 8rem),
+          calc(
+            (100% - (var(--characteristic-max-columns, 999) - 1) * var(--characteristic-column-gap, var(--tdn-space-2))) /
+              var(--characteristic-max-columns, 999)
+          )
+        )
+      ),
+      1fr
+    )
+  );
+}
+
+.group {
+  min-width: 0;
+}
+
+.table {
+  min-width: 0;
+}
+
+.table td {
+  min-width: 0;
+}

@@ -88,15 +88,36 @@ export function computeBorderColor(bgPrimary: string, textPrimary: string): stri
  * Вычисляет --danger-color: красный оттенок на основе акцента
  */
 export function computeDangerColor(accentColor: string): string {
-  // Берём красный оттенок: смешиваем accentColor с #d93025 (60/40)
-  return blendHex(accentColor, '#d93025', 0.4);
+  return blendHex(accentColor, '#d93025', 0.5);
+}
+
+function getRelativeLuminance(hexColor: string): number | null {
+  if (!/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(hexColor)) return null;
+  const { r, g, b } = hexToRgb(hexColor);
+  const toLinear = (value: number) => {
+    const channel = value / 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
+}
+
+export function getContrastRatio(foreground: string, background: string): number | null {
+  const foregroundLuminance = getRelativeLuminance(foreground);
+  const backgroundLuminance = getRelativeLuminance(background);
+  if (foregroundLuminance === null || backgroundLuminance === null) return null;
+  const lighter = Math.max(foregroundLuminance, backgroundLuminance);
+  const darker = Math.min(foregroundLuminance, backgroundLuminance);
+  return (lighter + 0.05) / (darker + 0.05);
 }
 
 /**
  * Вычисляет --text-on-accent: белый или чёрный, в зависимости от яркости акцентного цвета
  */
 export function computeTextOnAccent(accentColor: string): string {
-  return isLight(accentColor) ? '#000000' : '#ffffff';
+  const luminance = getRelativeLuminance(accentColor) ?? 0;
+  const blackContrast = (luminance + 0.05) / 0.05;
+  const whiteContrast = 1.05 / (luminance + 0.05);
+  return blackContrast >= whiteContrast ? '#000000' : '#ffffff';
 }
 
 /**

@@ -1,0 +1,6 @@
+@import '@tdn/shared/styles/globals.css';
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg-primary); color: var(--text-primary); font-family: system-ui, sans-serif; }
+button, input, select, textarea { font: inherit; }
+a { color: var(--accent-color); }

@@ -1,0 +1,20 @@
+.skeleton {
+  display: block;
+  flex: 0 0 auto;
+  background: var(--tdn-surface-subtle);
+}
+
+.line {
+  inline-size: 100%;
+  block-size: 1em;
+}
+
+.block {
+  inline-size: 100%;
+  min-block-size: 2rem;
+}
+
+.circle {
+  aspect-ratio: 1 / 1;
+  border-radius: 50%;
+}

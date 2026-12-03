@@ -2,9 +2,11 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import type { LinkProps } from 'react-router-dom';
 import buttonStyles from '../../../styles/components/Button.module.css';
+import { Spinner } from '../../Spinner/Spinner';
+import Tooltip from '../../Tooltip/Tooltip';
 import styles from './IconButton.module.css';
 
-export type IconType = 'edit' | 'delete' | 'add' | 'view' | 'search' | 'close' | 'check' | 'undo' | 'sort' | 'sort-up' | 'sort-down' | 'arrow-up' | 'arrow-down' | 'arrow-left' | 'people' | 'copy' | 'more' | 'expand-all' | 'collapse-all';
+export type IconType = 'edit' | 'delete' | 'add' | 'view' | 'search' | 'close' | 'check' | 'status-info' | 'status-warning' | 'status-error' | 'undo' | 'sort' | 'sort-up' | 'sort-down' | 'arrow-up' | 'arrow-down' | 'arrow-left' | 'people' | 'copy' | 'more' | 'expand-all' | 'collapse-all';
 
 type IconButtonVisualProps = {
   icon: IconType;
@@ -15,6 +17,10 @@ type IconButtonVisualProps = {
   disabled?: boolean;
   busy?: boolean;
   className?: string;
+  selected?: boolean;
+  buttonRef?: React.Ref<HTMLButtonElement>;
+  'aria-expanded'?: boolean;
+  'aria-controls'?: string;
 };
 
 export type IconButtonProps = IconButtonVisualProps & (
@@ -30,6 +36,9 @@ const iconGlyphs: Record<IconType, React.ReactNode> = {
   search: <g strokeWidth="2"><circle cx="10.8" cy="10.8" r="6.8" /><path d="m16 16 5 5" /></g>,
   close: <path d="m6 6 12 12M18 6 6 18" />,
   check: <path d="m5 12 4 4L19 6" />,
+  'status-info': <><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></>,
+  'status-warning': <><path d="M10.3 4.3 2.8 17.2A2 2 0 0 0 4.5 20h15a2 2 0 0 0 1.7-2.8L13.7 4.3a2 2 0 0 0-3.4 0z" /><path d="M12 9v4M12 16h.01" /></>,
+  'status-error': <><circle cx="12" cy="12" r="9" /><path d="m9 9 6 6m0-6-6 6" /></>,
   undo: <path d="m9 4-5 5 5 5M4 9h10a6 6 0 0 1 0 12h-2" />,
   sort: <g strokeWidth="2"><path d="M3 6h18" /><path d="M7 12h10" /><path d="M3 18h18" /></g>,
   'sort-up': <g strokeWidth="2"><path d="M3 18h12" /><path d="M7 15l-4 4-4-4" /><path d="M7 3v18" /></g>,
@@ -44,42 +53,56 @@ const iconGlyphs: Record<IconType, React.ReactNode> = {
   'collapse-all': <><path d="m8 8 4-4 4 4M8 14l4-4 4 4M4 6v12M20 6v12" /><path d="M4 6h2M18 6h2M4 18h2M18 18h2" /></>,
 };
 
+export function UiIcon({ icon }: { icon: IconType }) {
+  return <svg className={styles.svgIcon} viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">{iconGlyphs[icon]}</svg>;
+}
+
 const IconButton: React.FC<IconButtonProps> = (props) => {
   const {
     icon,
     title,
     ariaLabel,
-    size = 'small',
-    variant = 'primary',
+    size = 'medium',
+    variant = 'ghost',
     disabled = false,
     busy = false,
-    className
+    className,
+    selected = false
   } = props;
-  const classes = `${buttonStyles.button} ${styles.iconButton} ${styles[size]} ${styles[variant]}${className ? ` ${className}` : ''}`;
-  const iconContent = <svg className={styles.svgIcon} viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">{iconGlyphs[icon]}</svg>;
+  const classes = `${buttonStyles.control} ${buttonStyles[variant]} ${styles.iconButton} ${styles[size]}${selected ? ` ${styles.selected}` : ''}${className ? ` ${className}` : ''}`;
+  const iconContent = <span className={styles.iconContent} data-busy={busy || undefined}><UiIcon icon={icon} /></span>;
   const accessibleName = ariaLabel ?? title;
 
-  if ('to' in props && props.to !== undefined) {
-    if (disabled || busy) {
-      return <span className={classes} title={title} aria-label={accessibleName} aria-disabled="true" aria-busy={busy || undefined}>{iconContent}</span>;
+  const renderControl = (tooltipProps: { 'aria-describedby'?: string }) => {
+    if ('to' in props && props.to !== undefined) {
+      if (disabled || busy) {
+        return <span className={classes} aria-label={accessibleName} aria-describedby={tooltipProps['aria-describedby']} aria-disabled="true" aria-busy={busy || undefined}>{iconContent}{busy && <Spinner size={16} className={styles.busySpinner} />}</span>;
+      }
+
+      return <Link to={props.to} className={classes} aria-label={accessibleName} aria-describedby={tooltipProps['aria-describedby']}>{iconContent}</Link>;
     }
 
-    return <Link to={props.to} className={classes} title={title} aria-label={accessibleName}>{iconContent}</Link>;
-  }
+    return (
+      <button
+        type='button'
+        className={classes}
+        onClick={props.onClick}
+        ref={props.buttonRef}
+        aria-label={accessibleName}
+        aria-describedby={tooltipProps['aria-describedby']}
+        aria-busy={busy || undefined}
+        aria-pressed={selected}
+        aria-expanded={props['aria-expanded']}
+        aria-controls={props['aria-controls']}
+        disabled={disabled || busy}
+      >
+        {iconContent}
+        {busy && <Spinner size={16} className={styles.busySpinner} />}
+      </button>
+    );
+  };
 
-  return (
-    <button
-      type='button'
-      className={classes}
-      onClick={props.onClick}
-      title={title}
-      aria-label={accessibleName}
-      aria-busy={busy || undefined}
-      disabled={disabled || busy}
-    >
-      {iconContent}
-    </button>
-  );
+  return <Tooltip text={title}>{renderControl}</Tooltip>;
 };
 
 export default IconButton;

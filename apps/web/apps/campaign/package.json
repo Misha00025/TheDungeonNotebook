@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite build --watch",
+    "dev:showcase": "vite --config vite.showcase.config.ts",
     "build": "tsc && vite build",
     "postbuild": "node --experimental-vm-modules ../../scripts/check-remote-assets.mjs campaign",
     "preview": "vite preview --port 3000 --strictPort",

@@ -1,0 +1,84 @@
+.openMaterials {
+  min-width: 0;
+}
+
+.addAction {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0 12px 4px;
+}
+
+.list {
+  min-width: 0;
+}
+
+.item {
+  padding-inline: 12px;
+}
+
+.typeIcon {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+}
+
+.activate {
+  display: flex;
+  flex: 1 1 auto;
+  justify-content: flex-start;
+  min-width: 0;
+  color: inherit;
+  text-align: left;
+  white-space: normal;
+}
+
+.activate > span {
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+
+.activate > span > span,
+.activate > span > span > span {
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+
+.activateContent {
+  min-width: 0;
+}
+
+.primaryLine {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.title {
+  min-width: 0;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.context {
+  flex-basis: 100%;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--tdn-text-secondary);
+  font-size: var(--tdn-font-sm);
+  line-height: var(--tdn-line-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dirty {
+  flex: 0 0 auto;
+  color: var(--tdn-text-secondary);
+  font-size: var(--tdn-font-sm);
+  line-height: var(--tdn-line-sm);
+}

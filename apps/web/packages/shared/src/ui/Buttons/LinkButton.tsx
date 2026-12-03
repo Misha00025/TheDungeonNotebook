@@ -6,14 +6,20 @@ import type { ButtonVariant } from './Button';
 
 export type LinkButtonProps = LinkProps & {
   variant?: ButtonVariant;
-  size?: 'default' | 'small';
+  size?: 'default' | 'small' | 'large';
 };
 
 const LinkButton = forwardRef<HTMLAnchorElement, LinkButtonProps>(function LinkButton(
   { variant = 'primary', size = 'default', className, ...props },
   ref
 ) {
-  const classes = [styles.button, variant === 'secondary' && styles.secondary, variant === 'ghost' && styles.ghost, variant === 'danger' && styles.danger, size === 'small' && styles.small, className]
+  const classes = [
+    styles.control,
+    styles[variant],
+    size === 'small' && styles.compact,
+    size === 'large' && styles.large,
+    className
+  ]
     .filter(Boolean)
     .join(' ');
 

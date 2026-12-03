@@ -11,6 +11,66 @@
 .editor :global(.w-md-editor) {
   width: 100%;
   min-width: 0;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
+  border-radius: 0.25rem;
+  box-shadow: none;
+  overflow: hidden;
+}
+
+.editor :global(.w-md-editor:focus-within) {
+  border-color: var(--accent-color);
+  outline: 2px solid color-mix(in srgb, var(--accent-color) 25%, transparent);
+  outline-offset: 1px;
+}
+
+.editor :global(.w-md-editor-toolbar) {
+  height: auto;
+  min-height: 2.5rem;
+  padding: 0.25rem;
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.editor :global(.w-md-editor-toolbar ul) {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.editor :global(.w-md-editor-toolbar li) {
+  flex: 0 0 auto;
+}
+
+.editor :global(.w-md-editor-content) {
+  min-width: 0;
+}
+
+.editor :global(.w-md-editor-text-pre),
+.editor :global(.w-md-editor-text-input),
+.editor :global(.w-md-editor-preview),
+.editor :global(.w-md-editor-preview .wmde-markdown) {
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.editor :global(.w-md-editor-text-input) {
+  min-width: 0;
+  padding: 0.75rem;
+}
+
+.editor :global(.w-md-editor-preview) {
+  padding: 0.75rem;
+}
+
+.editor :global(.w-md-editor-text) {
+  min-width: 0;
+}
+
+.editor :global(.w-md-editor-text-input:focus) {
+  outline: none;
 }
 
 .editor :global(.w-md-editor-preview) {
@@ -26,6 +86,12 @@
 .editor :global(.w-md-editor-preview pre code) {
   overflow-wrap: normal;
   white-space: pre;
+}
+
+@media (max-width: 600px) {
+  .editor :global(.w-md-editor-text-input) {
+    font-size: 16px;
+  }
 }
 
 .viewer {

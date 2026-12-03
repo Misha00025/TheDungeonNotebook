@@ -1,0 +1,23 @@
+.root {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+}
+
+.tooltip {
+  position: fixed;
+  z-index: 1000;
+  width: max-content;
+  max-width: min(280px, calc(100vw - 16px));
+  max-height: calc(100dvh - 16px);
+  padding: 7px 8px;
+  border-radius: 4px;
+  background: var(--text-primary);
+  color: var(--bg-primary);
+  box-shadow: var(--tdn-elevation-1);
+  font-size: 12px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  overflow-y: auto;
+  pointer-events: none;
+}

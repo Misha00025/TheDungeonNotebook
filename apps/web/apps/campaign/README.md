@@ -1,5 +1,107 @@
 # @tdn/campaign
 
+## Component Showcase (dev-only)
+
+Отдельная галерея публичных компонентов `@tdn/shared` для ручного изучения и проверки. Она не входит в remote entry, federation или deploy build.
+
+- **CWD:** `apps/web`
+- **Запуск:** `npm run dev:showcase --workspace @tdn/campaign`
+- **Ожидаемый URL по конфигурации:** `http://127.0.0.1:4177/showcase.html` (не проверен запуском)
+
+Изолированный Vite config — `apps/campaign/vite.showcase.config.ts`; root остаётся Campaign, host ограничен `127.0.0.1`, порт `4177` строгий. Чтобы проверить production-типы галереи, из `apps/web` используйте `npm run typecheck --workspace @tdn/campaign` (не запускалось в этой задаче). Если потребуется отдельная штатная сборка HTML Showcase, её можно предложить отдельно; build scripts и federation entry здесь не менялись.
+
+Галерея использует `BrowserRouter`, настоящий `ThemeProvider` shared SDK и анонимный auth-context без `userId`. Поэтому ThemeProvider применяет выбранную тему и записывает временный ключ `themeConfig` только в localStorage отдельного Showcase origin; user settings API не вызывается. Это отдельное хранилище браузера и не меняет тему продуктивного Web. Общую ширину контейнера можно выбрать по §15.2: 280, 320, 360, 480, 640, 960 или 1280 px; это ширина области примеров, а не viewport устройства. Все игровые данные — статические образцы, без API, сети, backend и авторизации. UI-067/068 используют `PresentationRenderer` и `PresentationSurfaceFrame` Campaign с `sample`.
+
+### Реестр компонентов по UI-ID
+
+| UI-ID | Точный компонент / пример | Интерактивность, параметры и состояния |
+|---|---|---|
+| UI-001 | `Button` — Buttons | Все `primary/secondary/outline/ghost/danger/link`, `small/default/large`, disabled, busy, длинная подпись |
+| UI-002 | `IconButton` — Buttons | Действия edit/delete; disabled; канонические `small/medium/large`, ghost/secondary/danger из публичного API |
+| UI-003 | `Input` — Forms | Контролируемый текст, `single-line`, длинное значение |
+| UI-004 | `NumberInput` — Forms | Числовое поле с начальным значением |
+| UI-005 | `Textarea` — Forms | `multiline`, rows=3, длинный текст |
+| UI-006 | `Field` — Forms | Label, hint, error вокруг связанных контролов |
+| UI-007 | `Select` — Forms | Контролируемый выбор из локальных опций |
+| UI-008 | `Combobox` — Forms | Поиск, выбор и очистка; props `query/onQueryChange/value/onValueChange` |
+| UI-009 | `SearchBar` — Forms | Контролируемый поиск |
+| UI-010 | `Checkbox` — Forms | Controlled checked/change |
+| UI-011 | `RadioGroup` — Forms | Выбор одного значения |
+| UI-012 | `Switch` — Forms | Controlled checked/change |
+| UI-013 | `SegmentedControl` — Forms | Переход между локальными сегментами |
+| UI-014 | `Slider` — Forms | Controlled диапазон 0–100 |
+| UI-015 | `Badge` — Navigation | Обычная и длинная подпись |
+| UI-016 | `Avatar` — Navigation | Размеры 24/32/40/48/64 px; имя персонажа даёт accessible name |
+| UI-017 | `Divider` — Navigation | Разделитель в группе инструментов |
+| UI-018 | `ProgressBar` — Game | Процент выполнения; рядом resource sample |
+| UI-019 | `TabBar` — Navigation | Роутерные tabs, controlled active id; `basePath` |
+| UI-020 | `WorkspaceTab` — Navigation | Активная вкладка, callbacks activate/close |
+| UI-021 | `NavigationListItem` — Navigation | Активная ссылка, tags и description |
+| UI-022 | `GlobalSidebar variant="sidebar"` — Navigation | SDK sidebar в sample shell; анонимный auth callback |
+| UI-023 | `NavigationTree` — Navigation | Вложенные узлы, длинная подпись |
+| UI-024 | `NavigatorPanel` — Navigation | Контекстная панель внутри рабочей области |
+| UI-025 | `Breadcrumbs` — Navigation | Путь кампании |
+| UI-026 | `BottomNavigation` — Navigation | Router links; компонент видим только при SDK media query до 768px и измеряет реальный viewport |
+| UI-027 | `OpenMaterialsList` — Navigation | Локальные строки; activate/close/add callbacks |
+| UI-028 | `List` — Collections | Двухколоночное адаптивное расположение |
+| UI-029 | `ListItem` — Collections | Default/compact density, meta и отдельное действие |
+| UI-030 | `EntityListItem` — Collections | Персонаж с метаданными |
+| UI-031 | `DataTable` — Collections | Длинная ячейка и статусная метка |
+| UI-032 | `Card` — Collections | Карточка с необязательным описанием |
+| UI-033 | `EntityCard` — Collections | Кампания и длинное описание |
+| UI-034 | `Section` — Composition | Смысловой раздел |
+| UI-035 | `Accordion` — Composition | Раскрытие длинного текста |
+| UI-036 | `PropertyList` — Composition | Пары label/value |
+| UI-037 | `EntityReference` — Collections | Каноническая ссылка на персонажа |
+| UI-038 | `Tooltip` — Overlays | Hover/focus на кнопке |
+| UI-039 | `Popover` — Overlays | Контролируемое раскрытие |
+| UI-040 | `DropdownMenu` — Overlays | Переименование и disabled пункт |
+| UI-041 | `ContextMenu` — Overlays | Контекстная команда на sample surface |
+| UI-042 | `ModalPortal` — Overlays | Открытие/закрытие диалога, footer action |
+| UI-043 | `ConfirmationDialog` — Overlays | Локально подтверждаемое действие или отмена |
+| UI-044 | `BottomSheet` — Overlays | Открытие/закрытие панели |
+| UI-045 | `FullscreenEditor` — Overlays | Открытие, сохранение и отмена локального режима |
+| UI-046 | `Drawer` — Overlays | Открытие/закрытие боковой панели |
+| UI-047 | `MarkdownEditor` — States | Контролируемый локальный markdown, пара рядом `MarkdownViewer` |
+| UI-048 | `GlobalSidebar variant="header"` — Navigation | Канонический SDK header variant |
+| UI-049 | `Toolbar` — Composition | Toolbar с Button |
+| UI-050 | `DropdownMenu` default — Overlays | Канонический default menu, без вымышленного OverflowMenu API |
+| UI-051 | `Panel` — Composition | Workspace/default и compact density; header/toolbar slots |
+| UI-052 | `PanelHeader` — Composition | Встроен в Panel/Inspector композицию; отдельный дубликат не создаётся |
+| UI-053 | `Splitter` — Composition | Контролируемый разделитель, width callback |
+| UI-054 | `DockTarget` — Composition | Состояние dragging с активной левой зоной и callbacks |
+| UI-055 | `Inspector` — Composition | Read-only выбор и группа свойств |
+| UI-056 | `ComponentPalette` — Composition | Группа, элементы и callback add |
+| UI-057 | `EditorHierarchy` — Composition | Вложенное дерево |
+| UI-058 | `PreviewCanvas` — Composition | Sample content |
+| UI-059 | `Characteristic` — Game | Standard/compact; разные игровые значения |
+| UI-060 | `PresentationRenderer` → `CharacteristicList` — Game | Список 3 полей; runtime sample значения |
+| UI-061 | `CompositeIndicator` — Game | Sizes compact/medium; renderer демонстрирует large |
+| UI-062 | `Resource` — Game | Sizes compact/medium/large; progress и secondary value |
+| UI-063 | `ResourceGroup` — Game | Разные группы ресурсов |
+| UI-064 | `CatalogView` — Game | Controlled list/table mode, локальные поиск/сортировка, три непустые записи с разными наборами свойств и переключаемый empty state |
+| UI-065 | `CatalogItem` — Game | «Кольцо тихого шага», категория/описание/свои свойства; открытие только локальной карточки sample |
+| UI-066 | `ViewGroup` — Game | Grid-группа с несколькими характеристиками |
+| UI-067 | `PresentationSurfaceFrame` + Campaign `PresentationRenderer` — Game | Реальный sample персонажа в header, sample-only |
+| UI-068 | `PresentationSurfaceFrame` + Campaign `PresentationRenderer` — Game | Page + card с иной конфигурацией данных, sample-only |
+| UI-069 | `Spinner` — States | Размер 24; дополнительно loading StatePanel |
+| UI-070 | `Skeleton` — States | Несколько геометрий |
+| UI-071 | `StatePanel kind="empty"` — States | Канонический empty variant вместо отдельного EmptyState |
+| UI-072 | `StatePanel kind="error"` — States | Канонический error variant вместо отдельного ErrorState |
+| UI-073 | `InlineAlert` — States | Warning о несохранённых изменениях |
+| UI-074 | `Notification` — States | Интерактивное success toast, локальный eventKey |
+
+### Контракт документации и правила чтения примеров (§20)
+
+Showcase в `src/showcase/Showcase.tsx` — интерактивный пример; публичные component exports и типы остаются в `packages/shared/src/index.ts`. Для каждого примера назначение и callbacks видны в подписи/действиях выше; variants и размеры перечислены в registry. SDK контролы сохраняют собственную геометрию: галерея задаёт только внешнюю компоновку и изменяет ширину области примеров на точные размеры из §15.2 (280/320/360/480/640/960/1280 px). Формы используют Field/нативные control semantics; ссылки — Router; действия — button; decorative icons имеют aria-hidden семантику в SDK. Компонуйте shared контролы через их children/слоты (`Field`, `Panel`, `Toolbar`, `Section`), не вкладывайте интерактивные компоненты друг в друга. Не все spec-only названия являются отдельным export: canonical variants задокументированы выше, явные пропуски не выдаются за реализованные примеры.
+
+- **Назначение и общий контракт:** каждый реестрный ID связан с точным SDK export либо явно названным canonical variant; соответствующие props/callbacks — публичный контракт в `packages/shared/src/index.ts` и типе компонента. Callback-ы галереи изменяют только локальный React sample. Необязательные slots/данные не подменяются локальной разметкой.
+- **Buttons/forms:** `Button` — `variant=primary|secondary|outline|ghost|danger|link`, `size=small|default|large`, `busy/disabled`; `IconButton` — `size=small|medium|large`, варианты primary/secondary/danger/ghost и action `onClick` либо Router `to`. Form native inputs сохраняют native props; `Input/Select/Textarea` поддерживают явные `embedded/single-line/multiline`; `NumberInput` принимает string `value/onValueChange`; Select/Combobox дают выбор через `selectedValue/value` и callback. Field использует `htmlFor`, а потребитель связывает hint/error через `${id}-hint`/`${id}-error` в `aria-describedby`. Disabled/invalid показаны в форменном наборе.
+- **Navigation/collections:** навигация использует настоящие Router links; `TabBar` — `tabs/basePath/activeTabId`, `SectionNav` — `items` и обязательное `aria-label`, `NavigationTree` — `nodes/expandedIds/onExpandedChange/onSelect`, `WorkspaceTab` и `OpenMaterialsList` принимают controlled callbacks. `BottomNavigation` зависит от viewport media query (≤768px). `List`/`ResourceGroup` отдают число колонок фактической ширине; DataTable — native `table/thead/tbody`, прокрутка принадлежит table wrapper. Для длинного значения оставлены естественные переносы, фиксированные PreviewSurface widths ограничены отдельным локальным overflow preview.
+- **Composition/overlays:** `Panel`/`Card` имеют default/compact density и штатные header/toolbar/footer slots; `Accordion` — `open/defaultOpen/onOpenChange`; Inspector различает selection/read-only/error/empty; ComponentPalette сообщает выбор через `onAdd`; DockTarget показывает активную зону только в dragging state; Splitter публикует `onValueChange`. Popover имеет controlled `open/anchor/onOpenChange`; DropdownMenu/ContextMenu используют `MenuItem` callbacks; Dialog/BottomSheet/Drawer/FullscreenEditor оставляют управление open/close/save потребителю. Не создавайте вторую геометрию для menu/dialog.
+- **Game/states:** игровой renderer принимает `roots`, optional `sheet`, `sample` и `surface`; PresentationSurfaceFrame ограничивает frame соответствующим surface и preview geometry. Sample sheet — локальный `ComputedSheet`, без service/API wiring. Resource/Composite/Group варианты сохраняют SDK sizes. `CatalogView` использует фактический контракт `items/layout/toolbar/header/emptyState`: list mode вкладывает канонический `CatalogItem`, table mode передаёт `thead` и строки через `items[].content`. Поиск и сортировка живут в Showcase toolbar, поскольку SDK `CatalogView` не объявляет такие callbacks; они меняют только локальный controlled state. Открытие через `CatalogItem.onOpen`/локальную table button показывает `ModalPortal` с данными sample и ничего не создаёт/не записывает. Empty state можно включить отдельно или получить отсутствием результатов. Записи намеренно неоднородны: у реликвии материал/настройка/происхождение, у навыка характеристика/подготовка, у способности источник/триггер/длительность; общие цена и количество не предполагаются. StatePanel `kind=loading|empty|error|info`, InlineAlert variant и Notification kind сохраняют свои state/ARIA semantics; временное уведомление не заменяет inline recovery-action.
+- **Адаптация, границы и доступность:** общие контейнерные размеры представлены отдельно от viewport; это ручная ширинная настройка, не автоматический responsive test. SDK-адаптация не переопределяется CSS; локальные стили задают только layout showcase, а фиксированная ширина renderer ограничена scroll region. Сохраняются настоящие `<button>`, ссылки React Router, label/control association, fieldset/legend, aria labels, keyboard context menu, tooltip render-slot association и нативное dialog поведение SDK. Нефункциональные/невидимые viewport состояния нельзя подтвердить без браузера. Контраст custom theme здесь не оценивается и не считается WCAG-сертификацией.
+
 Кампания — Module Federation remote, который монтирует Hub. У неё нет отдельного HTML-приложения или собственного bootstrap авторизации и сессии. Hub передаёт полный shared auth-контракт; сервисы кампании используют общий authenticated request transport.
 
 Hub проверяет BFF session и наличие профиля TDN до показа маршрутов кампании. Вход в IdP и создание профиля TDN — отдельные шаги. Если профиля нет, Hub показывает `CompleteProfile` поверх текущего URL и после создания профиля продолжает исходный маршрут.

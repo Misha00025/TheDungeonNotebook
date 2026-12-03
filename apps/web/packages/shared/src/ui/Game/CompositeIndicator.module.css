@@ -1,0 +1,122 @@
+.indicator {
+  display: grid;
+  min-width: 0;
+  gap: var(--composite-indicator-gap, var(--tdn-space-2));
+  padding: var(--composite-indicator-padding, var(--tdn-space-3));
+  color: var(--tdn-text-primary);
+}
+
+.size-compact {
+  --composite-indicator-gap: var(--tdn-space-1);
+  --composite-indicator-padding: var(--tdn-space-2);
+  --composite-indicator-part-gap: var(--tdn-space-1);
+  --composite-indicator-secondary-size: var(--tdn-font-base);
+  --composite-indicator-inline-size: var(--tdn-font-base);
+  --composite-indicator-inline-line: var(--tdn-line-base);
+}
+
+.size-medium {
+  --composite-indicator-gap: var(--tdn-space-2);
+  --composite-indicator-padding: var(--tdn-space-3);
+  --composite-indicator-part-gap: var(--tdn-space-2);
+  --composite-indicator-secondary-size: var(--tdn-font-base);
+  --composite-indicator-inline-size: var(--tdn-font-lg);
+  --composite-indicator-inline-line: var(--tdn-line-lg);
+}
+
+.size-large {
+  --composite-indicator-gap: var(--tdn-space-2);
+  --composite-indicator-padding: var(--tdn-space-3);
+  --composite-indicator-part-gap: var(--tdn-space-2);
+  --composite-indicator-secondary-size: var(--tdn-font-lg);
+  --composite-indicator-inline-size: var(--tdn-font-numeric-primary);
+  --composite-indicator-inline-line: var(--tdn-line-numeric-primary);
+}
+
+.header {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--tdn-space-2);
+}
+
+.inlineParts {
+  display: block;
+  font-size: var(--composite-indicator-inline-size, var(--tdn-font-numeric-primary));
+  line-height: var(--composite-indicator-inline-line, var(--tdn-line-numeric-primary));
+  overflow-wrap: anywhere;
+}
+
+.label {
+  min-width: 0;
+  color: var(--tdn-text-secondary);
+  font-size: var(--tdn-font-sm);
+  line-height: var(--tdn-line-sm);
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--tdn-space-1);
+}
+
+.parts {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--composite-indicator-part-gap, var(--tdn-space-2));
+}
+
+.part {
+  display: inline-flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--tdn-space-1);
+}
+
+.separator {
+  color: var(--tdn-text-secondary);
+}
+
+.content {
+  display: inline-flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--tdn-space-1);
+  row-gap: var(--tdn-space-1);
+  overflow-wrap: anywhere;
+}
+
+.primaryValue,
+.secondaryValue {
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.primaryValue {
+  font-size: var(--tdn-font-numeric-primary);
+  font-weight: var(--tdn-font-weight-semibold);
+  line-height: var(--tdn-line-numeric-primary);
+}
+
+.secondaryValue {
+  font-size: var(--composite-indicator-secondary-size, var(--tdn-font-lg));
+  line-height: var(--tdn-line-lg);
+}
+
+.caption {
+  min-width: 0;
+  color: var(--tdn-text-secondary);
+  font-size: var(--tdn-font-base);
+  line-height: var(--tdn-line-base);
+  overflow-wrap: anywhere;
+}

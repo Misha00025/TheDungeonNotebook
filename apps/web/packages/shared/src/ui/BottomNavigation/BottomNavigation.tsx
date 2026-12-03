@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import type { To } from 'react-router-dom';
 import DropdownMenu from '../DropdownMenu/DropdownMenu';
+import { UiIcon } from '../Buttons/IconButton/IconButton';
 import useMediaQuery from '../hooks/useMediaQuery';
 import styles from './BottomNavigation.module.css';
 
@@ -97,7 +98,7 @@ export default function BottomNavigation({ items, 'aria-label': ariaLabel }: Bot
         <DropdownMenu
           className={styles.moreWrapper}
           buttonClassName={overflowActive ? styles.moreActive : ''}
-          buttonContent={<><span className={styles.icon} aria-hidden="true">⋯</span><span className={styles.label}>Ещё</span></>}
+          buttonContent={<><span className={styles.icon} aria-hidden="true"><UiIcon icon="more" /></span><span className={styles.label}>Ещё</span></>}
           buttonTitle="Ещё"
           align="right"
           position="top"

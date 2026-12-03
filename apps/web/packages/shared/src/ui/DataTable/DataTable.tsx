@@ -14,12 +14,15 @@ export type DataTableProps = TableHTMLAttributes<HTMLTableElement> & {
   children?: ReactNode;
   minWidth?: string;
   wrapperClassName?: string;
+  density?: 'compact' | 'default';
+  stickyHeader?: boolean;
 };
 
 export type DataTableCellProps = TdHTMLAttributes<HTMLTableCellElement>
   & ThHTMLAttributes<HTMLTableCellElement>
   & {
     as?: 'td' | 'th';
+    contentAlign?: 'start' | 'center' | 'end';
     sizing?: 'content' | 'fill' | 'control' | 'editor';
     independent?: boolean;
     indent?: number;
@@ -28,6 +31,7 @@ export type DataTableCellProps = TdHTMLAttributes<HTMLTableCellElement>
 
 export type DataTableRowProps = HTMLAttributes<HTMLTableRowElement> & {
   change?: 'modified' | 'added' | 'deleted';
+  selected?: boolean;
   dragging?: boolean;
   dropPosition?: 'before' | 'after';
 };
@@ -49,6 +53,8 @@ export type DataTableStackProps = HTMLAttributes<HTMLDivElement>;
 export default function DataTable({
   children,
   minWidth = '0',
+  density = 'default',
+  stickyHeader = false,
   wrapperClassName,
   className,
   style,
@@ -66,6 +72,8 @@ export default function DataTable({
     <div className={[styles.wrapper, wrapperClassName].filter(Boolean).join(' ')}>
       <table
         {...props}
+        data-density={density}
+        data-sticky-header={stickyHeader || undefined}
         className={[styles.table, className].filter(Boolean).join(' ')}
         style={tableStyle}
       >
@@ -78,6 +86,7 @@ export default function DataTable({
 export const DataTableCell = forwardRef<HTMLTableCellElement, DataTableCellProps>(
   function DataTableCell({
     as = 'td',
+    contentAlign,
     sizing = 'fill',
     independent = false,
     indent = 0,
@@ -101,6 +110,7 @@ export const DataTableCell = forwardRef<HTMLTableCellElement, DataTableCellProps
         ref={ref}
         className={[
           styles.cell,
+          contentAlign && styles[`align${contentAlign}`],
           sizingClass,
           indent > 0 && styles.indented,
           independent && styles.independent,
@@ -121,6 +131,7 @@ export const DataTableCell = forwardRef<HTMLTableCellElement, DataTableCellProps
 export const DataTableRow = forwardRef<HTMLTableRowElement, DataTableRowProps>(
   function DataTableRow({
     change,
+    selected = false,
     dragging = false,
     dropPosition,
     className,
@@ -132,9 +143,11 @@ export const DataTableRow = forwardRef<HTMLTableRowElement, DataTableRowProps>(
         {...props}
         ref={ref}
         data-change={change}
+        aria-selected={selected || undefined}
         className={[
           styles.row,
           change && styles[change],
+          selected && styles.selected,
           dragging && styles.dragging,
           dropPosition && styles[`drop${dropPosition}`],
           className,

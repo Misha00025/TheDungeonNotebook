@@ -8,7 +8,6 @@
   overflow: hidden;
   color: var(--text-primary);
   background: var(--bg-primary);
-  border-right: 1px solid var(--border-color);
 }
 
 .header {
@@ -51,16 +50,15 @@
   position: absolute;
   z-index: 1;
   top: 0;
-  right: 0;
+  right: -4px;
   bottom: 0;
-  width: 8px;
-  cursor: col-resize;
-  touch-action: none;
 }
 
-.separator:focus-visible {
-  outline: 2px solid var(--accent-color);
-  outline-offset: -2px;
+@media (pointer: coarse) {
+  .separator {
+    right: 0;
+    width: 44px !important;
+  }
 }
 
 .collapsed {

@@ -1,0 +1,44 @@
+.root {
+  width: 100%;
+  min-width: 0;
+}
+
+.label {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--text-primary);
+}
+
+.error {
+  margin-top: 4px;
+  color: var(--danger-color);
+  font-size: 0.875em;
+}
+
+.popover {
+  width: max-content;
+  min-width: max(100%, 12rem);
+  padding: 4px;
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 4px 8px;
+  color: var(--text-secondary);
+}
+
+.createAction {
+  display: flex;
+  justify-content: flex-start;
+  padding: 4px;
+  border-top: 1px solid var(--border-color);
+}
+
+@media (max-width: 768px), (pointer: coarse) {
+  .status {
+    min-height: 44px;
+  }
+}

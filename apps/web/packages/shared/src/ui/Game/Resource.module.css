@@ -1,0 +1,108 @@
+.resource {
+  display: grid;
+  min-width: 0;
+  gap: var(--tdn-space-2);
+  padding: var(--tdn-space-3);
+  border-radius: var(--tdn-radius-sm);
+  color: var(--tdn-text-primary);
+}
+
+.compact {
+  padding: var(--tdn-space-2);
+}
+
+.size-compact {
+  padding: var(--tdn-space-2);
+  --resource-label-size: var(--tdn-font-sm);
+  --resource-value-size: var(--tdn-font-heading-md);
+  --resource-secondary-size: var(--tdn-font-base);
+}
+
+.size-medium {
+  padding: var(--tdn-space-3);
+  --resource-label-size: var(--tdn-font-sm);
+  --resource-value-size: var(--tdn-font-heading-md);
+  --resource-secondary-size: var(--tdn-font-base);
+}
+
+.size-large {
+  padding: var(--tdn-space-3);
+  --resource-label-size: var(--tdn-font-sm);
+  --resource-value-size: var(--tdn-font-heading-lg);
+  --resource-secondary-size: var(--tdn-font-lg);
+}
+
+.header {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--tdn-space-2);
+}
+
+.values {
+  display: grid;
+  min-width: 0;
+  gap: var(--tdn-space-1);
+  margin: 0;
+}
+
+.label {
+  min-width: 0;
+  color: var(--tdn-text-secondary);
+  font-size: var(--resource-label-size, var(--tdn-font-sm));
+  line-height: var(--tdn-line-xs);
+  overflow-wrap: anywhere;
+}
+
+.value {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--tdn-space-1);
+  margin: 0;
+  font-size: var(--resource-value-size, var(--tdn-font-numeric-primary));
+  font-weight: var(--tdn-font-weight-semibold);
+  line-height: var(--tdn-line-lg);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.compact .value {
+  font-size: var(--resource-value-size, var(--tdn-font-heading-md));
+}
+
+.secondary {
+  color: var(--tdn-text-secondary);
+  font-size: var(--resource-secondary-size, var(--tdn-font-lg));
+  font-weight: var(--tdn-font-weight-medium);
+  font-variant-numeric: tabular-nums;
+}
+
+.separator {
+  margin-inline: var(--tdn-space-1);
+  color: var(--tdn-text-muted);
+}
+
+.actions {
+  display: flex;
+  min-width: 0;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--tdn-space-1);
+}
+
+.progress {
+  min-width: 0;
+}
+
+.description {
+  min-width: 0;
+  color: var(--tdn-text-secondary);
+  font-size: var(--tdn-font-sm);
+  line-height: var(--tdn-line-sm);
+  overflow-wrap: anywhere;
+}

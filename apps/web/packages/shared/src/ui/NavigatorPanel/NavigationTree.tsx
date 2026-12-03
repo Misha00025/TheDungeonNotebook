@@ -1,0 +1,162 @@
+import React, { useId, useMemo, useRef } from 'react';
+import type { KeyboardEvent, ReactNode } from 'react';
+import Button from '../Buttons/Button';
+import IconButton from '../Buttons/IconButton/IconButton';
+import styles from './NavigationTree.module.css';
+
+export type NavigationTreeNode = {
+  id: string;
+  label: string;
+  icon: ReactNode;
+  indicator?: ReactNode;
+  actions?: ReactNode;
+  disabled?: boolean;
+  children?: readonly NavigationTreeNode[];
+};
+
+export type NavigationTreeProps = {
+  label: string;
+  nodes: readonly NavigationTreeNode[];
+  expandedIds: readonly string[];
+  selectedId?: string;
+  onExpandedChange: (ids: string[]) => void;
+  onSelect: (id: string) => void;
+  onOpen?: (id: string) => void;
+  className?: string;
+};
+
+type VisibleNode = { node: NavigationTreeNode; parentId?: string };
+
+export function NavigationTree({
+  label,
+  nodes,
+  expandedIds,
+  selectedId,
+  onExpandedChange,
+  onSelect,
+  onOpen,
+  className,
+}: NavigationTreeProps) {
+  const instanceId = useId();
+  const buttonRefs = useRef(new Map<string, HTMLButtonElement>());
+  const expanded = useMemo(() => new Set(expandedIds), [expandedIds]);
+  const visibleNodes = useMemo(() => {
+    const result: VisibleNode[] = [];
+    const visit = (items: readonly NavigationTreeNode[], parentId?: string) => {
+      items.forEach(node => {
+        result.push({ node, parentId });
+        if (node.children?.length && expanded.has(node.id)) visit(node.children, node.id);
+      });
+    };
+    visit(nodes);
+    return result;
+  }, [nodes, expanded]);
+
+  const toggleExpanded = (id: string) => {
+    const next = new Set(expandedIds);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    onExpandedChange([...next]);
+  };
+
+  const openNode = (node: NavigationTreeNode) => {
+    if (node.disabled) return;
+    onSelect(node.id);
+    onOpen?.(node.id);
+  };
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>, node: NavigationTreeNode, parentId?: string) => {
+    const navigable = visibleNodes.filter(item => !item.node.disabled);
+    const index = navigable.findIndex(item => item.node.id === node.id);
+    let targetId: string | undefined;
+
+    switch (event.key) {
+      case 'ArrowDown':
+        targetId = navigable[Math.min(index + 1, navigable.length - 1)]?.node.id;
+        break;
+      case 'ArrowUp':
+        targetId = navigable[Math.max(index - 1, 0)]?.node.id;
+        break;
+      case 'Home':
+        targetId = navigable[0]?.node.id;
+        break;
+      case 'End':
+        targetId = navigable[navigable.length - 1]?.node.id;
+        break;
+      case 'ArrowRight':
+        if (node.children?.length) {
+          if (!expanded.has(node.id)) toggleExpanded(node.id);
+          else targetId = node.children.find(child => !child.disabled)?.id;
+        }
+        break;
+      case 'ArrowLeft':
+        if (node.children?.length && expanded.has(node.id)) toggleExpanded(node.id);
+        else targetId = parentId;
+        break;
+      default:
+        return;
+    }
+
+    event.preventDefault();
+    if (targetId) buttonRefs.current.get(targetId)?.focus();
+  };
+
+  const renderNodes = (items: readonly NavigationTreeNode[], depth: number, parentId?: string): ReactNode => (
+    <ul className={styles.list}>
+      {items.map(node => {
+        const hasChildren = Boolean(node.children?.length);
+        const isExpanded = expanded.has(node.id);
+        const contentId = `${instanceId}-${encodeURIComponent(node.id)}-children`;
+        return (
+          <li key={node.id} className={styles.item}>
+            <div className={styles.row} style={{ '--tree-depth': depth } as React.CSSProperties}>
+              {hasChildren ? (
+                <IconButton
+                  icon="arrow-down"
+                  title={isExpanded ? `Свернуть: ${node.label}` : `Раскрыть: ${node.label}`}
+                  ariaLabel={isExpanded ? `Свернуть: ${node.label}` : `Раскрыть: ${node.label}`}
+                  aria-expanded={isExpanded}
+                  aria-controls={contentId}
+                  size="small"
+                  className={[styles.expand, isExpanded && styles.expanded].filter(Boolean).join(' ')}
+                  onClick={() => toggleExpanded(node.id)}
+                  disabled={node.disabled}
+                />
+              ) : <span className={styles.expandPlaceholder} aria-hidden="true" />}
+              <Button
+                ref={element => {
+                  if (element) buttonRefs.current.set(node.id, element);
+                  else buttonRefs.current.delete(node.id);
+                }}
+                variant="ghost"
+                size="small"
+                className={[styles.mainAction, selectedId === node.id && styles.selected].filter(Boolean).join(' ')}
+                aria-current={selectedId === node.id ? 'page' : undefined}
+                aria-controls={hasChildren ? contentId : undefined}
+                disabled={node.disabled}
+                onClick={() => openNode(node)}
+                onKeyDown={event => handleKeyDown(event, node, parentId)}
+              >
+                <span className={styles.icon} aria-hidden="true">{node.icon}</span>
+                <span className={styles.label} title={node.label}>{node.label}</span>
+                {node.indicator != null && <span className={styles.indicator}>{node.indicator}</span>}
+              </Button>
+              {node.actions != null && <div className={styles.actions}>{node.actions}</div>}
+            </div>
+            {hasChildren && (
+              <div id={contentId} hidden={!isExpanded}>
+                {isExpanded && renderNodes(node.children!, depth + 1, node.id)}
+              </div>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+
+  return (
+    <nav aria-label={label} className={[styles.tree, className].filter(Boolean).join(' ')}>
+      {renderNodes(nodes, 0)}
+    </nav>
+  );
+}

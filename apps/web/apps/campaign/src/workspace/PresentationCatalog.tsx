@@ -74,9 +74,9 @@ export const PresentationCatalog: React.FC<{ kind: CatalogKind; condition: Catal
       <p>Образец · Не игровые данные</p>
       {schema.loading && !schema.data && <StatePanel kind="loading">Загрузка схемы атрибутов для предпросмотра…</StatePanel>}
        <DataTable aria-label={kind === 'Item' ? 'Образец инвентаря' : 'Образец навыков'}>
-         <thead><tr><DataTableCell as="th" scope="col" sizing="content">Имя</DataTableCell>{selectedDefinitions.map(definition => <DataTableCell key={definition.id} as="th" scope="col">{definition.title}</DataTableCell>)}{kind === 'Item' && <DataTableCell as="th" scope="col" sizing="control">Количество</DataTableCell>}</tr></thead>
-         <tbody>{entries.map((entry, rowIndex) => <tr key={entry.name}><DataTableCell as="th" scope="row" sizing="content">{entry.name}</DataTableCell>{selectedDefinitions.map((definition, index) => <DataTableCell key={definition.id}>{sampleValue((rowIndex + index) % 2)}</DataTableCell>)}{'quantity' in entry && <DataTableCell sizing="control">{entry.quantity}</DataTableCell>}</tr>)}</tbody>
-        </DataTable>
+          <thead><tr><DataTableCell as="th" scope="col" sizing="content">Имя</DataTableCell>{selectedDefinitions.map(definition => <DataTableCell key={definition.id} as="th" scope="col">{definition.title}</DataTableCell>)}{kind === 'Item' && <DataTableCell as="th" scope="col" sizing="control">Количество</DataTableCell>}</tr></thead>
+          <tbody>{entries.map((entry, rowIndex) => <tr key={entry.name}><DataTableCell as="th" scope="row" sizing="content">{entry.name}</DataTableCell>{selectedDefinitions.map((definition, index) => <DataTableCell key={definition.id}>{sampleValue((rowIndex + index) % 2)}</DataTableCell>)}{'quantity' in entry && <DataTableCell sizing="control">{entry.quantity}</DataTableCell>}</tr>)}</tbody>
+         </DataTable>
     </section>;
   }
   if (!options) return <StatePanel kind="empty">Контекст персонажа недоступен.</StatePanel>;

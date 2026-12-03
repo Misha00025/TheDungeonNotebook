@@ -3,13 +3,17 @@ import type { HTMLAttributes, MouseEventHandler, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { To } from 'react-router-dom';
 import useMediaQuery from '../hooks/useMediaQuery';
+import Tooltip from '../Tooltip/Tooltip';
 import styles from './SectionNav.module.css';
 
 type SectionNavLinkItem = {
   label: ReactNode;
   to: To;
+  icon?: ReactNode;
   active?: boolean;
   onClick?: MouseEventHandler<HTMLAnchorElement>;
+  count?: ReactNode;
+  depth?: number;
 };
 
 type SectionNavRailLinkItem = {
@@ -33,6 +37,7 @@ export type SectionNavItem = SectionNavLinkItem | SectionNavRailLinkItem | Secti
 type SectionNavBaseProps = Omit<HTMLAttributes<HTMLElement>, 'children'> & {
   'aria-label': string;
   hideOnMobile?: boolean;
+  density?: 'default' | 'compact';
 };
 
 export type SectionNavProps = SectionNavBaseProps & ({
@@ -43,17 +48,45 @@ export type SectionNavProps = SectionNavBaseProps & ({
   items: Array<SectionNavRailLinkItem | SectionNavRailActionItem>;
 });
 
-export default function SectionNav({ items, className, hideOnMobile = false, variant = 'list', ...props }: SectionNavProps) {
+export default function SectionNav({ items, className, hideOnMobile = false, density = 'default', variant = 'list', ...props }: SectionNavProps) {
   const isMobile = useMediaQuery('(max-width: 768px)');
   if (hideOnMobile && isMobile) return null;
   return (
-    <nav {...props} className={[styles.navigation, variant === 'rail' && styles.rail, hideOnMobile && styles.hideOnMobile, className].filter(Boolean).join(' ')}>
+    <nav {...props} className={[styles.navigation, variant === 'rail' && styles.rail, variant === 'list' && density === 'compact' && styles.compact, hideOnMobile && styles.hideOnMobile, className].filter(Boolean).join(' ')}>
       {items.map((item, index) => {
         const rail = variant === 'rail';
         const railLabel = typeof item.label === 'string' ? item.label : undefined;
         const selectedClass = rail && item.active ? styles.selected : undefined;
-        const content = rail ? <><span className={styles.icon} aria-hidden="true">{'icon' in item ? item.icon : null}</span><span className={styles.tooltip}>{item.label}</span></> : item.label;
+        const content = rail ? <span className={styles.icon} aria-hidden="true">{'icon' in item ? item.icon : null}</span> : (
+          <>
+            {'icon' in item && item.icon != null && <span className={styles.listIcon} aria-hidden="true">{item.icon}</span>}
+            <span className={styles.label}>{item.label}</span>
+            {'count' in item && item.count != null && <span className={styles.count}>{item.count}</span>}
+          </>
+        );
+        const itemStyle = !rail && 'depth' in item && item.depth != null
+          ? { paddingInlineStart: `calc(0.5rem + ${Math.max(0, Number.isFinite(item.depth) ? item.depth : 0)}rem)` }
+          : undefined;
         if ('to' in item && item.to !== undefined) {
+          if (rail) {
+            return (
+              <Tooltip key={index} text={railLabel ?? ''}>
+                {tooltipProps => (
+                  <Link
+                    to={item.to}
+                    onClick={item.onClick}
+                    aria-current={item.active ? 'page' : undefined}
+                    aria-label={railLabel}
+                    aria-describedby={tooltipProps['aria-describedby']}
+                    title={railLabel}
+                    className={[styles.link, styles.railItem, selectedClass].filter(Boolean).join(' ')}
+                  >
+                    {content}
+                  </Link>
+                )}
+              </Tooltip>
+            );
+          }
           return (
             <Link
               key={index}
@@ -62,10 +95,30 @@ export default function SectionNav({ items, className, hideOnMobile = false, var
               aria-current={item.active ? 'page' : undefined}
               aria-label={rail ? railLabel : undefined}
               title={rail ? railLabel : undefined}
-              className={[styles.link, rail && styles.railItem, selectedClass].filter(Boolean).join(' ')}
+              style={itemStyle}
+              className={[styles.link, selectedClass].filter(Boolean).join(' ')}
             >
               {content}
             </Link>
+          );
+        }
+        if (rail) {
+          return (
+            <Tooltip key={index} text={item.label}>
+              {tooltipProps => (
+                <button
+                  type="button"
+                  onClick={item.onClick}
+                  aria-label={item.label}
+                  aria-describedby={tooltipProps['aria-describedby']}
+                  aria-pressed={item.active || undefined}
+                  title={item.label}
+                  className={[styles.link, styles.railItem, styles.action, selectedClass].filter(Boolean).join(' ')}
+                >
+                  {content}
+                </button>
+              )}
+            </Tooltip>
           );
         }
         return (
@@ -76,9 +129,10 @@ export default function SectionNav({ items, className, hideOnMobile = false, var
             aria-label={item.label}
             aria-pressed={item.active || undefined}
             title={item.label}
-            className={[styles.link, styles.railItem, styles.action, selectedClass].filter(Boolean).join(' ')}
+            style={itemStyle}
+            className={[styles.link, styles.action, selectedClass].filter(Boolean).join(' ')}
           >
-            {content}
+            {item.label}
           </button>
         );
       })}

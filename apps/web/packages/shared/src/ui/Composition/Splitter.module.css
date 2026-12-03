@@ -1,0 +1,58 @@
+.splitter {
+  position: relative;
+  flex: 0 0 auto;
+  touch-action: none;
+  user-select: none;
+}
+
+.vertical {
+  width: 8px;
+  cursor: col-resize;
+}
+
+.vertical::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  background: var(--border-color);
+  content: '';
+  transform: translateX(-50%);
+}
+
+.horizontal {
+  height: 8px;
+  cursor: row-resize;
+}
+
+.horizontal::before {
+  position: absolute;
+  right: 0;
+  left: 0;
+  top: 50%;
+  height: 1px;
+  background: var(--border-color);
+  content: '';
+  transform: translateY(-50%);
+}
+
+.splitter:focus-visible {
+  outline: 2px solid var(--accent-color);
+  outline-offset: -2px;
+}
+
+.pressed::before,
+.splitter:focus-visible::before {
+  background: var(--accent-color);
+}
+
+@media (pointer: coarse) {
+  .vertical {
+    width: 24px;
+  }
+
+  .horizontal {
+    height: 24px;
+  }
+}

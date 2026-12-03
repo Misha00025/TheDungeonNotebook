@@ -1,0 +1,60 @@
+.overlay {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  display: grid;
+  grid-template: repeat(3, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr));
+  gap: var(--tdn-space-1);
+  padding: var(--tdn-space-2);
+  pointer-events: none;
+}
+
+.zone {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  border: 1px solid transparent;
+  border-radius: var(--tdn-radius-md);
+  background: var(--tdn-accent-subtle);
+  color: var(--tdn-text-primary);
+  pointer-events: auto;
+  user-select: none;
+}
+
+.merge {
+  grid-area: 2 / 2;
+  background: color-mix(in srgb, var(--tdn-accent) 24%, var(--tdn-surface-panel));
+}
+
+.left {
+  grid-area: 2 / 1;
+}
+
+.right {
+  grid-area: 2 / 3;
+}
+
+.top {
+  grid-area: 1 / 2;
+}
+
+.bottom {
+  grid-area: 3 / 2;
+}
+
+.active {
+  border-color: var(--tdn-accent);
+  border-style: solid;
+}
+
+.label {
+  padding: var(--tdn-space-1) var(--tdn-space-2);
+  border-radius: var(--tdn-radius-md);
+  background: var(--tdn-surface-panel);
+  color: var(--tdn-text-primary);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+}

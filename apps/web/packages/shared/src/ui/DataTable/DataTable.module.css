@@ -10,25 +10,54 @@
   border-collapse: collapse;
   table-layout: auto;
   color: var(--text-primary);
-  background: var(--bg-primary);
+  background: var(--tdn-surface-base, var(--bg-primary));
+  font-size: 0.875rem;
   line-height: 1.4;
 }
 
 .table th,
 .table td {
-  padding: 0.5rem 0.75rem;
+  height: 40px;
+  padding: 8px 12px;
   vertical-align: top;
   text-align: start;
-  border: 1px solid var(--border-color);
+  border: 0;
+  border-block-end: 1px solid var(--tdn-border-subtle, var(--border-color));
   font: inherit;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
 .table thead th {
-  color: var(--text-on-accent);
-  background: var(--accent-color);
+  height: 36px;
+  padding-block: 6px;
+  color: var(--text-secondary);
+  background: var(--tdn-surface-subtle, var(--bg-secondary));
   font-weight: 600;
+}
+
+.table[data-density='compact'] th,
+.table[data-density='compact'] td {
+  height: 32px;
+  padding-block: 5px;
+}
+
+.table[data-sticky-header='true'] thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.table .alignstart {
+  text-align: start;
+}
+
+.table .aligncenter {
+  text-align: center;
+}
+
+.table .alignend {
+  text-align: end;
 }
 
 .cell {
@@ -128,6 +157,10 @@
 .deleted {
   --row-background: color-mix(in srgb, var(--danger-color) 10%, var(--bg-primary));
   --row-marker: var(--danger-color);
+}
+
+.selected {
+  --row-background: var(--tdn-surface-selected, var(--bg-secondary));
 }
 
 .dropbefore {

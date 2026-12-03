@@ -1,0 +1,124 @@
+.group {
+  box-sizing: border-box;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: inherit;
+}
+
+.legend {
+  margin: 0 0 var(--tdn-space-2);
+  padding: 0;
+  font: inherit;
+}
+
+.options {
+  display: flex;
+  min-width: 0;
+  gap: var(--tdn-space-2) var(--tdn-space-4);
+}
+
+.vertical {
+  flex-direction: column;
+}
+
+.horizontal {
+  flex-flow: row wrap;
+}
+
+.option {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--tdn-space-2);
+  color: var(--tdn-text-primary);
+  cursor: pointer;
+}
+
+.input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.indicator {
+  box-sizing: border-box;
+  display: inline-grid;
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  place-items: center;
+  border: 1px solid var(--tdn-border-strong);
+  border-radius: 50%;
+  background: var(--tdn-surface-base);
+}
+
+.indicator::after {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--tdn-accent);
+  content: '';
+  transform: scale(0);
+}
+
+.input:checked + .indicator {
+  border-color: var(--tdn-accent);
+}
+
+.input:checked + .indicator::after {
+  transform: scale(1);
+}
+
+.input:focus-visible + .indicator {
+  outline: 2px solid var(--tdn-border-focus);
+  outline-offset: 2px;
+}
+
+.disabled {
+  color: var(--tdn-text-disabled);
+  cursor: not-allowed;
+}
+
+.disabled .indicator {
+  border-color: var(--tdn-border-subtle);
+  background: var(--tdn-surface-disabled);
+}
+
+.disabled .input:checked + .indicator::after {
+  background: var(--tdn-text-disabled);
+}
+
+.label {
+  min-width: 0;
+}
+
+@media (pointer: coarse), (max-width: 480px) {
+  .option {
+    min-height: 44px;
+  }
+}
+
+@media (forced-colors: active) {
+  .input {
+    position: static;
+    flex: 0 0 16px;
+    width: 16px;
+    height: 16px;
+    overflow: visible;
+    clip: auto;
+    clip-path: none;
+    accent-color: auto;
+  }
+
+  .indicator {
+    display: none;
+  }
+}

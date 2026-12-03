@@ -6,6 +6,8 @@ import { readParams, type FieldPart, type PresentationNode, type PresentationSur
 import styles from './Presentation.module.css';
 import { compileStatListCondition, compileStatListFormat } from './statListFormat';
 import { PresentationCatalog } from './PresentationCatalog';
+import { CharacteristicList, CompositeIndicator, Resource, ViewGroup } from '@tdn/shared';
+import type { CharacteristicListItem } from '@tdn/shared';
 
 export type ResolvedField =
   | { status: 'value'; reference: FieldReference; label: string; value: JsonValue; valueType: string; sampleValue: JsonValue; sampleLabel?: string }
@@ -91,38 +93,41 @@ const NodeContent: React.FC<{ node: PresentationNode; sheet?: ComputedSheet; con
   const body = useMemo(() => {
   let content: React.ReactNode = null;
   if (params?.type === 'group') {
-    const groupGap = surface === 'page' ? params.gap === 'small' ? '.5rem' : params.gap === 'large' ? '1.5rem' : '1rem' : params.gap === 'small' ? '.25rem' : params.gap === 'large' ? '.75rem' : '.5rem';
     const childOrientation = params.direction === 'row' || params.columns === 1 ? 'column' : 'row';
-    content = <div className={`${styles.children} ${params.direction === 'row' ? styles.rowChildren : styles.groupChildren}`} style={{ '--presentation-columns': String(params.columns), '--group-column-gap': groupGap, gap: groupGap } as React.CSSProperties}>
+    content = <ViewGroup
+      title={params.appearance === 'invisible' ? undefined : node.title || undefined}
+      appearance={params.appearance}
+      direction={params.direction === 'row' ? 'horizontal' : params.columns > 1 ? 'grid' : 'vertical'}
+      minItemWidth="12rem"
+      columns={params.columns}
+      gap={params.gap}
+      density={surface === 'page' ? 'default' : 'compact'}
+    >
       {node.children.map(child => <NodeContent key={child.nodeKey} node={child} sheet={sheet} conditionSheet={conditionSheet} sample={sample} surface={surface} renderValue={renderValue} onDropNode={onDropNode} onDropMarker={onDropMarker} renderNodeActions={renderNodeActions} orientation={childOrientation} />)}
-    </div>;
+    </ViewGroup>;
   } else if (params?.type === 'composite') {
     const primary = params.primary && params.primary.kind === 'Base' && params.parts.some(part => 'source' in part && part.source.kind === 'Base' && part.source.fieldId === params.primary?.fieldId) ? params.primary : null;
     const primaryResult = primary ? resolveField(sheet, primary) : undefined;
      const primaryPartIndex = primary ? params.parts.findIndex(part => 'source' in part && part.source.kind === 'Base' && part.source.fieldId === primary.fieldId) : -1;
      const renderEditable = Boolean(primary && primaryResult?.status === 'value' && renderValue && primaryPartIndex >= 0);
-     let primaryEditor: React.ReactNode = undefined;
-     const partsContent = params.parts.map((part, index) => {
+      const partsContent = params.parts.map((part, index) => {
          const value = valueForPart(part, sheet, sample);
          if ('text' in part) return <React.Fragment key={`text-${index}`}>{part.text}</React.Fragment>;
-          const displayed = <span className={value.error ? styles.diagnostic : styles.compositeValue}>{value.text !== undefined ? <>{value.text}{sample && <span className={styles.sampleMark}>Образец</span>}</> : sample ? <span className={styles.placeholder}>Выберите характеристику</span> : value.error}</span>;
+          const displayed = <span className={value.error ? styles.diagnostic : styles.value}>{value.text !== undefined ? <>{value.text}{sample && <span className={styles.sampleMark}>Образец</span>}</> : sample ? <span className={styles.placeholder}>Выберите характеристику</span> : value.error}</span>;
           if (renderEditable && !sample && index === primaryPartIndex && primary && primaryResult?.status === 'value') {
-             primaryEditor = renderValue!(primary, primaryResult.label, displayed, part.signed && !String(primaryResult.value).startsWith('-') && !String(primaryResult.value).startsWith('+') ? '+' : '');
-             return <React.Fragment key={`source-${index}`}>{primaryEditor ?? displayed}</React.Fragment>;
+              const primaryEditor = renderValue!(primary, primaryResult.label, displayed, part.signed && !String(primaryResult.value).startsWith('-') && !String(primaryResult.value).startsWith('+') ? '+' : '');
+              return <React.Fragment key={`source-${index}`}>{primaryEditor ?? displayed}</React.Fragment>;
           }
           return <React.Fragment key={`source-${index}`}>{displayed}</React.Fragment>;
         });
-      const hasPrimaryEditor = primaryEditor !== undefined && primaryEditor !== null;
-      const formattedParts = renderEditable && hasPrimaryEditor && primaryResult?.status === 'value' && primaryResult.valueType !== 'Boolean'
-        ? <div className={`${styles.compositeParts} ${styles.compositeEditableParts}`}>
-            {primaryPartIndex > 0 && <span className={styles.compositeAdjacentParts}>{partsContent.slice(0, primaryPartIndex)}</span>}
-            <div className={styles.compositePrimary}>{primaryEditor}</div>
-            {primaryPartIndex < partsContent.length - 1 && <span className={styles.compositeAdjacentParts}>{partsContent.slice(primaryPartIndex + 1)}</span>}
-          </div>
-        : <span className={styles.compositeParts}>{partsContent}</span>;
-     content = <div className={styles.composite}>
-       {formattedParts}
-     </div>;
+      const compositeParts = params.parts.map((_, index) => {
+        const content = partsContent[index];
+        return {
+          id: `part-${index}`,
+          value: content,
+        };
+      });
+      content = <CompositeIndicator label={node.title || 'Показатель'} parts={compositeParts} size={params.size} layout="inline" />;
   } else if (params?.type === 'resource') {
     const current = params.current ? resolveField(sheet, params.current) : undefined;
     const maximum = params.maximum ? resolveField(sheet, params.maximum) : undefined;
@@ -134,29 +139,31 @@ const NodeContent: React.FC<{ node: PresentationNode; sheet?: ComputedSheet; con
     const maximumValue = sample && maximum?.status === 'value' && numericType(maximum.valueType) ? maximum.sampleValue : maximum?.status === 'value' ? maximum.value : undefined;
     const numericCurrent = currentValue !== undefined && isNumeric(currentValue) ? Number(String(currentValue)) : undefined;
     const numericMaximum = maximumValue !== undefined && isNumeric(maximumValue) ? Number(String(maximumValue)) : undefined;
-    const hasValidMaximum = currentNumeric && maximumNumeric && numericCurrent !== undefined && numericMaximum !== undefined && Number.isFinite(numericCurrent) && Number.isFinite(numericMaximum) && numericMaximum > 0;
+    const hasValidMaximum = Boolean(currentNumeric && maximumNumeric && numericCurrent !== undefined && numericMaximum !== undefined && Number.isFinite(numericCurrent) && Number.isFinite(numericMaximum) && numericMaximum > 0);
     const barWidth = hasValidMaximum && numericCurrent !== undefined && numericMaximum !== undefined ? Math.max(0, Math.min(100, numericCurrent / numericMaximum * 100)) : undefined;
      const currentEditor = currentEditable && params.current && current?.status === 'value' ? renderValue!(params.current, current.label, displayResolved(current, sample)) : undefined;
      const maximumEditor = maximumEditable && params.maximum && maximum?.status === 'value' ? renderValue!(params.maximum, maximum.label, displayResolved(maximum, sample)) : undefined;
      const hasCurrentEditor = currentEditor !== undefined && currentEditor !== null;
      const hasMaximumEditor = maximumEditor !== undefined && maximumEditor !== null;
-     content = <div className={styles.resource}>
-        <div className={styles.resourceValues}><div className={hasCurrentEditor ? styles.resourceEditable : styles.resourceCurrent}>{current?.status === 'value' && !currentNumeric ? <span className={styles.diagnostic}>Для ресурса нужна числовая характеристика.</span> : hasCurrentEditor ? currentEditor : current ? displayResolved(current, sample) : <span className={styles.placeholder}>Выберите характеристику</span>}</div>
-           {params.maximum ? <><span className={styles.resourceSeparator} aria-hidden="true">/</span><div className={hasMaximumEditor ? styles.resourceEditable : styles.resourceMaximum}>{maximum?.status === 'value' && !maximumNumeric ? <span className={styles.diagnostic}>Максимум должен быть числовым.</span> : hasMaximumEditor ? maximumEditor : maximum ? displayResolved(maximum, sample) : <span className={styles.placeholder}>Максимум недоступен</span>}</div></> : null}</div>
-      {params.showBar && hasValidMaximum && <div className={styles.progressTrack} role="img" aria-label={sample ? 'Образец соотношения текущего значения и максимума' : 'Соотношение текущего значения и максимума'}><span style={{ width: `${barWidth}%` }} /></div>}
-    </div>;
+      content = <Resource
+         label={node.title || 'Ресурс'}
+         size={params.size}
+        value={current?.status === 'value' && !currentNumeric ? <span className={styles.diagnostic}>Для ресурса нужна числовая характеристика.</span> : hasCurrentEditor ? currentEditor : current ? displayResolved(current, sample) : <span className={styles.placeholder}>Выберите характеристику</span>}
+        secondaryValue={params.maximum ? maximum?.status === 'value' && !maximumNumeric ? <span className={styles.diagnostic}>Максимум должен быть числовым.</span> : hasMaximumEditor ? maximumEditor : maximum ? displayResolved(maximum, sample) : <span className={styles.placeholder}>Максимум недоступен</span> : undefined}
+        progress={params.showBar && hasValidMaximum && barWidth !== undefined ? { value: barWidth / 100, label: sample ? 'Образец соотношения текущего значения и максимума' : 'Соотношение текущего значения и максимума', variant: 'default' } : undefined}
+       />;
    } else if (params?.type === 'catalog') {
        content = <PresentationCatalog kind={params.kind} condition={params.condition} sample={sample} attributeIds={params.attributeIds} />;
    } else if (params?.type === 'stat-list') {
-    const mainRows: React.ReactNode[] = [];
-    const hiddenRows: React.ReactNode[] = [];
+     const mainRows: CharacteristicListItem[] = [];
+     const hiddenRows: CharacteristicListItem[] = [];
     params.entries.forEach((entry, index) => {
       const field = resolveField(sheet, entry.source);
       const conditionField = resolveField(conditionSheet ?? sheet, entry.source);
       const label = entry.label || field.label;
       const key = `${entry.source.kind}:${entry.source.fieldId}:${index}`;
       if (field.status !== 'value') {
-         mainRows.push(<div className={styles.statRow} key={key}><span className={styles.statLabel}>{label}</span><span className={styles.statValue}>{displayResolved(field, sample)}</span></div>);
+          mainRows.push({ id: key, label, value: displayResolved(field, sample), variant: 'compact' });
         return;
       }
       const sourceValue = sample ? field.sampleValue : field.value;
@@ -165,21 +172,22 @@ const NodeContent: React.FC<{ node: PresentationNode; sheet?: ComputedSheet; con
       const valueDisplay = 'error' in formatted ? <span className={styles.diagnostic}>{formatted.error}</span> : <span className={styles.value}>{formatted.text}{sample && <span className={styles.sampleMark}>Образец</span>}</span>;
       const predicate = sample ? statCondition?.test(sourceValue) : conditionField.status === 'value' ? statCondition?.test(conditionField.value) : undefined;
       const rowValue = predicate?.error && !statCondition?.error ? <>{valueDisplay}<span className={styles.diagnostic}>Условие отображения не удалось вычислить.</span></> : valueDisplay;
-       const row = <div className={styles.statRow} key={key}><span className={styles.statLabel}>{label}</span><span className={styles.statValue}>{!sample && entry.source.kind === 'Base' && renderValue ? renderValue(entry.source, label, rowValue) : rowValue}</span></div>;
+        const row: CharacteristicListItem = { id: key, label, value: !sample && entry.source.kind === 'Base' && renderValue ? renderValue(entry.source, label, rowValue) : rowValue, variant: 'compact' };
       if (predicate?.matches === false) hiddenRows.push(row);
       else mainRows.push(row);
     });
-    const gridStyle = { '--presentation-columns': String(params.columns) } as React.CSSProperties;
-    content = <>
-      {statCondition?.error && <p className={styles.diagnostic} role="status">{statCondition.error}</p>}
-      <div className={styles.statList} style={gridStyle}>{mainRows}{sample && params.entries.length === 0 && <span className={styles.placeholder}>Выберите характеристику</span>}</div>
-      {hiddenRows.length > 0 && <details><summary>Остальные характеристики ({hiddenRows.length})</summary><div className={styles.statList} style={gridStyle}>{hiddenRows}</div></details>}
+      const minItemWidth = '8rem';
+      const rowGap = surface === 'page' ? '.5rem' : '.3rem';
+      const columnGap = surface === 'page' ? '.75rem' : '.45rem';
+      content = <>
+        {statCondition?.error && <p className={styles.diagnostic} role="status">{statCondition.error}</p>}
+         <CharacteristicList items={mainRows.length ? mainRows : sample && params.entries.length === 0 ? [{ id: 'empty', label: '', value: <span className={styles.placeholder}>Выберите характеристику</span>, variant: 'compact' }] : []} layout="grid" minItemWidth={minItemWidth} columns={params.columns} columnGap={columnGap} rowGap={rowGap} />
+         {hiddenRows.length > 0 && <details><summary>Остальные характеристики ({hiddenRows.length})</summary><CharacteristicList items={hiddenRows} layout="grid" minItemWidth={minItemWidth} columns={params.columns} columnGap={columnGap} rowGap={rowGap} /></details>}
     </>;
   }
   return content;
    }, [node.params, node.children, sheet, conditionSheet, sample, surface, renderValue, onDropNode, onDropMarker, renderNodeActions, read, params, statFormat, statCondition]);
-   const groupAppearance = params?.type === 'group' && params.appearance === 'panel';
-   const invisibleGroup = params?.type === 'group' && params.appearance === 'invisible';
+    const invisibleGroup = params?.type === 'group' && params.appearance === 'invisible';
    const invisibleGroupEditor = invisibleGroup && Boolean(renderNodeActions);
   const nestedChildren = params?.type !== 'group' && node.children.length > 0 ? <div className={styles.children}>{node.children.map(child => <NodeContent key={child.nodeKey} node={child} sheet={sheet} conditionSheet={conditionSheet} sample={sample} surface={surface} renderValue={renderValue} onDropNode={onDropNode} onDropMarker={onDropMarker} renderNodeActions={renderNodeActions} />)}</div> : null;
   const handleDrop = (event: React.DragEvent<HTMLElement>) => {
@@ -195,10 +203,10 @@ const NodeContent: React.FC<{ node: PresentationNode; sheet?: ComputedSheet; con
     const related = event.relatedTarget;
     if (!(related instanceof Node) || !event.currentTarget.contains(related)) onDropMarker?.(event.currentTarget, null);
   };
-  const sizeClass = params && (params.type === 'resource' || params.type === 'composite') ? params.size === 'compact' ? styles.sizeCompact : params.size === 'medium' ? styles.sizeMedium : '' : '';
-   return <article className={`${styles.node} ${groupAppearance ? styles.panel : ''} ${invisibleGroup ? invisibleGroupEditor ? styles.invisibleGroupEditor : styles.invisibleGroup : ''} ${surface !== 'page' ? styles.compactSurface : ''} ${sizeClass}`} data-node-type={params?.type} data-drop-axis={orientation === 'row' ? 'x' : 'y'} tabIndex={renderNodeActions ? 0 : undefined} draggable={Boolean(onDropNode)} aria-label={node.title || 'Компонент отображения'} onDragStart={event => { event.stopPropagation(); if (onDropNode) event.dataTransfer.setData('application/x-tdn-presentation', JSON.stringify({ kind: 'node', nodeKey: node.nodeKey })); }} onDragOver={onDropOver} onDragLeave={handleDragLeave} onDrop={handleDrop}>
+    const sharedNode = params?.type === 'resource' || params?.type === 'composite' || params?.type === 'stat-list';
+    return <article className={`${styles.node} ${params?.type === 'group' ? styles.groupNode : ''} ${sharedNode ? styles.sharedNode : ''} ${invisibleGroup ? invisibleGroupEditor ? styles.invisibleGroupEditor : styles.invisibleGroup : ''} ${surface !== 'page' ? styles.compactSurface : ''}`} data-node-type={params?.type} data-drop-axis={orientation === 'row' ? 'x' : 'y'} tabIndex={renderNodeActions ? 0 : undefined} draggable={Boolean(onDropNode)} aria-label={node.title || 'Компонент отображения'} onDragStart={event => { event.stopPropagation(); if (onDropNode) event.dataTransfer.setData('application/x-tdn-presentation', JSON.stringify({ kind: 'node', nodeKey: node.nodeKey })); }} onDragOver={onDropOver} onDragLeave={handleDragLeave} onDrop={handleDrop}>
       {renderNodeActions && <div className={styles.nodeControls} role="group" aria-label="Действия компонента" onClick={event => event.stopPropagation()} onPointerDown={event => event.stopPropagation()} onPointerUp={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()} onKeyUp={event => event.stopPropagation()} onDragStart={event => { event.preventDefault(); event.stopPropagation(); }} onDragOver={event => event.stopPropagation()} onDragLeave={event => event.stopPropagation()} onDrop={event => { event.preventDefault(); event.stopPropagation(); const nodeElement = event.currentTarget.parentElement; if (nodeElement instanceof HTMLElement) onDropMarker?.(nodeElement, null); }} onDragEnd={event => event.stopPropagation()}>{renderNodeActions(node)}</div>}
-       {node.title && (!invisibleGroup || invisibleGroupEditor) && <h3 className={styles.nodeTitle}>{node.title}</h3>}
+       {node.title && (invisibleGroup ? invisibleGroupEditor : params?.type !== 'group' && params?.type !== 'resource' && params?.type !== 'composite') && <h3 className={styles.nodeTitle}>{node.title}</h3>}
       {read.status !== 'supported' ? <p className={styles.diagnostic} role="status">{read.message}</p> : <>{body}{nestedChildren}</>}
         {read.status !== 'supported' && node.children.length > 0 && <div className={styles.children}>{node.children.map(child => <NodeContent key={child.nodeKey} node={child} sheet={sheet} conditionSheet={conditionSheet} sample={sample} surface={surface} renderValue={renderValue} onDropNode={onDropNode} onDropMarker={onDropMarker} renderNodeActions={renderNodeActions} />)}</div>}
    </article>;

@@ -1,0 +1,82 @@
+.viewGroup {
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.content {
+  display: flex;
+  min-width: 0;
+  gap: var(--view-group-gap, var(--tdn-space-3));
+}
+
+.vertical {
+  flex-direction: column;
+}
+
+.horizontal {
+  flex-direction: row;
+  flex-wrap: wrap;
+}
+
+.grid,
+.horizontal.boundedColumns {
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(
+      min(
+        100%,
+        max(
+          var(--view-group-min-item-width, 12rem),
+          calc(
+            (100% - (var(--view-group-columns, 1) - 1) * var(--view-group-gap, var(--tdn-space-3))) /
+              var(--view-group-columns, 1)
+          )
+        )
+      ),
+      1fr
+    )
+  );
+}
+
+.horizontal.boundedColumns {
+  align-items: stretch;
+}
+
+.vertical > * {
+  min-width: 0;
+}
+
+.grid {
+  align-items: start;
+}
+
+@container (max-width: 32rem) {
+  .horizontal:not(.boundedColumns) {
+    flex-direction: column;
+  }
+}
+
+.gap-default-small {
+  --view-group-gap: .5rem;
+}
+
+.gap-default-medium {
+  --view-group-gap: 1rem;
+}
+
+.gap-default-large {
+  --view-group-gap: 1.5rem;
+}
+
+.gap-compact-small {
+  --view-group-gap: .25rem;
+}
+
+.gap-compact-medium {
+  --view-group-gap: .5rem;
+}
+
+.gap-compact-large {
+  --view-group-gap: .75rem;
+}

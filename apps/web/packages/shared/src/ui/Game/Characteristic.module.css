@@ -1,0 +1,107 @@
+.characteristic {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--tdn-space-2);
+  min-width: 0;
+  padding: var(--tdn-space-3);
+  border-radius: var(--tdn-radius-sm);
+  color: var(--tdn-text-primary);
+}
+
+.subtle {
+  background: var(--tdn-surface-subtle);
+}
+
+.content {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--tdn-space-1) var(--tdn-space-2);
+  min-width: 0;
+}
+
+.primary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--tdn-space-2);
+  min-width: 0;
+}
+
+.label {
+  min-width: 0;
+  color: var(--tdn-text-secondary);
+  font-size: var(--tdn-font-sm);
+  line-height: var(--tdn-line-sm);
+  overflow-wrap: anywhere;
+}
+
+.value {
+  min-width: 0;
+  font-size: var(--tdn-font-heading-lg);
+  font-weight: var(--tdn-font-weight-semibold);
+  line-height: var(--tdn-line-heading-lg);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.unit {
+  margin-inline-start: var(--tdn-space-1);
+  color: var(--tdn-text-secondary);
+  font-size: var(--tdn-font-sm);
+  font-weight: var(--tdn-font-weight-regular);
+}
+
+.secondaryValue {
+  min-width: 0;
+  color: var(--tdn-text-secondary);
+  font-size: var(--tdn-font-lg);
+  line-height: var(--tdn-line-lg);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.description {
+  flex-basis: 100%;
+  min-width: 0;
+  color: var(--tdn-text-secondary);
+  font-size: var(--tdn-font-sm);
+  line-height: var(--tdn-line-sm);
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--tdn-space-1);
+  min-width: 0;
+}
+
+.compact {
+  padding: var(--tdn-space-2);
+}
+
+.compact .primary {
+  flex-wrap: nowrap;
+}
+
+.compact .value {
+  font-size: var(--tdn-font-heading-md);
+  line-height: var(--tdn-line-heading-md);
+}
+
+.standard .primary {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--tdn-space-1);
+}
+
+.composite .primary {
+  flex-direction: row;
+  flex-wrap: wrap;
+}

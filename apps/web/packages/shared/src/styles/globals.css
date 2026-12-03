@@ -55,7 +55,7 @@
   --tdn-accent-subtle: color-mix(in srgb, var(--bg-primary), var(--accent-color) 16%);
   --tdn-success: color-mix(in srgb, var(--accent-color), var(--bg-primary) 15%);
   --tdn-warning: color-mix(in srgb, var(--accent-color), var(--text-primary) 25%);
-  --tdn-danger: color-mix(in srgb, var(--accent-color), var(--text-primary) 50%);
+  --tdn-danger: var(--danger-color);
   --tdn-info: var(--tdn-text-secondary);
   --tdn-progress-track: var(--tdn-surface-subtle);
   --tdn-progress-fill: var(--tdn-text-secondary);

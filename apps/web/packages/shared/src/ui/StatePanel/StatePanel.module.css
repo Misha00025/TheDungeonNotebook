@@ -1,0 +1,29 @@
+.statePanel.empty {
+  background-color: var(--tdn-surface-panel);
+  color: var(--tdn-text-primary);
+}
+
+.iconSlot {
+  display: inline-flex;
+  flex: 0 0 1.5rem;
+  width: 1.5rem;
+  height: 1.5rem;
+  align-items: center;
+  justify-content: center;
+  color: var(--tdn-icon-secondary, var(--tdn-text-secondary));
+}
+
+.iconSlot > :global(svg) {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+.message,
+.details {
+  min-width: 0;
+}
+
+.details {
+  color: var(--tdn-text-muted);
+  font-size: 0.875em;
+}

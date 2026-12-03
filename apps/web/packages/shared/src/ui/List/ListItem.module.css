@@ -1,8 +1,9 @@
 .listItem {
+  box-sizing: border-box;
   min-width: 0;
-  background-color: var(--bg-secondary);
-  border-radius: var(--border-radius-md);
-  padding: 1rem;
+  min-height: 40px;
+  padding: 4px 8px;
+  background-color: transparent;
   transition: var(--transition);
 }
 
@@ -13,8 +14,19 @@
   gap: 0.5rem 1rem;
 }
 
+.withSlots {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.withDetails.withSlots {
+  gap: 0.5rem 1rem;
+}
+
 .compact {
-  padding: 0.375rem 0.625rem;
+  min-height: 32px;
+  padding-block: 2px;
 }
 
 .compact.withDetails {
@@ -31,6 +43,33 @@
   overflow-wrap: anywhere;
 }
 
+.withSlots .content {
+  flex-basis: 0;
+}
+
+.leading {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  min-width: 0;
+}
+
+.secondary {
+  min-width: 0;
+  margin-block-start: 2px;
+  color: var(--tdn-text-secondary);
+  font-size: var(--tdn-font-sm);
+  line-height: var(--tdn-line-sm);
+}
+
+.twoLine {
+  min-height: 56px;
+}
+
+.selected {
+  background-color: var(--tdn-surface-selected);
+}
+
 .meta,
 .actions {
   flex: 0 1 auto;
@@ -43,11 +82,25 @@
 }
 
 .listItem.clickable:hover {
-  background-color: var(--bg-primary);
-  transform: translateY(-2px);
-  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+  background-color: var(--tdn-surface-hover);
 }
 
-.listItem.clickable:active {
-  transform: translateY(0);
+.listItem.clickable:active,
+.listItem.clickable.selected:hover {
+  background-color: var(--tdn-surface-pressed);
+}
+
+.listItem.clickable:focus-visible {
+  outline: 2px solid var(--tdn-border-focus);
+  outline-offset: -2px;
+}
+
+@media (pointer: coarse), (max-width: 768px) {
+  .listItem {
+    min-height: 48px;
+  }
+
+  .listItem.compact {
+    min-height: 48px;
+  }
 }

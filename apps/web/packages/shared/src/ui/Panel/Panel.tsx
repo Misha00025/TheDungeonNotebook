@@ -1,5 +1,6 @@
 import React from 'react';
 import type { HTMLAttributes, ReactNode } from 'react';
+import PanelHeader from './PanelHeader';
 import styles from './Panel.module.css';
 
 export type PanelProps = Omit<HTMLAttributes<HTMLElement>, 'title'> & {
@@ -11,6 +12,12 @@ export type PanelProps = Omit<HTMLAttributes<HTMLElement>, 'title'> & {
   actions?: ReactNode;
   children?: ReactNode;
   density?: 'default' | 'compact';
+  surfaceVariant?: 'card';
+  media?: ReactNode;
+  workspace?: boolean;
+  header?: ReactNode;
+  toolbar?: ReactNode;
+  footer?: ReactNode;
 };
 
 export function Badge({ className, ...props }: HTMLAttributes<HTMLSpanElement>) {
@@ -26,15 +33,32 @@ export default function Panel({
   actions,
   children,
   density = 'default',
+  surfaceVariant,
+  media,
+  workspace = false,
+  header,
+  toolbar,
+  footer,
   className,
   ...props
 }: PanelProps) {
   const Heading = `h${headingLevel}` as const;
   const hasBody = React.Children.toArray(children).length > 0;
+  const workspaceHeader =
+    header ??
+    (title != null || actions != null ? (
+      <PanelHeader title={title ?? ''} actions={actions} />
+    ) : null);
 
   return (
-    <Element {...props} className={[styles.panel, density === 'compact' ? styles.compact : '', className].filter(Boolean).join(' ')}>
-      {(title != null || description != null || status != null) && (
+    <Element {...props} className={[styles.panel, density === 'compact' ? styles.compact : '', surfaceVariant === 'card' ? styles.cardSurface : '', workspace ? styles.workspace : '', className].filter(Boolean).join(' ')}>
+      {media != null && <div className={styles.media}>{media}</div>}
+      {workspace ? (
+        <>
+          {workspaceHeader}
+          {toolbar != null && <div className={styles.workspaceToolbar}>{toolbar}</div>}
+        </>
+      ) : (title != null || description != null || status != null) && (
         <header className={styles.header}>
           <div className={styles.headingContent}>
             {title != null && <Heading className={styles.title}>{title}</Heading>}
@@ -43,8 +67,10 @@ export default function Panel({
           {status != null && <div className={styles.status}>{status}</div>}
         </header>
       )}
-      {hasBody && <div className={styles.body}>{children}</div>}
-      {actions != null && <footer className={styles.actions}>{actions}</footer>}
+      {hasBody && <div className={workspace ? styles.workspaceBody : styles.body}>{children}</div>}
+      {workspace ? (
+        footer != null && <footer className={styles.workspaceFooter}>{footer}</footer>
+      ) : actions != null && <footer className={styles.actions}>{actions}</footer>}
     </Element>
   );
 }

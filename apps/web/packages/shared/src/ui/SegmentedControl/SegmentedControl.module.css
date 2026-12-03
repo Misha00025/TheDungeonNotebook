@@ -1,0 +1,115 @@
+.group {
+  box-sizing: border-box;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: inherit;
+}
+
+.legend {
+  margin: 0 0 var(--tdn-space-2);
+  padding: 0;
+  font: inherit;
+}
+
+.control {
+  box-sizing: border-box;
+  display: flex;
+  min-width: 0;
+  height: 36px;
+  align-items: stretch;
+  gap: var(--tdn-space-1);
+  padding: 2px;
+  border-radius: 6px;
+  background: var(--tdn-surface-subtle);
+}
+
+.option {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  align-items: stretch;
+  cursor: pointer;
+}
+
+.input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.segment {
+  box-sizing: border-box;
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 28px;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 8px;
+  border-radius: 4px;
+  color: var(--tdn-text-primary);
+  line-height: 1.25;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.input:checked + .segment {
+  background: var(--tdn-surface-base);
+  box-shadow: 0 1px 2px var(--tdn-shadow-color, rgb(0 0 0 / 16%));
+  font-weight: 600;
+}
+
+.input:focus-visible + .segment {
+  outline: 2px solid var(--tdn-border-focus);
+  outline-offset: 1px;
+}
+
+.disabled {
+  cursor: not-allowed;
+}
+
+.disabled .segment {
+  color: var(--tdn-text-disabled);
+}
+
+.disabled .input:checked + .segment {
+  background: var(--tdn-surface-disabled);
+  box-shadow: none;
+}
+
+@media (pointer: coarse), (max-width: 480px) {
+  .control {
+    height: 48px;
+  }
+
+  .segment {
+    min-height: 44px;
+    padding-inline: 6px;
+  }
+}
+
+@media (forced-colors: active) {
+  .input {
+    position: static;
+    flex: 0 0 16px;
+    width: 16px;
+    height: 16px;
+    align-self: center;
+    overflow: visible;
+    clip: auto;
+    clip-path: none;
+    accent-color: auto;
+  }
+
+  .segment {
+    width: auto;
+  }
+}

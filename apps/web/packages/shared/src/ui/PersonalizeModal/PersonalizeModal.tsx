@@ -8,6 +8,10 @@ import styles from './PersonalizeModal.module.css';
 import AdaptiveLayout from '../AdaptiveLayout/AdaptiveLayout';
 import Notification from '../Notification/Notification';
 import Input from '../Form/Input';
+import { InlineAlert } from '../StatePanel/InlineAlert';
+import { getContrastRatio } from '../../theme/color';
+
+const completeHexColor = /^#[0-9a-fA-F]{6}$/;
 
 interface PersonalizeModalProps {
   isOpen: boolean;
@@ -20,6 +24,18 @@ const PersonalizeModal: React.FC<PersonalizeModalProps> = ({ isOpen, onClose }) 
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
   const [customColors, setCustomColorsState] = useState<CustomColors>({ ...currentColors });
   const pushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const contrastWarnings: string[] = [];
+  if (
+    themeConfig.type === 'custom' &&
+    completeHexColor.test(customColors.bgPrimary) &&
+    completeHexColor.test(customColors.textPrimary) &&
+    completeHexColor.test(customColors.accentColor)
+  ) {
+    const textContrast = getContrastRatio(customColors.textPrimary, customColors.bgPrimary);
+    const accentContrast = getContrastRatio(customColors.accentColor, customColors.bgPrimary);
+    if (textContrast !== null && textContrast < 4.5) contrastWarnings.push('основного текста на фоне');
+    if (accentContrast !== null && accentContrast < 4.5) contrastWarnings.push('акцента на фоне');
+  }
 
   useEffect(() => {
     setCustomColorsState({ ...getCurrentColors() });
@@ -62,7 +78,7 @@ const PersonalizeModal: React.FC<PersonalizeModalProps> = ({ isOpen, onClose }) 
       const newColors = { ...customColors, [field]: val };
       setCustomColorsState(newColors);
       // Только если hex-цвет полный (6 символов после #) — сразу применяем
-      if (/^#[0-9a-fA-F]{6}$/.test(val)) {
+      if (completeHexColor.test(val)) {
         applyCustomColors(newColors);
       }
     }
@@ -70,7 +86,7 @@ const PersonalizeModal: React.FC<PersonalizeModalProps> = ({ isOpen, onClose }) 
 
   const handleHexBlur = (field: keyof CustomColors) => () => {
     const val = customColors[field];
-    if (!/^#[0-9a-fA-F]{6}$/.test(val)) {
+    if (!completeHexColor.test(val)) {
       const current = getCurrentColors();
       setCustomColorsState(prev => ({ ...prev, [field]: current[field] }));
     }
@@ -159,6 +175,11 @@ const PersonalizeModal: React.FC<PersonalizeModalProps> = ({ isOpen, onClose }) 
               </div>
             );
           })}
+          {contrastWarnings.length > 0 && (
+            <InlineAlert variant="warning">
+              Низкий контраст (менее 4.5:1) для: {contrastWarnings.join(' и ')}.
+            </InlineAlert>
+          )}
 
           <h3 className={styles.progressTitle}>Шкала прогресса</h3>
           <AdaptiveLayout className={styles.progressRow} gap={16}>

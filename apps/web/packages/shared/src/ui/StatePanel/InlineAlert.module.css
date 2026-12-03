@@ -1,0 +1,59 @@
+.alert {
+  --semantic: var(--tdn-info);
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 12px;
+  color: var(--tdn-text-primary);
+  background: color-mix(in srgb, var(--tdn-surface-base) 92%, var(--semantic));
+  border: 1px solid color-mix(in srgb, var(--tdn-surface-base) 72%, var(--semantic));
+  border-radius: 5px;
+  overflow-wrap: anywhere;
+}
+
+.info { --semantic: var(--tdn-info); }
+.success { --semantic: var(--tdn-success); }
+.warning { --semantic: var(--tdn-warning); }
+.danger { --semantic: var(--tdn-danger); }
+
+.iconSlot {
+  display: inline-flex;
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  align-items: center;
+  justify-content: center;
+  color: var(--semantic);
+}
+
+.iconSlot > :global(svg) {
+  width: 18px;
+  height: 18px;
+}
+
+.content {
+  min-width: 0;
+}
+
+.title {
+  font-weight: 600;
+}
+
+.message {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}

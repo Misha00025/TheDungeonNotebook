@@ -1,6 +1,7 @@
-// components/SearchBar/SearchBar.tsx
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import Input from '../Form/Input';
+import IconButton, { UiIcon } from '../Buttons/IconButton/IconButton';
+import { Spinner } from '../Spinner/Spinner';
 import styles from './SearchBar.module.css';
 
 export interface SearchBarProps {
@@ -13,78 +14,130 @@ export interface SearchBarProps {
   'aria-label'?: string;
   compact?: boolean;
   disabled?: boolean;
+  loading?: boolean;
+  onSearch?: (value: string) => void;
+  debounceMs?: number;
+  onSubmit?: (value: string) => void;
+  inputRef?: React.Ref<HTMLInputElement>;
+  inputProps?: Omit<
+    React.InputHTMLAttributes<HTMLInputElement>,
+    'value' | 'defaultValue' | 'onChange' | 'type' | 'size' | 'disabled'
+  >;
 }
 
 const SearchBar: React.FC<SearchBarProps> = ({
   searchTerm,
   onSearchChange,
-  placeholder = "Поиск...",
+  placeholder = 'Поиск...',
   onClear,
   showClearButton = true,
   autoFocus = false,
   'aria-label': ariaLabel = 'Поиск',
   compact = false,
   disabled = false,
+  loading = false,
+  onSearch,
+  debounceMs = 250,
+  onSubmit,
+  inputRef: consumerInputRef,
+  inputProps,
 }) => {
-  const [hasText, setHasText] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const previousTermRef = useRef(searchTerm);
 
   useEffect(() => {
-    setHasText(searchTerm.length > 0);
-  }, [searchTerm]);
+    const termChanged = previousTermRef.current !== searchTerm;
+    previousTermRef.current = searchTerm;
+
+    if (timeoutRef.current !== null) {
+      clearTimeout(timeoutRef.current);
+      timeoutRef.current = null;
+    }
+
+    if (!termChanged || !onSearch) return;
+
+    timeoutRef.current = setTimeout(() => {
+      timeoutRef.current = null;
+      onSearch(searchTerm);
+    }, debounceMs);
+
+    return () => {
+      if (timeoutRef.current !== null) {
+        clearTimeout(timeoutRef.current);
+        timeoutRef.current = null;
+      }
+    };
+  }, [searchTerm, onSearch, debounceMs]);
+
+  useEffect(() => () => {
+    if (timeoutRef.current !== null) clearTimeout(timeoutRef.current);
+  }, []);
 
   const handleClear = () => {
     if (disabled) return;
     onSearchChange('');
-    if (onClear) {
-      onClear();
-    }
+    onClear?.();
+    inputRef.current?.focus();
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Escape' && hasText) {
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    inputProps?.onKeyDown?.(event);
+    if (event.defaultPrevented) return;
+
+    if (event.key === 'Escape' && searchTerm.length > 0) {
       handleClear();
+      return;
+    }
+
+    if (event.key === 'Enter' && onSubmit) {
+      event.preventDefault();
+      if (timeoutRef.current !== null) {
+        clearTimeout(timeoutRef.current);
+        timeoutRef.current = null;
+      }
+      onSubmit(searchTerm);
     }
   };
 
   return (
     <div className={`${styles.container} ${compact ? styles.compact : ''}`}>
-      <div className={`${styles.searchWrapper} ${hasText ? styles.hasText : ''}`}>
+      <div className={styles.searchWrapper}>
+        <span className={styles.searchIcon} aria-hidden="true">
+          <UiIcon icon="search" />
+        </span>
         <Input
+          {...inputProps}
           type="text"
           variant="single-line"
           value={searchTerm}
-          onChange={(e) => onSearchChange(e.target.value)}
+          onChange={(event) => onSearchChange(event.target.value)}
           onKeyDown={handleKeyDown}
           className={styles.searchInput}
           placeholder={placeholder}
           autoFocus={autoFocus}
-          aria-label={ariaLabel}
+          aria-label={inputProps?.['aria-label'] ?? ariaLabel}
           disabled={disabled}
+          ref={(element) => {
+            inputRef.current = element;
+            if (typeof consumerInputRef === 'function') {
+              consumerInputRef(element);
+            } else if (consumerInputRef) {
+              consumerInputRef.current = element;
+            }
+          }}
         />
-        
-        {showClearButton && hasText && (
-          <button
+        {loading && <Spinner size={16} className={styles.spinner} />}
+        {showClearButton && searchTerm.length > 0 && (
+          <IconButton
+            icon="close"
+            title="Очистить поиск"
             onClick={handleClear}
             className={styles.clearButton}
-            type="button"
-            aria-label="Очистить поиск"
+            variant="ghost"
+            size="small"
             disabled={disabled}
-          >
-            <svg
-              className={styles.clearIcon}
-              viewBox="0 0 24 24"
-              width="18"
-              height="18"
-              stroke="currentColor"
-              strokeWidth="2"
-              fill="none"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <line x1="18" y1="6" x2="6" y2="18"></line>
-              <line x1="6" y1="6" x2="18" y2="18"></line>
-            </svg>
-          </button>
+          />
         )}
       </div>
     </div>

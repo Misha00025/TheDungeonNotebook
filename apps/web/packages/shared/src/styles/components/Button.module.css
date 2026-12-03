@@ -71,3 +71,138 @@
 .ghost:active:not(:disabled) {
   filter: none;
 }
+
+.control {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--tdn-space-2);
+  min-height: var(--tdn-size-default);
+  padding: 6px 16px;
+  border: 1px solid transparent;
+  border-radius: var(--tdn-radius-sm);
+  box-sizing: border-box;
+  color: var(--tdn-text-on-accent);
+  background-color: var(--tdn-accent);
+  font: inherit;
+  text-align: center;
+  text-decoration: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  text-shadow: none;
+}
+
+.control:hover:not(:disabled) {
+  filter: brightness(0.94);
+}
+
+.control:active:not(:disabled) {
+  filter: brightness(0.88);
+}
+
+.control:focus-visible {
+  outline: 2px solid var(--tdn-border-focus);
+  outline-offset: 2px;
+}
+
+.control:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.compact {
+  min-height: var(--tdn-size-compact);
+  padding-block: 0;
+  padding-inline: 12px;
+  font-size: var(--tdn-font-xs);
+  line-height: var(--tdn-line-xs);
+}
+
+.large {
+  min-height: var(--tdn-size-large);
+}
+
+.content {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--tdn-space-2);
+}
+
+.content[data-busy='true'] {
+  visibility: hidden;
+}
+
+.label {
+  min-width: 0;
+}
+
+.icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+}
+
+.busySpinner {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+}
+
+.primary {
+  color: var(--tdn-text-on-accent);
+  background-color: var(--tdn-accent);
+}
+
+.secondary {
+  border-color: var(--tdn-border-default);
+  color: var(--tdn-text-primary);
+  background-color: var(--tdn-surface-panel);
+}
+
+.outline {
+  border-color: var(--tdn-border-default);
+  color: var(--tdn-text-primary);
+  background-color: transparent;
+}
+
+.ghost {
+  color: var(--tdn-text-primary);
+  background-color: transparent;
+}
+
+.ghost:hover:not(:disabled) {
+  background-color: var(--tdn-surface-hover);
+  filter: none;
+}
+
+.ghost:active:not(:disabled) {
+  background-color: var(--tdn-surface-pressed);
+  filter: none;
+}
+
+.danger {
+  border-color: var(--tdn-danger);
+  color: var(--tdn-text-on-accent);
+  background-color: var(--tdn-danger);
+}
+
+.link {
+  color: var(--tdn-accent);
+  background-color: transparent;
+}
+
+.link:hover:not(:disabled) {
+  text-decoration: underline;
+  filter: none;
+}
+
+@media (max-width: 600px), (pointer: coarse) {
+  .control {
+    min-height: var(--tdn-size-large);
+    padding-inline: 12px;
+  }
+}

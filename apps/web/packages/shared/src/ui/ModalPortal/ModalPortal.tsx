@@ -1,6 +1,6 @@
 import React, { useId, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import Button from '../Buttons/Button';
+import IconButton from '../Buttons/IconButton/IconButton';
 import modalStyles from '../../styles/modal.module.css';
 import styles from './ModalPortal.module.css';
 
@@ -9,19 +9,57 @@ export type ModalPortalProps = {
   onClose: () => void;
   children: React.ReactNode;
   title?: string;
+  'aria-label'?: string;
   subtitle?: React.ReactNode;
   footer?: React.ReactNode;
-  size?: 'compact' | 'wide';
+  size?: 'small' | 'default' | 'large' | 'extra-large' | 'compact' | 'wide';
+  mobilePresentation?: 'sheet' | 'fullscreen';
+  presentation?: 'dialog' | 'bottom-sheet' | 'fullscreen' | 'drawer';
+  drawerSide?: 'start' | 'end';
+  headerLeading?: React.ReactNode;
   dismissDisabled?: boolean;
+  showCloseButton?: boolean;
+  swipeToDismiss?: boolean;
 };
 
-function NativeModal({ title, subtitle, footer, size = 'compact', dismissDisabled = false, onClose, children }: Omit<ModalPortalProps, 'isOpen' | 'title'> & { title: string }) {
+function NativeModal({ title, 'aria-label': ariaLabel, subtitle, footer, size = 'default', mobilePresentation, presentation = 'dialog', drawerSide = 'end', headerLeading, dismissDisabled = false, showCloseButton = true, swipeToDismiss = false, onClose, children }: Omit<ModalPortalProps, 'isOpen'>) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const onCloseRef = useRef(onClose);
+  const dismissDisabledRef = useRef(dismissDisabled);
+  const swipeStartRef = useRef<{ pointerId: number; y: number } | null>(null);
   const openerRef = useRef<HTMLElement | null>(typeof document !== 'undefined' && document.activeElement instanceof HTMLElement ? document.activeElement : null);
   const previousOverflowRef = useRef('');
   const titleId = useId();
+  const resolvedSize = size === 'compact' ? 'small' : size === 'wide' ? 'large' : size;
+  const responsivePresentation = mobilePresentation ?? (title !== undefined ? 'sheet' : undefined);
+  const presentationClass = presentation === 'dialog'
+    ? responsivePresentation === 'sheet' ? 'responsiveSheet' : responsivePresentation === 'fullscreen' ? 'responsiveFullscreen' : undefined
+    : presentation === 'bottom-sheet'
+      ? 'bottomSheet'
+      : presentation;
   onCloseRef.current = onClose;
+  dismissDisabledRef.current = dismissDisabled;
+
+  const requestClose = () => {
+    if (!dismissDisabledRef.current) onCloseRef.current();
+  };
+
+  const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!swipeToDismiss || dismissDisabled || !event.isPrimary || (event.pointerType !== 'touch' && event.pointerType !== 'pen') || event.button !== 0) return;
+    swipeStartRef.current = { pointerId: event.pointerId, y: event.clientY };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
+  const handlePointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    const start = swipeStartRef.current;
+    swipeStartRef.current = null;
+    if (!start || start.pointerId !== event.pointerId || event.clientY - start.y < 72) return;
+    requestClose();
+  };
+
+  const clearSwipe = () => {
+    swipeStartRef.current = null;
+  };
 
   useLayoutEffect(() => {
     const dialog = dialogRef.current;
@@ -30,6 +68,7 @@ function NativeModal({ title, subtitle, footer, size = 'compact', dismissDisable
     document.body.style.overflow = 'hidden';
     dialog.showModal();
     return () => {
+      clearSwipe();
       if (dialog.open) dialog.close();
       document.body.style.overflow = previousOverflowRef.current;
       if (openerRef.current?.isConnected) openerRef.current.focus();
@@ -38,50 +77,58 @@ function NativeModal({ title, subtitle, footer, size = 'compact', dismissDisable
 
   const handleCancel = (event: React.SyntheticEvent<HTMLDialogElement>) => {
     event.preventDefault();
-    if (!dismissDisabled) onCloseRef.current();
+    requestClose();
   };
 
   const handleClick = (event: React.MouseEvent<HTMLDialogElement>) => {
     if (dismissDisabled || event.target !== event.currentTarget) return;
     const rect = event.currentTarget.getBoundingClientRect();
     const outside = event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom;
-    if (outside) onCloseRef.current();
+    if (outside) requestClose();
   };
 
   return createPortal(
     <dialog
       ref={dialogRef}
-      className={`${styles.dialog} ${size === 'wide' ? styles.wide : styles.compact}`}
+      className={`${styles.dialog} ${styles[resolvedSize]}${presentationClass ? ` ${styles[presentationClass]}` : ''}${presentationClass === 'drawer' ? ` ${styles[`drawer-${drawerSide}`]}` : ''}${title === undefined ? ` ${modalStyles.modal}` : ''}`}
       role="dialog"
       aria-modal="true"
-      aria-labelledby={titleId}
+      aria-labelledby={title !== undefined ? titleId : undefined}
+      aria-label={title === undefined ? ariaLabel : undefined}
       onCancel={handleCancel}
       onClick={handleClick}
     >
-      <header className={styles.header}>
-        <div className={styles.heading}><h2 id={titleId} className={styles.title}>{title}</h2>{subtitle != null && <div className={styles.subtitle}>{subtitle}</div>}</div>
-        <Button variant="secondary" type="button" aria-label="Закрыть" disabled={dismissDisabled} onClick={() => onCloseRef.current()}>×</Button>
-      </header>
-      <div className={styles.body}>{children}</div>
-      {footer != null && <footer className={styles.footer}>{footer}</footer>}
+      {title !== undefined ? (
+        <>
+          {presentation === 'bottom-sheet' && (
+            <div
+              className={styles.sheetHandle}
+              aria-hidden="true"
+              onPointerDown={handlePointerDown}
+              onPointerUp={handlePointerUp}
+              onPointerCancel={clearSwipe}
+              onLostPointerCapture={clearSwipe}
+            />
+          )}
+          <header className={styles.header}>
+            {headerLeading != null && <div className={styles.headerLeading}>{headerLeading}</div>}
+            <div className={styles.heading}><h2 id={titleId} className={styles.title}>{title}</h2>{subtitle != null && <div className={styles.subtitle}>{subtitle}</div>}</div>
+            {showCloseButton && !dismissDisabled && <IconButton icon="close" title="Закрыть" ariaLabel="Закрыть" size="small" onClick={requestClose} />}
+          </header>
+          <div className={styles.body}>{children}</div>
+          {footer != null && <footer className={styles.footer}>{footer}</footer>}
+        </>
+      ) : (
+        <>{children}{footer}</>
+      )}
     </dialog>,
     document.body
   );
 }
 
-const ModalPortal: React.FC<ModalPortalProps> = ({ isOpen, onClose, children, title, subtitle, footer, size, dismissDisabled }) => {
-  if (title !== undefined) {
-    return isOpen ? <NativeModal title={title} subtitle={subtitle} footer={footer} size={size} dismissDisabled={dismissDisabled} onClose={onClose}>{children}</NativeModal> : null;
-  }
+const ModalPortal: React.FC<ModalPortalProps> = ({ isOpen, onClose, children, title, 'aria-label': ariaLabel, subtitle, footer, size, mobilePresentation, presentation, drawerSide, headerLeading, dismissDisabled, showCloseButton, swipeToDismiss }) => {
   if (!isOpen) return null;
-  return createPortal(
-    <div className={modalStyles.overlay} onClick={onClose}>
-      <div className={modalStyles.modal} onClick={event => event.stopPropagation()}>
-        {children}{footer}
-      </div>
-    </div>,
-    document.body
-  );
+  return <NativeModal title={title} aria-label={ariaLabel} subtitle={subtitle} footer={footer} size={size} mobilePresentation={mobilePresentation} presentation={presentation} drawerSide={drawerSide} headerLeading={headerLeading} dismissDisabled={dismissDisabled} showCloseButton={showCloseButton} swipeToDismiss={swipeToDismiss} onClose={onClose}>{children}</NativeModal>;
 };
 
 export default ModalPortal;

@@ -3,7 +3,7 @@
   z-index: 10000;
   top: max(1rem, env(safe-area-inset-top));
   right: max(1rem, env(safe-area-inset-right));
-  width: 24rem;
+  width: clamp(280px, 24rem, 360px);
   max-width: calc(100vw - 2rem);
   max-height: calc(100dvh - 2rem);
   overflow: auto;
@@ -13,28 +13,29 @@
 }
 
 .card {
-  --semantic: var(--notification-info-color);
+  --semantic: var(--tdn-info);
   position: relative;
   min-width: 0;
-  padding: 0.9rem 3.2rem 1.1rem 1rem;
+  box-sizing: border-box;
+  padding: 12px;
   overflow: hidden;
-  color: var(--text-primary, CanvasText);
-  background: color-mix(in srgb, var(--bg-primary, Canvas) 90%, var(--semantic));
-  border: 1px solid color-mix(in srgb, var(--semantic) 40%, var(--border-color, GrayText));
-  border-left: 0.3rem solid var(--semantic);
-  border-radius: var(--border-radius-md, 8px);
-  box-shadow: 0 4px 18px rgb(0 0 0 / 18%);
+  color: var(--tdn-text-primary);
+  background: var(--tdn-surface-elevated);
+  border: 1px solid var(--tdn-border-subtle);
+  border-left: 4px solid var(--semantic);
+  border-radius: var(--tdn-radius-md);
+  box-shadow: var(--tdn-elevation-2);
   pointer-events: auto;
 }
 
-.success { --semantic: var(--notification-success-color); }
-.error { --semantic: var(--notification-error-color); }
-.warning { --semantic: var(--notification-warning-color); }
-.info { --semantic: var(--notification-info-color); }
+.success { --semantic: var(--tdn-success); }
+.error { --semantic: var(--tdn-danger); }
+.warning { --semantic: var(--tdn-warning); }
+.info { --semantic: var(--tdn-info); }
 
-.heading { font-weight: 700; margin-bottom: 0.3rem; }
+.heading { padding-right: 2rem; font-weight: 700; margin-bottom: 0.3rem; }
 .body { overflow-wrap: anywhere; }
-.close { position: absolute; top: 0.4rem; right: 0.4rem; }
+.close { position: absolute; top: 4px; right: 4px; }
 
 .progress {
   position: absolute;
@@ -42,19 +43,26 @@
   bottom: 0;
   left: 0;
   height: 3px;
-  background: var(--semantic);
+  background: var(--tdn-progress-track);
+}
+
+.paused::after { animation-play-state: paused; }
+
+.progress::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+  background: var(--tdn-progress-fill);
   transform: scaleX(1);
   transform-origin: left;
   animation: countdown var(--notification-duration) linear forwards;
-  animation-play-state: running;
+  animation-play-state: inherit;
 }
-
-.paused { animation-play-state: paused; }
 
 @keyframes countdown {
   to { transform: scaleX(0); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .card { transition: none; }
+  .progress::after { animation: none; }
 }

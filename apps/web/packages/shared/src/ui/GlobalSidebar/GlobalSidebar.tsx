@@ -24,6 +24,8 @@ import { Link, useLocation } from 'react-router-dom';
 import { useSidebar } from '../SidebarContext';
 import { useAuth } from '../../auth/useAuth';
 import ThemeToggle from '../Buttons/ThemeToggle/ThemeToggle';
+import { UiIcon } from '../Buttons/IconButton/IconButton';
+import Tooltip from '../Tooltip/Tooltip';
 import type { NavItem } from '../navigation';
 import styles from './GlobalSidebar.module.css';
 
@@ -82,6 +84,7 @@ const GlobalSidebar: React.FC<GlobalSidebarProps> = ({
                   key={item.id}
                   to={item.path}
                   className={`${styles.headerLink} ${isActive(item.path) ? styles.active : ''}`}
+                  aria-current={isActive(item.path) ? 'page' : undefined}
                 >
                   {item.label}
                 </Link>
@@ -99,25 +102,34 @@ const GlobalSidebar: React.FC<GlobalSidebarProps> = ({
       </header>
 
       {variant === 'sidebar' && <nav className={styles.rail} aria-label="Основная навигация">
-        <button
-          className={`${styles.railItem} ${styles.railToggle}`}
-          onClick={open}
-          title="Развернуть меню"
-          aria-label="Развернуть меню"
-        >
-          ☰<span className={styles.tip}>Развернуть</span>
-        </button>
+        <Tooltip text="Развернуть">
+          {tooltipProps => (
+            <button
+              className={`${styles.railItem} ${styles.railToggle}`}
+              onClick={open}
+              title="Развернуть меню"
+              aria-label="Развернуть меню"
+              aria-describedby={tooltipProps['aria-describedby']}
+            >
+              ☰
+            </button>
+          )}
+        </Tooltip>
         <div className={styles.railSep} />
         {navItems.map((item) => (
-          <Link
-            key={item.id}
-            to={item.path}
-            className={`${styles.railItem} ${isActive(item.path) ? styles.active : ''}`}
-            aria-label={item.label}
-          >
-            {item.icon}
-            <span className={styles.tip}>{item.label}</span>
-          </Link>
+          <Tooltip key={item.id} text={item.label}>
+            {tooltipProps => (
+              <Link
+                to={item.path}
+                className={`${styles.railItem} ${isActive(item.path) ? styles.active : ''}`}
+                aria-label={item.label}
+                aria-current={isActive(item.path) ? 'page' : undefined}
+                aria-describedby={tooltipProps['aria-describedby']}
+              >
+                {item.icon}
+              </Link>
+            )}
+          </Tooltip>
         ))}
         <div className={styles.spacer} />
         <ThemeToggle variant="rail" />
@@ -129,7 +141,7 @@ const GlobalSidebar: React.FC<GlobalSidebarProps> = ({
         <div className={styles.drawerHeader}>
           <span className={styles.drawerTitle}>{title}</span>
           <button className={styles.closeBtn} onClick={close} aria-label="Закрыть меню">
-            ✕
+            <UiIcon icon="close" />
           </button>
         </div>
 
@@ -140,6 +152,7 @@ const GlobalSidebar: React.FC<GlobalSidebarProps> = ({
               to={item.path}
               className={`${styles.navItem} ${isActive(item.path) ? styles.active : ''}`}
               onClick={close}
+              aria-current={isActive(item.path) ? 'page' : undefined}
             >
               <span className={styles.icon}>{item.icon}</span>
               <span className={styles.label}>{item.label}</span>

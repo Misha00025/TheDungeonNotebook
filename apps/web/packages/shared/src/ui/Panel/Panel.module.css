@@ -13,6 +13,32 @@
   overflow-wrap: anywhere;
 }
 
+.workspace {
+  height: 100%;
+  min-inline-size: 0;
+  min-block-size: 0;
+  gap: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background-color: var(--tdn-surface-panel, var(--bg-primary));
+  box-shadow: none;
+  overflow: hidden;
+}
+
+.workspaceToolbar,
+.workspaceFooter {
+  flex: 0 0 auto;
+  min-inline-size: 0;
+}
+
+.workspaceBody {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  min-block-size: 0;
+  overflow: auto;
+}
+
 .header {
   display: flex;
   flex-wrap: wrap;
@@ -91,4 +117,57 @@ h2.title {
 .compact .title,
 .compact h2.title {
   font-size: 1rem;
+}
+
+.cardSurface {
+  height: auto;
+  gap: 0.75rem;
+  padding: 1rem;
+  border: 0;
+  border-radius: 6px;
+  background-color: var(--tdn-surface-panel, var(--bg-primary));
+}
+
+.cardSurface .header {
+  gap: 0.75rem;
+}
+
+.cardSurface .body {
+  gap: 0.75rem;
+}
+
+.cardSurface.compact {
+  gap: 0.5rem;
+  padding: 0.75rem;
+}
+
+.cardSurface.compact .header,
+.cardSurface.compact .body {
+  gap: 0.5rem;
+}
+
+.media {
+  min-width: 0;
+}
+
+.cardVariantPlain,
+.cardVariantMedia {
+  border: 0;
+}
+
+.cardVariantOutlined {
+  border: 1px solid var(--border-color);
+}
+
+.cardVariantInteractive {
+  transition: background-color 120ms ease, outline-color 120ms ease;
+}
+
+.cardVariantInteractive:hover,
+.cardVariantInteractive:focus-within {
+  background-color: color-mix(in srgb, var(--tdn-surface-panel, var(--bg-primary)), var(--text-primary) 5%);
+}
+
+.cardVariantInteractive:active {
+  background-color: color-mix(in srgb, var(--tdn-surface-panel, var(--bg-primary)), var(--text-primary) 9%);
 }

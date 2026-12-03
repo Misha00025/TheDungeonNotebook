@@ -1,0 +1,49 @@
+.track {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  background: var(--tdn-progress-track);
+  border-radius: var(--tdn-radius-full);
+}
+
+.compact {
+  height: 4px;
+}
+
+.default {
+  height: 6px;
+}
+
+.large {
+  height: 8px;
+}
+
+.fill {
+  display: block;
+  height: 100%;
+  background: var(--tdn-progress-fill);
+  border-radius: inherit;
+}
+
+.indeterminate .fill {
+  position: absolute;
+  width: 32%;
+  animation: progress-indeterminate 1.4s ease-in-out infinite alternate;
+}
+
+@keyframes progress-indeterminate {
+  from {
+    transform: translateX(0);
+  }
+
+  to {
+    transform: translateX(212.5%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .indeterminate .fill {
+    left: 34%;
+    animation: none;
+  }
+}

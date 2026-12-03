@@ -1,7 +1,8 @@
-// components/commons/DropdownMenu/DropdownMenu.tsx
-import React, { useState, useRef, useEffect, useId } from 'react';
+import React, { useRef, useState, useId } from 'react';
 import { Link } from 'react-router-dom';
 import type { To } from 'react-router-dom';
+import Popover from '../Popover/Popover';
+import IconButton from '../Buttons/IconButton/IconButton';
 import styles from './DropdownMenu.module.css';
 
 export interface MenuItem {
@@ -12,6 +13,8 @@ export interface MenuItem {
   icon?: React.ReactNode;
   variant?: 'primary' | 'secondary' | 'danger';
   disabled?: boolean;
+  separatorBefore?: boolean;
+  shortcut?: string;
 }
 
 export interface DropdownMenuProps {
@@ -25,6 +28,89 @@ export interface DropdownMenuProps {
   buttonClassName?: string;
 }
 
+export interface MenuSurfaceProps {
+  items: readonly MenuItem[];
+  open: boolean;
+  anchor: HTMLElement | null;
+  onOpenChange: (open: boolean) => void;
+  align?: 'left' | 'right';
+  position?: 'top' | 'bottom';
+  id?: string;
+  className?: string;
+}
+
+export function MenuSurface({
+  items,
+  open,
+  anchor,
+  onOpenChange,
+  align = 'right',
+  position = 'bottom',
+  id,
+  className = ''
+}: MenuSurfaceProps) {
+  const handleItemClick = (item: MenuItem, event: React.MouseEvent) => {
+    event.stopPropagation();
+    if (item.disabled) {
+      event.preventDefault();
+      return;
+    }
+    item.onClick?.();
+    onOpenChange(false);
+  };
+
+  return (
+    <Popover
+      open={open}
+      anchor={anchor}
+      onOpenChange={onOpenChange}
+      placement={position}
+      align={align === 'left' ? 'start' : 'end'}
+      id={id}
+      className={`${styles.surface} ${className}`.trim()}
+    >
+      <div className={styles.items}>
+        {items.map((item, index) => {
+          const itemClassName = `${styles.menuItem} ${item.disabled ? styles.disabled : ''} ${item.active ? styles.active : ''} ${item.variant ? styles[`variant-${item.variant}`] : ''}`;
+          const content = (
+            <>
+              {item.icon != null && <span className={styles.menuIcon} aria-hidden="true">{item.icon}</span>}
+              <span className={styles.label}>{item.label}</span>
+              {item.shortcut && <span className={styles.shortcut}>{item.shortcut}</span>}
+            </>
+          );
+          return (
+            <React.Fragment key={index}>
+              {item.separatorBefore && <div className={styles.separator} aria-hidden="true" />}
+              {item.to !== undefined ? (
+                <Link
+                  to={item.to}
+                  onClick={event => handleItemClick(item, event)}
+                  aria-current={item.active ? 'page' : undefined}
+                  aria-disabled={item.disabled || undefined}
+                  tabIndex={item.disabled ? -1 : undefined}
+                  className={itemClassName}
+                >
+                  {content}
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  onClick={event => handleItemClick(item, event)}
+                  className={itemClassName}
+                  disabled={item.disabled}
+                >
+                  {content}
+                </button>
+              )}
+            </React.Fragment>
+          );
+        })}
+      </div>
+    </Popover>
+  );
+}
+
 const DropdownMenu: React.FC<DropdownMenuProps> = ({
   items,
   buttonContent,
@@ -36,105 +122,51 @@ const DropdownMenu: React.FC<DropdownMenuProps> = ({
   buttonClassName = ''
 }) => {
   const [isOpen, setIsOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuId = useId();
 
-  // Закрытие меню при клике вне его
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
-        setIsOpen(false);
-      }
-    };
-
-    if (isOpen) {
-      document.addEventListener('mousedown', handleClickOutside);
-    }
-
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
-  }, [isOpen]);
-
   const handleButtonClick = () => {
-    if (!disabled) {
-      setIsOpen(!isOpen);
-    }
+    if (!disabled) setIsOpen(!isOpen);
   };
 
-  const handleItemClick = (item: MenuItem, e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (item.disabled) {
-      e.preventDefault();
-      return;
-    }
-    item.onClick?.();
-    setIsOpen(false);
-  };
-
-  const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'Escape' && isOpen) {
-      event.preventDefault();
-      setIsOpen(false);
-      buttonRef.current?.focus();
-    }
-  };
-
-  const handleBlur = (event: React.FocusEvent<HTMLDivElement>) => {
-    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setIsOpen(false);
+  const triggerProps = {
+    buttonRef,
+    title: buttonTitle,
+    disabled,
+    'aria-expanded': isOpen,
+    'aria-controls': menuId
   };
 
   return (
-    <div className={`${styles.dropdownMenu} ${className}`} ref={menuRef} onKeyDown={handleKeyDown} onBlur={handleBlur}>
-      <button
-        ref={buttonRef}
-        type="button"
-        onClick={handleButtonClick}
-        className={`${styles.menuButton} ${buttonClassName}`}
-        title={buttonTitle}
-        aria-label={buttonTitle}
-        aria-expanded={isOpen}
-        aria-controls={menuId}
-        disabled={disabled}
-      >
-        {buttonContent || '⋮'}
-      </button>
-      
-      {isOpen && (
-        <div
-          id={menuId}
-          className={`${styles.menu} ${styles[`align-${align}`]} ${styles[`position-${position}`]}`}
+    <div className={`${styles.dropdownMenu} ${className}`}>
+      {buttonContent !== undefined ? (
+        <button
+          {...triggerProps}
+          type="button"
+          onClick={handleButtonClick}
+          className={`${styles.menuButton} ${buttonClassName}`}
+          aria-label={buttonTitle}
         >
-          {items.map((item, index) => {
-            const itemClassName = `${styles.menuItem} ${item.disabled ? styles.disabled : ''} ${item.active ? styles.active : ''} ${item.variant ? styles[`variant-${item.variant}`] : ''}`;
-            const content = <>{item.icon != null && <span className={styles.menuIcon} aria-hidden="true">{item.icon}</span>}{item.label}</>;
-            return item.to !== undefined ? (
-              <Link
-                key={index}
-                to={item.to}
-                onClick={event => handleItemClick(item, event)}
-                aria-current={item.active ? 'page' : undefined}
-                aria-disabled={item.disabled || undefined}
-                tabIndex={item.disabled ? -1 : undefined}
-                className={itemClassName}
-              >
-                {content}
-              </Link>
-            ) : (
-              <button
-                key={index}
-                type="button"
-                onClick={event => handleItemClick(item, event)}
-                className={itemClassName}
-                disabled={item.disabled}
-              >
-                {content}
-              </button>
-            );
-          })}
-        </div>
+          {buttonContent}
+        </button>
+      ) : (
+        <IconButton
+          {...triggerProps}
+          icon="more"
+          onClick={handleButtonClick}
+          variant="ghost"
+          className={buttonClassName}
+        />
       )}
+      <MenuSurface
+        items={items}
+        open={isOpen}
+        anchor={buttonRef.current}
+        onOpenChange={setIsOpen}
+        align={align}
+        position={position}
+        id={menuId}
+      />
     </div>
   );
 };

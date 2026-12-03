@@ -1,0 +1,56 @@
+.root {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.toolbar {
+  padding-inline: 0;
+}
+
+.presets {
+  flex: 0 1 auto;
+}
+
+.customWidth {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+}
+
+.customWidth input {
+  width: 7rem;
+}
+
+.sampleBadge {
+  flex: 0 0 auto;
+  padding: 0.2rem 0.5rem;
+  border: 1px solid var(--border-color);
+  border-radius: 999px;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+}
+
+.scrollHost {
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+}
+
+.viewport {
+  box-sizing: border-box;
+  min-height: 100%;
+  max-width: none;
+}
+
+.marker {
+  box-sizing: border-box;
+}
+
+.markerSelected {
+  outline: 2px solid var(--accent-color);
+  outline-offset: -2px;
+}

@@ -1,0 +1,98 @@
+.switch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--tdn-space-3);
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--tdn-text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.switch:focus-visible {
+  outline: 2px solid var(--tdn-border-focus);
+  outline-offset: 2px;
+}
+
+.track {
+  display: inline-flex;
+  flex: 0 0 32px;
+  align-items: center;
+  width: 32px;
+  height: 20px;
+  padding: 2px;
+  border: 1px solid var(--tdn-border-default);
+  border-radius: var(--tdn-radius-full);
+  background: var(--tdn-surface-subtle);
+  transition:
+    background-color var(--tdn-motion-fast),
+    border-color var(--tdn-motion-fast);
+}
+
+.thumb {
+  display: block;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  border-radius: var(--tdn-radius-full);
+  background: var(--tdn-surface-base);
+  box-shadow: var(--tdn-elevation-1);
+  transform: translateX(0);
+  transition: transform var(--tdn-motion-fast);
+}
+
+.switch[aria-checked='true'] .track {
+  border-color: var(--tdn-accent);
+  background: var(--tdn-accent);
+}
+
+.switch[aria-checked='true'] .thumb {
+  transform: translateX(12px);
+}
+
+.switch:disabled {
+  color: var(--tdn-text-disabled);
+  cursor: not-allowed;
+}
+
+.switch:disabled .track,
+.switch:disabled[aria-checked='true'] .track {
+  border-color: var(--tdn-border-subtle);
+  background: var(--tdn-surface-disabled);
+}
+
+.switch:disabled .thumb {
+  background: var(--tdn-surface-panel);
+  box-shadow: none;
+}
+
+@media (forced-colors: active) {
+  .track {
+    border-color: ButtonText;
+  }
+
+  .switch[aria-checked='true'] .track {
+    border-color: Highlight;
+    background: Highlight;
+  }
+
+  .thumb {
+    background: ButtonFace;
+    forced-color-adjust: none;
+  }
+
+  .switch[aria-checked='true'] .thumb {
+    background: HighlightText;
+  }
+
+  .switch:disabled .track,
+  .switch:disabled[aria-checked='true'] .track {
+    border-color: GrayText;
+    background: Canvas;
+  }
+}

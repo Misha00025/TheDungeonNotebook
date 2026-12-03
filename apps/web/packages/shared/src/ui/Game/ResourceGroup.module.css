@@ -1,0 +1,8 @@
+.resourceGroup {
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.items {
+  width: 100%;
+}

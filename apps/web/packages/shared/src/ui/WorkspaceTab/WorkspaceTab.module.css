@@ -1,0 +1,105 @@
+.tab {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  box-sizing: border-box;
+  min-width: 0;
+  width: clamp(100px, 16vw, 220px);
+  min-height: 32px;
+  padding: 2px 4px 2px 8px;
+  border-radius: 0;
+  background: var(--tdn-surface-secondary);
+  color: var(--tdn-text-secondary);
+}
+
+.active {
+  background: var(--tdn-surface-panel);
+  color: var(--tdn-text-primary);
+}
+
+.primary {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 28px !important;
+  padding: 0 4px 0 0 !important;
+  gap: 6px !important;
+  justify-content: flex-start !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  color: inherit !important;
+  background: transparent !important;
+  text-align: left !important;
+  white-space: nowrap !important;
+}
+
+.primary:focus-visible {
+  outline-offset: -2px;
+}
+
+.icon {
+  display: inline-flex;
+  flex: 0 0 16px;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+}
+
+.icon > * {
+  width: 16px;
+  height: 16px;
+}
+
+.title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dirty {
+  flex: 0 0 auto;
+  font-size: 0.75rem;
+  line-height: 1;
+}
+
+.pinned {
+  flex: 0 0 auto;
+  overflow: hidden;
+  max-width: 6ch;
+  font-size: 0.625rem;
+  line-height: 1;
+  text-overflow: ellipsis;
+}
+
+.menu {
+  flex: 0 0 auto;
+}
+
+.menuButton,
+.closeButton {
+  width: 28px !important;
+  min-width: 28px !important;
+  height: 28px !important;
+  min-height: 28px !important;
+  padding: 0 !important;
+}
+
+@media (max-width: 600px), (pointer: coarse) {
+  .tab {
+    min-height: 44px;
+    padding-block: 0;
+  }
+
+  .primary {
+    min-height: 44px !important;
+  }
+
+  .menuButton,
+  .closeButton {
+    width: 44px !important;
+    min-width: 44px !important;
+    height: 44px !important;
+    min-height: 44px !important;
+  }
+}

@@ -1,0 +1,85 @@
+.accordion {
+  min-width: 0;
+  border-bottom: 1px solid var(--tdn-border-default);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.toggle {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-width: 0;
+  min-height: 36px;
+  padding: 0.375rem 0;
+  border: 0;
+  border-radius: 0;
+  color: var(--tdn-text-primary);
+  background: transparent;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.toggle:hover {
+  color: var(--tdn-accent);
+}
+
+.toggle:focus-visible {
+  outline: 2px solid var(--tdn-border-focus);
+  outline-offset: 2px;
+}
+
+.title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.indicator {
+  display: inline-flex;
+  flex: 0 0 16px;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  transition: transform 150ms ease;
+}
+
+.indicator > svg {
+  width: 16px;
+  height: 16px;
+}
+
+.indicatorOpen {
+  transform: rotate(180deg);
+}
+
+.actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.content[hidden] {
+  display: none;
+}
+
+@media (max-width: 600px), (pointer: coarse) {
+  .toggle {
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .indicator {
+    transition: none;
+  }
+}
