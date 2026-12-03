@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { ActionRow, Badge, Button, Checkbox, Field, FieldSet, IconButton, Input, LinkButton, List, ModalPortal, NavigationIcon, Notification, PageHeader, Select, StatePanel, Textarea } from '@tdn/shared';
+import { ActionRow, Badge, Button, Checkbox, Field, FieldSet, IconButton, Input, LinkButton, List, ModalPortal, Notification, PageHeader, Select, StatePanel, Textarea } from '@tdn/shared';
 import type { NotificationKind } from '@tdn/shared';
 import { useWorkspace, useDirtyDraft } from './Workspace';
 import { useOptionalCampaignWorkspace } from './Shell';
@@ -1060,7 +1060,7 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
   const renderCharacterHeader = (actions: React.ReactNode) => {
     const identityActions = <ActionRow justify="end">{identityActionItems}{actions}</ActionRow>;
     const titleLeading = variant === 'sheet'
-      ? <LinkButton to={path(`/${campaignId}/${mode}/world/characters`)} size="small" variant="secondary" title="К списку персонажей" aria-label="К списку персонажей"><NavigationIcon name="arrow-left" /></LinkButton>
+      ? <IconButton icon="arrow-left" to={path(`/${campaignId}/${mode}/world/characters`)} size="small" variant="ghost" title="К списку персонажей" ariaLabel="К списку персонажей" />
       : undefined;
     const identity = headerViewKey
       ? <PresentationSurfaceFrame surface="header" title={identityTitle} titleLeading={titleLeading} titleAside={identityAside} description={identityDescription} actions={identityActions} headingLevel={2}>

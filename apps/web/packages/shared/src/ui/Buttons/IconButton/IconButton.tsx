@@ -1,12 +1,13 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
+import type { LinkProps } from 'react-router-dom';
 import buttonStyles from '../../../styles/components/Button.module.css';
 import styles from './IconButton.module.css';
 
-export type IconType = 'edit' | 'delete' | 'add' | 'view' | 'search' | 'close' | 'check' | 'undo' | 'sort' | 'sort-up' | 'sort-down' | 'arrow-up' | 'arrow-down' | 'people' | 'copy' | 'more' | 'expand-all' | 'collapse-all';
+export type IconType = 'edit' | 'delete' | 'add' | 'view' | 'search' | 'close' | 'check' | 'undo' | 'sort' | 'sort-up' | 'sort-down' | 'arrow-up' | 'arrow-down' | 'arrow-left' | 'people' | 'copy' | 'more' | 'expand-all' | 'collapse-all';
 
-export interface IconButtonProps {
+type IconButtonVisualProps = {
   icon: IconType;
-  onClick: () => void;
   title: string;
   ariaLabel?: string;
   size?: 'small' | 'medium' | 'large';
@@ -14,7 +15,12 @@ export interface IconButtonProps {
   disabled?: boolean;
   busy?: boolean;
   className?: string;
-}
+};
+
+export type IconButtonProps = IconButtonVisualProps & (
+  | { to?: never; onClick: () => void }
+  | { to: LinkProps['to']; onClick?: never }
+);
 
 const iconGlyphs: Record<IconType, React.ReactNode> = {
   edit: <g strokeWidth="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" /><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" /></g>,
@@ -30,6 +36,7 @@ const iconGlyphs: Record<IconType, React.ReactNode> = {
   'sort-down': <g strokeWidth="2"><path d="M3 6h12" /><path d="M7 10l4 4 4-4" /><path d="M7 3v18" /></g>,
   'arrow-up': <g strokeWidth="2"><path d="M12 19V5M5 12l7-7 7 7" /></g>,
   'arrow-down': <g strokeWidth="2"><polyline points="6 9 12 15 18 9" /></g>,
+  'arrow-left': <g strokeWidth="2"><path d="M20 12H4M11 5l-7 7 7 7" /></g>,
   people: <g strokeWidth="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></g>,
   copy: <><rect x="8" y="8" width="13" height="13" rx="2" /><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3" /></>,
   more: <><circle cx="5" cy="12" r="1" fill="currentColor" /><circle cx="12" cy="12" r="1" fill="currentColor" /><circle cx="19" cy="12" r="1" fill="currentColor" /></>,
@@ -37,28 +44,40 @@ const iconGlyphs: Record<IconType, React.ReactNode> = {
   'collapse-all': <><path d="m8 8 4-4 4 4M8 14l4-4 4 4M4 6v12M20 6v12" /><path d="M4 6h2M18 6h2M4 18h2M18 18h2" /></>,
 };
 
-const IconButton: React.FC<IconButtonProps> = ({
-  icon,
-  onClick,
-  title,
-  ariaLabel,
-  size = 'small',
-  variant = 'primary',
-  disabled = false,
-  busy = false,
-  className
-}) => {
+const IconButton: React.FC<IconButtonProps> = (props) => {
+  const {
+    icon,
+    title,
+    ariaLabel,
+    size = 'small',
+    variant = 'primary',
+    disabled = false,
+    busy = false,
+    className
+  } = props;
+  const classes = `${buttonStyles.button} ${styles.iconButton} ${styles[size]} ${styles[variant]}${className ? ` ${className}` : ''}`;
+  const iconContent = <svg className={styles.svgIcon} viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">{iconGlyphs[icon]}</svg>;
+  const accessibleName = ariaLabel ?? title;
+
+  if ('to' in props && props.to !== undefined) {
+    if (disabled || busy) {
+      return <span className={classes} title={title} aria-label={accessibleName} aria-disabled="true" aria-busy={busy || undefined}>{iconContent}</span>;
+    }
+
+    return <Link to={props.to} className={classes} title={title} aria-label={accessibleName}>{iconContent}</Link>;
+  }
+
   return (
     <button
       type='button'
-      className={`${buttonStyles.button} ${styles.iconButton} ${styles[size]} ${styles[variant]}${className ? ` ${className}` : ''}`}
-      onClick={onClick}
+      className={classes}
+      onClick={props.onClick}
       title={title}
-      aria-label={ariaLabel ?? title}
+      aria-label={accessibleName}
       aria-busy={busy || undefined}
       disabled={disabled || busy}
     >
-      <svg className={styles.svgIcon} viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">{iconGlyphs[icon]}</svg>
+      {iconContent}
     </button>
   );
 };
