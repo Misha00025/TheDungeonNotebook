@@ -104,21 +104,24 @@ const ProfileGate: React.FC<{ auth: AuthContextType }> = ({ auth }) => {
 
 const AppContent: React.FC = () => {
   const auth = useAuth();
+  const location = useLocation();
+  const campaignWorkspace = /^\/groups\/[^/]+(?:\/|$)/.test(location.pathname);
   if (auth.status === 'loading') return <div>Загрузка…</div>;
   if (auth.status === 'error') return <><Notification kind="error" eventKey={auth.error}>Не удалось проверить сессию. Попробуйте ещё раз.</Notification><button onClick={() => void auth.refreshSession()}>Повторить</button></>;
   if (auth.status === 'anonymous') return <Login />;
   return (
-    <>
+    <div className={campaignWorkspace ? styles.campaignShell : undefined}>
       <GlobalSidebar
         navItems={hubNavItems}
         brand={names.title}
         variant="header"
+        flow={campaignWorkspace}
       />
-      <main className={`${styles.appContent} app-content`}>
+      <main className={`${styles.appContent} app-content ${campaignWorkspace ? styles.campaignContent : ''}`}>
         {auth.error && <Notification kind="error" eventKey={auth.error}>Не удалось выполнить действие с сессией. Попробуйте ещё раз.</Notification>}
         <ProfileGate key={String(auth.userId)} auth={auth} />
       </main>
-    </>
+    </div>
   );
 };
 

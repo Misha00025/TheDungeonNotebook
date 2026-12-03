@@ -28,6 +28,12 @@
   gap: 12px;
 }
 
+.flow {
+  position: relative;
+  inset: auto;
+  flex: 0 0 auto;
+}
+
 .headerVariant .burger {
   display: none;
 }

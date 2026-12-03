@@ -39,6 +39,7 @@ interface GlobalSidebarProps {
   mode?: 'inline' | 'fixed';
   variant?: 'sidebar' | 'header';
   context?: ReactNode;
+  flow?: boolean;
 }
 
 const GlobalSidebar: React.FC<GlobalSidebarProps> = ({
@@ -47,6 +48,7 @@ const GlobalSidebar: React.FC<GlobalSidebarProps> = ({
   title = 'Меню',
   variant = 'sidebar',
   context,
+  flow = false,
 }) => {
   const { isOpen, open, close } = useSidebar();
   const { logout } = useAuth();
@@ -71,7 +73,7 @@ const GlobalSidebar: React.FC<GlobalSidebarProps> = ({
 
   return (
     <>
-      <header className={`${styles.topbar} ${variant === 'header' ? styles.headerVariant : ''}`}>
+      <header className={`${styles.topbar} ${variant === 'header' ? styles.headerVariant : ''} ${flow && variant === 'header' ? styles.flow : ''}`}>
         <button className={styles.burger} onClick={open} aria-label="Открыть меню">
           ☰
         </button>

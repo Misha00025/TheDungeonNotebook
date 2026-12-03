@@ -1,11 +1,32 @@
+.campaignShell {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  min-width: 0;
+  min-height: 0;
+}
+
 .appContent:global(.app-content) {
   margin-left: 0;
   padding: 64px 20px 20px;
+}
+
+.campaignContent:global(.app-content) {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
 }
 
 @media (max-width: 768px) {
   .appContent:global(.app-content) {
     margin-left: 0;
     padding: 72px 20px 20px;
+  }
+
+  .campaignContent:global(.app-content) {
+    padding: 0;
   }
 }

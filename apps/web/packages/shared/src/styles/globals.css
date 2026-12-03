@@ -17,6 +17,7 @@
     --rail-width: 60px;
     --drawer-width: 300px;
     --topbar-height: 52px;
+    --tdn-mobile-bottom-navigation-height: 60px;
 
     /* Hover/active — производные от текста, а не от чёрного фолбэка.
        Раньше --bg-hover/--bg-active нигде не были объявлены, поэтому

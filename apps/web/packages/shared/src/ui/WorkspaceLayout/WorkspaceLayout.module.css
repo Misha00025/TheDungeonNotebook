@@ -12,10 +12,24 @@
   margin-inline: 0;
 }
 
+.bounded {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+}
+
 .fluid .grid {
   grid-template-columns: 48px minmax(0, 1fr);
   gap: 0;
-  min-height: 100vh;
+}
+
+.fluid.bounded .grid {
+  flex: 1 1 0;
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+  min-width: 0;
 }
 
 .fluid .navigation {
@@ -27,6 +41,13 @@
   display: block;
   max-width: none;
   margin-inline: 0;
+}
+
+.fluid.bounded .content {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
 }
 
 .grid {
@@ -67,7 +88,7 @@
   }
 
   .hasMobileNavigation {
-    padding-bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px));
+    padding-bottom: calc(var(--tdn-mobile-bottom-navigation-height) + env(safe-area-inset-bottom, 0px));
   }
 }
 

@@ -194,7 +194,7 @@ const CampaignShell: React.FC<{ campaignHeaderTarget?: HTMLElement | null }> = (
     ? createPortal(campaignSelectors, campaignHeaderTarget)
     : null;
   return <CampaignContext.Provider value={{ campaign: campaign.data, permissions: effective, lastKnownPermissions: permission.data, permissionsLoading: permission.loading || Boolean(permission.error), mode, reloadCampaign: campaign.reload, reloadPermissions: permission.reload, updateCampaign }}>
-    <WorkspaceLayout fluid className={styles.layout} navigation={
+     <WorkspaceLayout fluid bounded className={`${styles.layout} ${campaignHeaderTarget === undefined ? styles.standalone : ''}`} navigation={
        <SectionNav aria-label="Разделы кампании" variant="rail" hideOnMobile className={styles.rail} items={nav.map(([label, route]) => {
          const to = path(`/${id}/${route}`);
          const active = route.endsWith('/world') ? navigatorActive : location.pathname === to || location.pathname.startsWith(`${to}/`);
