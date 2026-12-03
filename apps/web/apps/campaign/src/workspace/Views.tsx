@@ -3,7 +3,7 @@ import { useParams } from 'react-router-dom';
 import { ActionRow, Button, Field, Input, ModalPortal, Select, StatePanel } from '@tdn/shared';
 import type { DefinitionCreate, ViewMetadata } from './types';
 import { useWorkspace, useDirtyDraft, useDirtyState } from './Workspace';
-import { CampaignApiError, runCreation } from './api';
+import { CampaignApiError } from './api';
 import { useCampaignWorkspace } from './Shell';
 import type { PresentationSurface } from './presentationModel';
 import { useResource, useMutation } from './hooks';
@@ -27,28 +27,41 @@ const CreateView: React.FC<{ campaignId: number; canWrite: boolean; onCancel: ()
   const [blocked, setBlocked] = useState(false);
   const [forbidden, setForbidden] = useState(false);
   const [checkError, setCheckError] = useState<unknown>();
+  const retryPayload = useRef<Parameters<typeof api.createView>[1] | undefined>(undefined);
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const clearDirty = useDirtyDraft(`view-create-${campaignId}-${requestId}`, Boolean(name) || surface !== 'page');
-  const lookup = async () => {
-    const metadata = await api.getView(campaignId, requestId);
-    const content = await api.getViewContent(campaignId, requestId);
-    return { ...metadata, contentRevision: content.contentRevision } as DefinitionCreate;
+  const mutation = useMutation((payload: Parameters<typeof api.createView>[1]) => api.createView(campaignId, payload));
+  const check = async () => {
+    if (!canWrite || forbidden || mutation.busy || !blocked || !retryPayload.current) return;
+    setCheckError(undefined);
+    try {
+      const created = await api.createView(campaignId, retryPayload.current);
+      if (mounted.current) { clearDirty(); onCreated(created, surface); }
+    } catch (failure) {
+      if (mounted.current) { setCheckError(failure); if (failure instanceof CampaignApiError && failure.status === 403) setForbidden(true); }
+    }
   };
-  const mutation = useMutation(() => runCreation(() => api.createView(campaignId, { requestId, name: name.trim(), roots: [] }), lookup));
-  const check = async () => { if (!canWrite || forbidden || mutation.busy || !blocked) return; setCheckError(undefined); try { const created = await lookup(); if (mounted.current) { clearDirty(); onCreated(created, surface); } } catch (failure) { if (mounted.current) { setCheckError(failure); if (failure instanceof CampaignApiError && failure.status === 403) setForbidden(true); } } };
   const cancel = () => {
     if (mutation.busy) return;
     if ((!name && surface === 'page') || window.confirm(blocked ? 'Результат создания неизвестен. Отказаться от проверки и оставить созданное отображение в списке?' : 'Отказаться от черновика отображения?')) { clearDirty(); onCancel(); }
   };
   return <ModalPortal isOpen title="Создать отображение" onClose={cancel} dismissDisabled={mutation.busy}><form className={commonStyles.form} onSubmit={event => {
     event.preventDefault(); if (!canWrite || forbidden || !name.trim() || blocked || mutation.busy) return;
-     void mutation.run().then(result => { if (result && mounted.current) { clearDirty(); onCreated(result, surface); } }).catch(failure => { if (mounted.current) { setError(failure); setBlocked(uncertain(failure)); if (failure instanceof CampaignApiError && failure.status === 403) setForbidden(true); } });
+      const payload = retryPayload.current ?? { requestId, name: name.trim(), roots: [] };
+      void mutation.run(payload).then(result => { if (result && mounted.current) { clearDirty(); onCreated(result, surface); } }).catch(failure => {
+        if (mounted.current) {
+          setError(failure);
+          const isBlocked = uncertain(failure);
+          if (isBlocked) { retryPayload.current ??= payload; setBlocked(true); }
+          if (failure instanceof CampaignApiError && failure.status === 403) setForbidden(true);
+        }
+      });
   }}>
     <Field label="Название" htmlFor={nameId}><Input variant="single-line" id={nameId} autoFocus value={name} disabled={!canWrite || forbidden || blocked || mutation.busy} onChange={event => setName(event.target.value)} /></Field>
     <Field label="Назначение" htmlFor={surfaceId}><Select variant="single-line" id={surfaceId} value={surface} disabled={!canWrite || forbidden || blocked || mutation.busy} onChange={event => setSurface(event.target.value as PresentationSurface)}><option value="page">Страница персонажа</option><option value="header">Шапка персонажа</option><option value="card">Карточка персонажа</option></Select></Field>
     {Boolean(error) && <ApiError error={error} />}{Boolean(checkError) && <ApiError error={checkError} />}
-    <ActionRow>{blocked ? <Button type="button" disabled={!canWrite || forbidden || mutation.busy} onClick={() => void check()}>Проверить создание</Button> : <Button type="submit" disabled={!canWrite || forbidden || !name.trim() || mutation.busy}>Создать</Button>}
+    <ActionRow>{blocked ? <Button type="button" disabled={!canWrite || forbidden || mutation.busy} onClick={() => void check()}>Повторить проверку создания</Button> : <Button type="submit" disabled={!canWrite || forbidden || !name.trim() || mutation.busy}>Создать</Button>}
       <Button variant="secondary" type="button" disabled={mutation.busy} onClick={cancel}>{blocked ? 'Отказаться от проверки' : 'Отмена'}</Button></ActionRow>
   </form></ModalPortal>;
 };

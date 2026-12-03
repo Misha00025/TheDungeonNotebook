@@ -128,17 +128,11 @@ const LegacyCatalogImportWizard: React.FC<Props> = ({ items, skills, skillAttrib
             report.push({ kind, name: source.name, status: `создано${occurrenceResult.issues.length ? `; замечания: ${occurrenceResult.issues.join(' ')}` : ''}` });
           } catch (error) {
             if (error instanceof CampaignApiError && (error.unknownOutcome || error.status === 0 || error.problem.code === 'creation_already_published' || error.problem.code === 'already_published' || error.problem.code === 'content_already_prepared')) {
-              try {
-                await api.getCatalogEntry(campaignId, kind, requestId);
-                await api.getCatalogContent(campaignId, kind, requestId);
-                report.push({ kind, name: source.name, status: 'создание подтверждено повторным чтением' });
-              } catch (lookupError) {
-                report.push({ kind, name: source.name, status: 'результат неизвестен; автоматический повтор запрещён' });
-                setFailure(lookupError);
-                setBlocked(true);
-                stopped = true;
-                break;
-              }
+              report.push({ kind, name: source.name, status: 'результат неизвестен; автоматический повтор запрещён' });
+              setFailure(error);
+              setBlocked(true);
+              stopped = true;
+              break;
             } else {
               report.push({ kind, name: source.name, status: 'не создано' });
               setFailure(error);

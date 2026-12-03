@@ -23,23 +23,22 @@ describe('Views creation', () => {
     api.createView.mockResolvedValue({ ...view, contentRevision: content.contentRevision });
   });
 
-  it('does not repost an uncertain creation and verifies using the original request ID', async () => {
+  it('explicitly retries an uncertain creation with its original request payload', async () => {
     api.createView.mockRejectedValueOnce(new CampaignApiError(0, { code: 'unknown_outcome', title: 'Unknown', detail: 'Unknown' }, true));
-    api.getView.mockRejectedValueOnce(new Error('Not found yet'));
     render(tree());
     fireEvent.click(await screen.findByRole('button', { name: 'Создать отображение' }));
     const dialog = await screen.findByRole('dialog', { name: 'Создать отображение' });
     fireEvent.change(within(dialog).getByLabelText('Название'), { target: { value: 'New view' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Создать' }));
-    fireEvent.click(await within(dialog).findByRole('button', { name: 'Проверить создание' }));
-    await waitFor(() => expect(api.getViewContent).toHaveBeenCalledTimes(1));
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Повторить проверку создания' }));
+    await waitFor(() => expect(api.createView).toHaveBeenCalledTimes(2));
     const requestId = api.createView.mock.calls[0][1].requestId;
-    expect(api.getView).toHaveBeenNthCalledWith(1, 4, requestId);
-    expect(api.getView).toHaveBeenNthCalledWith(2, 4, requestId);
-    expect(api.getViewContent).toHaveBeenCalledWith(4, requestId);
-    expect(api.createView).toHaveBeenCalledTimes(1);
+    expect(api.createView.mock.calls[1][1]).toEqual(api.createView.mock.calls[0][1]);
+    expect(api.createView.mock.calls[1][1].requestId).toBe(requestId);
+    expect(api.getView).not.toHaveBeenCalled();
+    expect(api.getViewContent).not.toHaveBeenCalled();
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Создать отображение' })).not.toBeInTheDocument());
-    expect(screen.getByRole('combobox', { name: 'Сохранённое отображение' })).toHaveValue(requestId);
+    expect(screen.getByRole('combobox', { name: 'Сохранённое отображение' })).toHaveValue(view.id);
   });
 
   it('preserves a rejected dirty cancellation until the user confirms', async () => {

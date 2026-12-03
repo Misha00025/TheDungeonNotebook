@@ -4,7 +4,7 @@ import { useDirtyDraft, useWorkspace } from './Workspace';
 import { useCampaignWorkspace } from './Shell';
 import { useResource } from './hooks';
 import { CampaignApiError } from './api';
-import type { MaterialKind, WorldMaterial, WorldMaterialBody, WorldMaterialCreateResult } from './types';
+import type { MaterialKind, WorldMaterial, WorldMaterialBody, WorldMaterialCreateRequest, WorldMaterialCreateResult } from './types';
 import { materialLabels } from './materialLabels';
 import { WorldErrorPanel } from './WorldErrorPanel';
 import WorldMaterialSecrets from './WorldMaterialSecrets';
@@ -64,6 +64,7 @@ export const CreateWorldMaterialPage: React.FC<{
   const { api } = useWorkspace();
   const { reloadPermissions } = useCampaignWorkspace();
   const [requestId] = useState(() => crypto.randomUUID());
+  const retryRequestRef = useRef<WorldMaterialCreateRequest | undefined>(undefined);
   const busyRef = useRef(false);
   const mountedRef = useRef(true);
   const titleId = useId();
@@ -104,12 +105,14 @@ export const CreateWorldMaterialPage: React.FC<{
   };
 
   const checkCreation = async () => {
-    if (!blocked || busyRef.current) return;
+    if (!blocked || !writeAllowed || busyRef.current) return;
     busyRef.current = true;
     setBusy(true);
     setCheckFailure(undefined);
     try {
-      const material = await api.getMaterial(campaignId, kind, requestId);
+      if (!retryRequestRef.current) return;
+      const created = await api.createMaterial(campaignId, kind, retryRequestRef.current);
+      const material = created.material;
       if (mountedRef.current) {
         if (isPublished && !material.isPublished) {
           setCreatedMaterial(material);
@@ -231,13 +234,15 @@ export const CreateWorldMaterialPage: React.FC<{
     setBusy(true);
     setFailure(undefined);
     try {
-      const result: WorldMaterialCreateResult = await api.createMaterial(campaignId, kind, {
+      const request: Parameters<typeof api.createMaterial>[2] = {
         requestId,
         title,
         description,
         tags,
         body,
-      });
+      };
+      retryRequestRef.current ??= request;
+      const result: WorldMaterialCreateResult = await api.createMaterial(campaignId, kind, retryRequestRef.current);
       if (mountedRef.current) {
         if (isPublished) {
           setCreatedMaterial(result.material);
@@ -274,6 +279,7 @@ export const CreateWorldMaterialPage: React.FC<{
       if (mountedRef.current) {
         setFailure(error);
         if (recoverableWrite(error)) setBlocked(true);
+        else retryRequestRef.current = undefined;
         if (error instanceof CampaignApiError && error.status === 403) {
           setForbidden(true);
           reloadPermissions();
@@ -289,23 +295,23 @@ export const CreateWorldMaterialPage: React.FC<{
       <>
           <div className={styles.createFields}>
             <Field label="Название" htmlFor={titleId} error={titleError || undefined}>
-              <Input variant="single-line" id={titleId} value={title} disabled={busy || Boolean(createdMaterial)} aria-invalid={titleError ? 'true' : undefined} onChange={event => { setTitle(event.target.value); setTitleError(''); }} />
+                <Input variant="single-line" id={titleId} value={title} disabled={busy || blocked || Boolean(createdMaterial)} aria-invalid={titleError ? 'true' : undefined} onChange={event => { setTitle(event.target.value); setTitleError(''); }} />
             </Field>
             <Field label="Описание" htmlFor={descriptionId}>
-              <Textarea variant="multiline" rows={6} id={descriptionId} value={description} disabled={busy || Boolean(createdMaterial)} onChange={event => setDescription(event.target.value)} />
+              <Textarea variant="multiline" rows={6} id={descriptionId} value={description} disabled={busy || blocked || Boolean(createdMaterial)} onChange={event => setDescription(event.target.value)} />
             </Field>
-          <WorldTagsEditor idPrefix={tagsId} tags={tags} disabled={busy || Boolean(createdMaterial)} onChange={setTags} />
+          <WorldTagsEditor idPrefix={tagsId} tags={tags} disabled={busy || blocked || Boolean(createdMaterial)} onChange={setTags} />
           </div>
           <Field label="Открыть игрокам" htmlFor={`${bodyId}-published`}>
-            <Checkbox id={`${bodyId}-published`} checked={isPublished} disabled={busy || Boolean(createdMaterial)} onChange={event => setIsPublished(event.target.checked)} />
+            <Checkbox id={`${bodyId}-published`} checked={isPublished} disabled={busy || blocked || Boolean(createdMaterial)} onChange={event => setIsPublished(event.target.checked)} />
           </Field>
-          <MarkdownEditor id={bodyId} value={body} onChange={setBody} disabled={busy || Boolean(createdMaterial)} height={400} preview="edit" textareaProps={{ 'aria-label': `Текст: ${materialLabels[kind].createLabel}` }} />
+          <MarkdownEditor id={bodyId} value={body} onChange={setBody} disabled={busy || blocked || Boolean(createdMaterial)} height={400} preview="edit" textareaProps={{ 'aria-label': `Текст: ${materialLabels[kind].createLabel}` }} />
         {!writeAllowed && <StatePanel kind="info">{permissionsLoading ? 'Проверяются права записи. Команды временно заблокированы.' : 'Право записи недоступно. Черновик сохранён.'}</StatePanel>}
-        {blocked && <StatePanel kind="info" actions={<ActionRow><Button type="button" size="small" disabled={busy} onClick={() => void checkCreation()}>Проверить создание</Button></ActionRow>}>
-          Результат создания не подтверждён. Черновик и идентификатор операции сохранены; повторное создание не выполняется.
+        {blocked && <StatePanel kind="info" actions={<ActionRow><Button type="button" size="small" disabled={!writeAllowed || busy} onClick={() => void checkCreation()}>Повторить проверку создания</Button></ActionRow>}>
+          Результат создания не подтверждён. Повторная команда использует исходный запрос и идентификатор операции.
         </StatePanel>}
         {failure && <WorldErrorPanel error={failure} />}
-        {checkFailure && <WorldErrorPanel error={checkFailure} notFoundMessage="Создание пока не подтверждено. Повторная отправка не выполнялась." />}
+        {checkFailure && <WorldErrorPanel error={checkFailure} />}
         {createdMaterial && publicationRecovery && <StatePanel kind="info" actions={<ActionRow>
           {publicationRecovery === 'check'
             ? <Button type="button" size="small" disabled={busy} onClick={() => void checkPublication()}>Проверить публикацию</Button>

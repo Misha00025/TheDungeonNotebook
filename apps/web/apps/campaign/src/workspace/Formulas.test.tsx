@@ -271,23 +271,26 @@ describe('formula workspace', () => {
     expect(api.createFormula.mock.calls[0][1]).toMatchObject({ name: 'Second', expression: '2 + 2', parameters: ['left', 'right'] });
   });
 
-  it('freezes uncertain creation, retains canceled checking, and looks up the original request once', async () => {
+  it('freezes uncertain creation and explicitly retries the original request', async () => {
     api.createFormula.mockRejectedValueOnce(new CampaignApiError(0, { code: 'unknown_outcome', title: 'Unknown', detail: 'creation outcome unknown' }, true));
+    api.createFormula.mockResolvedValueOnce({ ...second, contentRevision: 1 });
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     renderFormulas();
     await openCreate();
     const dialog = await screen.findByRole('dialog', { name: 'Создать формулу' });
     fireEvent.change(within(dialog).getByLabelText('Название'), { target: { value: 'Unknown' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Создать' }));
-    await within(dialog).findByRole('button', { name: 'Проверить создание' });
+    await within(dialog).findByRole('button', { name: 'Повторить проверку создания' });
     expect(within(dialog).getByLabelText('Название')).toBeDisabled();
     const requestId = api.createFormula.mock.calls[0][1].requestId;
     fireEvent.click(within(dialog).getByRole('button', { name: 'Закрыть' }));
     expect(screen.getByRole('dialog', { name: 'Создать формулу' })).toBeInTheDocument();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Проверить создание' }));
-    await waitFor(() => expect(api.getFormula).toHaveBeenCalledWith(4, requestId));
-    await waitFor(() => expect(api.getFormulaContent).toHaveBeenCalledWith(4, requestId));
-    expect(api.createFormula).toHaveBeenCalledTimes(1);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Повторить проверку создания' }));
+    await waitFor(() => expect(api.createFormula).toHaveBeenCalledTimes(2));
+    expect(api.createFormula.mock.calls[1][1]).toEqual(api.createFormula.mock.calls[0][1]);
+    expect(api.createFormula.mock.calls[0][1].requestId).toBe(requestId);
+    expect(api.getFormula).not.toHaveBeenCalled();
+    expect(api.getFormulaContent).not.toHaveBeenCalledWith(4, requestId);
     expect(screen.queryByRole('dialog', { name: 'Создать формулу' })).not.toBeInTheDocument();
     confirm.mockRestore();
   });

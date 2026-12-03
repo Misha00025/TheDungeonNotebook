@@ -424,15 +424,15 @@ export async function executeHeroImport(api: HeroImportApi, campaignId: number, 
         const target = state.targets[step.targetKey];
         if (!target) throw new Error('Не загружен целевой персонаж.');
         if (step.kind === 'name') {
-          const metadata = await api.putCharacter(campaignId, step.targetKey, { name: step.name, importance: target.metadata.importance, expectedRevision: target.metadata.metadataRevision });
+           const metadata = await api.putCharacter(campaignId, target.metadata.id, { name: step.name, importance: target.metadata.importance, expectedRevision: target.metadata.metadataRevision });
           state.targets[step.targetKey] = { ...target, metadata };
         } else if (step.kind === 'description') {
-          const result = await api.putDescription(campaignId, step.targetKey, { description: step.description, expectedRevision: target.sheet.contentRevision });
+           const result = await api.putDescription(campaignId, target.metadata.id, { description: step.description, expectedRevision: target.sheet.contentRevision });
           state.targets[step.targetKey] = { ...target, sheet: { ...target.sheet, description: step.description, contentRevision: result.contentRevision } };
         } else if (step.kind === 'value') {
           const current = target.sheet.baseFields.find(field => field.id === step.fieldId);
           if (!equalRevision(target.sheet.templateContentRevision, state.template.contentRevision) || !current || !equalRevision(current.typeRevision, step.typeRevision) || current.valueType !== step.valueType) throw conflict('import_field_definition_changed');
-          const sheet = await api.putBaseValue(campaignId, step.targetKey, step.fieldId, { value: step.value, expectedRevision: target.sheet.contentRevision });
+           const sheet = await api.putBaseValue(campaignId, target.metadata.id, step.fieldId, { value: step.value, expectedRevision: target.sheet.contentRevision });
           state.targets[step.targetKey] = { ...target, sheet };
         } else {
           if (step.operation === 'skill' && step.records.length > 0) {
@@ -469,6 +469,11 @@ export async function executeHeroImport(api: HeroImportApi, campaignId: number, 
 
 export async function recheckHeroImport(api: HeroImportApi, campaignId: number, plan: HeroImportPlan, run: HeroImportRun, canContinue: () => boolean): Promise<HeroImportRun> {
   const state = cloneRun(run);
+  const unresolvedCreate = plan.steps.find(step => step.kind === 'create'
+    && state.statuses[step.key] === 'unknown'
+    && !state.createdMetadata?.[step.targetKey]
+    && !state.targets[step.targetKey]);
+  if (unresolvedCreate) return state;
   const request = async <T>(operation: () => Promise<T>): Promise<T> => {
     if (!canContinue()) throw new Error('Проверка импорта остановлена.');
     return operation();
@@ -480,8 +485,8 @@ export async function recheckHeroImport(api: HeroImportApi, campaignId: number, 
     for (const key of relevant) {
       const createStep = plan.steps.find((step): step is Extract<HeroImportStep, { kind: 'create' }> => step.kind === 'create' && step.targetKey === key);
       if (createStep && ['unknown', 'applied'].includes(state.statuses[createStep.key])) {
-        const metadata = await request(() => api.getCharacter(campaignId, key));
-        if (metadata.id !== key) throw new Error('Созданный персонаж не подтверждён тем же UUID.');
+        const metadata = state.createdMetadata?.[key] ?? state.targets[key]?.metadata;
+        if (!metadata) continue;
         const sheet = await request(() => api.getSheet(campaignId, metadata.id));
         const [itemEntries, skillEntries] = await Promise.all([
           request(() => api.listCharacterEntries ? api.listCharacterEntries(campaignId, 'Item', metadata.id) : Promise.resolve([])),

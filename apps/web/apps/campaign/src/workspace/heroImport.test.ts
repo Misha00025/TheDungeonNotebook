@@ -87,22 +87,24 @@ describe('hero import planning and execution', () => {
     expect(multiple.errors).toContain('Выберите одного персонажа для импорта');
   });
 
-  it('creates a new target before description and values, advancing each content revision', async () => {
+  it('creates a target with its server ID before description and values, advancing each content revision', async () => {
     const source = hero('New', [valueField('a', 11)], { description: 'new description' });
     const draft = createHeroDraft(source, 0);
     draft.selected = true; draft.targetMode = 'new'; draft.newName = 'New'; draft.selectDescription = true; draft.descriptionAction = 'replace'; selectField(draft, 'a', 'field-a');
     const plan = prepareHeroImport([source], [draft], context(), { 0: 'new-uuid' }).plan!;
     const api = apiFactory();
+    api.createCharacter.mockResolvedValue(metadata('server-character-id'));
     api.getSheet.mockResolvedValue(sheet(1));
     api.putDescription.mockResolvedValue({ contentRevision: 2 });
     api.putBaseValue.mockResolvedValue(sheet(3, { 'field-a': 11 }));
     const run = await execute(api, plan);
     expect(api.characterPermissions).not.toHaveBeenCalled();
     expect(api.getCharacter).not.toHaveBeenCalled();
-    expect(api.getSheet).toHaveBeenCalledWith(4, 'new-uuid');
-    expect(api.putDescription).toHaveBeenCalledWith(4, 'new-uuid', { description: 'new description', expectedRevision: 1 });
-    expect(api.putBaseValue).toHaveBeenCalledWith(4, 'new-uuid', 'field-a', { value: 11, expectedRevision: 2 });
+    expect(api.getSheet).toHaveBeenCalledWith(4, 'server-character-id');
+    expect(api.putDescription).toHaveBeenCalledWith(4, 'server-character-id', { description: 'new description', expectedRevision: 1 });
+    expect(api.putBaseValue).toHaveBeenCalledWith(4, 'server-character-id', 'field-a', { value: 11, expectedRevision: 2 });
     expect(run.statuses['0:create']).toBe('applied');
+    expect(run.targets['new-uuid'].metadata.id).toBe('server-character-id');
     expect(run.targets['new-uuid'].sheet.contentRevision).toBe(3);
   });
 
@@ -131,36 +133,31 @@ describe('hero import planning and execution', () => {
     expect(noop.errors).toContain('Выберите данные для импорта');
   });
 
-  it('recovers unknown creation without reposting and keeps uncertain updates pending after reads', async () => {
+  it('leaves unknown creation stopped without treating its request ID as a character ID', async () => {
     const source = hero('Unknown', [valueField('a', 12)]);
     const draft = createHeroDraft(source, 0);
     draft.selected = true; draft.targetMode = 'new'; draft.newName = 'Unknown'; selectField(draft, 'a', 'field-a');
     const plan = prepareHeroImport([source], [draft], context(), { 0: 'stable-id' }).plan!;
     const api = apiFactory();
     api.createCharacter.mockRejectedValueOnce(new CampaignApiError(0, { code: 'unknown_outcome', title: 'Unknown', detail: 'Unknown' }, true));
-    api.getCharacter.mockRejectedValueOnce(new CampaignApiError(404, { code: 'not_found', title: 'Missing', detail: 'Missing' })).mockResolvedValue(metadata('stable-id'));
-    api.getSheet.mockResolvedValue(sheet(1));
     const first = await execute(api, plan);
     expect(first.statuses['0:create']).toBe('unknown');
-    const missing = await recheckHeroImport(api, 4, plan, first, () => true);
-    expect(missing.needsCheck).toBe(true);
-    expect(api.getCharacter).toHaveBeenNthCalledWith(1, 4, 'stable-id');
-    const confirmed = await recheckHeroImport(api, 4, plan, missing, () => true);
-    expect(confirmed.statuses['0:create']).toBe('verified');
-    const resumedPlan = prepareHeroImport([source], [draft], { template, targets: confirmed.targets }, { 0: 'stable-id' }, confirmed).plan!;
-    await execute(api, resumedPlan, confirmed);
+    const stopped = await recheckHeroImport(api, 4, plan, first, () => true);
+    expect(stopped.needsCheck).toBe(true);
+    expect(stopped.statuses['0:create']).toBe('unknown');
+    expect(api.getCharacter).not.toHaveBeenCalled();
     expect(api.createCharacter).toHaveBeenCalledTimes(1);
-    expect(api.putBaseValue).toHaveBeenCalledWith(4, 'stable-id', 'field-a', { value: 12, expectedRevision: 1 });
+    expect(api.putBaseValue).not.toHaveBeenCalled();
 
     const failedSheetApi = apiFactory();
     failedSheetApi.createCharacter.mockResolvedValue(metadata('stable-id'));
     failedSheetApi.getSheet.mockRejectedValueOnce(new Error('read failed')).mockResolvedValue(sheet(1));
-    failedSheetApi.getCharacter.mockResolvedValue(metadata('stable-id'));
     const successfulPost = await execute(failedSheetApi, { ...plan, steps: [plan.steps[0]] });
     expect(successfulPost.statuses['0:create']).toBe('applied');
     expect(successfulPost.createdMetadata?.['stable-id'].id).toBe('stable-id');
     const recovered = await recheckHeroImport(failedSheetApi, 4, { ...plan, steps: [plan.steps[0]] }, successfulPost, () => true);
     expect(recovered.statuses['0:create']).toBe('verified');
+    expect(failedSheetApi.getCharacter).not.toHaveBeenCalled();
   });
 
   it('retains partial progress, rechecks without writes, and resumes from fresh revisions', async () => {

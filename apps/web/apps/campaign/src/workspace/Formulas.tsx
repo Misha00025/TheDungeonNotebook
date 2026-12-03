@@ -27,30 +27,37 @@ export const CreateFormula: React.FC<{ campaignId: number; onCreated: (formula: 
   const [error, setError] = useState<unknown>();
   const [checkError, setCheckError] = useState<unknown>();
   const [uncertain, setUncertain] = useState(false);
+  const retryPayload = React.useRef<Parameters<typeof api.createFormula>[1] | undefined>(undefined);
   const active = React.useRef(true);
   useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
   const dirty = Boolean(name || expression || parametersText);
   const clearDirty = useDirtyDraft(`formula-create-${campaignId}-${requestId}`, dirty);
-  const mutation = useMutation(async () => api.createFormula(campaignId, { requestId, name: name.trim(), expression, parameters: parametersFrom(parametersText) }));
-  const lookup = async () => {
-    const metadata = await api.getFormula(campaignId, requestId);
-    const content = await api.getFormulaContent(campaignId, requestId);
-    return { ...metadata, contentRevision: content.contentRevision } as DefinitionCreate;
-  };
+  const mutation = useMutation((payload: Parameters<typeof api.createFormula>[1]) => api.createFormula(campaignId, payload));
   const create = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!writable || !name.trim() || mutation.busy || uncertain) return;
     try {
-      const result = await mutation.run();
+      const payload = retryPayload.current ?? { requestId, name: name.trim(), expression, parameters: parametersFrom(parametersText) };
+      const result = await mutation.run(payload);
       if (result && active.current) { clearDirty(); onCreated(result); }
     } catch (failure) {
-      if (active.current) { setError(failure); setUncertain(isUncertain(failure)); }
+      if (active.current) {
+        setError(failure);
+        const nowUncertain = isUncertain(failure);
+        if (nowUncertain) {
+          retryPayload.current ??= { requestId, name: name.trim(), expression, parameters: parametersFrom(parametersText) };
+          setUncertain(true);
+        }
+      }
     }
   };
   const check = async () => {
     setCheckError(undefined);
-    if (!writable) return;
-    try { const result = await lookup(); if (active.current) { clearDirty(); onCreated(result); } }
+    if (!writable || mutation.busy || !retryPayload.current) return;
+    try {
+      const result = await api.createFormula(campaignId, retryPayload.current!);
+      if (active.current) { clearDirty(); onCreated(result); }
+    }
     catch (failure) { if (active.current) setCheckError(failure); }
   };
   const cancel = () => {
@@ -67,7 +74,7 @@ export const CreateFormula: React.FC<{ campaignId: number; onCreated: (formula: 
       <Field label="Параметры, по одному в строке" htmlFor={parametersId}><Textarea variant="multiline" id={parametersId} value={parametersText} disabled={!writable || uncertain || mutation.busy} onChange={event => setParametersText(event.target.value)} /></Field>
       {Boolean(error) && <ApiError error={error} />}{Boolean(checkError) && <ApiError error={checkError} />}
       <ActionRow>
-        {uncertain ? <Button type="button" disabled={!writable} onClick={() => void check()}>Проверить создание</Button> : <Button type="submit" disabled={!writable || mutation.busy || !name.trim()}>Создать</Button>}
+        {uncertain ? <Button type="button" disabled={!writable || mutation.busy} onClick={() => void check()}>Повторить проверку создания</Button> : <Button type="submit" disabled={!writable || mutation.busy || !name.trim()}>Создать</Button>}
         <Button variant="secondary" type="button" disabled={mutation.busy} onClick={cancel}>{uncertain ? 'Отказаться от проверки' : 'Отмена'}</Button>
       </ActionRow>
     </form>

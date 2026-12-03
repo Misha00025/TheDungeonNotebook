@@ -10,7 +10,7 @@ const shared = vi.hoisted(() => ({
   canWrite: true,
   permissionsLoading: false,
   api: {
-    getTemplateContent: vi.fn(), listCharacters: vi.fn(), characterPermissions: vi.fn(), getCharacter: vi.fn(), getSheet: vi.fn(),
+    getTemplateContent: vi.fn(), listCharacters: vi.fn(), listCatalog: vi.fn(), characterPermissions: vi.fn(), getCharacter: vi.fn(), getSheet: vi.fn(),
     createCharacter: vi.fn(), putCharacter: vi.fn(), putDescription: vi.fn(), putBaseValue: vi.fn(), putTemplateContent: vi.fn(), putAssignment: vi.fn()
   },
   close: vi.fn()
@@ -44,6 +44,7 @@ const resetApi = () => {
   Object.values(shared.api).forEach(method => method.mockReset());
   shared.api.getTemplateContent.mockResolvedValue(template);
   shared.api.listCharacters.mockResolvedValue([targetMetadata]);
+  shared.api.listCatalog.mockResolvedValue([]);
   shared.api.characterPermissions.mockResolvedValue({ canRead: true, canWrite: true, canManageAccess: false });
   shared.api.getCharacter.mockResolvedValue(targetMetadata);
   shared.api.getSheet.mockResolvedValue(targetSheet());
@@ -86,6 +87,7 @@ describe('HeroImportWizard', () => {
     fireEvent.change(within(dialog).getByLabelText('Поле назначения Hero: Power source'), { target: { value: '' } });
     fireEvent.change(within(dialog).getByLabelText('Поле назначения Hero: Stamina source'), { target: { value: '' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Далее' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Далее' }));
 
     expect(within(dialog).getByText(/Legacy field → Power:.*99/)).toBeInTheDocument();
     expect(within(dialog).getByText(/Имя: Existing target → Hero/)).toBeInTheDocument();
@@ -112,12 +114,9 @@ describe('HeroImportWizard', () => {
     expect(shared.api.putAssignment).not.toHaveBeenCalled();
   });
 
-  it('rechecks an unknown create by the same request ID and does not post it again', async () => {
+  it('keeps an unknown create stopped without looking up its request ID as a character', async () => {
     const hero = source('Solo', [], {});
     shared.api.createCharacter.mockRejectedValueOnce(new CampaignApiError(0, { code: 'unknown_outcome', title: 'Unknown', detail: 'Unknown' }, true));
-    shared.api.getCharacter
-      .mockRejectedValueOnce(new CampaignApiError(404, { code: 'not_found', title: 'Missing', detail: 'Missing' }))
-      .mockImplementation(async (_campaignId: number, id: string) => ({ ...targetMetadata, id, name: 'Solo' }));
     renderWizard([hero]);
     const dialog = await screen.findByRole('dialog', { name: 'Импорт персонажа' });
     fireEvent.change(within(dialog).getByLabelText('Персонаж из файла'), { target: { value: '0' } });
@@ -125,27 +124,16 @@ describe('HeroImportWizard', () => {
     fireEvent.change(within(dialog).getByLabelText('Цель для Solo'), { target: { value: 'new' } });
     expect(within(dialog).getByLabelText('Имя нового персонажа Solo')).toHaveValue('Solo');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Далее' }));
-    expect(within(dialog).getByText('Шаг 3 из 4: задайте сопоставление полей')).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Далее' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Далее' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Подтвердить импорт' }));
     await waitFor(() => expect(shared.api.createCharacter).toHaveBeenCalledTimes(1));
-    const requestId = shared.api.createCharacter.mock.calls[0][1].requestId;
-
     const recheckButton = await within(dialog).findByRole('button', { name: 'Перечитать данные' });
     fireEvent.click(recheckButton);
-    await waitFor(() => expect(shared.api.getCharacter).toHaveBeenCalledWith(4, requestId));
-    expect(shared.api.createCharacter).toHaveBeenCalledTimes(1);
-    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Перечитать данные' })).toBeEnabled());
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Перечитать данные' }));
-    await waitFor(() => expect(within(dialog).getByText(/Текущее состояние перечитано/)).toBeInTheDocument());
-    expect(shared.api.getCharacter).toHaveBeenLastCalledWith(4, requestId);
-    expect(shared.api.getCharacter).toHaveBeenCalledTimes(2);
-    expect(shared.api.createCharacter).toHaveBeenCalledTimes(1);
-
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Далее' }));
-    expect(within(dialog).getByText(/Создан: Solo/)).toBeInTheDocument();
+    await waitFor(() => expect(shared.api.createCharacter).toHaveBeenCalledTimes(1));
+    expect(shared.api.getCharacter).not.toHaveBeenCalled();
+    expect(within(dialog).getByRole('button', { name: 'Перечитать данные' })).toBeEnabled();
     expect(within(dialog).getByRole('button', { name: 'Подтвердить импорт' })).toBeDisabled();
-    expect(shared.api.createCharacter).toHaveBeenCalledTimes(1);
   });
 
   it('creates a new hero with the selected description and compatible field only after confirmation', async () => {
@@ -155,6 +143,7 @@ describe('HeroImportWizard', () => {
       baseFields: template.data.baseFields.map(field => ({ ...field, effectiveValue: field.value, isExplicit: false }))
     };
     shared.api.getSheet.mockResolvedValue(createdSheet);
+    shared.api.createCharacter.mockResolvedValueOnce({ id: 'server-character-id', campaignId: 4, name: 'Solo clone', importance: 'Background', metadataRevision: 1 });
     shared.api.putDescription.mockResolvedValue({ contentRevision: 2 });
     shared.api.putBaseValue.mockResolvedValue({ ...createdSheet, contentRevision: 3 });
     renderWizard([hero]);
@@ -164,7 +153,6 @@ describe('HeroImportWizard', () => {
     fireEvent.change(within(dialog).getByLabelText('Цель для Solo'), { target: { value: 'new' } });
     fireEvent.change(within(dialog).getByLabelText('Имя нового персонажа Solo'), { target: { value: 'Solo clone' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Далее' }));
-    expect(within(dialog).getByText('Шаг 3 из 4: задайте сопоставление полей')).toBeInTheDocument();
     await waitFor(() => expect(within(dialog).getByLabelText('Поле назначения Solo: Power source')).toHaveValue('power-id'));
     expect(within(dialog).getByLabelText('Поле назначения Solo: Legacy field')).toHaveValue('');
     expect(within(dialog).queryByLabelText('Имя Solo')).not.toBeInTheDocument();
@@ -172,6 +160,7 @@ describe('HeroImportWizard', () => {
     expect(within(dialog).queryByLabelText('Действие для имени Solo')).not.toBeInTheDocument();
     expect(within(dialog).queryByLabelText('Действие для описания Solo')).not.toBeInTheDocument();
     expect(within(dialog).queryByLabelText('Действие Solo: Power source')).not.toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Далее' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Далее' }));
     expect(shared.api.createCharacter).not.toHaveBeenCalled();
     expect(shared.api.putCharacter).not.toHaveBeenCalled();
@@ -184,9 +173,10 @@ describe('HeroImportWizard', () => {
     const createCall = shared.api.createCharacter.mock.calls[0];
     expect(createCall[0]).toBe(4);
     expect(createCall[1]).toEqual({ requestId: expect.any(String), name: 'Solo clone' });
-    expect(shared.api.putDescription).toHaveBeenCalledWith(4, createCall[1].requestId, { description: 'Copied description', expectedRevision: 1 });
+    expect(shared.api.getSheet).toHaveBeenCalledWith(4, 'server-character-id');
+    expect(shared.api.putDescription).toHaveBeenCalledWith(4, 'server-character-id', { description: 'Copied description', expectedRevision: 1 });
     expect(shared.api.putBaseValue).toHaveBeenCalledTimes(1);
-    expect(shared.api.putBaseValue).toHaveBeenCalledWith(4, createCall[1].requestId, 'power-id', { value: 18, expectedRevision: 2 });
+    expect(shared.api.putBaseValue).toHaveBeenCalledWith(4, 'server-character-id', 'power-id', { value: 18, expectedRevision: 2 });
     expect(shared.api.putCharacter).not.toHaveBeenCalled();
     expect(shared.api.putTemplateContent).not.toHaveBeenCalled();
     expect(shared.api.putAssignment).not.toHaveBeenCalled();

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActionRow, Button, ModalPortal, Notification, StatePanel, useAuth } from '@tdn/shared';
-import type { CatalogAttributeSchemaEnvelope, CatalogContentEnvelope, CatalogCreateResult, CatalogKind, CatalogMetadata } from './catalogTypes';
+import type { CatalogAttributeSchemaEnvelope, CatalogContentEnvelope, CatalogCreateRequest, CatalogCreateResult, CatalogKind, CatalogMetadata } from './catalogTypes';
 import type { Revision } from './types';
 import { CampaignApiError } from './api';
 import { useDirtyDraft, useWorkspace } from './Workspace';
@@ -92,6 +92,7 @@ const CatalogDefinitionDialog: React.FC<CatalogDefinitionDialogProps> = ({
   const auth = useAuth();
   const requestIdRef = useRef<string | null>(null);
   const requestId = requestIdRef.current ?? (requestIdRef.current = crypto.randomUUID());
+  const retryRequestRef = useRef<CatalogCreateRequest | undefined>(undefined);
   const busyRef = useRef(false);
   const recoveryBusyRef = useRef(false);
   const mountedRef = useRef(false);
@@ -220,14 +221,13 @@ const CatalogDefinitionDialog: React.FC<CatalogDefinitionDialogProps> = ({
   };
 
   const lookupCreated = async () => {
+    if (!publishAllowedRef.current) return false;
     setCreationBlocked(true);
     setCreationCheckFailed(false);
     setFailure(undefined);
     try {
-      const [entry, content] = await Promise.all([
-        api.getCatalogEntry(campaignId, initialKind, requestId),
-        api.getCatalogContent(campaignId, initialKind, requestId),
-      ]);
+      if (!retryRequestRef.current) return false;
+      const { entry, content } = await api.createCatalogEntry(campaignId, initialKind, retryRequestRef.current);
       if (!mountedRef.current) return false;
       acceptCreated({ entry, content });
       return true;
@@ -242,7 +242,7 @@ const CatalogDefinitionDialog: React.FC<CatalogDefinitionDialogProps> = ({
 
   const saveCreation = async () => {
     if (!publishAllowedRef.current || invalid || !draft.name.trim() || busyRef.current || recoveryBusyRef.current || creationBlocked) return;
-    const request = {
+    const request = retryRequestRef.current ?? {
       requestId,
       name: draft.name,
       isHidden: draft.isHidden,
@@ -251,12 +251,13 @@ const CatalogDefinitionDialog: React.FC<CatalogDefinitionDialogProps> = ({
       description: draft.description,
       attributes: draft.attributes,
     };
+    retryRequestRef.current ??= request;
     busyRef.current = true;
     setBusy(true);
     setFailure(undefined);
     setStatus('');
     try {
-      const created = await api.createCatalogEntry(campaignId, initialKind, request);
+      const created = await api.createCatalogEntry(campaignId, initialKind, retryRequestRef.current);
       acceptCreated(created);
     } catch (error) {
       if (!mountedRef.current) return;
@@ -264,8 +265,8 @@ const CatalogDefinitionDialog: React.FC<CatalogDefinitionDialogProps> = ({
       if (isDuplicatePublication(error) || (error instanceof CampaignApiError && error.unknownOutcome)) {
         setCreationBlocked(true);
         setFailure(error);
-        await lookupCreated();
       } else {
+        retryRequestRef.current = undefined;
         setFailure(error);
       }
     } finally {
@@ -477,7 +478,7 @@ const CatalogDefinitionDialog: React.FC<CatalogDefinitionDialogProps> = ({
   const kindGenitive = entryKind === 'Item' ? 'предмета' : 'навыка';
   const title = entryId ? metadataBaseline?.name ?? (entryKind === 'Item' ? 'Предмет' : 'Навык') : `Новый ${kindName}`;
   const fieldReadOnly = !canEdit || loading || Boolean(loadingError);
-  const fieldDisabled = busy || recovering || permissionsPending || revoked;
+  const fieldDisabled = busy || recovering || permissionsPending || revoked || creationBlocked;
   const cancelEditing = () => {
     if (busyRef.current || recoveryBusyRef.current || recovering || blockedDomains.size > 0 || creationBlocked) return;
     if (dirty && !window.confirm('Отменить несохранённые изменения?')) return;
@@ -539,17 +540,17 @@ const CatalogDefinitionDialog: React.FC<CatalogDefinitionDialogProps> = ({
       {status && <p role="status">{status}</p>}
       {creationBlocked && <section>
         <h3>Проверка публикации</h3>
-        <p>Не удалось подтвердить создание. Сначала проверьте результат, чтобы не создать дубликат.</p>
+        <p>Результат создания неизвестен. Повторная команда отправит исходные данные с тем же идентификатором операции.</p>
         {creationCheckFailed && <p role="alert">Результат создания пока не удалось проверить. Проверку можно повторить.</p>}
-        <Button type="button" disabled={busy} onClick={() => {
-          if (busyRef.current) return;
+        <Button type="button" disabled={busy || !canPublish} onClick={() => {
+          if (busyRef.current || !publishAllowedRef.current) return;
           busyRef.current = true;
           setBusy(true);
           void lookupCreated().finally(() => {
             busyRef.current = false;
             if (mountedRef.current) setBusy(false);
           });
-        }}>Проверить результат</Button>
+        }}>Повторить проверку создания</Button>
       </section>}
       {entryId && blockedDomains.size > 0 && <section>
         <h3>Восстановление сохранения</h3>
