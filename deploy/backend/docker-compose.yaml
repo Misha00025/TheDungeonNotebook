@@ -81,7 +81,7 @@ services:
       mysql:
         condition: service_healthy
       campaign-redis:
-        condition: service_started
+        condition: service_healthy
     networks:
       - backend-network
     volumes:
@@ -184,6 +184,11 @@ services:
       - backend-network
     volumes:
       - ./data/campaign-redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
 configs:
   users-init:

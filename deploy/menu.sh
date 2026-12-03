@@ -931,7 +931,7 @@ menu_service_action() {
 }
 
 menu_update_execute() {
-    local area install_real source_real root status_output service target rc reason
+    local area install_real source_real root status_output service target rc reason campaign_selected=0
     local -a make_targets=() selected_services=() targets=()
     local -A seen_targets=()
     MENU_UPDATE_ERROR=
@@ -940,6 +940,26 @@ menu_update_execute() {
         MENU_UPDATE_ERROR=${MENU_OUTPUT_LINES[*]}
         MENU_UPDATE_LOG_LINES+=("Ошибка: $MENU_UPDATE_ERROR")
         return 1
+    fi
+    read -r -a selected_services <<< "${MENU_PLAN_SERVICES[backend]}"
+    for service in "${selected_services[@]}"; do
+        [[ $service == campaign-service ]] && campaign_selected=1
+    done
+    if ((campaign_selected)); then
+        menu_prepare_saved_plan backend
+        if ! menu_compose_services; then
+            MENU_UPDATE_ERROR='Не удалось проверить зависимости Campaign Service в установленном Compose.'
+            MENU_UPDATE_LOG_LINES+=("Ошибка: $MENU_UPDATE_ERROR")
+            return 1
+        fi
+        local redis_declared=0
+        for service in "${MENU_SERVICES[@]}"; do [[ $service != campaign-redis ]] || redis_declared=1; done
+        if ((!redis_declared)); then
+            MENU_UPDATE_ERROR='В установленном backend Compose отсутствует campaign-redis. Обновление остановлено без изменения bundle; обновите Compose отдельным согласованным действием.'
+            MENU_UPDATE_LOG_LINES+=("Ошибка: $MENU_UPDATE_ERROR")
+            return 1
+        fi
+        MENU_UPDATE_LOG_LINES+=('Campaign Service dependency: campaign-redis (AOF persistence in the existing Compose bundle).')
     fi
     for area in backend web keycloak; do
         [[ -n ${MENU_PATHS[$area]} ]] || continue
@@ -1011,6 +1031,13 @@ menu_update_execute() {
             return 1
         fi
     fi
+    if ((campaign_selected)); then
+        menu_prepare_saved_plan backend
+        if ! menu_run 'Запуск зависимости Campaign — campaign-redis' 1 bash -c 'cd "$1" || exit; shift; exec env -u COMPOSE_FILE -u COMPOSE_PROJECT_NAME -u COMPOSE_PROFILES -u COMPOSE_ENV_FILES -u COMPOSE_PATH_SEPARATOR -u COMPOSE_DISABLE_ENV_FILE docker "$@"' _ "$MENU_DIRECTORY" "${MENU_COMPOSE_ARGS[@]}" up -d --wait campaign-redis; then
+            if ((MENU_CANCELLED)); then MENU_UPDATE_ERROR='Обновление отменено при запуске campaign-redis; Campaign Service не пересоздавался.'; else MENU_UPDATE_ERROR="Не удалось запустить campaign-redis (код $MENU_RC); Campaign Service не пересоздавался."; fi
+            return 1
+        fi
+    fi
     for area in keycloak; do
         [[ -n ${MENU_PLAN_SERVICES[$area]} ]] || continue
         menu_prepare_saved_plan "$area"
@@ -1038,6 +1065,7 @@ menu_update_execute() {
 
 menu_update() {
     local MENU_RUN_BATCH=1 picker_rc area reason
+    local -a confirmation_lines=() confirmation_actions=('Отмена' 'Продолжить')
     MENU_OUTPUT_LINES=() MENU_UPDATE_LOG_LINES=() MENU_SELECTED_AREAS=()
     MENU_UPDATE_ERROR= MENU_UPDATE_APPLIED=() MENU_UPDATE_FAILED=()
     if ! menu_require docker; then
@@ -1053,6 +1081,15 @@ menu_update() {
     ((picker_rc == 0)) || return
     menu_update_selection_count
     if ((MENU_UPDATE_COUNT == 0)); then return; fi
+    confirmation_lines=("Выбрано сервисов: $MENU_UPDATE_COUNT")
+    for area in backend web keycloak; do
+        [[ -n ${MENU_PLAN_SERVICES[$area]} ]] || continue
+        confirmation_lines+=("$area: ${MENU_PLAN_SERVICES[$area]}")
+        if [[ $area == backend && " ${MENU_PLAN_SERVICES[$area]} " == *' campaign-service '* ]]; then
+            confirmation_lines+=('Зависимость: campaign-redis будет запущен/проверен без принудительного пересоздания; существующий Compose bundle не изменяется.')
+        fi
+    done
+    menu_confirm 'Подтвердите обновление сервисов' confirmation_lines || return
     if ! menu_update_execute; then
         reason=$MENU_UPDATE_ERROR
     else
