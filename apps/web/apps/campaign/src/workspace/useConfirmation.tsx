@@ -7,6 +7,7 @@ type ConfirmationOptions = {
   message: ReactNode;
   confirmLabel: string;
   onConfirm: () => void;
+  onCancel?: () => void;
   confirmVariant?: 'danger' | 'primary' | 'secondary';
 };
 
@@ -17,8 +18,10 @@ export const useConfirmation = () => {
   const pendingRef = useRef<PendingConfirmation | undefined>(undefined);
 
   const cancel = useCallback(() => {
+    const current = pendingRef.current;
     pendingRef.current = undefined;
     setPending(undefined);
+    current?.onCancel?.();
   }, []);
 
   const confirm = useCallback((options: ConfirmationOptions) => {

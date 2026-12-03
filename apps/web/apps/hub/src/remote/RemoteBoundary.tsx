@@ -15,6 +15,7 @@ const RemoteLoader: React.FC<RemoteBoundaryProps> = ({
   module,
   auth,
   onCompleted,
+  onNavigationGuardChange,
 }) => {
   const [mod, setMod] = useState<RemoteModule | null>(null);
   const [failed, setFailed] = useState(false);
@@ -53,7 +54,7 @@ const RemoteLoader: React.FC<RemoteBoundaryProps> = ({
 
   const RemoteComponent = mod.default;
   return (
-    <RemoteComponent auth={auth} onCompleted={onCompleted} />
+    <RemoteComponent auth={auth} onCompleted={onCompleted} onNavigationGuardChange={onNavigationGuardChange} />
   );
 };
 

@@ -1,8 +1,9 @@
-import React from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import React, { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { BrowserRouter as Router, Routes, Route, Navigate, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
+import type { Location } from 'react-router-dom';
 import { AuthProvider, ThemeProvider, SidebarProvider, useAuth, GlobalSidebar, names, Notification } from '@tdn/shared';
 import { useProfile } from '@tdn/shared/auth/useProfile';
-import type { AuthContextType } from '@tdn/shared';
+import type { AuthContextType, HubNavigationGuard } from '@tdn/shared';
 import { hubNavItems } from './navigation';
 import { getConfig } from '@tdn/shared/config';
 import RemoteBoundary from './remote/RemoteBoundary';
@@ -10,18 +11,92 @@ import Login from './pages/Login';
 
 const ProfileGate: React.FC<{ auth: AuthContextType }> = ({ auth }) => {
   const { loading, error, profileNotFound, fetchProfile } = useProfile(true);
+  const location = useLocation();
+  const navigate = useNavigate();
+  const navigationType = useNavigationType();
+  const [accepted, setAccepted] = useState(location);
+  const acceptedRef = useRef(accepted);
+  acceptedRef.current = accepted;
+  const locationRef = useRef(location);
+  locationRef.current = location;
+  const guardRef = useRef<HubNavigationGuard | null>(null);
+  const pendingRef = useRef<{ token: object; target: Location; accepted: Location; userId: number | null } | undefined>(undefined);
+  const bypassRef = useRef<string | null>(null);
+  const onNavigationGuardChange = useCallback((guard: HubNavigationGuard | null) => {
+    guardRef.current = guard;
+    if (!guard) pendingRef.current = undefined;
+  }, []);
+  useLayoutEffect(() => {
+    const address = (value: Location) => `${value.pathname}${value.search}${value.hash}`;
+    const currentAddress = address(location);
+    const acceptedLocation = acceptedRef.current;
+    const acceptedAddress = address(acceptedLocation);
+    const pending = pendingRef.current;
+    if (pending) {
+      if (pending.target.key === location.key) return;
+      pendingRef.current = undefined;
+    }
+    if (bypassRef.current === currentAddress) {
+      bypassRef.current = null;
+      acceptedRef.current = location;
+      setAccepted(location);
+      return;
+    }
+    if (currentAddress === acceptedAddress) {
+      if (location.key !== acceptedLocation.key) {
+        acceptedRef.current = location;
+        setAccepted(location);
+      }
+      return;
+    }
+    if (navigationType !== 'POP') {
+      acceptedRef.current = location;
+      setAccepted(location);
+      return;
+    }
+    const guard = guardRef.current;
+    if (!guard?.shouldBlock()) {
+      acceptedRef.current = location;
+      setAccepted(location);
+      return;
+    }
+    const target = location;
+    const acceptedAtRequest = acceptedRef.current;
+    const token = {};
+    pendingRef.current = { token, target, accepted: acceptedAtRequest, userId: auth.userId };
+    guard.request(() => {
+      const currentPending = pendingRef.current;
+      if (currentPending?.token !== token
+        || locationRef.current.key !== target.key
+        || acceptedRef.current.key !== acceptedAtRequest.key
+        || auth.userId !== currentPending.userId) return;
+      pendingRef.current = undefined;
+      acceptedRef.current = target;
+      setAccepted(target);
+    }, () => {
+      const currentPending = pendingRef.current;
+      if (currentPending?.token !== token
+        || locationRef.current.key !== target.key
+        || acceptedRef.current.key !== acceptedAtRequest.key
+        || auth.userId !== currentPending.userId) return;
+      pendingRef.current = undefined;
+      const rollbackAddress = address(acceptedAtRequest);
+      bypassRef.current = rollbackAddress;
+      navigate(rollbackAddress, { replace: true });
+    });
+  }, [auth.userId, location, navigate, navigationType]);
   if (loading) return <div>Загрузка профиля…</div>;
   if (error) return <><Notification kind="error" eventKey={error}>Не удалось загрузить профиль. Попробуйте ещё раз.</Notification><button onClick={() => void fetchProfile()}>Повторить</button></>;
   if (profileNotFound) return <RemoteBoundary name="campaign" module="CompleteProfile" auth={auth} onCompleted={fetchProfile} />;
   return (
-    <Routes>
-      <Route path="/groups/*" element={<RemoteBoundary name="campaign" module="App" auth={auth} />} />
+    <Routes location={accepted}>
+      <Route path="/groups/*" element={<RemoteBoundary name="campaign" module="App" auth={auth} onNavigationGuardChange={onNavigationGuardChange} />} />
       <Route path="/profile/*" element={<RemoteBoundary name="profile" module="App" auth={auth} />} />
       <Route path="/settings" element={<SettingsPlaceholder />} />
       <Route path="/complete-registration" element={<Navigate to="/profile" replace />} />
       <Route path="/login" element={<Navigate to="/" replace />} />
-      <Route path="/" element={<RemoteBoundary name="campaign" module="Home" auth={auth} />} />
-      <Route path="*" element={<RemoteBoundary name="campaign" module="Home" auth={auth} />} />
+      <Route path="/" element={<RemoteBoundary name="campaign" module="Home" auth={auth} onNavigationGuardChange={onNavigationGuardChange} />} />
+      <Route path="*" element={<RemoteBoundary name="campaign" module="Home" auth={auth} onNavigationGuardChange={onNavigationGuardChange} />} />
     </Routes>
   );
 };
@@ -36,7 +111,7 @@ const AppContent: React.FC = () => {
       <GlobalSidebar navItems={hubNavItems} brand={names.title} />
       <main className="app-content">
         {auth.error && <Notification kind="error" eventKey={auth.error}>Не удалось выполнить действие с сессией. Попробуйте ещё раз.</Notification>}
-        <ProfileGate auth={auth} />
+        <ProfileGate key={String(auth.userId)} auth={auth} />
       </main>
     </>
   );

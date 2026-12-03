@@ -10,10 +10,10 @@ const HomeRoutes: React.FC = () => {
   return <Routes location={accepted}><Route index element={<Dashboard />} /><Route path="*" element={<Dashboard />} /></Routes>;
 };
 
-const HomeContent: React.FC = () => {
+const HomeContent: React.FC<{ onNavigationGuardChange?: HubRemoteProps['onNavigationGuardChange'] }> = ({ onNavigationGuardChange }) => {
   const { authenticated, userId } = useAuth();
   if (!authenticated) return null;
-  return <WorkspaceProvider key={String(userId)} mountPath="/groups"><DirtyProvider><HomeRoutes /></DirtyProvider></WorkspaceProvider>;
+  return <WorkspaceProvider key={String(userId)} mountPath="/groups"><DirtyProvider onNavigationGuardChange={onNavigationGuardChange}><HomeRoutes /></DirtyProvider></WorkspaceProvider>;
 };
-const Home: React.FC<HubRemoteProps> = ({ auth }) => <RemoteAuthProvider auth={auth}><HomeContent /></RemoteAuthProvider>;
+const Home: React.FC<HubRemoteProps> = ({ auth, onNavigationGuardChange }) => <RemoteAuthProvider auth={auth}><HomeContent onNavigationGuardChange={onNavigationGuardChange} /></RemoteAuthProvider>;
 export default Home;

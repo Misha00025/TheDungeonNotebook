@@ -1,10 +1,13 @@
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPath, UNSAFE_NavigationContext, UNSAFE_RouteContext, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
+import type { Location } from 'react-router-dom';
 import type { To } from 'react-router-dom';
 import { useAuth } from '@tdn/shared';
 import type { AuthenticatedRequest } from '@tdn/shared';
+import type { HubNavigationGuard } from '@tdn/shared';
 import { createCampaignApi } from './api';
 import { VisitHistoryProvider } from './VisitHistory';
+import { useConfirmation } from './useConfirmation';
 
 type WorkspaceValue = { api: ReturnType<typeof createCampaignApi>; mountPath: string; path: (relative?: string) => string; navigate: ReturnType<typeof useNavigate>; sessionKey: string };
 const Context = createContext<WorkspaceValue | null>(null);
@@ -30,10 +33,25 @@ export const useWorkspace = () => {
   return value;
 };
 
-type NavigationCall = (to: To, state?: unknown, options?: unknown) => void;
+type NavigationCall = (this: unknown, to: To, state?: unknown, options?: unknown) => void;
 type NavigatorLike = { push: NavigationCall; replace: NavigationCall };
-type NavigationGuard = { dirty: React.MutableRefObject<boolean>; currentPath: React.MutableRefObject<string>; confirmedPath: React.MutableRefObject<string | null>; bypassPath: React.MutableRefObject<string | null> };
-type NavigatorPatch = { guards: Set<NavigationGuard>; originalPush: NavigationCall; originalReplace: NavigationCall; wrappedPush: NavigationCall; wrappedReplace: NavigationCall };
+type NavigationRequest = (target: string, resume: () => void, cancel: () => void) => void;
+type NavigationGuard = {
+  dirty: React.MutableRefObject<boolean>;
+  currentPath: React.MutableRefObject<string>;
+  confirmedPath: React.MutableRefObject<string | null>;
+  bypassPath: React.MutableRefObject<string | null>;
+  pendingTransition: React.MutableRefObject<boolean>;
+  requestRef: React.MutableRefObject<NavigationRequest>;
+};
+type NavigatorPatch = {
+  guards: Set<NavigationGuard>;
+  originalPush: NavigationCall;
+  originalReplace: NavigationCall;
+  wrappedPush: NavigationCall;
+  wrappedReplace: NavigationCall;
+  pendingTransition: object | null;
+};
 const navigatorPatches = new WeakMap<object, NavigatorPatch>();
 const toPath = (to: To) => typeof to === 'string' ? to : createPath(to);
 const patchNavigator = (navigator: object, guard: NavigationGuard) => {
@@ -43,21 +61,55 @@ const patchNavigator = (navigator: object, guard: NavigationGuard) => {
     const originalPush = mutable.push;
     const originalReplace = mutable.replace;
     const guards = new Set<NavigationGuard>();
-    const allow = (to: To) => {
+    const state: NavigatorPatch = {
+      guards,
+      originalPush,
+      originalReplace,
+      wrappedPush: undefined as unknown as NavigationCall,
+      wrappedReplace: undefined as unknown as NavigationCall,
+      pendingTransition: null,
+    };
+    const dispatch = (original: NavigationCall, receiver: unknown, to: To, historyState?: unknown, options?: unknown) => {
       const target = toPath(to);
       const bypass = Array.from(guards).find(item => item.bypassPath.current === target);
-      if (bypass) { bypass.bypassPath.current = null; return true; }
+      if (bypass) {
+        bypass.bypassPath.current = null;
+        original.call(receiver, to, historyState, options);
+        return;
+      }
+      if (state.pendingTransition || Array.from(guards).some(item => item.pendingTransition.current)) return;
       const active = Array.from(guards).filter(item => item.dirty.current && item.currentPath.current !== target);
-      if (!active.length) return true;
-      if (!window.confirm('Есть несохранённые изменения. Покинуть страницу?')) return false;
-      for (const item of guards) item.confirmedPath.current = target;
-      return true;
+      if (!active.length) {
+        original.call(receiver, to, historyState, options);
+        return;
+      }
+      const transition = {};
+      state.pendingTransition = transition;
+      const resume = () => {
+        if (state.pendingTransition !== transition) return;
+        state.pendingTransition = null;
+        for (const item of guards) item.confirmedPath.current = target;
+        original.call(receiver, to, historyState, options);
+      };
+      const cancel = () => {
+        if (state.pendingTransition === transition) state.pendingTransition = null;
+      };
+      try {
+        active[0].requestRef.current(target, resume, cancel);
+      } catch (error) {
+        cancel();
+        throw error;
+      }
     };
-    const wrappedPush: NavigationCall = (to, state, options) => { if (allow(to)) originalPush(to, state, options); };
-    const wrappedReplace: NavigationCall = (to, state, options) => { if (allow(to)) originalReplace(to, state, options); };
-    mutable.push = wrappedPush;
-    mutable.replace = wrappedReplace;
-    patch = { guards, originalPush, originalReplace, wrappedPush, wrappedReplace };
+    state.wrappedPush = function (this: unknown, to, historyState, options) {
+      dispatch(originalPush, this, to, historyState, options);
+    };
+    state.wrappedReplace = function (this: unknown, to, historyState, options) {
+      dispatch(originalReplace, this, to, historyState, options);
+    };
+    mutable.push = state.wrappedPush;
+    mutable.replace = state.wrappedReplace;
+    patch = state;
     navigatorPatches.set(navigator, patch);
   }
   patch.guards.add(guard);
@@ -72,11 +124,21 @@ const patchNavigator = (navigator: object, guard: NavigationGuard) => {
   };
 };
 
-type DirtyValue = { setDirty: (owner: string, dirty: boolean) => void; unregister: (owner: string) => void; isDirty: boolean; confirmedPath: React.MutableRefObject<string | null>; bypassPath: React.MutableRefObject<string | null> };
+type DirtyValue = {
+  setDirty: (owner: string, dirty: boolean) => void;
+  unregister: (owner: string) => void;
+  isDirty: boolean;
+  confirmedPath: React.MutableRefObject<string | null>;
+  bypassPath: React.MutableRefObject<string | null>;
+  accepted: Location;
+};
 const DirtyContext = createContext<DirtyValue | null>(null);
-export const DirtyProvider: React.FC<React.PropsWithChildren> = ({ children }) => {
+export const DirtyProvider: React.FC<React.PropsWithChildren<{ onNavigationGuardChange?: (guard: HubNavigationGuard | null) => void }>> = ({ children, onNavigationGuardChange }) => {
   const { navigator } = useContext(UNSAFE_NavigationContext);
   const location = useLocation();
+  const navigate = useNavigate();
+  const navigationType = useNavigationType();
+  const confirmation = useConfirmation();
   const [owners, setOwners] = useState<Record<string, boolean>>({});
   const ownersRef = useRef(owners);
   ownersRef.current = owners;
@@ -84,8 +146,19 @@ export const DirtyProvider: React.FC<React.PropsWithChildren> = ({ children }) =
   dirtyRef.current = Object.values(owners).some(Boolean);
   const confirmedPath = useRef<string | null>(null);
   const bypassPath = useRef<string | null>(null);
+  const pendingTransition = useRef(false);
   const currentPath = useRef(createPath(location));
   currentPath.current = createPath(location);
+  const locationRef = useRef(location);
+  locationRef.current = location;
+  const [accepted, setAccepted] = useState(location);
+  const acceptedRef = useRef(accepted);
+  acceptedRef.current = accepted;
+  const hostCallbackRef = useRef<((guard: HubNavigationGuard | null) => void) | undefined>(onNavigationGuardChange);
+  hostCallbackRef.current = onNavigationGuardChange;
+  const localPopRef = useRef<{ key: string; token: object } | undefined>(undefined);
+  const pendingRequestRef = useRef<{ token: object; originKey: string } | undefined>(undefined);
+  const replacingPendingRef = useRef(false);
   const setDirty = useCallback((owner: string, dirty: boolean) => {
     const current = ownersRef.current;
     if (current[owner] === dirty) return;
@@ -103,45 +176,132 @@ export const DirtyProvider: React.FC<React.PropsWithChildren> = ({ children }) =
     setOwners(next);
   }, []);
   const isDirty = Object.values(owners).some(Boolean);
-  const guard = useMemo(() => ({ dirty: dirtyRef, currentPath, confirmedPath, bypassPath }), []);
+  const request = useCallback((resume: () => void, cancel: () => void, replacePending = false) => {
+    if (pendingRequestRef.current) {
+      if (!replacePending) return;
+      replacingPendingRef.current = true;
+      try {
+        confirmation.cancel();
+      } finally {
+        replacingPendingRef.current = false;
+      }
+    }
+    const token = {};
+    const originKey = locationRef.current.key;
+    pendingRequestRef.current = { token, originKey };
+    pendingTransition.current = true;
+    confirmation.confirm({
+      title: 'Покинуть страницу?',
+      message: 'Есть несохранённые изменения. Покинуть страницу?',
+      confirmLabel: 'Покинуть страницу',
+      onConfirm: () => {
+        if (pendingRequestRef.current?.token !== token) return;
+        pendingRequestRef.current = undefined;
+        pendingTransition.current = false;
+        resume();
+      },
+      onCancel: () => {
+        if (pendingRequestRef.current?.token !== token) return;
+        pendingRequestRef.current = undefined;
+        pendingTransition.current = false;
+        cancel();
+      },
+    });
+  }, [confirmation.cancel, confirmation.confirm]);
+  const requestRef = useRef<NavigationRequest>((_target, _resume, _cancel) => {});
+  requestRef.current = (_target, resume, cancel) => {
+    request(resume, cancel);
+  };
+  const guard = useMemo(() => ({ dirty: dirtyRef, currentPath, confirmedPath, bypassPath, pendingTransition, requestRef }), []);
+  const hostGuard = useMemo<HubNavigationGuard>(() => ({
+    shouldBlock: () => dirtyRef.current,
+    request: (resume, cancel) => {
+      const originKey = locationRef.current.key;
+      request(resume, () => {
+        if (!replacingPendingRef.current && locationRef.current.key === originKey) bypassPath.current = currentPath.current;
+        cancel();
+      }, true);
+    },
+  }), [request]);
   useLayoutEffect(() => patchNavigator(navigator, guard), [navigator, guard]);
+  useLayoutEffect(() => {
+    const callback = hostCallbackRef.current;
+    if (!callback) return;
+    callback(hostGuard);
+    return () => callback(null);
+  }, [hostGuard, onNavigationGuardChange]);
+  useLayoutEffect(() => {
+    const currentPathValue = `${location.pathname}${location.search}${location.hash}`;
+    const acceptedPath = `${acceptedRef.current.pathname}${acceptedRef.current.search}${acceptedRef.current.hash}`;
+    if (pendingRequestRef.current && pendingRequestRef.current.originKey !== location.key) confirmation.cancel();
+    const pendingPop = localPopRef.current;
+    if (pendingPop && pendingPop.key !== location.key) {
+      localPopRef.current = undefined;
+      confirmation.cancel();
+    }
+    const bypass = bypassPath.current;
+    if (bypass === currentPathValue) {
+      bypassPath.current = null;
+      acceptedRef.current = location;
+      setAccepted(location);
+      return;
+    }
+    if (currentPathValue === acceptedPath) {
+      if (confirmedPath.current === currentPathValue) confirmedPath.current = null;
+      if (location.key !== acceptedRef.current.key) {
+        acceptedRef.current = location;
+        setAccepted(location);
+      }
+      return;
+    }
+    if (confirmedPath.current === currentPathValue) {
+      confirmedPath.current = null;
+      acceptedRef.current = location;
+      setAccepted(location);
+      return;
+    }
+    if (hostCallbackRef.current || navigationType !== 'POP' || !dirtyRef.current) {
+      if (!dirtyRef.current && localPopRef.current) {
+        localPopRef.current = undefined;
+        confirmation.cancel();
+      }
+      acceptedRef.current = location;
+      setAccepted(location);
+      return;
+    }
+    if (localPopRef.current?.key === location.key || pendingTransition.current) return;
+    const target = location;
+    const acceptedLocation = acceptedRef.current;
+    const token = {};
+    localPopRef.current = { key: target.key, token };
+    request(() => {
+      if (localPopRef.current?.token !== token || locationRef.current.key !== target.key) return;
+      localPopRef.current = undefined;
+      confirmedPath.current = currentPathValue;
+      acceptedRef.current = target;
+      setAccepted(target);
+    }, () => {
+      if (localPopRef.current?.token !== token) return;
+      localPopRef.current = undefined;
+      if (locationRef.current.key !== target.key) return;
+      const rollbackPath = `${acceptedLocation.pathname}${acceptedLocation.search}${acceptedLocation.hash}`;
+      bypassPath.current = rollbackPath;
+      navigate(rollbackPath, { replace: true });
+    });
+  }, [location, accepted, navigationType, isDirty, confirmation.cancel, navigate, request]);
   useEffect(() => {
     const handler = (event: BeforeUnloadEvent) => { if (dirtyRef.current) { event.preventDefault(); event.returnValue = ''; } };
     window.addEventListener('beforeunload', handler);
     return () => window.removeEventListener('beforeunload', handler);
   }, []);
-  const value = useMemo(() => ({ setDirty, unregister, isDirty, confirmedPath, bypassPath }), [setDirty, unregister, isDirty]);
-  return <DirtyContext.Provider value={value}>{children}</DirtyContext.Provider>;
+  const value = useMemo(() => ({ setDirty, unregister, isDirty, confirmedPath, bypassPath, accepted }), [setDirty, unregister, isDirty, accepted]);
+  return <DirtyContext.Provider value={value}>{children}{confirmation.dialog}</DirtyContext.Provider>;
 };
 export const useDirtyState = () => useContext(DirtyContext)?.isDirty ?? false;
 export const useAcceptedLocation = () => {
   const location = useLocation();
-  const navigate = useNavigate();
-  const navigationType = useNavigationType();
   const dirtyContext = useContext(DirtyContext);
-  const dirty = useDirtyState();
-  const [accepted, setAccepted] = useState(location);
-  useLayoutEffect(() => {
-    const currentPath = `${location.pathname}${location.search}${location.hash}`;
-    const acceptedPath = `${accepted.pathname}${accepted.search}${accepted.hash}`;
-    if (currentPath === acceptedPath) {
-      if (dirtyContext?.confirmedPath.current === currentPath) dirtyContext.confirmedPath.current = null;
-      if (location.key !== accepted.key) setAccepted(location);
-      return;
-    }
-    if (navigationType !== 'POP' || dirtyContext?.confirmedPath.current === currentPath) {
-      if (dirtyContext?.confirmedPath.current === currentPath) dirtyContext.confirmedPath.current = null;
-      setAccepted(location);
-      return;
-    }
-    if (!dirty || window.confirm('Есть несохранённые изменения. Покинуть страницу?')) {
-      setAccepted(location);
-      return;
-    }
-    if (dirtyContext) dirtyContext.bypassPath.current = acceptedPath;
-    navigate(acceptedPath, { replace: true });
-  }, [location, accepted, dirty, dirtyContext, navigationType, navigate]);
-  return accepted;
+  return dirtyContext?.accepted ?? location;
 };
 export const useDirtyDraft = (owner: string, dirty: boolean) => {
   const context = useContext(DirtyContext);

@@ -129,6 +129,6 @@ export { storage } from './utils/storage';
 // --- config ---
 export { loadConfig, getConfig, setConfig, getApiBase, setApiBase, joinApiUrl } from './config';
 export type { AppConfig } from './config';
-export type { HubRemoteProps } from './auth/AuthContext';
+export type { HubNavigationGuard, HubRemoteProps } from './auth/AuthContext';
 export { names } from './config/names';
 export type { NamesConfig } from './config/names';

@@ -135,10 +135,10 @@ const LegacyCharacterRoute: React.FC = () => {
   const mode = permissions.canWrite ? 'gm' : 'player';
   return <Navigate to={path(`/${groupId}/${mode}/characters/${encodeURIComponent(characterId)}`)} replace />;
 };
-const AppContent: React.FC = () => {
+const AppContent: React.FC<{ onNavigationGuardChange?: HubRemoteProps['onNavigationGuardChange'] }> = ({ onNavigationGuardChange }) => {
   const { authenticated, userId } = useAuth();
   if (!authenticated) return null;
-  return <WorkspaceProvider key={String(userId)}><DirtyProvider><GuardedRoutes /></DirtyProvider></WorkspaceProvider>;
+  return <WorkspaceProvider key={String(userId)}><DirtyProvider onNavigationGuardChange={onNavigationGuardChange}><GuardedRoutes /></DirtyProvider></WorkspaceProvider>;
 };
-const App: React.FC<HubRemoteProps> = ({ auth }) => <RemoteAuthProvider auth={auth}><AppContent /></RemoteAuthProvider>;
+const App: React.FC<HubRemoteProps> = ({ auth, onNavigationGuardChange }) => <RemoteAuthProvider auth={auth}><AppContent onNavigationGuardChange={onNavigationGuardChange} /></RemoteAuthProvider>;
 export default App;

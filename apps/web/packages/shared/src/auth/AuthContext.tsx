@@ -25,7 +25,15 @@ export interface AuthContextType {
   refreshSession: () => Promise<void>;
 }
 
-export type HubRemoteProps = { auth: AuthContextType };
+export type HubNavigationGuard = {
+  shouldBlock: () => boolean;
+  request: (resume: () => void, cancel: () => void) => void;
+};
+
+export type HubRemoteProps = {
+  auth: AuthContextType;
+  onNavigationGuardChange?: (guard: HubNavigationGuard | null) => void;
+};
 
 export const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
