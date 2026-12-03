@@ -59,7 +59,15 @@ const CreateCharacter: React.FC<{ campaignId: number; onClose: () => void }> = (
     if (!name && !importance) { close(); return; }
     confirmation.confirm({ title: 'Отказаться от черновика персонажа?', message: 'Отказаться от черновика персонажа?', confirmLabel: 'Отказаться', onConfirm: () => { if (!creation.busy) close(); } });
   };
-  const abandon = () => { if (creation.busy) return; if (window.confirm('Отказаться от операции с неизвестным результатом?')) close(); };
+  const abandon = () => {
+    if (creation.busy || !uncertain) return;
+    confirmation.confirm({
+      title: 'Отказаться от операции с неизвестным результатом?',
+      message: 'Отказаться от операции с неизвестным результатом?',
+      confirmLabel: 'Отказаться от операции',
+      onConfirm: () => { if (!creation.busy && uncertain) close(); },
+    });
+  };
   if (mode !== 'gm' || !lastKnownPermissions.canWrite) return null;
     return <ModalPortal isOpen title="Создать персонажа" onClose={uncertain ? abandon : cancel} dismissDisabled={creation.busy || confirmation.pending}>
        <form aria-busy={permissionsLoading || creation.busy || undefined} onSubmit={submit}>

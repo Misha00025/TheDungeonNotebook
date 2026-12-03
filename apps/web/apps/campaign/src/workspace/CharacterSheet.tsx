@@ -64,6 +64,8 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
   const contentPage = variant === 'sheet' && pageKey === 'content';
   const gmServicePage = gmStatsPage || gmCatalogPage;
   const scope = `${sessionKey}:${campaignId}:${characterId}`;
+  const scopeRef = useRef(scope);
+  scopeRef.current = scope;
   useEffect(() => { confirmation.cancel(); }, [scope]);
   const playerScreenMode = variant === 'sheet' && mode === 'player' && !contentPage;
   const choosePlayerCharacter = useConfirmedPlayerCharacterSelection(campaignId, playerSelectionKey(sessionKey, campaignId), id => navigate(path(`/${campaignId}/player/characters/${encodeURIComponent(id)}`)));
@@ -101,6 +103,12 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
   const [permissionCheckError, setPermissionCheckError] = useState<unknown>();
   const [permissionDirectVerified, setPermissionDirectVerified] = useState(false);
   const [serverMetadataSnapshot, setServerMetadataSnapshot] = useState<CharacterMetadata>();
+  const contentServerSnapshotRef = useRef(contentServerSnapshot);
+  const serverSheetSnapshotRef = useRef(serverSheetSnapshot);
+  const serverMetadataSnapshotRef = useRef(serverMetadataSnapshot);
+  contentServerSnapshotRef.current = contentServerSnapshot;
+  serverSheetSnapshotRef.current = serverSheetSnapshot;
+  serverMetadataSnapshotRef.current = serverMetadataSnapshot;
   const [presentation, setPresentation] = useState<PresentationEnvelope>();
   const [playerScreen, setPlayerScreen] = useState<PlayerCharacterScreen>();
   const [presentationError, setPresentationError] = useState<unknown>();
@@ -686,11 +694,29 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
     if (!snapshot || stringifyJson(snapshot.contentRevision) !== stringifyJson(revision)) return;
     adoptContentSnapshot(snapshot);
   };
-  const loadContentSnapshot = (snapshot: CharacterContentEnvelope) => {
-    if (characterPageDirty && !window.confirm('Заменить черновик текста о персонаже серверной версией?')) return;
+  const applyContentSnapshot = (snapshot: CharacterContentEnvelope, expectedScope: string) => {
+    const current = contentServerSnapshotRef.current;
+    if (
+      !activeRef.current
+      || scopeRef.current !== expectedScope
+      || !current
+      || String(current.contentRevision) !== String(snapshot.contentRevision)
+      || !canWriteRef.current
+      || contentBusyRef.current
+      || snapshotBusyRef.current
+    ) return;
     adoptContentSnapshot(snapshot);
     setContentDraft(undefined);
     setContentEditing(false);
+  };
+  const loadContentSnapshot = (snapshot: CharacterContentEnvelope) => {
+    if (!characterPageDirty) { applyContentSnapshot(snapshot, scope); return; }
+    confirmation.confirm({
+      title: 'Заменить черновик текста?',
+      message: 'Заменить черновик текста о персонаже серверной версией?',
+      confirmLabel: 'Заменить черновик',
+      onConfirm: () => applyContentSnapshot(snapshot, scope),
+    });
   };
   const saveCharacterContent = async () => {
     const baseline = characterContentResource.data;
@@ -976,24 +1002,81 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
   }, []);
   const visibleFieldIds = variant === 'card' ? cardVisibleFieldIds : [...new Set([...headerVisibleFieldIds, ...pageVisibleFieldIds])];
   const recoveryFields = useMemo(() => [...new Set([...Object.keys(fieldDrafts), ...Object.keys(rawDrafts), ...Object.keys(validity)])].filter(id => !visibleFieldIds.includes(id) || !editorAllowed || (sheetBlocked && sheetRef.current?.baseFields.some(field => field.id === id && field.valueType === 'Boolean'))), [fieldDrafts, rawDrafts, validity, visibleFieldIds, editorAllowed, sheetBlocked]);
-  const loadServerSheet = () => {
-    if (!serverSheetSnapshot || (hasUnconfirmedDrafts() && !window.confirm('Заменить актуальные данные листа серверной версией? Несохранённые значения будут отменены.'))) return;
-    updateSheet(() => serverSheetSnapshot); contentRevisionRef.current = serverSheetSnapshot.contentRevision; setServerSheetSnapshot(undefined); blockedRef.current = false; setSheetBlocked(false);
+  const applyServerSheet = (target: ComputedSheet, expectedScope: string) => {
+    const current = serverSheetSnapshotRef.current;
+    if (!activeRef.current || scope !== expectedScope || !current
+      || String(current.contentRevision) !== String(target.contentRevision)
+      || !canWriteRef.current || snapshotBusyRef.current || computedReadBusyRef.current || contentBusyRef.current) return;
+    updateSheet(() => target); contentRevisionRef.current = target.contentRevision; setServerSheetSnapshot(undefined); blockedRef.current = false; setSheetBlocked(false);
     updateDrafts(() => ({})); updateRawDrafts(() => ({})); updateFingerprints(() => ({})); updateValidity(() => ({})); setDescriptionDraft(undefined); stopPendingFields();
   };
-  const useServerSheetAsBase = () => {
-    if (!serverSheetSnapshot || !window.confirm('Оставить вводимые значения и принять актуальную ревизию листа как основу? Сохранение останется отдельным явным действием.')) return;
-    updateSheet(() => serverSheetSnapshot); contentRevisionRef.current = serverSheetSnapshot.contentRevision; setServerSheetSnapshot(undefined); blockedRef.current = false; setSheetBlocked(false); setWriteError(undefined);
+  const loadServerSheet = () => {
+    const target = serverSheetSnapshot;
+    if (!target) return;
+    if (!hasUnconfirmedDrafts()) { applyServerSheet(target, scope); return; }
+    confirmation.confirm({
+      title: 'Загрузить серверную версию листа?',
+      message: 'Заменить актуальные данные листа серверной версией? Несохранённые значения будут отменены.',
+      confirmLabel: 'Загрузить серверную версию',
+      confirmVariant: 'primary',
+      onConfirm: () => applyServerSheet(target, scope),
+    });
   };
-  const loadServerMetadata = () => {
-    if (!serverMetadataSnapshot || (metadataDirty && !window.confirm('Заменить несохранённые метаданные серверной версией?'))) return;
-    setMetadata(serverMetadataSnapshot);
-    setMetadataDraft(characterEditorOpen ? { name: serverMetadataSnapshot.name, importance: serverMetadataSnapshot.importance } : undefined);
+  const useServerSheetAsBase = () => {
+    const target = serverSheetSnapshot;
+    if (!target) return;
+    const expectedScope = scope;
+    confirmation.confirm({
+      title: 'Принять ревизию листа как основу?',
+      message: 'Оставить вводимые значения и принять актуальную ревизию листа как основу? Сохранение останется отдельным явным действием.',
+      confirmLabel: 'Использовать ревизию как основу',
+      confirmVariant: 'primary',
+      onConfirm: () => {
+        const current = serverSheetSnapshotRef.current;
+        if (!activeRef.current || scopeRef.current !== expectedScope || !current || String(current.contentRevision) !== String(target.contentRevision)
+          || !canWriteRef.current || snapshotBusyRef.current || computedReadBusyRef.current || contentBusyRef.current) return;
+        updateSheet(() => target); contentRevisionRef.current = target.contentRevision; setServerSheetSnapshot(undefined); blockedRef.current = false; setSheetBlocked(false); setWriteError(undefined);
+      },
+    });
+  };
+  const applyServerMetadata = (target: CharacterMetadata, expectedScope: string) => {
+    const current = serverMetadataSnapshotRef.current;
+    if (!activeRef.current || scopeRef.current !== expectedScope || !current
+      || current.id !== target.id || String(current.metadataRevision) !== String(target.metadataRevision)
+      || !canWriteRef.current || metadataBusyRef.current || snapshotBusyRef.current) return;
+    setMetadata(target);
+    setMetadataDraft(characterEditorOpen ? { name: target.name, importance: target.importance } : undefined);
     setServerMetadataSnapshot(undefined); setMetadataBlocked(false); setMetadataError(undefined);
   };
+  const loadServerMetadata = () => {
+    const target = serverMetadataSnapshot;
+    if (!target) return;
+    if (!metadataDirty) { applyServerMetadata(target, scope); return; }
+    confirmation.confirm({
+      title: 'Загрузить серверные метаданные?',
+      message: 'Заменить несохранённые метаданные серверной версией?',
+      confirmLabel: 'Загрузить серверную версию',
+      confirmVariant: 'primary',
+      onConfirm: () => applyServerMetadata(target, scope),
+    });
+  };
   const useServerMetadataAsBase = () => {
-    if (!serverMetadataSnapshot || !window.confirm('Оставить изменения метаданных и принять серверную ревизию как основу?')) return;
-    setMetadata(serverMetadataSnapshot); setServerMetadataSnapshot(undefined); setMetadataBlocked(false); setMetadataError(undefined);
+    const target = serverMetadataSnapshot;
+    if (!target) return;
+    const expectedScope = scope;
+    confirmation.confirm({
+      title: 'Принять ревизию метаданных как основу?',
+      message: 'Оставить изменения метаданных и принять серверную ревизию как основу?',
+      confirmLabel: 'Использовать ревизию как основу',
+      confirmVariant: 'primary',
+      onConfirm: () => {
+        const current = serverMetadataSnapshotRef.current;
+        if (!activeRef.current || scopeRef.current !== expectedScope || !current || current.id !== target.id
+          || String(current.metadataRevision) !== String(target.metadataRevision)
+          || !canWriteRef.current || metadataBusyRef.current || snapshotBusyRef.current) return;
+        setMetadata(target); setServerMetadataSnapshot(undefined); setMetadataBlocked(false); setMetadataError(undefined);
+      },
+    });
   };
   const presentationPending = presentationResource.loading && !presentation;
   const presentationUnavailable = Boolean(presentationError ?? (!presentation && presentationResource.error));
@@ -1267,7 +1350,7 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
     {characterEditorOpen && <ModalPortal isOpen onClose={closeCharacterEditor} title="Редактировать персонажа" footer={<ActionRow justify="end">
       <Button type="button" variant="secondary" disabled={editorBusy} onClick={closeCharacterEditor}>Отмена</Button>
       <Button type="button" disabled={editorWriteDisabled || !characterEditorDirty} busy={characterEditorBusy} onClick={() => void saveCharacterEditor()}>{characterEditorBusy ? 'Сохранение…' : 'Сохранить'}</Button>
-    </ActionRow>} dismissDisabled={editorBusy || confirmation.pending || Boolean(pendingDeletion?.scope === scope)}>
+    </ActionRow>} dismissDisabled={characterEditorBusy || editorBusy || confirmation.pending || Boolean(pendingDeletion?.scope === scope)}>
       <>
       {metadataDraft && <List layout="vertical" stretch>
         <Field label="Имя" htmlFor={`${scope}-character-name`}>

@@ -122,6 +122,10 @@ const CatalogDefinitionDialog: React.FC<CatalogDefinitionDialogProps> = ({
   const [revoked, setRevoked] = useState(false);
   const [blockedDomains, setBlockedDomains] = useState<Set<Domain>>(() => new Set());
   const [recoverySnapshots, setRecoverySnapshots] = useState<Partial<Record<Domain, RecoverySnapshot>>>({});
+  const recoverySnapshotsRef = useRef(recoverySnapshots);
+  const blockedDomainsRef = useRef(blockedDomains);
+  recoverySnapshotsRef.current = recoverySnapshots;
+  blockedDomainsRef.current = blockedDomains;
   const [creationBlocked, setCreationBlocked] = useState(false);
   const [creationCheckFailed, setCreationCheckFailed] = useState(false);
   const [editing, setEditing] = useState(!entryId);
@@ -433,10 +437,8 @@ const CatalogDefinitionDialog: React.FC<CatalogDefinitionDialogProps> = ({
     }
   };
 
-  const resolveRecovery = (domain: Domain, action: 'accept' | 'keep') => {
-    const snapshot = recoverySnapshots[domain];
-    if (!snapshot || !blockedDomains.has(domain)) return;
-    if (action === 'accept' && !window.confirm('Заменить черновик этого раздела актуальной серверной версией?')) return;
+  const applyRecovery = (domain: Domain, action: 'accept' | 'keep', snapshot: RecoverySnapshot) => {
+    if (!mountedRef.current || busyRef.current || recoveryBusyRef.current || !writeAllowedRef.current || !blockedDomainsRef.current.has(domain)) return;
     if (domain === 'metadata') {
       setMetadataBaseline(snapshot.metadata);
       if (action === 'accept') {
@@ -477,6 +479,33 @@ const CatalogDefinitionDialog: React.FC<CatalogDefinitionDialogProps> = ({
     setStatus(action === 'accept'
       ? `Использованы актуальные значения: ${domain === 'metadata' ? 'названия и настроек' : 'описания и характеристик'}.`
       : `Черновик сохранён локально; актуальные значения приняты для следующего явного сохранения: ${domain === 'metadata' ? 'названия и настроек' : 'описания и характеристик'}.`);
+  };
+  const resolveRecovery = (domain: Domain, action: 'accept' | 'keep') => {
+    const snapshot = recoverySnapshots[domain];
+    if (!snapshot || !blockedDomains.has(domain)) return;
+    if (action === 'keep') { applyRecovery(domain, action, snapshot); return; }
+    confirmation.confirm({
+      title: 'Принять серверную версию?',
+      message: 'Заменить черновик этого раздела актуальной серверной версией?',
+      confirmLabel: 'Принять серверную версию',
+      confirmVariant: 'primary',
+      onConfirm: () => {
+        const current = recoverySnapshotsRef.current[domain];
+        const targetRevision = domain === 'metadata' ? snapshot.metadata.metadataRevision : snapshot.content.contentRevision;
+        const currentRevision = domain === 'metadata' ? current?.metadata.metadataRevision : current?.content.contentRevision;
+        if (
+          !mountedRef.current
+          || !current
+          || current.metadata.id !== snapshot.metadata.id
+          || String(currentRevision) !== String(targetRevision)
+          || !blockedDomainsRef.current.has(domain)
+          || !writeAllowedRef.current
+          || busyRef.current
+          || recoveryBusyRef.current
+        ) return;
+        applyRecovery(domain, action, snapshot);
+      },
+    });
   };
 
   const entryKind = metadataBaseline?.kind ?? initialKind;

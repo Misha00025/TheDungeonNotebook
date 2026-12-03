@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useId } from 'react';
+import React, { createContext, useContext, useEffect, useId, useRef } from 'react';
 import { Checkbox, DataTable, DataTableCell, Field, FieldSet, Select, StatePanel } from '@tdn/shared';
 import type { CatalogGroupCondition, CatalogKind } from './catalogTypes';
 import { CharacterCatalogProvider, CharacterCatalogScope } from './CharacterCatalogContext';
@@ -8,6 +8,7 @@ import CatalogConditionEditor from './CatalogConditionEditor';
 import { compileCatalogFilter } from './catalogFilter';
 import { useResource } from './hooks';
 import { useWorkspace } from './Workspace';
+import { useConfirmation } from './useConfirmation';
 import { ApiError } from './Feedback';
 
 type CatalogViewOptions = {
@@ -108,16 +109,37 @@ export const PresentationCatalogSettings: React.FC<{
   onValidityChange: (invalid: boolean) => void;
 }> = ({ campaignId, kind, condition, attributeIds, onChange, disabled, onValidityChange }) => {
   const { api, sessionKey } = useWorkspace();
+  const confirmation = useConfirmation();
+  const kindRef = useRef(kind);
+  const conditionRef = useRef(condition);
+  const disabledRef = useRef(disabled);
+  kindRef.current = kind;
+  conditionRef.current = condition;
+  disabledRef.current = disabled;
+  useEffect(() => { confirmation.cancel(); }, [sessionKey, campaignId]);
   const kindFieldId = useId();
   const schema = useResource(`${sessionKey}:${campaignId}:${kind}:layout-catalog-schema`, () => api.getCatalogAttributes(campaignId, kind));
   const compiled = schema.data && condition ? compileCatalogFilter(condition, schema.data.data.definitions) : undefined;
   const changeKind = (next: CatalogKind) => {
     if (next === kind) return;
-    if (condition && !window.confirm('При смене раздела условие другого каталога будет сброшено. Продолжить?')) return;
-    onChange({ kind: next, condition: null, attributeIds: [] });
+    const targetKind = kind;
+    const targetCondition = condition;
+    const apply = () => {
+      if (disabledRef.current || kindRef.current !== targetKind || conditionRef.current !== targetCondition) return;
+      onChange({ kind: next, condition: null, attributeIds: [] });
+    };
+    if (!condition) { apply(); return; }
+    confirmation.confirm({
+      title: 'Сменить раздел каталога?',
+      message: 'При смене раздела условие другого каталога будет сброшено. Продолжить?',
+      confirmLabel: 'Сменить раздел',
+      confirmVariant: 'primary',
+      onConfirm: apply,
+    });
   };
 
   return <div>
+    {confirmation.dialog}
     <Field label="Раздел каталога" htmlFor={kindFieldId}>
       <Select variant="single-line" id={kindFieldId} disabled={disabled} value={kind} onChange={event => changeKind(event.target.value as CatalogKind)}>
         <option value="Item">Инвентарь</option>

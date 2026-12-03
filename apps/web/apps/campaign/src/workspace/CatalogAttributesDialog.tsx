@@ -102,6 +102,20 @@ const CatalogAttributesDialog: React.FC<Props> = ({
   const [status, setStatus] = useState('');
   const [optionsRowKey, setOptionsRowKey] = useState<string>();
   const [optionsDraft, setOptionsDraft] = useState<AttributeRow['options']>([]);
+  const identityRef = useRef(`${sessionKey}:${campaignId}:${kind}`);
+  const baselineRef = useRef(baseline);
+  const rowsRef = useRef(rows);
+  const recoverySchemaRef = useRef(recoverySchema);
+  const optionsRowKeyRef = useRef(optionsRowKey);
+  const optionsDraftRef = useRef(optionsDraft);
+  const blockedRef = useRef(blocked);
+  baselineRef.current = baseline;
+  rowsRef.current = rows;
+  recoverySchemaRef.current = recoverySchema;
+  optionsRowKeyRef.current = optionsRowKey;
+  optionsDraftRef.current = optionsDraft;
+  blockedRef.current = blocked;
+  identityRef.current = `${sessionKey}:${campaignId}:${kind}`;
 
   canWriteRef.current = canManage && !permissionsPending && !revoked;
   const baselineInputs = useMemo(() => baseline ? toInputs(toRows(baseline.data.definitions)) : [], [baseline]);
@@ -163,15 +177,49 @@ const CatalogAttributesDialog: React.FC<Props> = ({
 
   const changeType = (row: AttributeRow, typeKey: CatalogAttributeType) => {
     if (typeKey === row.typeKey || !canWriteRef.current || busyRef.current) return;
-    if (!window.confirm('Смена типа не преобразует значения, уже сохранённые у предметов и навыков каталога. Продолжить?')) return;
-    setRows(current => current.map(item => item.clientKey === row.clientKey ? {
-      ...item,
-      typeKey,
-      options: typeKey === 'singleChoice' || typeKey === 'multiChoice' ? item.options : [],
-    } : item));
+    const identity = `${sessionKey}:${campaignId}:${kind}`;
+    confirmation.confirm({
+      title: 'Изменить тип характеристики?',
+      message: 'Смена типа не преобразует значения, уже сохранённые у предметов и навыков каталога. Продолжить?',
+      confirmLabel: 'Изменить тип',
+      confirmVariant: 'primary',
+      onConfirm: () => {
+        const current = rowsRef.current.find(item => item.clientKey === row.clientKey);
+        if (identityRef.current !== identity || !current || current.typeKey !== row.typeKey || !canWriteRef.current || busyRef.current || blockedRef.current) return;
+        setRows(currentRows => currentRows.map(item => item.clientKey === row.clientKey ? {
+          ...item,
+          typeKey,
+          options: typeKey === 'singleChoice' || typeKey === 'multiChoice' ? item.options : [],
+        } : item));
+      },
+    });
+  };
+  const removeOption = (attribute: AttributeRow, optionKey: string) => {
+    const option = optionsDraftRef.current.find(item => item.optionKey === optionKey);
+    if (!option || busyRef.current || !canWriteRef.current) return;
+    const remove = () => setOptionsDraft(current => current.filter(item => item.optionKey !== optionKey));
+    if (!attribute.id) { remove(); return; }
+    confirmation.confirm({
+      title: 'Удалить вариант?',
+      message: 'Удаление варианта может сделать сохранённые значения несовместимыми. Удалить вариант?',
+      confirmLabel: 'Удалить вариант',
+      onConfirm: () => {
+        const currentAttribute = rowsRef.current.find(item => item.clientKey === attribute.clientKey);
+        if (
+          busyRef.current
+          || !canWriteRef.current
+          || blockedRef.current
+          || optionsRowKeyRef.current !== attribute.clientKey
+          || currentAttribute?.id !== attribute.id
+          || !optionsDraftRef.current.some(item => item.optionKey === optionKey)
+        ) return;
+        remove();
+      },
+    });
   };
 
   const acceptServerSchema = (result: CatalogAttributeSchemaEnvelope) => {
+    if (!mountedRef.current || busyRef.current || recoveryBusyRef.current || !canWriteRef.current || !blockedRef.current) return;
     setBaseline(result);
     setRows(toRows(result.data.definitions));
     setRecoverySchema(undefined);
@@ -182,12 +230,16 @@ const CatalogAttributesDialog: React.FC<Props> = ({
     onSavedRef.current(result);
   };
 
-  const save = async () => {
-    if (!baseline || invalid || !dirty || busyRef.current || blocked || !canWriteRef.current) return;
-    const submitted = toInputs(rows);
-    const submittedIds = new Set(submitted.flatMap(item => item.id ? [item.id] : []));
-    const removedExisting = baseline.data.definitions.some(definition => !submittedIds.has(definition.id));
-    if (removedExisting && !window.confirm(`Удалённые характеристики исчезнут из ${kind === 'Item' ? 'предметов' : 'навыков'} этого каталога и записей персонажей. Условия групп, которые их используют, будут отключены. Сохранить изменения?`)) return;
+  const performSave = async (saveBaseline: CatalogAttributeSchemaEnvelope, submitted: CatalogAttributeInput[], submittedRows: AttributeRow[]) => {
+    if (
+      !mountedRef.current
+      || busyRef.current
+      || blockedRef.current
+      || !canWriteRef.current
+      || baselineRef.current?.campaignId !== saveBaseline.campaignId
+      || String(baselineRef.current?.contentRevision) !== String(saveBaseline.contentRevision)
+      || stringifyJson(toInputs(rowsRef.current)) !== stringifyJson(submitted)
+    ) return;
     const hadNewRows = submitted.some(item => !item.id);
     busyRef.current = true;
     setBusy(true);
@@ -195,12 +247,12 @@ const CatalogAttributesDialog: React.FC<Props> = ({
     setStatus('');
     try {
       const result = await api.putCatalogAttributes(campaignId, kind, {
-        expectedRevision: baseline.contentRevision,
+        expectedRevision: saveBaseline.contentRevision,
         definitions: submitted,
       });
       if (!mountedRef.current) return;
       const acceptedRows = result.data.definitions.map((definition, index) => {
-        const submittedRow = rows.filter(row => !row.removed)[index];
+        const submittedRow = submittedRows.filter(row => !row.removed)[index];
         return {
           clientKey: submittedRow?.clientKey ?? `schema-${definition.id}`,
           id: definition.id,
@@ -227,6 +279,34 @@ const CatalogAttributesDialog: React.FC<Props> = ({
     }
   };
 
+  const save = () => {
+    const saveBaseline = baseline;
+    if (!saveBaseline || invalid || !dirty || busyRef.current || blocked || !canWriteRef.current) return;
+    const submittedRows = rows;
+    const submitted = toInputs(submittedRows);
+    const submittedIds = new Set(submitted.flatMap(item => item.id ? [item.id] : []));
+    const removedExisting = saveBaseline.data.definitions.some(definition => !submittedIds.has(definition.id));
+    if (!removedExisting) { void performSave(saveBaseline, submitted, submittedRows); return; }
+    const serialized = stringifyJson(submitted);
+    confirmation.confirm({
+      title: 'Сохранить удаление характеристик?',
+      message: `Удалённые характеристики исчезнут из ${kind === 'Item' ? 'предметов' : 'навыков'} этого каталога и записей персонажей. Условия групп, которые их используют, будут отключены. Сохранить изменения?`,
+      confirmLabel: 'Сохранить изменения',
+      onConfirm: () => {
+        const currentBaseline = baselineRef.current;
+        if (
+          busyRef.current
+          || blockedRef.current
+          || !canWriteRef.current
+          || currentBaseline?.campaignId !== saveBaseline.campaignId
+          || String(currentBaseline?.contentRevision) !== String(saveBaseline.contentRevision)
+          || stringifyJson(toInputs(rowsRef.current)) !== serialized
+        ) return;
+        void performSave(saveBaseline, submitted, submittedRows);
+      },
+    });
+  };
+
   const reread = async () => {
     if (busyRef.current || recoveryBusyRef.current) return;
     recoveryBusyRef.current = true;
@@ -251,8 +331,27 @@ const CatalogAttributesDialog: React.FC<Props> = ({
   const resolveRecovery = (action: 'accept' | 'keep') => {
     if (!recoverySchema || !blocked) return;
     if (action === 'accept') {
-      if (!window.confirm('Заменить черновик схемы актуальной серверной версией?')) return;
-      acceptServerSchema(recoverySchema);
+      const target = recoverySchema;
+      confirmation.confirm({
+        title: 'Принять серверную схему?',
+        message: 'Заменить черновик схемы актуальной серверной версией?',
+        confirmLabel: 'Принять серверную схему',
+        confirmVariant: 'primary',
+        onConfirm: () => {
+          const current = recoverySchemaRef.current;
+          if (
+            !mountedRef.current
+            || !current
+            || current.campaignId !== target.campaignId
+            || String(current.contentRevision) !== String(target.contentRevision)
+            || !blockedRef.current
+            || busyRef.current
+            || recoveryBusyRef.current
+            || !canWriteRef.current
+          ) return;
+          acceptServerSchema(target);
+        },
+      });
       return;
     }
     if (acceptOnly) return;
@@ -339,16 +438,12 @@ const CatalogAttributesDialog: React.FC<Props> = ({
       {!blocked && <Button type="button" disabled={writesDisabled || invalid || !dirty} onClick={() => void save()}>{busy ? 'Сохранение…' : 'Сохранить схему'}</Button>}
       <Button type="button" variant="secondary" disabled={busy || recovering} onClick={close}>Отмена</Button>
     </> : null}
-    {optionsRow && <ModalPortal isOpen onClose={() => setOptionsRowKey(undefined)} title={`Варианты: ${optionsRow.title || 'новый атрибут'}`} size="compact">
+    {optionsRow && <ModalPortal isOpen onClose={() => setOptionsRowKey(undefined)} title={`Варианты: ${optionsRow.title || 'новый атрибут'}`} size="compact" dismissDisabled={confirmation.pending}>
       <DataTable aria-label={`Варианты атрибута ${optionsRow.title || 'новый'}`}>
         <thead><tr><DataTableCell as="th" scope="col" sizing="editor">Название</DataTableCell><DataTableCell as="th" scope="col" sizing="control">Действия</DataTableCell></tr></thead>
         <tbody>{optionsDraft.map((option, index) => <tr key={option.optionKey}>
           <DataTableCell sizing="editor"><Input variant="embedded" aria-label={`Название варианта ${index + 1}`} value={option.title} disabled={writesDisabled} onChange={event => setOptionsDraft(current => current.map((item, itemIndex) => itemIndex === index ? { ...item, title: event.target.value } : item))} /></DataTableCell>
-          <DataTableCell sizing="control"><IconButton size="small" icon="delete" variant="danger" title="Удалить вариант" ariaLabel="Удалить вариант" disabled={writesDisabled} onClick={() => {
-            const option = optionsDraft[index];
-            if (optionsRow.id && option && !window.confirm('Удаление варианта может сделать сохранённые значения несовместимыми. Удалить вариант?')) return;
-            setOptionsDraft(current => current.filter((_, itemIndex) => itemIndex !== index));
-          }} /></DataTableCell>
+          <DataTableCell sizing="control"><IconButton size="small" icon="delete" variant="danger" title="Удалить вариант" ariaLabel="Удалить вариант" disabled={writesDisabled} onClick={() => removeOption(optionsRow, option.optionKey)} /></DataTableCell>
         </tr>)}</tbody>
       </DataTable>
       <ActionRow><Button type="button" size="small" disabled={writesDisabled} onClick={() => setOptionsDraft(current => [...current, { optionKey: crypto.randomUUID(), title: '' }])}>Добавить вариант</Button></ActionRow>

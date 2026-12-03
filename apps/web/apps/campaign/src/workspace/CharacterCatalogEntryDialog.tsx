@@ -103,6 +103,8 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
   const [status, setStatus] = useState('');
   const [blockedDomains, setBlockedDomains] = useState<Set<Domain>>(() => new Set());
   const [recoverySnapshots, setRecoverySnapshots] = useState<Partial<Record<Domain, EntrySnapshot>>>({});
+  const recoverySnapshotsRef = useRef(recoverySnapshots);
+  recoverySnapshotsRef.current = recoverySnapshots;
   const [deleteBlocked, setDeleteBlocked] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<{ scope: string; entryId: string; campaignId: number; characterId: string; kind: CatalogKind; revision: CharacterCatalogEntryEnvelope['record']['metadataRevision']; warning: string }>();
   const quantityBaselineRef = useRef<QuantityBaseline | undefined>(undefined);
@@ -131,6 +133,12 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
   ));
   const attributesDirty = Boolean(supportsLocalAttributes && attributesBaseline
     && stringifyJson(attributesDraft) !== stringifyJson(attributesBaseline.values));
+  const blockedDomainsRef = useRef(blockedDomains);
+  const quantityDirtyRef = useRef(quantityDirty);
+  const attributesDirtyRef = useRef(attributesDirty);
+  blockedDomainsRef.current = blockedDomains;
+  quantityDirtyRef.current = quantityDirty;
+  attributesDirtyRef.current = attributesDirty;
   const dirty = quantityDirty || attributesDirty;
   const invalid = Boolean(quantityDirty && quantityValidation.issue) || attributesInvalid;
   const writeBlocked = blockedDomains.size > 0 || deleteBlocked;
@@ -384,11 +392,15 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
     }
   };
 
-  const resolveRecovery = (domain: Domain, action: 'accept' | 'keep') => {
-    const snapshot = recoverySnapshots[domain];
-    if (!snapshot || !blockedDomains.has(domain)) return;
-    if (action === 'accept' && !window.confirm(`Заменить черновик ${domain === 'quantity' ? 'количества' : 'характеристик'} актуальными значениями?`)) return;
-
+  const applyRecovery = (domain: Domain, action: 'accept' | 'keep', snapshot: EntrySnapshot) => {
+    if (
+      !mountedRef.current
+      || busyRef.current
+      || recoveryBusyRef.current
+      || !canWriteRef.current
+      || !blockedDomainsRef.current.has(domain)
+      || snapshot.entry.record.id !== entryId
+    ) return;
     entryRef.current = snapshot.entry;
     setEntry(snapshot.entry);
     setDefinitions(snapshot.definitions);
@@ -397,7 +409,7 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
       quantityBaselineRef.current = nextBaseline;
       setQuantityBaseline(nextBaseline);
       if (action === 'accept') setQuantityRaw(characterQuantityToRaw(snapshot.entry.record.quantity));
-      if (!attributesDirty && !attributesInvalid) {
+      if (!attributesDirtyRef.current && !attributesInvalid) {
         setAttributesBaseline({ values: snapshot.entry.explicitAttributes, revision: snapshot.entry.localContentRevision });
         setAttributesDraft(snapshot.entry.explicitAttributes);
         setAttributesEditorGeneration(value => value + 1);
@@ -409,7 +421,7 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
         setAttributesInvalid(false);
         setAttributesEditorGeneration(value => value + 1);
       }
-      if (!quantityDirty) {
+      if (!quantityDirtyRef.current) {
         const nextBaseline = { value: snapshot.entry.record.quantity, revision: snapshot.entry.record.metadataRevision };
         quantityBaselineRef.current = nextBaseline;
         setQuantityBaseline(nextBaseline);
@@ -433,6 +445,32 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
       ? `Использованы актуальные значения: ${domain === 'quantity' ? 'количества' : 'характеристик'}.`
       : 'Черновик оставлен. Для сохранения нажмите «Сохранить изменения».');
     catalog.upsert(snapshot.entry);
+  };
+  const resolveRecovery = (domain: Domain, action: 'accept' | 'keep') => {
+    const snapshot = recoverySnapshots[domain];
+    if (!snapshot || !blockedDomains.has(domain)) return;
+    if (action === 'keep') { applyRecovery(domain, action, snapshot); return; }
+    confirmation.confirm({
+      title: 'Принять актуальные значения?',
+      message: `Заменить черновик ${domain === 'quantity' ? 'количества' : 'характеристик'} актуальными значениями?`,
+      confirmLabel: 'Принять значения',
+      onConfirm: () => {
+        const current = recoverySnapshotsRef.current[domain];
+        const targetRevision = domain === 'quantity' ? snapshot.entry.record.metadataRevision : snapshot.entry.localContentRevision;
+        const currentRevision = domain === 'quantity' ? current?.entry.record.metadataRevision : current?.entry.localContentRevision;
+        if (
+          !current
+          || current.entry.record.id !== snapshot.entry.record.id
+          || String(currentRevision) !== String(targetRevision)
+          || !mountedRef.current
+          || !canWriteRef.current
+          || busyRef.current
+          || recoveryBusyRef.current
+          || !blockedDomainsRef.current.has(domain)
+        ) return;
+        applyRecovery(domain, action, snapshot);
+      },
+    });
   };
 
   const recoverDelete = async () => {

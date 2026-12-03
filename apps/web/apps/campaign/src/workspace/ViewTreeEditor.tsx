@@ -6,6 +6,7 @@ import { Button, FieldSet, Input, Select, Textarea } from '@tdn/shared';
 import commonStyles from '@tdn/shared/styles/common.module.css';
 import styles from './Workspace.module.css';
 import { useDirtyDraft } from './Workspace';
+import { useConfirmation } from './useConfirmation';
 
 type Props = { roots: ViewNode[]; onChange: (roots: ViewNode[]) => void; disabled?: boolean; onValidityChange?: (valid: boolean) => void; resetKey?: number };
 type Row = { id: string; node: ViewNode; children: Row[]; paramsText: string; paramsError?: string };
@@ -23,8 +24,14 @@ const makeNode = (kind: 'layout' | 'widget'): Row => {
 };
 
 export const ViewTreeEditor: React.FC<Props> = ({ roots, onChange, disabled = false, onValidityChange, resetKey = 0 }) => {
+  const confirmation = useConfirmation();
   const owner = useId();
   const [rows, setRows] = useState(() => makeRows(roots));
+  const rowsRef = useRef(rows);
+  const disabledRef = useRef(disabled);
+  rowsRef.current = rows;
+  disabledRef.current = disabled;
+  useEffect(() => { confirmation.cancel(); }, [resetKey]);
   const initial = useRef({ resetKey, roots });
   const baseline = useRef(makeRows(roots));
   const callback = useRef(onValidityChange);
@@ -42,6 +49,30 @@ export const ViewTreeEditor: React.FC<Props> = ({ roots, onChange, disabled = fa
   useEffect(() => { callback.current?.(valid); }, [valid, validityRevision]);
   useDirtyDraft(`view-tree-${owner}`, stringifyJson(semantic(rows)) !== stringifyJson(semantic(baseline.current)));
   const publish = (next: Row[]) => { setRows(next); setValidityRevision(value => value + 1); onChange(flatten(next)); };
+  const findRow = (currentRows: Row[], id: string): Row | undefined => {
+    for (const row of currentRows) {
+      if (row.id === id) return row;
+      const nested = findRow(row.children, id);
+      if (nested) return nested;
+    }
+    return undefined;
+  };
+  const replaceRow = (currentRows: Row[], id: string, update: (row: Row) => Row): Row[] => currentRows.map(row => row.id === id
+    ? update(row)
+    : { ...row, children: replaceRow(row.children, id, update) });
+  const removeRow = (currentRows: Row[], id: string): Row[] => currentRows
+    .filter(row => row.id !== id)
+    .map(row => ({ ...row, children: removeRow(row.children, id) }));
+  const replaceNodeById = (id: string, node: ViewNode) => {
+    const currentRows = rowsRef.current;
+    if (!findRow(currentRows, id) || disabledRef.current) return;
+    publish(replaceRow(currentRows, id, row => ({ ...row, node })));
+  };
+  const removeNodeById = (id: string) => {
+    const currentRows = rowsRef.current;
+    if (!findRow(currentRows, id) || disabledRef.current) return;
+    publish(removeRow(currentRows, id));
+  };
   const mutate = (path: number[], action: (list: Row[], index: number) => Row[]) => {
     const change = (list: Row[], depth: number): Row[] => depth === path.length - 1 ? action(list, path[depth]) : list.map((row, index) => index === path[depth] ? { ...row, children: change(row.children, depth + 1) } : row);
     publish(change(rows, 0));
@@ -64,9 +95,23 @@ export const ViewTreeEditor: React.FC<Props> = ({ roots, onChange, disabled = fa
         <FieldSet disabled={disabled} className={styles.nodeFields} aria-label={`Поля узла ${nodeLabel}`}>
          <label className={commonStyles.formGroup}>Тип<Select variant="single-line" value={node.kind} onChange={event => {
           const kind = event.target.value as 'layout' | 'widget'; if (kind === node.kind) return;
-          if (node.kind === 'widget' && !window.confirm('Преобразовать в Layout и удалить источники и формат?')) return;
-          const converted: ViewNode = kind === 'layout' ? { kind, nodeKey: node.nodeKey, title: node.title, params: node.params, children: node.children } : { kind, nodeKey: node.nodeKey, title: node.title, params: node.params, children: node.children, sources: [], format: '' };
-          replaceNode(converted);
+           const converted: ViewNode = kind === 'layout' ? { kind, nodeKey: node.nodeKey, title: node.title, params: node.params, children: node.children } : { kind, nodeKey: node.nodeKey, title: node.title, params: node.params, children: node.children, sources: [], format: '' };
+           if (node.kind === 'widget') {
+             const targetId = row.id;
+             confirmation.confirm({
+               title: 'Преобразовать Widget в Layout?',
+               message: 'Преобразовать в Layout и удалить источники и формат?',
+               confirmLabel: 'Преобразовать',
+               onConfirm: () => {
+                 const current = findRow(rowsRef.current, targetId);
+                 if (disabledRef.current || !current || current.node.kind !== 'widget') return;
+                 const next: ViewNode = { kind: 'layout', nodeKey: current.node.nodeKey, title: current.node.title, params: current.node.params, children: current.node.children };
+                 replaceNodeById(targetId, next);
+               },
+             });
+             return;
+           }
+           replaceNode(converted);
          }}><option value="layout">Layout</option><option value="widget">Widget</option></Select></label>
          <label className={commonStyles.formGroup}>nodeKey<Input variant="single-line" value={node.nodeKey} onChange={event => update({ nodeKey: event.target.value })} /></label>
          <label className={commonStyles.formGroup}>Заголовок<Input variant="single-line" value={node.title} onChange={event => update({ title: event.target.value })} /></label>
@@ -85,12 +130,20 @@ export const ViewTreeEditor: React.FC<Props> = ({ roots, onChange, disabled = fa
            </div>)}<Button type="button" onClick={addSource}>Добавить источник</Button>
         </>}
        </FieldSet>
-        <div className={styles.actions}><Button type="button" aria-label={`${nodeGroupLabel}: вверх`} disabled={disabled || index === 0} onClick={() => mutate(at, (items, i) => { const next = items.slice(); [next[i - 1], next[i]] = [next[i], next[i - 1]]; return next; })}>↑</Button><Button type="button" aria-label={`${nodeGroupLabel}: вниз`} disabled={disabled || index === list.length - 1} onClick={() => mutate(at, (items, i) => { const next = items.slice(); [next[i + 1], next[i]] = [next[i], next[i + 1]]; return next; })}>↓</Button><Button type="button" disabled={disabled} onClick={() => { if (window.confirm('Удалить узел и всё его содержимое?')) mutate(at, (items, i) => items.filter((_, n) => n !== i)); }}>Удалить</Button></div>
+         <div className={styles.actions}><Button type="button" aria-label={`${nodeGroupLabel}: вверх`} disabled={disabled || index === 0} onClick={() => mutate(at, (items, i) => { const next = items.slice(); [next[i - 1], next[i]] = [next[i], next[i - 1]]; return next; })}>↑</Button><Button type="button" aria-label={`${nodeGroupLabel}: вниз`} disabled={disabled || index === list.length - 1} onClick={() => mutate(at, (items, i) => { const next = items.slice(); [next[i + 1], next[i]] = [next[i], next[i + 1]]; return next; })}>↓</Button><Button type="button" disabled={disabled} onClick={() => {
+           const targetId = row.id;
+           confirmation.confirm({
+             title: 'Удалить узел?',
+             message: 'Удалить узел и всё его содержимое?',
+             confirmLabel: 'Удалить узел',
+             onConfirm: () => removeNodeById(targetId),
+           });
+         }}>Удалить</Button></div>
       <h4>Дочерние узлы</h4>{renderRows(row.children, at)}
        <Button type="button" disabled={disabled} onClick={() => mutate(at, (items, i) => items.map((item, n) => n === i ? { ...item, children: [...item.children, makeNode('layout')] } : item))}>Добавить Layout</Button>
        <Button type="button" disabled={disabled} onClick={() => mutate(at, (items, i) => items.map((item, n) => n === i ? { ...item, children: [...item.children, makeNode('widget')] } : item))}>Добавить Widget</Button>
     </section>;
   });
-  return <div><h3>Дерево представления</h3>{duplicate && <p role="alert">nodeKey должен быть уникален во всём дереве.</p>}<div aria-live="polite" data-valid={valid} />{renderRows(rows)}<Button type="button" disabled={disabled} onClick={() => publish([...rows, makeNode('layout')])}>Добавить корневой Layout</Button><Button type="button" disabled={disabled} onClick={() => publish([...rows, makeNode('widget')])}>Добавить корневой Widget</Button></div>;
+  return <div>{confirmation.dialog}<h3>Дерево представления</h3>{duplicate && <p role="alert">nodeKey должен быть уникален во всём дереве.</p>}<div aria-live="polite" data-valid={valid} />{renderRows(rows)}<Button type="button" disabled={disabled} onClick={() => publish([...rows, makeNode('layout')])}>Добавить корневой Layout</Button><Button type="button" disabled={disabled} onClick={() => publish([...rows, makeNode('widget')])}>Добавить корневой Widget</Button></div>;
 };
 export default ViewTreeEditor;

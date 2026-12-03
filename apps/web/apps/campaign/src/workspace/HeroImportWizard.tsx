@@ -103,6 +103,10 @@ const HeroImportWizard: React.FC<WizardProps> = ({ sources, characters = sources
   const targetResources = useResource(`${sessionKey}:${campaignId}:hero-import-targets:${selectedExistingIds.join('|')}`, () => Promise.all(selectedExistingIds.map(async id => [id, await readHeroTarget(api, campaignId, id)] as const)), canWrite && selectedExistingIds.length > 0);
   const locked = Boolean(run?.attempted);
   const complete = completeRun(run, plan);
+  const runRef = useRef(run);
+  const completeRef = useRef(complete);
+  runRef.current = run;
+  completeRef.current = complete;
   const dirty = busy || (selected.length > 0 && !complete);
   const clearDirty = useDirtyDraft(`hero-import-${sessionKey}-${campaignId}`, dirty);
   const resourceBusy = canWrite && (definitions.loading || (selectedExistingIds.length > 0 && targetResources.loading));
@@ -231,15 +235,25 @@ const HeroImportWizard: React.FC<WizardProps> = ({ sources, characters = sources
   const stop = () => { stopRef.current = true; setStopRequested(true); };
   const finishClose = () => {
     if (busyRef.current) return;
-    if (run?.needsCheck || (run?.attempted && !complete)) {
-      if (!window.confirm('Часть данных уже могла измениться. Отмена не откатит сохранённые изменения и не выяснит неизвестный результат. Закрыть мастер?')) return;
-    }
     clearDirty();
     onClose();
   };
   const requestClose = () => {
     if (busyRef.current) return;
-    if (run?.needsCheck || (run?.attempted && !complete)) { finishClose(); return; }
+    if (run?.needsCheck || (run?.attempted && !complete)) {
+      const targetRun = run;
+      confirmation.confirm({
+        title: 'Закрыть мастер импорта?',
+        message: 'Часть данных уже могла измениться. Отмена не откатит сохранённые изменения и не выяснит неизвестный результат. Закрыть мастер?',
+        confirmLabel: 'Закрыть мастер',
+        onConfirm: () => {
+          const currentRun = runRef.current;
+          if (busyRef.current || !targetRun || currentRun !== targetRun || !(currentRun.needsCheck || currentRun.attempted && !completeRef.current)) return;
+          finishClose();
+        },
+      });
+      return;
+    }
     if (!dirty) { finishClose(); return; }
     confirmation.confirm({ title: 'Отказаться от выбора данных?', message: 'Выбранные данные не импортированы. Отказаться от текущего выбора?', confirmLabel: 'Отказаться', onConfirm: finishClose });
   };

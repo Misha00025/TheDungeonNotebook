@@ -23,6 +23,7 @@ const LegacyCatalogImportWizard: React.FC<Props> = ({ items, skills, skillAttrib
   const { api, sessionKey } = useWorkspace();
   const { mode, permissions, permissionsLoading, reloadPermissions } = useCampaignWorkspace();
   const canWrite = mode === 'gm' && permissions.canWrite && !permissionsLoading;
+  const canWriteRef = useRef(canWrite);
   const sources: Record<Kind, LegacyObject[]> = { Item: items, Skill: skills };
   const [selected, setSelected] = useState<Record<Kind, Set<number>>>({ Item: new Set(), Skill: new Set() });
   const [choices, setChoices] = useState<Record<Kind, Record<string, { included: boolean; typeKey: CatalogAttributeType }>>>(() => ({ Item: {}, Skill: {} }));
@@ -34,6 +35,7 @@ const LegacyCatalogImportWizard: React.FC<Props> = ({ items, skills, skillAttrib
   const [outcomes, setOutcomes] = useState<Outcome[]>([]);
   const [busy, setBusy] = useState(false);
   const [blocked, setBlocked] = useState(false);
+  const blockedRef = useRef(blocked);
   const active = useRef(true);
   const busyRef = useRef(false);
   const picked = (kind: Kind) => [...selected[kind]].sort((a, b) => a - b).map(index => sources[kind][index]).filter((source): source is LegacyObject => Boolean(source));
@@ -41,6 +43,8 @@ const LegacyCatalogImportWizard: React.FC<Props> = ({ items, skills, skillAttrib
   const optionMap = useMemo(() => ({ Item: discoverCatalogChoiceOptions(items, choices.Item), Skill: discoverCatalogChoiceOptions(skills, choices.Skill) }), [items, skills, choices]);
   const dirty = Object.values(selected).some(value => value.size > 0) && outcomes.length === 0;
   const clearDirty = useDirtyDraft(`legacy-catalog-import-${sessionKey}-${campaignId}`, dirty);
+  canWriteRef.current = canWrite;
+  blockedRef.current = blocked;
 
   const read = async () => {
     if (!canWrite || busyRef.current) return;
@@ -81,9 +85,8 @@ const LegacyCatalogImportWizard: React.FC<Props> = ({ items, skills, skillAttrib
     return { ...current, [kind]: { ...current[kind], [key]: { ...choice, ...patch } } };
   });
 
-  const importSelected = async () => {
+  const performImportSelected = async () => {
     if (!canWrite || busyRef.current || blocked || selectedCount === 0) return;
-    if (!window.confirm('Импортировать выбранные определения предметов и навыков? Назначения персонажам и изображения не импортируются.')) return;
     busyRef.current = true;
     setBusy(true);
     setFailure(undefined);
@@ -153,6 +156,19 @@ const LegacyCatalogImportWizard: React.FC<Props> = ({ items, skills, skillAttrib
       }
       busyRef.current = false;
     }
+  };
+  const importSelected = () => {
+    if (!canWrite || busyRef.current || blocked || selectedCount === 0) return;
+    confirmation.confirm({
+      title: 'Импортировать выбранные определения?',
+      message: 'Импортировать выбранные определения предметов и навыков? Назначения персонажам и изображения не импортируются.',
+      confirmLabel: 'Импортировать',
+      confirmVariant: 'primary',
+      onConfirm: () => {
+        if (!canWriteRef.current || busyRef.current || blockedRef.current || selectedCount === 0) return;
+        void performImportSelected().catch(error => { if (active.current) setFailure(error); });
+      },
+    });
   };
 
   const finishClose = () => {

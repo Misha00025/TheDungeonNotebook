@@ -53,7 +53,16 @@ const CreateView: React.FC<{ campaignId: number; canWrite: boolean; onCancel: ()
   const cancel = () => {
     if (mutation.busy) return;
     if (blocked) {
-      if (window.confirm('Результат создания неизвестен. Отказаться от проверки и оставить созданное отображение в списке?')) { clearDirty(); onCancel(); }
+      confirmation.confirm({
+        title: 'Отказаться от проверки создания?',
+        message: 'Результат создания неизвестен. Отказаться от проверки и оставить созданное отображение в списке?',
+        confirmLabel: 'Отказаться от проверки',
+        onConfirm: () => {
+          if (mutation.busy || !blocked) return;
+          clearDirty();
+          onCancel();
+        },
+      });
       return;
     }
     if (!name && surface === 'page') { finishCancel(); return; }
@@ -124,11 +133,11 @@ const Views: React.FC = () => {
   const [editorFocusSurface, setEditorFocusSurface] = useState<Exclude<PresentationSurface, 'page'>>();
   const [creating, setCreating] = useState(false);
   const [showPages, setShowPages] = useState(false);
-  const [pageState, setPageState] = useState({ dirty: false, busy: false });
+  const [pageState, setPageState] = useState({ dirty: false, busy: false, confirmationPending: false });
   const dirty = useDirtyState();
   const pagesStateRef = useRef(pageState);
   pagesStateRef.current = pageState;
-  const onPagesStateChange = useCallback((state: { dirty: boolean; busy: boolean }) => setPageState(current => current.dirty === state.dirty && current.busy === state.busy ? current : state), []);
+  const onPagesStateChange = useCallback((state: { dirty: boolean; busy: boolean; confirmationPending: boolean }) => setPageState(current => current.dirty === state.dirty && current.busy === state.busy && current.confirmationPending === state.confirmationPending ? current : state), []);
   const applySelection = (id: string, focusSurface?: Exclude<PresentationSurface, 'page'>, discardCurrent = false) => {
     if (dirty && !discardCurrent) return;
     if (id === selectedId) { setEditorFocusSurface(focusSurface); return; }
@@ -141,7 +150,7 @@ const Views: React.FC = () => {
   };
   const finishOpenPages = () => {
     if (!canWrite || permissionsLoading || initialLoading) return;
-    setPageState({ dirty: false, busy: false });
+    setPageState({ dirty: false, busy: false, confirmationPending: false });
     setSelectedId('');
     setCreating(false);
     setEditorInitialSurface(undefined);
@@ -186,7 +195,7 @@ const Views: React.FC = () => {
     {viewsResource.data && views.length === 0 && <StatePanel kind="empty">Сохранённых отображений пока нет.</StatePanel>}
     {creating && <CreateView key={`${sessionKey}:${campaignId}:create`} campaignId={campaignId} canWrite={canWrite} onCancel={() => setCreating(false)} onCreated={(created, surface) => { onMetadataChange(created); setSelectedId(created.id); setEditorInitialSurface(surface); setEditorFocusSurface(undefined); setCreating(false); }} />}
     {selectedId && !creating && <ViewEditor key={`${sessionKey}:${campaignId}:${selectedId}`} sessionKey={sessionKey} campaignId={campaignId} viewId={selectedId} initialSurface={editorInitialSurface} focusSurface={editorFocusSurface} canWrite={canWrite} permissionsLoading={Boolean(permissionsLoading)} onMetadataChange={onMetadataChange} onDeleted={onViewDeleted} onRefreshList={refreshListAfterUncertainDelete} />}
-    <ModalPortal isOpen={showPages} title="Назначение" size="wide" onClose={() => closePages()} dismissDisabled={pageState.busy || confirmation.pending}>
+    <ModalPortal isOpen={showPages} title="Назначение" size="wide" onClose={() => closePages()} dismissDisabled={pageState.busy || pageState.confirmationPending || confirmation.pending}>
       <CampaignPagesEditor key={`${sessionKey}:${campaignId}:pages`} campaignId={campaignId} sessionKey={sessionKey} canWrite={canWrite} permissionsLoading={Boolean(permissionsLoading)} views={views} onStateChange={onPagesStateChange} onEditView={(viewId, surface) => { const view = views.find(item => item.key === viewId); if (view) closePages(() => applySelection(view.id, surface, true)); }} embedded />
     </ModalPortal>
     {confirmation.dialog}

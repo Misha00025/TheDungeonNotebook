@@ -103,15 +103,23 @@ const CampaignCreateForm: React.FC<{ onClose: () => void; requestId: string; onN
   };
 
   const abandon = () => {
-    if (!window.confirm('Отказаться от проверки этой операции? Результат создания может оставаться неизвестным.')) return;
-    clearDirty();
-    setName('');
-    setAdministratorUserId('');
-    setUncertain(false);
-    setCreateError(undefined);
-    setCheckError(undefined);
-    onClose();
-    onNewRequest();
+    if (creation.busy || !uncertain) return;
+    confirmation.confirm({
+      title: 'Отказаться от проверки создания?',
+      message: 'Отказаться от проверки этой операции? Результат создания может оставаться неизвестным.',
+      confirmLabel: 'Отказаться от проверки',
+      onConfirm: () => {
+        if (creation.busy || !uncertain) return;
+        clearDirty();
+        setName('');
+        setAdministratorUserId('');
+        setUncertain(false);
+        setCreateError(undefined);
+        setCheckError(undefined);
+        onClose();
+        onNewRequest();
+      },
+    });
   };
 
   return <form className={`${commonStyles.form} ${styles.page}`} onSubmit={submit}>

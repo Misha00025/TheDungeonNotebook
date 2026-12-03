@@ -66,7 +66,17 @@ export const CreateFormula: React.FC<{ campaignId: number; onCreated: (formula: 
   const cancel = () => {
     if (mutation.busy) return;
     if (uncertain) {
-      if (!window.confirm('Результат создания формулы неизвестен. Отказаться от проверки? Формула может существовать.')) return;
+      confirmation.confirm({
+        title: 'Отказаться от проверки создания?',
+        message: 'Результат создания формулы неизвестен. Отказаться от проверки? Формула может существовать.',
+        confirmLabel: 'Отказаться от проверки',
+        onConfirm: () => {
+          if (mutation.busy || !uncertain) return;
+          clearDirty();
+          onCancel();
+        },
+      });
+      return;
     } else if (dirty) {
       confirmation.confirm({ title: 'Отказаться от черновика формулы?', message: 'Отказаться от черновика формулы?', confirmLabel: 'Отказаться', onConfirm: () => {
         if (mutation.busy || uncertain) return;

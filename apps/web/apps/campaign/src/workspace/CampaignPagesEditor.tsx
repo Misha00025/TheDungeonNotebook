@@ -54,7 +54,7 @@ const CampaignPageRow: React.FC<{
   </article>;
 };
 
-const CampaignPagesEditor: React.FC<{ campaignId: number; sessionKey: string; canWrite: boolean; permissionsLoading: boolean; views: ViewMetadata[]; onStateChange?: (state: { dirty: boolean; busy: boolean }) => void; onEditView?: (viewId: string, surface: Exclude<PresentationSurface, 'page'>) => void; embedded?: boolean }> = ({ campaignId, sessionKey, canWrite, views, onStateChange, onEditView, embedded = false }) => {
+const CampaignPagesEditor: React.FC<{ campaignId: number; sessionKey: string; canWrite: boolean; permissionsLoading: boolean; views: ViewMetadata[]; onStateChange?: (state: { dirty: boolean; busy: boolean; confirmationPending: boolean }) => void; onEditView?: (viewId: string, surface: Exclude<PresentationSurface, 'page'>) => void; embedded?: boolean }> = ({ campaignId, sessionKey, canWrite, views, onStateChange, onEditView, embedded = false }) => {
   const confirmation = useConfirmation();
   const { api } = useWorkspace();
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -66,6 +66,7 @@ const CampaignPagesEditor: React.FC<{ campaignId: number; sessionKey: string; ca
   const [assignments, setAssignments] = useState<SurfaceAssignments>({ header: '', card: '' });
   const [baselineAssignments, setBaselineAssignments] = useState<SurfaceAssignments>({ header: '', card: '' });
   const [serverPresentation, setServerPresentation] = useState<PresentationEnvelope>();
+  const serverPresentationRef = useRef(serverPresentation);
   const [blocked, setBlocked] = useState(false);
   const [writeError, setWriteError] = useState<unknown>();
   const [readError, setReadError] = useState<unknown>();
@@ -82,16 +83,27 @@ const CampaignPagesEditor: React.FC<{ campaignId: number; sessionKey: string; ca
   const loadGeneration = useRef(0);
   const activeScope = `${sessionKey}:${campaignId}`;
   const scopeRef = useRef(activeScope);
+  const campaignIdRef = useRef(campaignId);
   scopeRef.current = activeScope;
+  campaignIdRef.current = campaignId;
   const writable = canWrite && !forbidden;
+  const writableRef = useRef(writable);
+  const savingRef = useRef(saving);
+  const checkingRef = useRef(checking);
+  const blockedRef = useRef(blocked);
+  serverPresentationRef.current = serverPresentation;
+  writableRef.current = writable;
+  savingRef.current = saving;
+  checkingRef.current = checking;
+  blockedRef.current = blocked;
   const dirty = Boolean(presentation) && (stringifyJson(pages) !== stringifyJson(baselinePages) || stringifyJson(assignments) !== stringifyJson(baselineAssignments));
   const busy = saving || checking || saveLock.current || verifyLock.current;
   const availableViews = useMemo(() => new Map(views.map(view => [view.key, view])), [views]);
   const valid = pages.every(page => Boolean(page.title.trim()) && Boolean(page.viewKey) && availableViews.has(page.viewKey)) && [assignments.header, assignments.card].every(value => !value || availableViews.has(value));
   useDirtyDraft(`campaign-pages-${sessionKey}:${campaignId}`, dirty);
-  const stateRef = useRef({ dirty: false, busy: true });
-  stateRef.current = { dirty, busy };
-  useLayoutEffect(() => { onStateChange?.(stateRef.current); }, [onStateChange, dirty, busy]);
+  const stateRef = useRef({ dirty: false, busy: true, confirmationPending: false });
+  stateRef.current = { dirty, busy, confirmationPending: confirmation.pending };
+  useLayoutEffect(() => { onStateChange?.(stateRef.current); }, [onStateChange, dirty, busy, confirmation.pending]);
 
   const isCurrent = (requestScope: string, generation: number) => mounted.current && scopeRef.current === requestScope && loadGeneration.current === generation;
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; loadGeneration.current += 1; }; }, []);
@@ -154,14 +166,46 @@ const CampaignPagesEditor: React.FC<{ campaignId: number; sessionKey: string; ca
     finally { verifyLock.current = false; if (isCurrent(requestScope, generation)) setChecking(false); }
   };
   const loadServer = () => {
-    if (!serverPresentation || (dirty && !window.confirm('Заменить несохранённые назначения серверной версией?'))) return;
-    const nextPages = readPages(serverPresentation);
-    const nextAssignments = readSurfaceAssignments(serverPresentation);
-    setPresentation(serverPresentation); setPages(nextPages); setBaselinePages(nextPages); setAssignments(nextAssignments); setBaselineAssignments(nextAssignments); setReservedKeys(current => new Set([...current, ...pageKeys(serverPresentation)])); setBlocked(false); setServerPresentation(undefined); attempted.current = undefined; setWriteError(undefined); setSaved(false);
+    const target = serverPresentation;
+    const targetScope = scopeRef.current;
+    const targetCampaignId = campaignId;
+    if (!target) return;
+    const apply = () => {
+      const current = serverPresentationRef.current;
+      if (!mounted.current || !writableRef.current || savingRef.current || checkingRef.current || !current
+        || campaignIdRef.current !== targetCampaignId || scopeRef.current !== targetScope
+        || String(current.contentRevision) !== String(target.contentRevision)) return;
+      const nextPages = readPages(target);
+      const nextAssignments = readSurfaceAssignments(target);
+      setPresentation(target); setPages(nextPages); setBaselinePages(nextPages); setAssignments(nextAssignments); setBaselineAssignments(nextAssignments); setReservedKeys(currentKeys => new Set([...currentKeys, ...pageKeys(target)])); setBlocked(false); setServerPresentation(undefined); attempted.current = undefined; setWriteError(undefined); setSaved(false);
+    };
+    if (!dirty) { apply(); return; }
+    confirmation.confirm({
+      title: 'Загрузить серверные назначения?',
+      message: 'Заменить несохранённые назначения серверной версией?',
+      confirmLabel: 'Загрузить серверную версию',
+      confirmVariant: 'primary',
+      onConfirm: apply,
+    });
   };
   const useServerAsBase = () => {
-    if (!serverPresentation || !window.confirm('Оставить текущие назначения и использовать серверную ревизию как основу? Следующее сохранение сможет заменить назначения на сервере.')) return;
-    setPresentation(serverPresentation); setBaselinePages(readPages(serverPresentation)); setBaselineAssignments(readSurfaceAssignments(serverPresentation)); setReservedKeys(current => new Set([...current, ...pageKeys(serverPresentation)])); setBlocked(false); setServerPresentation(undefined); attempted.current = undefined; setWriteError(undefined); setSaved(false);
+    const target = serverPresentation;
+    const targetScope = scopeRef.current;
+    const targetCampaignId = campaignId;
+    if (!target) return;
+    confirmation.confirm({
+      title: 'Принять серверную ревизию как основу?',
+      message: 'Оставить текущие назначения и использовать серверную ревизию как основу? Следующее сохранение сможет заменить назначения на сервере.',
+      confirmLabel: 'Использовать ревизию как основу',
+      confirmVariant: 'primary',
+      onConfirm: () => {
+        const current = serverPresentationRef.current;
+        if (!mounted.current || !writableRef.current || savingRef.current || checkingRef.current || !current
+          || campaignIdRef.current !== targetCampaignId || scopeRef.current !== targetScope
+          || String(current.contentRevision) !== String(target.contentRevision) || !blockedRef.current) return;
+        setPresentation(target); setBaselinePages(readPages(target)); setBaselineAssignments(readSurfaceAssignments(target)); setReservedKeys(currentKeys => new Set([...currentKeys, ...pageKeys(target)])); setBlocked(false); setServerPresentation(undefined); attempted.current = undefined; setWriteError(undefined); setSaved(false);
+      },
+    });
   };
   const cancelChanges = () => {
     if (!dirty) return;

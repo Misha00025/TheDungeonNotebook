@@ -12,6 +12,7 @@ import { stringifyJson } from './json';
 import { ApiError } from './Feedback';
 import { PresentationCatalogProvider } from './PresentationCatalog';
 import ConfirmationDialog from './ConfirmationDialog';
+import { useConfirmation } from './useConfirmation';
 import styles from './ViewEditor.module.css';
 
 type ViewSnapshot = { metadata: ViewMetadata; content: ViewContentEnvelope; roots: PresentationNode[]; legacy: boolean };
@@ -45,6 +46,7 @@ function SectionLoading({ loading, children }: React.PropsWithChildren<{ loading
 }
 
 const ViewEditor: React.FC<{ campaignId: number; viewId: string; canWrite: boolean; permissionsLoading: boolean; sessionKey: string; initialSurface?: PresentationSurface; focusSurface?: Exclude<PresentationSurface, 'page'>; onMetadataChange?: (metadata: ViewMetadata) => void; onDeleted?: (viewId: string) => void; onRefreshList?: () => void }> = ({ campaignId, viewId, canWrite, permissionsLoading, sessionKey, initialSurface, focusSurface, onMetadataChange, onDeleted, onRefreshList }) => {
+  const confirmation = useConfirmation();
   const { api } = useWorkspace();
   const { reloadPermissions } = useCampaignWorkspace();
   const globalDirty = useDirtyState();
@@ -75,6 +77,14 @@ const ViewEditor: React.FC<{ campaignId: number; viewId: string; canWrite: boole
   const [metadataServer, setMetadataServer] = useState<ViewMetadata>();
   const [contentServer, setContentServer] = useState<ViewSnapshot>();
   const [surfaceServer, setSurfaceServer] = useState<PresentationEnvelope>();
+  const snapshotRef = useRef(snapshot);
+  const metadataServerRef = useRef(metadataServer);
+  const contentServerRef = useRef(contentServer);
+  const surfaceServerRef = useRef(surfaceServer);
+  snapshotRef.current = snapshot;
+  metadataServerRef.current = metadataServer;
+  contentServerRef.current = contentServer;
+  surfaceServerRef.current = surfaceServer;
   const [metadataError, setMetadataError] = useState<unknown>();
   const [contentError, setContentError] = useState<unknown>();
   const [surfaceError, setSurfaceError] = useState<unknown>();
@@ -100,6 +110,8 @@ const ViewEditor: React.FC<{ campaignId: number; viewId: string; canWrite: boole
   const [previewError, setPreviewError] = useState<unknown>();
   const [templateSheet, setTemplateSheet] = useState<ComputedSheet>();
   const [draftOffer, setDraftOffer] = useState<DraftOffer>();
+  const draftOfferRef = useRef(draftOffer);
+  draftOfferRef.current = draftOffer;
   const [draftMessage, setDraftMessage] = useState('');
   const [draftMessageKind, setDraftMessageKind] = useState<NotificationKind>('info');
   const previewGeneration = useRef(0);
@@ -111,9 +123,17 @@ const ViewEditor: React.FC<{ campaignId: number; viewId: string; canWrite: boole
   const mounted = useRef(true);
   const activeScope = `${sessionKey}:${campaignId}:${viewId}`;
   const scopeRef = useRef(activeScope);
+  const campaignIdRef = useRef(campaignId);
   scopeRef.current = activeScope;
+  campaignIdRef.current = campaignId;
   const scope = useMemo<LocalDraftScope>(() => ({ account: sessionKey, campaign: String(campaignId), view: viewId, schemaVersion: 1 }), [sessionKey, campaignId, viewId]);
   const writable = canWrite && !forbidden && !deleteBusy && !deleteBlocked;
+  const writableRef = useRef(writable);
+  const savingRef = useRef(saving);
+  const checkingRef = useRef(checking);
+  writableRef.current = writable;
+  savingRef.current = saving;
+  checkingRef.current = checking;
   const metadataDirty = name !== baselineName;
   const contentDirty = useMemo(() => !sameRoots(roots, baselineRoots), [roots, baselineRoots]);
   const surfaceDirty = surface !== baselineSurface;
@@ -128,7 +148,7 @@ const ViewEditor: React.FC<{ campaignId: number; viewId: string; canWrite: boole
   const isCurrent = (scopeAtRequest: string, generation: number) => mounted.current && scopeRef.current === scopeAtRequest && loadGeneration.current === generation;
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; loadGeneration.current += 1; previewGeneration.current += 1; characterListGeneration.current += 1; }; }, []);
   useEffect(() => { setSurfaceFocus(focusSurface); }, [focusSurface]);
-  useEffect(() => { setPendingDelete(undefined); }, [activeScope]);
+  useEffect(() => { setPendingDelete(undefined); confirmation.cancel(); }, [activeScope]);
 
   useEffect(() => {
     let active = true;
@@ -270,30 +290,102 @@ const ViewEditor: React.FC<{ campaignId: number; viewId: string; canWrite: boole
     finally { verifyLock.current = false; if (isCurrent(requestScope, generation)) setChecking(false); }
   };
   const loadServerMetadata = () => {
-    if (!metadataServer || (metadataDirty && !window.confirm('Заменить несохранённое название серверной версией?'))) return;
-    setName(metadataServer.name); setBaselineName(metadataServer.name); setMetadataRevision(metadataServer.metadataRevision); setSnapshot(current => current ? { ...current, metadata: metadataServer } : current); setMetadataBlocked(false); setMetadataAttempt(undefined); setMetadataServer(undefined); setMetadataError(undefined); setMetadataSaved(false);
+    const target = metadataServer;
+    if (!target) return;
+    const apply = () => {
+      const current = metadataServerRef.current;
+      if (!mounted.current || scopeRef.current !== activeScope || !writableRef.current || savingRef.current || checkingRef.current
+        || !current || current.id !== target.id || current.campaignId !== target.campaignId
+        || !sameRevision(current.metadataRevision, target.metadataRevision)) return;
+      setName(target.name); setBaselineName(target.name); setMetadataRevision(target.metadataRevision); setSnapshot(currentSnapshot => currentSnapshot ? { ...currentSnapshot, metadata: target } : currentSnapshot); setMetadataBlocked(false); setMetadataAttempt(undefined); setMetadataServer(undefined); setMetadataError(undefined); setMetadataSaved(false);
+    };
+    if (!metadataDirty) { apply(); return; }
+    confirmation.confirm({ title: 'Загрузить серверное название?', message: 'Заменить несохранённое название серверной версией?', confirmLabel: 'Загрузить серверную версию', confirmVariant: 'primary', onConfirm: apply });
   };
   const useMetadataAsBase = () => {
-    if (!metadataServer || !window.confirm('Сохранить название и использовать актуальную серверную ревизию как основу? Следующее сохранение сможет заменить серверное название.')) return;
-    setBaselineName(metadataServer.name); setMetadataRevision(metadataServer.metadataRevision); setSnapshot(current => current ? { ...current, metadata: metadataServer } : current); setMetadataBlocked(false); setMetadataAttempt(undefined); setMetadataServer(undefined); setMetadataError(undefined); setMetadataSaved(false);
+    const target = metadataServer;
+    if (!target) return;
+    confirmation.confirm({
+      title: 'Принять ревизию названия как основу?',
+      message: 'Сохранить название и использовать актуальную серверную ревизию как основу? Следующее сохранение сможет заменить серверное название.',
+      confirmLabel: 'Использовать ревизию как основу',
+      confirmVariant: 'primary',
+      onConfirm: () => {
+        const current = metadataServerRef.current;
+        if (!mounted.current || scopeRef.current !== activeScope || !writableRef.current || savingRef.current || checkingRef.current
+          || !current || current.id !== target.id || !sameRevision(current.metadataRevision, target.metadataRevision)) return;
+        setBaselineName(target.name); setMetadataRevision(target.metadataRevision); setSnapshot(currentSnapshot => currentSnapshot ? { ...currentSnapshot, metadata: target } : currentSnapshot); setMetadataBlocked(false); setMetadataAttempt(undefined); setMetadataServer(undefined); setMetadataError(undefined); setMetadataSaved(false);
+      },
+    });
   };
   const loadServerContent = () => {
-    if (!contentServer || (contentDirty && !window.confirm('Заменить несохранённое дерево серверной версией?'))) return;
-    setRoots(contentServer.roots); setBaselineRoots(contentServer.roots); setContentRevision(contentServer.content.contentRevision); setLegacyConversion(contentServer.legacy); setSnapshot(current => current ? { ...current, content: contentServer.content, roots: contentServer.roots, legacy: contentServer.legacy } : contentServer); setContentBlocked(false); setContentAttempt(undefined); setContentServer(undefined); setContentError(undefined); setContentSaved(false);
+    const target = contentServer;
+    if (!target) return;
+    const apply = () => {
+      const current = contentServerRef.current;
+      if (!mounted.current || scopeRef.current !== activeScope || !writableRef.current || savingRef.current || checkingRef.current
+        || !current || current.metadata.id !== target.metadata.id
+        || !sameRevision(current.content.contentRevision, target.content.contentRevision)) return;
+      setRoots(target.roots); setBaselineRoots(target.roots); setContentRevision(target.content.contentRevision); setLegacyConversion(target.legacy); setSnapshot(currentSnapshot => currentSnapshot ? { ...currentSnapshot, content: target.content, roots: target.roots, legacy: target.legacy } : target); setContentBlocked(false); setContentAttempt(undefined); setContentServer(undefined); setContentError(undefined); setContentSaved(false);
+    };
+    if (!contentDirty) { apply(); return; }
+    confirmation.confirm({ title: 'Загрузить серверное дерево?', message: 'Заменить несохранённое дерево серверной версией?', confirmLabel: 'Загрузить серверную версию', confirmVariant: 'primary', onConfirm: apply });
   };
   const useContentAsBase = () => {
-    if (!contentServer || !window.confirm('Сохранить дерево и использовать актуальную серверную ревизию как основу? Следующее сохранение сможет заменить серверное дерево.')) return;
-    setBaselineRoots(contentServer.roots); setContentRevision(contentServer.content.contentRevision); setLegacyConversion(contentServer.legacy); setSnapshot(current => current ? { ...current, content: contentServer.content, roots: contentServer.roots, legacy: contentServer.legacy } : contentServer); setContentBlocked(false); setContentAttempt(undefined); setContentServer(undefined); setContentError(undefined); setContentSaved(false);
+    const target = contentServer;
+    if (!target) return;
+    confirmation.confirm({
+      title: 'Принять ревизию дерева как основу?',
+      message: 'Сохранить дерево и использовать актуальную серверную ревизию как основу? Следующее сохранение сможет заменить серверное дерево.',
+      confirmLabel: 'Использовать ревизию как основу',
+      confirmVariant: 'primary',
+      onConfirm: () => {
+        const current = contentServerRef.current;
+        if (!mounted.current || scopeRef.current !== activeScope || !writableRef.current || savingRef.current || checkingRef.current
+          || !current || current.metadata.id !== target.metadata.id
+          || !sameRevision(current.content.contentRevision, target.content.contentRevision)) return;
+        setBaselineRoots(target.roots); setContentRevision(target.content.contentRevision); setLegacyConversion(target.legacy); setSnapshot(currentSnapshot => currentSnapshot ? { ...currentSnapshot, content: target.content, roots: target.roots, legacy: target.legacy } : target); setContentBlocked(false); setContentAttempt(undefined); setContentServer(undefined); setContentError(undefined); setContentSaved(false);
+      },
+    });
   };
   const loadServerSurface = () => {
-    if (!surfaceServer || !snapshot) return;
-    const serverSurface = readViewSurface(surfaceServer, snapshot.metadata.key);
-    if (surfaceDirty && !window.confirm('Заменить несохранённый формат серверной версией?')) return;
-    setPresentation(surfaceServer); setSurface(serverSurface); setBaselineSurface(serverSurface); setSurfaceBlocked(false); setSurfaceAttempt(undefined); setSurfaceServer(undefined); setSurfaceError(undefined); setSurfaceSaved(false);
+    const target = surfaceServer;
+    const targetSnapshot = snapshot;
+    const targetScope = scopeRef.current;
+    const targetCampaignId = campaignId;
+    if (!target || !targetSnapshot) return;
+    const apply = () => {
+      const current = surfaceServerRef.current;
+      const currentSnapshot = snapshotRef.current;
+      if (!mounted.current || scopeRef.current !== targetScope || campaignIdRef.current !== targetCampaignId || !writableRef.current || savingRef.current || checkingRef.current
+        || !current || !currentSnapshot || currentSnapshot.metadata.id !== targetSnapshot.metadata.id
+        || !sameRevision(current.contentRevision, target.contentRevision)) return;
+      const serverSurface = readViewSurface(target, targetSnapshot.metadata.key);
+      setPresentation(target); setSurface(serverSurface); setBaselineSurface(serverSurface); setSurfaceBlocked(false); setSurfaceAttempt(undefined); setSurfaceServer(undefined); setSurfaceError(undefined); setSurfaceSaved(false);
+    };
+    if (!surfaceDirty) { apply(); return; }
+    confirmation.confirm({ title: 'Загрузить серверный формат?', message: 'Заменить несохранённый формат серверной версией?', confirmLabel: 'Загрузить серверную версию', confirmVariant: 'primary', onConfirm: apply });
   };
   const useSurfaceAsBase = () => {
-    if (!surfaceServer || !snapshot || !window.confirm('Оставить выбранный формат и использовать актуальную серверную версию как основу? Следующее сохранение сможет заменить серверный формат.')) return;
-    setPresentation(surfaceServer); setBaselineSurface(readViewSurface(surfaceServer, snapshot.metadata.key)); setSurfaceBlocked(false); setSurfaceAttempt(undefined); setSurfaceServer(undefined); setSurfaceError(undefined); setSurfaceSaved(false);
+    const target = surfaceServer;
+    const targetSnapshot = snapshot;
+    const targetScope = scopeRef.current;
+    const targetCampaignId = campaignId;
+    if (!target || !targetSnapshot) return;
+    confirmation.confirm({
+      title: 'Принять ревизию формата как основу?',
+      message: 'Оставить выбранный формат и использовать актуальную серверную версию как основу? Следующее сохранение сможет заменить серверный формат.',
+      confirmLabel: 'Использовать ревизию как основу',
+      confirmVariant: 'primary',
+      onConfirm: () => {
+        const current = surfaceServerRef.current;
+        const currentSnapshot = snapshotRef.current;
+        if (!mounted.current || scopeRef.current !== targetScope || campaignIdRef.current !== targetCampaignId || !writableRef.current || savingRef.current || checkingRef.current
+          || !current || !currentSnapshot || currentSnapshot.metadata.id !== targetSnapshot.metadata.id
+          || !sameRevision(current.contentRevision, target.contentRevision)) return;
+        setPresentation(target); setBaselineSurface(readViewSurface(target, targetSnapshot.metadata.key)); setSurfaceBlocked(false); setSurfaceAttempt(undefined); setSurfaceServer(undefined); setSurfaceError(undefined); setSurfaceSaved(false);
+      },
+    });
   };
 
   const saveLocal = () => {
@@ -303,16 +395,34 @@ const ViewEditor: React.FC<{ campaignId: number; viewId: string; canWrite: boole
     } catch { setDraftMessage('Не удалось сохранить локальный черновик.'); setDraftMessageKind('warning'); }
   };
   const restoreLocal = () => {
-    if (!draftOffer || draftOffer.status !== 'available' || !snapshot || (dirty && !window.confirm('Заменить текущие несохранённые изменения локальным черновиком?'))) return;
-    const restored = draftOffer.draft;
-    const contentMismatch = !sameRevision(restored.baseContentRevision, snapshot.content.contentRevision);
-    const metadataMismatch = !sameRevision(restored.baseMetadataRevision, snapshot.metadata.metadataRevision);
-    setMetadataRevision(restored.baseMetadataRevision); setContentRevision(restored.baseContentRevision);
-    setMetadataAttempt(undefined); setContentAttempt(undefined);
-    setMetadataServer(metadataMismatch ? snapshot.metadata : undefined); setContentServer(contentMismatch ? snapshot : undefined);
-    setMetadataBlocked(metadataMismatch); setContentBlocked(contentMismatch); setMetadataError(undefined); setContentError(undefined); setVerifyError(undefined);
-     setRoots(draftOffer.draft.roots); setName(draftOffer.draft.name); setSurface(draftOffer.draft.surface ?? baselineSurface); setContentSaved(false); setMetadataSaved(false); setSurfaceSaved(false); setDraftMessage('Локальный черновик восстановлен; на сервер ничего не отправлено.');
-    setDraftMessageKind('info');
+    const targetOffer = draftOffer;
+    const targetSnapshot = snapshot;
+    if (!targetOffer || targetOffer.status !== 'available' || !targetSnapshot) return;
+    const apply = () => {
+      const currentOffer = draftOfferRef.current;
+      const currentSnapshot = snapshotRef.current;
+      if (!mounted.current || scopeRef.current !== activeScope || !writableRef.current || savingRef.current || checkingRef.current
+        || currentOffer !== targetOffer || currentOffer.status !== 'available' || !currentSnapshot
+        || currentSnapshot.metadata.id !== targetSnapshot.metadata.id
+        || !sameRevision(currentSnapshot.metadata.metadataRevision, targetSnapshot.metadata.metadataRevision)
+        || !sameRevision(currentSnapshot.content.contentRevision, targetSnapshot.content.contentRevision)) return;
+      const restored = targetOffer.draft;
+      const contentMismatch = !sameRevision(restored.baseContentRevision, currentSnapshot.content.contentRevision);
+      const metadataMismatch = !sameRevision(restored.baseMetadataRevision, currentSnapshot.metadata.metadataRevision);
+      setMetadataRevision(restored.baseMetadataRevision); setContentRevision(restored.baseContentRevision);
+      setMetadataAttempt(undefined); setContentAttempt(undefined);
+      setMetadataServer(metadataMismatch ? currentSnapshot.metadata : undefined); setContentServer(contentMismatch ? currentSnapshot : undefined);
+      setMetadataBlocked(metadataMismatch); setContentBlocked(contentMismatch); setMetadataError(undefined); setContentError(undefined); setVerifyError(undefined);
+      setRoots(restored.roots); setName(restored.name); setSurface(restored.surface ?? baselineSurface); setContentSaved(false); setMetadataSaved(false); setSurfaceSaved(false); setDraftMessage('Локальный черновик восстановлен; на сервер ничего не отправлено.');
+      setDraftMessageKind('info');
+    };
+    if (!dirty) { apply(); return; }
+    confirmation.confirm({
+      title: 'Восстановить локальный черновик?',
+      message: 'Заменить текущие несохранённые изменения локальным черновиком?',
+      confirmLabel: 'Восстановить черновик',
+      onConfirm: apply,
+    });
   };
   const deleteLocal = () => {
     try { removeLocalDraft(window.localStorage, scope); setDraftOffer(undefined); setDraftMessage('Локальный черновик удалён.'); setDraftMessageKind('info'); }
@@ -490,7 +600,15 @@ const ViewEditor: React.FC<{ campaignId: number; viewId: string; canWrite: boole
          </div>}
          <ActionRow>
           <Button type="button" busy={saving} disabled={!writable || saving || checking || !hasSaveableChanges} onClick={() => void save()}>Сохранить</Button>
-            <Button variant="secondary" type="button" disabled={!writable || saving || checking || !dirty} onClick={() => { if (window.confirm('Отменить только ещё не сохранённые изменения?')) { setName(baselineName); setRoots(baselineRoots); setSurface(baselineSurface); setMetadataSaved(false); setContentSaved(false); setSurfaceSaved(false); } }}>Отменить изменения</Button>
+            <Button variant="secondary" type="button" disabled={!writable || saving || checking || !dirty} onClick={() => confirmation.confirm({
+              title: 'Отменить изменения?',
+              message: 'Отменить только ещё не сохранённые изменения?',
+              confirmLabel: 'Отменить изменения',
+              onConfirm: () => {
+                if (!mounted.current || scopeRef.current !== activeScope || !writableRef.current || savingRef.current || checkingRef.current || !dirty) return;
+                setName(baselineName); setRoots(baselineRoots); setSurface(baselineSurface); setMetadataSaved(false); setContentSaved(false); setSurfaceSaved(false);
+              },
+            })}>Отменить изменения</Button>
            <Button variant="secondary" type="button" disabled={!writable || saving} onClick={saveLocal}>Сохранить локальный черновик</Button>
               <Button type="button" variant="danger" disabled={!writable || permissionsLoading || globalDirty || loading || saving || checking || deleteBusy || deleteBlocked || metadataBlocked || contentBlocked || surfaceBlocked} busy={deleteBusy} aria-label={`Удалить отображение ${snapshot.metadata.name}`} onClick={openDeleteViewConfirmation}>{deleteBusy ? 'Удаление…' : 'Удалить отображение'}</Button>
         </ActionRow>
@@ -509,6 +627,7 @@ const ViewEditor: React.FC<{ campaignId: number; viewId: string; canWrite: boole
     >
       {pendingDelete?.warning ?? ''}
     </ConfirmationDialog>
+    {confirmation.dialog}
   </section>;
 };
 

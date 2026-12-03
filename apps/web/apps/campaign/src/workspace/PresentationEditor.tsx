@@ -15,6 +15,7 @@ import { compileStatListCondition, compileStatListFormat } from './statListForma
 import PresentationSurfaceFrame from './PresentationSurfaceFrame';
 import type { PresentationSurface } from './presentationModel';
 import { PresentationCatalogSettings } from './PresentationCatalog';
+import { useConfirmation } from './useConfirmation';
 
 export type PresentationEditorProps = { roots: PresentationNode[]; onChange: (roots: PresentationNode[]) => void; sheet?: ComputedSheet; choicesSheet?: ComputedSheet; sample?: boolean; disabled?: boolean; surface?: PresentationSurface; previewName?: string; previewDescription?: string; campaignId?: number };
 type FieldOption = { reference: FieldReference; value: string; label: string; numeric: boolean };
@@ -57,6 +58,7 @@ const eventPayload = (event: React.DragEvent): { kind: 'palette'; type: Presenta
 };
 
 const PresentationEditor: React.FC<PresentationEditorProps> = React.memo(({ roots, onChange, sheet, choicesSheet, sample = false, disabled = false, surface = 'page', previewName = 'Имя персонажа', previewDescription = 'Описание персонажа', campaignId }) => {
+  const confirmation = useConfirmation();
   const [preview, setPreview] = useState(false);
   const [widthMode, setWidthMode] = useState<'desktop' | 'mobile'>('desktop');
   const widthFieldId = useId();
@@ -184,17 +186,31 @@ const PresentationEditor: React.FC<PresentationEditorProps> = React.memo(({ root
   }, [moveDrop]);
   const configureAs = (type: PresentationType) => {
     const current = settingsDraftRef.current;
-    if (!current || disabled || !window.confirm(`Настроить компонент как «${palette.find(item => item.type === type)?.label}»? Неизвестные параметры и исходные данные сохранятся.`)) return;
-     const defaultsValue = makeNode(type).params;
-     const defaults = isJsonObject(defaultsValue) ? defaultsValue : {};
-     const source = isJsonObject(current.params) ? current.params : { legacyParams: current.params };
-       const reserved = new Set(['version', 'type', 'direction', 'columns', 'gap', 'appearance', 'parts', 'primary', 'current', 'maximum', 'showBar', 'size', 'entries', 'format', 'expressions', 'condition', 'kind', 'tableMode', 'attributeIds', 'legacyFormatError']);
+    if (!current || disabled) return;
+    const targetKey = current.nodeKey;
+    const apply = () => {
+      const currentSettings = settingsDraftRef.current;
+      const latestState = latest.current;
+      const currentNode = findNode(latestState.roots, targetKey);
+      if (!currentSettings || currentSettings.nodeKey !== targetKey || !currentNode || latestState.disabled || latestState.preview) return;
+      const defaultsValue = makeNode(type).params;
+      const defaults = isJsonObject(defaultsValue) ? defaultsValue : {};
+      const source = isJsonObject(currentSettings.params) ? currentSettings.params : { legacyParams: currentSettings.params };
+      const reserved = new Set(['version', 'type', 'direction', 'columns', 'gap', 'appearance', 'parts', 'primary', 'current', 'maximum', 'showBar', 'size', 'entries', 'format', 'expressions', 'condition', 'kind', 'tableMode', 'attributeIds', 'legacyFormatError']);
       const unknown = Object.fromEntries(Object.entries(source).filter(([key]) => !reserved.has(key)));
-     const size = source.size === 'compact' || source.size === 'medium' || source.size === 'large' ? source.size : undefined;
-     updateSettingsDraft(node => ({ ...node, params: { ...unknown, ...defaults, ...((type === 'resource' || type === 'composite') && size ? { size } : {}) } }));
+      const size = source.size === 'compact' || source.size === 'medium' || source.size === 'large' ? source.size : undefined;
+      updateSettingsDraft(node => ({ ...node, params: { ...unknown, ...defaults, ...((type === 'resource' || type === 'composite') && size ? { size } : {}) } }));
+    };
+    confirmation.confirm({
+      title: 'Настроить компонент?',
+      message: `Настроить компонент как «${palette.find(item => item.type === type)?.label}»? Неизвестные параметры и исходные данные сохранятся.`,
+      confirmLabel: 'Настроить компонент',
+      confirmVariant: 'primary',
+      onConfirm: apply,
+    });
   };
   const onDropNode = useCallback((targetKey: string, placement: PresentationDropPlacement, event: React.DragEvent) => moveDrop(targetKey, placement, event), [moveDrop]);
-  const handleAction = useCallback((nodeKey: string, action: 'duplicate' | 'delete' | 'more') => {
+  const performAction = useCallback((nodeKey: string, action: 'duplicate' | 'delete' | 'more') => {
     const current = latest.current;
     if (current.preview) return;
     const node = findNode(current.roots, nodeKey);
@@ -208,12 +224,30 @@ const PresentationEditor: React.FC<PresentationEditorProps> = React.memo(({ root
     if (current.disabled) return;
     let next = current.roots;
     if (action === 'duplicate') next = duplicateNode(current.roots, nodeKey);
-    if (action === 'delete') {
-      if (node.children.length && !window.confirm('Удалить группу вместе со всеми вложенными компонентами?')) return;
-      next = removeTreeNode(current.roots, nodeKey);
-    }
+    if (action === 'delete') next = removeTreeNode(current.roots, nodeKey);
     if (next !== current.roots) current.onChange(next);
   }, []);
+  const handleAction = useCallback((nodeKey: string, action: 'duplicate' | 'delete' | 'more') => {
+    const current = latest.current;
+    if (current.preview || action === 'delete' && current.disabled) return;
+    const node = findNode(current.roots, nodeKey);
+    if (!node) return;
+    if (action === 'delete' && node.children.length > 0) {
+      confirmation.confirm({
+        title: 'Удалить группу?',
+        message: 'Удалить группу вместе со всеми вложенными компонентами?',
+        confirmLabel: 'Удалить группу',
+        onConfirm: () => {
+          const latestState = latest.current;
+          const latestNode = findNode(latestState.roots, nodeKey);
+          if (latestState.disabled || latestState.preview || !latestNode) return;
+          performAction(nodeKey, 'delete');
+        },
+      });
+      return;
+    }
+    performAction(nodeKey, action);
+  }, [confirmation.confirm, performAction]);
   const renderNodeActions = useCallback((node: PresentationNode) => {
     return <>
        <IconButton icon="copy" title="Дублировать" ariaLabel="Дублировать" size="small" variant="secondary" disabled={disabled} onClick={() => handleAction(node.nodeKey, 'duplicate')} />
@@ -258,7 +292,7 @@ const PresentationEditor: React.FC<PresentationEditorProps> = React.memo(({ root
           {surface === 'page' && roots.length > 0 && !preview && <div ref={rootDropRef} className={styles.rootDrop} aria-label="Добавить в конец холста" onDragEnter={event => { if (!disabled && !latest.current.preview && Array.from(event.dataTransfer.types).includes('application/x-tdn-presentation')) event.currentTarget.setAttribute('data-active', 'true'); }} onDragOver={event => { if (!disabled && !event.defaultPrevented && Array.from(event.dataTransfer.types).includes('application/x-tdn-presentation')) event.preventDefault(); }} onDragLeave={event => event.currentTarget.removeAttribute('data-active')} onDrop={event => { event.currentTarget.removeAttribute('data-active'); handleRootDrop(event); }} />}
         </div>
       </main>
-     <ModalPortal isOpen={!preview && Boolean(activeSettings)} title="Настройки компонента" size="wide" onClose={closeSettings} dismissDisabled={settingsRead?.status === 'supported' && settingsRead.type === 'catalog' && catalogSettingsInvalid}>
+      <ModalPortal isOpen={!preview && Boolean(activeSettings)} title="Настройки компонента" size="wide" onClose={closeSettings} dismissDisabled={confirmation.pending || settingsRead?.status === 'supported' && settingsRead.type === 'catalog' && catalogSettingsInvalid}>
         {activeSettings && settingsRead && <div className={styles.properties}>
           <label>Название<Input variant="single-line" value={activeSettings.title} disabled={disabled} onChange={event => patchTitle(event.target.value)} /></label>
            {settingsRead.status !== 'supported' ? <div className={styles.unsupported} role="status"><p>{settingsRead.message}</p><span>Настроить как:</span>{palette.map(item => <Button key={item.type} type="button" disabled={disabled} onClick={() => configureAs(item.type)}>{item.label}</Button>)}</div> : settingsRead.type === 'group' ? <>
@@ -317,6 +351,7 @@ const PresentationEditor: React.FC<PresentationEditorProps> = React.memo(({ root
           </>}
         </div>}
       </ModalPortal>
+      {confirmation.dialog}
     </div>
   </section>;
 });

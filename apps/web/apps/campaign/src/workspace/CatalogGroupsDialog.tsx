@@ -99,6 +99,10 @@ const CatalogGroupsDialog: React.FC<Props> = ({
   const [blocked, setBlocked] = useState(false);
   const [acceptOnly, setAcceptOnly] = useState(false);
   const [recovery, setRecovery] = useState<RecoverySnapshot>();
+  const recoveryRef = useRef(recovery);
+  const blockedRef = useRef(blocked);
+  recoveryRef.current = recovery;
+  blockedRef.current = blocked;
   const [status, setStatus] = useState('');
   const [draftError, setDraftError] = useState<string>();
 
@@ -122,6 +126,15 @@ const CatalogGroupsDialog: React.FC<Props> = ({
   };
 
   const acceptConfiguration = (snapshot: RecoverySnapshot) => {
+    if (
+      !mountedRef.current
+      || busyRef.current
+      || recoveryBusyRef.current
+      || !canWriteRef.current
+      || !blockedRef.current
+      || recoveryRef.current?.configuration.campaignId !== snapshot.configuration.campaignId
+      || String(recoveryRef.current?.configuration.contentRevision) !== String(snapshot.configuration.contentRevision)
+    ) return;
     const nextRows = rowsFromConfiguration(snapshot.configuration.data.groups);
     setBaseline(snapshot.configuration);
     setRows(nextRows);
@@ -330,8 +343,26 @@ const CatalogGroupsDialog: React.FC<Props> = ({
   const resolveRecovery = (action: 'accept' | 'keep') => {
     if (!recovery || !blocked) return;
     if (action === 'accept') {
-      if (!window.confirm('Заменить черновик групп актуальной серверной конфигурацией?')) return;
-      acceptConfiguration(recovery);
+      const target = recovery;
+      confirmation.confirm({
+        title: 'Принять серверную конфигурацию групп?',
+        message: 'Заменить черновик групп актуальной серверной конфигурацией?',
+        confirmLabel: 'Принять конфигурацию',
+        confirmVariant: 'primary',
+        onConfirm: () => {
+          const current = recoveryRef.current;
+          if (
+            !current
+            || current.configuration.campaignId !== target.configuration.campaignId
+            || String(current.configuration.contentRevision) !== String(target.configuration.contentRevision)
+            || !blockedRef.current
+            || busyRef.current
+            || recoveryBusyRef.current
+            || !canWriteRef.current
+          ) return;
+          acceptConfiguration(target);
+        },
+      });
       return;
     }
     if (acceptOnly) return;

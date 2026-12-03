@@ -425,8 +425,15 @@ const CharacterCatalogAddDialog: React.FC<CharacterCatalogAddDialogProps> = ({
   const close = () => {
     if (busyRef.current) return;
     if (blocked) {
-      if (!window.confirm('Результат добавления неизвестен. Закрыть операцию?')) return;
-      onCloseRef.current();
+      confirmation.confirm({
+        title: 'Закрыть операцию с неизвестным результатом?',
+        message: 'Результат добавления неизвестен. Закрыть операцию?',
+        confirmLabel: 'Закрыть операцию',
+        onConfirm: () => {
+          if (busyRef.current || !blocked) return;
+          onCloseRef.current();
+        },
+      });
       return;
     }
     if (!dirty) { onCloseRef.current(); return; }
