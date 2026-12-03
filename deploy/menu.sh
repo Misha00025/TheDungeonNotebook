@@ -21,6 +21,10 @@ MENU_SAVED_SOURCE_DIR=
 MENU_REPOSITORY=
 MENU_REF=
 MENU_RAW_URL=
+MENU_UPDATE_CHECK_DIR=
+MENU_UPDATE_CHECK_PID=
+MENU_UPDATE_CHECK_STATE=not-started
+MENU_UPDATE_CHECK_NOTICE=
 MENU_STTY=
 MENU_SCREEN=0
 MENU_CHILD=
@@ -80,6 +84,12 @@ menu_paths_overlap() {
 }
 
 menu_cleanup() {
+    if [[ -n $MENU_UPDATE_CHECK_PID ]]; then
+        kill -TERM "$MENU_UPDATE_CHECK_PID" 2>/dev/null || :
+        wait "$MENU_UPDATE_CHECK_PID" 2>/dev/null || :
+        MENU_UPDATE_CHECK_PID=
+    fi
+    [[ -z $MENU_UPDATE_CHECK_DIR ]] || rm -rf -- "$MENU_UPDATE_CHECK_DIR"
     if [[ -n $MENU_CHILD ]]; then
         kill -TERM -- "-$MENU_CHILD" 2>/dev/null || :
         kill -TERM "$MENU_CHILD" 2>/dev/null || :
@@ -115,10 +125,74 @@ menu_enter() {
     menu_geometry
 }
 
+menu_update_check_worker() {
+    local directory=$1 source=$2 target=$3 downloaded=$1/menu.sh status=$1/status status_tmp=$1/status.tmp first compare_rc
+    local result=unavailable
+    if curl --connect-timeout 2 --max-time 5 --fail --location --silent --output "$downloaded" "$source" 2>/dev/null &&
+        [[ -s $downloaded ]] &&
+        IFS= read -r first < "$downloaded" &&
+        [[ $first == '#!/usr/bin/env bash' || $first == '#!/bin/bash' ]] &&
+        bash -n "$downloaded" 2>/dev/null; then
+        if command -v cmp >/dev/null 2>&1; then
+            if cmp -s -- "$downloaded" "$target"; then
+                result=current
+            else
+                compare_rc=$?
+                ((compare_rc == 1)) && result=available
+            fi
+        fi
+    fi
+    printf '%s\n' "$result" > "$status_tmp" && mv -fT -- "$status_tmp" "$status"
+}
+
+menu_update_check_start() {
+    MENU_UPDATE_CHECK_STATE=pending
+    if ! command -v curl >/dev/null 2>&1 || ! command -v cmp >/dev/null 2>&1; then
+        MENU_UPDATE_CHECK_STATE=unavailable
+        MENU_UPDATE_CHECK_NOTICE='Проверка обновления menu.sh недоступна.'
+        return
+    fi
+    MENU_UPDATE_CHECK_DIR=$(umask 077; mktemp -d "${TMPDIR:-/tmp}/tdn-menu-check.XXXXXX") || {
+        MENU_UPDATE_CHECK_STATE=unavailable
+        MENU_UPDATE_CHECK_NOTICE='Проверка обновления menu.sh недоступна.'
+        return
+    }
+    menu_update_check_worker "$MENU_UPDATE_CHECK_DIR" "$MENU_RAW_URL" "$MENU_SCRIPT" >/dev/null 2>&1 &
+    MENU_UPDATE_CHECK_PID=$!
+}
+
+menu_update_check_refresh() {
+    local result
+    [[ $MENU_UPDATE_CHECK_STATE == pending && -s $MENU_UPDATE_CHECK_DIR/status ]] || return 1
+    IFS= read -r result < "$MENU_UPDATE_CHECK_DIR/status" || result=unavailable
+    case $result in
+        available)
+            MENU_UPDATE_CHECK_STATE=available
+            MENU_UPDATE_CHECK_NOTICE='Доступно обновление menu.sh — Управление конфигурацией → Обновить menu.sh.'
+            ;;
+        current)
+            MENU_UPDATE_CHECK_STATE=current
+            MENU_UPDATE_CHECK_NOTICE=
+            ;;
+        *)
+            MENU_UPDATE_CHECK_STATE=unavailable
+            MENU_UPDATE_CHECK_NOTICE='Проверка обновления menu.sh недоступна.'
+            ;;
+    esac
+    return 0
+}
+
 menu_read_key() {
-    local raw next
+    local raw next timeout=${1-} read_rc
     MENU_KEY= MENU_KEY_MOD=
-    IFS= read -rsn1 raw || return 1
+    if [[ -n $timeout ]]; then
+        IFS= read -rsn1 -t "$timeout" raw
+        read_rc=$?
+        if ((read_rc > 128)); then MENU_KEY=IDLE; return 0; fi
+        ((read_rc == 0)) || return 1
+    else
+        IFS= read -rsn1 raw || return 1
+    fi
     if [[ -z $raw ]]; then MENU_KEY=ENTER; return 0; fi
     if [[ $raw == $'\t' ]]; then MENU_KEY=TAB; return 0; fi
     if [[ $raw != $'\e' ]]; then MENU_KEY=$raw; return 0; fi
@@ -452,13 +526,24 @@ menu_update_picker() {
 screen_select() {
     MENU_TITLE=$1
     local -n body_ref=$2 actions_ref=$3
+    local main_screen=${4:-no} previous_notice= need_draw=1
     MENU_SCREEN_BODY=("${body_ref[@]}")
     MENU_SCREEN_ACTIONS=("${actions_ref[@]}")
     MENU_CHOICE=${MENU_INITIAL_CHOICE:-0} MENU_SCROLL=0 MENU_HOFFSET=0 MENU_ACTION_SCROLL=0
     MENU_INITIAL_CHOICE=0
     while :; do
-        menu_draw_lines
-        menu_read_key || return 2
+        if [[ $main_screen == yes ]]; then
+            menu_update_check_refresh
+            if [[ $MENU_UPDATE_CHECK_NOTICE != "$previous_notice" ]]; then
+                previous_notice=$MENU_UPDATE_CHECK_NOTICE
+                MENU_SCREEN_BODY=()
+                [[ -z $previous_notice ]] || MENU_SCREEN_BODY+=("$previous_notice")
+                need_draw=1
+            fi
+        fi
+        if ((need_draw)); then menu_draw_lines; need_draw=0; fi
+        if [[ $main_screen == yes ]]; then menu_read_key .2 || return 2; else menu_read_key || return 2; fi
+        [[ $MENU_KEY != IDLE ]] || continue
         if ((MENU_SMALL)); then [[ $MENU_KEY == ESC ]] && return 1; continue; fi
         case $MENU_KEY in
             UP) ((MENU_CHOICE > 0)) && ((MENU_CHOICE--)) ;;
@@ -474,6 +559,7 @@ screen_select() {
             ENTER) return 0 ;;
             ESC) return 1 ;;
         esac
+        need_draw=1
     done
 }
 
@@ -1222,11 +1308,12 @@ menu_main() {
     trap 'exit 143' TERM
     trap 'menu_redraw' WINCH
     menu_enter || return 1
+    menu_update_check_start
     if [[ -n $MENU_CONFIG_WARNING ]]; then MENU_OUTPUT_LINES=("$MENU_CONFIG_WARNING"); menu_result 'Конфигурация'; fi
     local -a body=() actions=('Управление конфигурацией' 'Управление сервисами' 'Выход')
     while :; do
         body=()
-        screen_select 'Главное меню' body actions || { MENU_CHOICE=2; }
+        screen_select 'Главное меню' body actions yes || { MENU_CHOICE=2; }
         case $MENU_CHOICE in
             0) menu_configuration ;;
             1) menu_dashboard ;;
