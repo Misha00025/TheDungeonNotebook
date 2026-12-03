@@ -10,6 +10,7 @@ import { useResource, useMutation } from './hooks';
 import { ApiError } from './Feedback';
 import ViewEditor from './ViewEditor';
 import CampaignPagesEditor from './CampaignPagesEditor';
+import { useConfirmation } from './useConfirmation';
 import commonStyles from '@tdn/shared/styles/common.module.css';
 import sectionStyles from './ViewEditor.module.css';
 import styles from './Workspace.module.css';
@@ -18,6 +19,7 @@ const uncertain = (error: unknown) => error instanceof CampaignApiError && (erro
 
 const CreateView: React.FC<{ campaignId: number; canWrite: boolean; onCancel: () => void; onCreated: (view: DefinitionCreate, surface: PresentationSurface) => void }> = ({ campaignId, canWrite, onCancel, onCreated }) => {
   const { api } = useWorkspace();
+  const confirmation = useConfirmation();
   const [name, setName] = useState('');
   const nameId = useId();
   const surfaceId = useId();
@@ -42,11 +44,22 @@ const CreateView: React.FC<{ campaignId: number; canWrite: boolean; onCancel: ()
       if (mounted.current) { setCheckError(failure); if (failure instanceof CampaignApiError && failure.status === 403) setForbidden(true); }
     }
   };
+  const finishCancel = () => {
+    if (mutation.busy) return;
+    if (blocked) return;
+    clearDirty();
+    onCancel();
+  };
   const cancel = () => {
     if (mutation.busy) return;
-    if ((!name && surface === 'page') || window.confirm(blocked ? 'Результат создания неизвестен. Отказаться от проверки и оставить созданное отображение в списке?' : 'Отказаться от черновика отображения?')) { clearDirty(); onCancel(); }
+    if (blocked) {
+      if (window.confirm('Результат создания неизвестен. Отказаться от проверки и оставить созданное отображение в списке?')) { clearDirty(); onCancel(); }
+      return;
+    }
+    if (!name && surface === 'page') { finishCancel(); return; }
+    confirmation.confirm({ title: 'Отказаться от черновика отображения?', message: 'Отказаться от черновика отображения?', confirmLabel: 'Отказаться', onConfirm: finishCancel });
   };
-  return <ModalPortal isOpen title="Создать отображение" onClose={cancel} dismissDisabled={mutation.busy}><form className={commonStyles.form} onSubmit={event => {
+  return <ModalPortal isOpen title="Создать отображение" onClose={cancel} dismissDisabled={mutation.busy || confirmation.pending}><form className={commonStyles.form} onSubmit={event => {
     event.preventDefault(); if (!canWrite || forbidden || !name.trim() || blocked || mutation.busy) return;
       const payload = retryPayload.current ?? { requestId, name: name.trim(), roots: [] };
       void mutation.run(payload).then(result => { if (result && mounted.current) { clearDirty(); onCreated(result, surface); } }).catch(failure => {
@@ -63,10 +76,11 @@ const CreateView: React.FC<{ campaignId: number; canWrite: boolean; onCancel: ()
     {Boolean(error) && <ApiError error={error} />}{Boolean(checkError) && <ApiError error={checkError} />}
     <ActionRow>{blocked ? <Button type="button" disabled={!canWrite || forbidden || mutation.busy} onClick={() => void check()}>Повторить проверку создания</Button> : <Button type="submit" disabled={!canWrite || forbidden || !name.trim() || mutation.busy}>Создать</Button>}
       <Button variant="secondary" type="button" disabled={mutation.busy} onClick={cancel}>{blocked ? 'Отказаться от проверки' : 'Отмена'}</Button></ActionRow>
-  </form></ModalPortal>;
+  </form>{confirmation.dialog}</ModalPortal>;
 };
 
 const Views: React.FC = () => {
+  const confirmation = useConfirmation();
   const { groupId = '' } = useParams();
   const viewSelectId = useId();
   const campaignId = Number(groupId);
@@ -74,6 +88,7 @@ const Views: React.FC = () => {
   const { permissions, permissionsLoading } = useCampaignWorkspace();
   const canWrite = Boolean(permissions.canWrite && !permissionsLoading);
   const scope = `${sessionKey}:${campaignId}`;
+  useEffect(() => { confirmation.cancel(); }, [scope]);
   const viewsResource = useResource<ViewMetadata[]>(`${scope}:views`, () => api.listViews(campaignId));
   const [confirmedViews, setConfirmedViews] = useState<{ scope: string; items: ViewMetadata[] }>({ scope, items: [] });
   const [removedViews, setRemovedViews] = useState<{ scope: string; ids: string[] }>({ scope, ids: [] });
@@ -114,22 +129,48 @@ const Views: React.FC = () => {
   const pagesStateRef = useRef(pageState);
   pagesStateRef.current = pageState;
   const onPagesStateChange = useCallback((state: { dirty: boolean; busy: boolean }) => setPageState(current => current.dirty === state.dirty && current.busy === state.busy ? current : state), []);
-  const changeSelection = (id: string, focusSurface?: Exclude<PresentationSurface, 'page'>) => {
+  const applySelection = (id: string, focusSurface?: Exclude<PresentationSurface, 'page'>, discardCurrent = false) => {
+    if (dirty && !discardCurrent) return;
     if (id === selectedId) { setEditorFocusSurface(focusSurface); return; }
-    if (dirty && !window.confirm('Есть несохранённые изменения. Переключить раздел?')) return;
     setSelectedId(id); setCreating(false); setEditorInitialSurface(undefined); setEditorFocusSurface(focusSurface);
   };
-  const openPages = () => { setPageState({ dirty: false, busy: false }); setShowPages(true); };
-  const closePages = () => {
-    if (pagesStateRef.current.busy) return false;
-    if (pagesStateRef.current.dirty && !window.confirm('Отменить несохранённые назначения?')) return false;
-    setShowPages(false);
-    return true;
+  const changeSelection = (id: string, focusSurface?: Exclude<PresentationSurface, 'page'>) => {
+    if (id === selectedId) { setEditorFocusSurface(focusSurface); return; }
+    if (!dirty) { applySelection(id, focusSurface); return; }
+    confirmation.confirm({ title: 'Переключить отображение?', message: 'Есть несохранённые изменения. Переключить раздел?', confirmLabel: 'Переключить', confirmVariant: 'primary', onConfirm: () => applySelection(id, focusSurface, true) });
+  };
+  const finishOpenPages = () => {
+    if (!canWrite || permissionsLoading || initialLoading) return;
+    setPageState({ dirty: false, busy: false });
+    setSelectedId('');
+    setCreating(false);
+    setEditorInitialSurface(undefined);
+    setEditorFocusSurface(undefined);
+    setShowPages(true);
+  };
+  const openPages = () => {
+    if (!canWrite || permissionsLoading || initialLoading) return;
+    if (!dirty) { finishOpenPages(); return; }
+    confirmation.confirm({ title: 'Открыть назначения?', message: 'Есть несохранённые изменения. Открыть назначения?', confirmLabel: 'Открыть назначения', confirmVariant: 'primary', onConfirm: finishOpenPages });
+  };
+  const closePages = (continuation?: () => void) => {
+    if (pagesStateRef.current.busy) return;
+    const finish = () => {
+      if (!showPages || pagesStateRef.current.busy) return;
+      setShowPages(false);
+      continuation?.();
+    };
+    if (!pagesStateRef.current.dirty) { finish(); return; }
+    confirmation.confirm({ title: 'Отменить назначения?', message: 'Отменить несохранённые назначения?', confirmLabel: 'Отменить назначения', onConfirm: finish });
+  };
+  const finishOpenCreate = () => {
+    if (creating || !canWrite || permissionsLoading || initialLoading) return;
+    setCreating(true); setSelectedId(''); setEditorInitialSurface(undefined); setEditorFocusSurface(undefined); setShowPages(false);
   };
   const openCreate = () => {
     if (creating) return;
-    if (dirty && !window.confirm('Есть несохранённые изменения. Открыть создание отображения?')) return;
-    setCreating(true); setSelectedId(''); setEditorInitialSurface(undefined); setEditorFocusSurface(undefined); setShowPages(false);
+    if (!dirty) { finishOpenCreate(); return; }
+    confirmation.confirm({ title: 'Открыть создание отображения?', message: 'Есть несохранённые изменения. Открыть создание отображения?', confirmLabel: 'Открыть создание', confirmVariant: 'primary', onConfirm: finishOpenCreate });
   };
   const initialLoading = !viewsResource.data && viewsResource.loading;
   return <main className={styles.page}>
@@ -145,9 +186,10 @@ const Views: React.FC = () => {
     {viewsResource.data && views.length === 0 && <StatePanel kind="empty">Сохранённых отображений пока нет.</StatePanel>}
     {creating && <CreateView key={`${sessionKey}:${campaignId}:create`} campaignId={campaignId} canWrite={canWrite} onCancel={() => setCreating(false)} onCreated={(created, surface) => { onMetadataChange(created); setSelectedId(created.id); setEditorInitialSurface(surface); setEditorFocusSurface(undefined); setCreating(false); }} />}
     {selectedId && !creating && <ViewEditor key={`${sessionKey}:${campaignId}:${selectedId}`} sessionKey={sessionKey} campaignId={campaignId} viewId={selectedId} initialSurface={editorInitialSurface} focusSurface={editorFocusSurface} canWrite={canWrite} permissionsLoading={Boolean(permissionsLoading)} onMetadataChange={onMetadataChange} onDeleted={onViewDeleted} onRefreshList={refreshListAfterUncertainDelete} />}
-    <ModalPortal isOpen={showPages} title="Назначение" size="wide" onClose={closePages} dismissDisabled={pageState.busy}>
-      <CampaignPagesEditor key={`${sessionKey}:${campaignId}:pages`} campaignId={campaignId} sessionKey={sessionKey} canWrite={canWrite} permissionsLoading={Boolean(permissionsLoading)} views={views} onStateChange={onPagesStateChange} onEditView={(viewId, surface) => { if (!closePages()) return; const view = views.find(item => item.key === viewId); if (view) changeSelection(view.id, surface); }} embedded />
+    <ModalPortal isOpen={showPages} title="Назначение" size="wide" onClose={() => closePages()} dismissDisabled={pageState.busy || confirmation.pending}>
+      <CampaignPagesEditor key={`${sessionKey}:${campaignId}:pages`} campaignId={campaignId} sessionKey={sessionKey} canWrite={canWrite} permissionsLoading={Boolean(permissionsLoading)} views={views} onStateChange={onPagesStateChange} onEditView={(viewId, surface) => { const view = views.find(item => item.key === viewId); if (view) closePages(() => applySelection(view.id, surface, true)); }} embedded />
     </ModalPortal>
+    {confirmation.dialog}
     </div>
   </main>;
 };

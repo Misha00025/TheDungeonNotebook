@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { useWorkspace, useDirtyDraft } from './Workspace';
 import { useMutation, useResource } from './hooks';
 import { runCreation, CampaignApiError } from './api';
+import { useConfirmation } from './useConfirmation';
 import type { Campaign, Permissions } from './types';
 import { ApiError } from './Feedback';
 import { Badge, Button, Input, List, Panel } from '@tdn/shared';
@@ -27,6 +28,7 @@ const CampaignCard: React.FC<{ campaign: Campaign }> = ({ campaign }) => {
 
 const CampaignCreateForm: React.FC<{ onClose: () => void; requestId: string; onNewRequest: () => void }> = ({ onClose, requestId, onNewRequest }) => {
   const { api, navigate, path } = useWorkspace();
+  const confirmation = useConfirmation();
   const [name, setName] = useState('');
   const [administratorUserId, setAdministratorUserId] = useState('');
   const [createError, setCreateError] = useState<unknown>();
@@ -81,13 +83,23 @@ const CampaignCreateForm: React.FC<{ onClose: () => void; requestId: string; onN
     } catch (error) { setCheckError(error); }
   };
 
-  const cancel = () => {
-    if (dirty && !window.confirm('Отказаться от несохранённого черновика кампании?')) return;
+  const finishCancel = () => {
+    if (creation.busy) return;
     clearDirty();
     setName('');
     setAdministratorUserId('');
     onClose();
     onNewRequest();
+  };
+  const cancel = () => {
+    if (creation.busy) return;
+    if (!dirty) { finishCancel(); return; }
+    confirmation.confirm({
+      title: 'Отказаться от черновика кампании?',
+      message: 'Отказаться от несохранённого черновика кампании?',
+      confirmLabel: 'Отказаться',
+      onConfirm: finishCancel,
+    });
   };
 
   const abandon = () => {
@@ -113,6 +125,7 @@ const CampaignCreateForm: React.FC<{ onClose: () => void; requestId: string; onN
       {uncertain && <Button type="button" disabled={creation.busy} onClick={() => void checkCreation()}>Проверить создание</Button>}
       <Button type="button" disabled={creation.busy} onClick={uncertain ? abandon : cancel}>{uncertain ? 'Отказаться от операции' : 'Отмена'}</Button>
     </div>
+    {confirmation.dialog}
   </form>;
 };
 

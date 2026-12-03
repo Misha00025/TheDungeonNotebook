@@ -17,6 +17,7 @@ import CharacterCatalogAttributes from './CharacterCatalogAttributes';
 import { CatalogAttributeReadout } from './CatalogAttributeReadout';
 import CatalogBrowser from './CatalogBrowser';
 import CatalogDefinitionReadView from './CatalogDefinitionReadView';
+import { useConfirmation } from './useConfirmation';
 import styles from './CharacterCatalogDialog.module.css';
 import type { CatalogAttributeOccurrence, CatalogKind, CatalogMetadata, CatalogContentEnvelope, CharacterCatalogAddRequest, CharacterCatalogCreateRequest, CharacterCatalogEntryEnvelope } from './catalogTypes';
 import type { JsonNumber } from './types';
@@ -83,9 +84,12 @@ const CharacterCatalogAddDialog: React.FC<CharacterCatalogAddDialogProps> = ({
   onClose,
 }) => {
   const { api, sessionKey } = useWorkspace();
+  const confirmation = useConfirmation();
   const auth = useAuth();
   const catalog = useCharacterCatalog();
   const kind = catalog.kind;
+  const identity = `${sessionKey}:${catalog.campaignId}:${catalog.characterId}:${kind}`;
+  useEffect(() => { confirmation.cancel(); }, [identity]);
   const mountedRef = useRef(false);
   const busyRef = useRef(false);
   const sourceReadGeneration = useRef(0);
@@ -354,17 +358,19 @@ const CharacterCatalogAddDialog: React.FC<CharacterCatalogAddDialogProps> = ({
 
   const changeMode = (nextMode: Mode) => {
     if (nextMode === mode || previewEntryId || busyRef.current || blocked || !canWriteRef.current) return;
-    if (dirty && !window.confirm('Отменить черновик текущего способа добавления?')) return;
-    resetForModeChange(nextMode);
+    if (!dirty) { resetForModeChange(nextMode); return; }
+    confirmation.confirm({ title: 'Сменить способ добавления?', message: 'Отменить черновик текущего способа добавления?', confirmLabel: 'Сменить способ', onConfirm: () => {
+      if (busyRef.current || blocked || !canWriteRef.current || nextMode === mode || previewEntryId) return;
+      resetForModeChange(nextMode);
+    } });
   };
 
-  const chooseEntry = (metadata: CatalogMetadata): boolean => {
-    if (busyRef.current || blocked || !canWriteRef.current || catalog.permissionsPending || definitionPermissionsPending) return false;
+  const performChooseEntry = (metadata: CatalogMetadata) => {
+    if (busyRef.current || blocked || !canWriteRef.current || catalog.permissionsPending || definitionPermissionsPending) return;
     if (selectedEntryId === metadata.id) {
       setChoosing(false);
-      return true;
+      return;
     }
-    if (dirty && !window.confirm('Отменить черновик выбранной записи и выбрать другую?')) return false;
     sourceReadGeneration.current += 1;
     requestIdRef.current = crypto.randomUUID();
     setFailure(undefined);
@@ -380,7 +386,16 @@ const CharacterCatalogAddDialog: React.FC<CharacterCatalogAddDialogProps> = ({
     setSourceLoading(true);
     setSelectedEntryId(metadata.id);
     setChoosing(false);
-    return true;
+  };
+  const chooseEntry = (metadata: CatalogMetadata, closePreviewAfter = false) => {
+    if (busyRef.current || blocked || !canWriteRef.current || catalog.permissionsPending || definitionPermissionsPending) return;
+    const proceed = () => {
+      if (busyRef.current || blocked || !canWriteRef.current || catalog.permissionsPending || definitionPermissionsPending) return;
+      performChooseEntry(metadata);
+      if (closePreviewAfter) closePreview(false);
+    };
+    if (selectedEntryId === metadata.id || !dirty) { proceed(); return; }
+    confirmation.confirm({ title: 'Выбрать другую запись?', message: 'Отменить черновик выбранной записи и выбрать другую?', confirmLabel: 'Выбрать запись', onConfirm: proceed });
   };
 
   const openPreview = (metadata: CatalogMetadata) => {
@@ -398,13 +413,11 @@ const CharacterCatalogAddDialog: React.FC<CharacterCatalogAddDialogProps> = ({
   const choosePreview = () => {
     const metadata = preview.data?.metadata;
     if (!metadata || preview.loading || preview.error || busy || blocked || !schemaReady || !canWriteRef.current || catalog.permissionsPending || definitionPermissionsPending) return;
-    if (chooseEntry(metadata)) closePreview(false);
+    chooseEntry(metadata, true);
   };
 
   const selectFromBrowser = (metadata: CatalogMetadata) => {
-    if (chooseEntry(metadata)) {
-      if (previewEntryId) closePreview(false);
-    }
+    chooseEntry(metadata, Boolean(previewEntryId));
   };
 
   const changeSourceRetry = () => setSourceRetry(value => value + 1);
@@ -416,8 +429,8 @@ const CharacterCatalogAddDialog: React.FC<CharacterCatalogAddDialogProps> = ({
       onCloseRef.current();
       return;
     }
-    if (dirty && !window.confirm('Закрыть и потерять несохранённые изменения?')) return;
-    onCloseRef.current();
+    if (!dirty) { onCloseRef.current(); return; }
+    confirmation.confirm({ title: 'Закрыть добавление?', message: 'Закрыть и потерять несохранённые изменения?', confirmLabel: 'Закрыть без сохранения', onConfirm: () => { if (!busyRef.current && !blocked) onCloseRef.current(); } });
   };
 
   const title = kind === 'Item' ? 'Добавить предмет' : 'Добавить навык';
@@ -442,7 +455,7 @@ const CharacterCatalogAddDialog: React.FC<CharacterCatalogAddDialogProps> = ({
   </div>;
   const subtitle = characterName ? `У персонажа «${characterName}»` : undefined;
 
-  return <ModalPortal isOpen onClose={close} title={title} subtitle={subtitle} footer={footer} size="wide" dismissDisabled={busy}>
+  return <ModalPortal isOpen onClose={close} title={title} subtitle={subtitle} footer={footer} size="wide" dismissDisabled={busy || confirmation.pending}>
     <div className={styles.content}>
         {!previewEntryId && <ActionRow className={styles.modeActions}>
           <Button type="button" size="small" variant={mode === 'catalog' ? 'primary' : 'secondary'} disabled={busy || blocked || !canWriteRef.current} onClick={() => changeMode('catalog')}>Из каталога</Button>
@@ -558,6 +571,7 @@ const CharacterCatalogAddDialog: React.FC<CharacterCatalogAddDialogProps> = ({
           <p>Результат добавления неизвестен. Операция остановлена; не повторяйте её вслепую.</p>
         </section>}
       </div>
+    {confirmation.dialog}
   </ModalPortal>;
 };
 

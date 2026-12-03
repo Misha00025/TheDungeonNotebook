@@ -5,6 +5,7 @@ import type { ChoiceOption, JsonValue, ValueType, VirtualFieldInput } from './ty
 import { useWorkspace } from './Workspace';
 import { useResource } from './hooks';
 import { useTemplateFields } from './useTemplateFields';
+import { useConfirmation } from './useConfirmation';
 import { rowChange } from './templateFieldRows';
 import { ApiError } from './Feedback';
 import { ValueInput, validateFieldValue } from './ValueInput';
@@ -34,7 +35,9 @@ type OpenDialog =
   | { kind: 'base-description' | 'virtual-description' | 'base-options' | 'base-choice' | 'virtual-links'; rowKey: string };
 
 export const TemplateEditor: React.FC<{ campaignId: number }> = ({ campaignId }) => {
+  const confirmation = useConfirmation();
   const { api, sessionKey } = useWorkspace();
+  useEffect(() => { confirmation.cancel(); }, [sessionKey, campaignId]);
   const fields = useTemplateFields(campaignId);
   const formulas = useResource(`${sessionKey}:${campaignId}:template-formulas`, () => api.listFormulas(campaignId), fields.loaded);
   const [openDialog, setOpenDialog] = useState<OpenDialog>();
@@ -115,10 +118,11 @@ export const TemplateEditor: React.FC<{ campaignId: number }> = ({ campaignId })
       <Button type="button" onClick={() => void fields.saveAll()} disabled={!fields.canSaveAll || dialogOpen} busy={fields.busy}>Сохранить</Button>
       <Button type="button" variant="secondary" onClick={() => {
         if (!fields.dirty || fields.busy) return;
-        if (window.confirm('Отменить все изменения шаблона?')) {
+        confirmation.confirm({ title: 'Отменить изменения шаблона?', message: 'Отменить все изменения шаблона?', confirmLabel: 'Отменить изменения', onConfirm: () => {
+          if (fields.busy || !fields.dirty) return;
           fields.cancelAll();
           setOpenDialog(undefined);
-        }
+        } });
       }} disabled={!fields.loaded || !fields.dirty || fields.busy || dialogOpen}>Отменить</Button>
     </ActionRow>}
   />;
@@ -128,6 +132,7 @@ export const TemplateEditor: React.FC<{ campaignId: number }> = ({ campaignId })
 
   return <div className={styles.template}>
     {header}
+    {confirmation.dialog}
     {Boolean(fields.readError) && <ApiError error={fields.readError} onRetry={fields.blocked ? undefined : () => void fields.reread()} />}
     {Boolean(fields.mutationError) && <ApiError error={fields.mutationError} />}
     {fields.feedback && <Notification kind={fields.feedback.kind} eventKey={fields.feedback.event}>{fields.feedback.message}</Notification>}

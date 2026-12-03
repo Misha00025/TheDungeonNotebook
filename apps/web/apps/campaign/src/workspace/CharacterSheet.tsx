@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { useLocation } from 'react-router-dom';
 import { ActionRow, Badge, Button, Checkbox, Field, FieldSet, IconButton, Input, LinkButton, List, ModalPortal, Notification, PageHeader, Select, StatePanel, Textarea } from '@tdn/shared';
 import ConfirmationDialog from './ConfirmationDialog';
+import { useConfirmation } from './useConfirmation';
 import type { NotificationKind } from '@tdn/shared';
 import { useWorkspace, useDirtyDraft } from './Workspace';
 import { useOptionalCampaignWorkspace } from './Shell';
@@ -53,6 +54,7 @@ type CharacterSheetProps = {
 };
 
 const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId, pageKey, variant = 'sheet', cardPresentation, presentationConfig, initialMetadata, onCardStateChange }) => {
+  const confirmation = useConfirmation();
   const { api, path, sessionKey, navigate } = useWorkspace();
   const campaignWorkspace = useOptionalCampaignWorkspace();
   const { visitCharacter } = useVisitHistory();
@@ -62,6 +64,7 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
   const contentPage = variant === 'sheet' && pageKey === 'content';
   const gmServicePage = gmStatsPage || gmCatalogPage;
   const scope = `${sessionKey}:${campaignId}:${characterId}`;
+  useEffect(() => { confirmation.cancel(); }, [scope]);
   const playerScreenMode = variant === 'sheet' && mode === 'player' && !contentPage;
   const choosePlayerCharacter = useConfirmedPlayerCharacterSelection(campaignId, playerSelectionKey(sessionKey, campaignId), id => navigate(path(`/${campaignId}/player/characters/${encodeURIComponent(id)}`)));
   const playerScreenResource = useResource<PlayerCharacterScreen>(`${scope}:player-screen`, () => api.getPlayerCharacterScreen(campaignId, characterId), playerScreenMode);
@@ -885,7 +888,18 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
 
   const cancelField = (fieldId: string) => {
     if (contentBusyRef.current || computedReadBusyRef.current) return;
-    if ((Object.prototype.hasOwnProperty.call(fieldDraftsRef.current, fieldId) || Object.prototype.hasOwnProperty.call(rawDraftsRef.current, fieldId) || Boolean(validityRef.current[fieldId])) && !window.confirm('Отменить черновик поля?')) return;
+    const hasDraft = Object.prototype.hasOwnProperty.call(fieldDraftsRef.current, fieldId) || Object.prototype.hasOwnProperty.call(rawDraftsRef.current, fieldId) || Boolean(validityRef.current[fieldId]);
+    if (hasDraft) {
+      confirmation.confirm({ title: 'Отменить черновик поля?', message: 'Отменить черновик поля?', confirmLabel: 'Отменить черновик', onConfirm: () => {
+        if (contentBusyRef.current || computedReadBusyRef.current) return;
+        cancelFieldDraft(fieldId);
+      } });
+      return;
+    }
+    cancelFieldDraft(fieldId);
+  };
+  const cancelFieldDraft = (fieldId: string) => {
+    if (contentBusyRef.current || computedReadBusyRef.current) return;
     pendingFieldWritesRef.current.delete(fieldId);
     failedFieldWritesRef.current.delete(fieldId);
     updateDrafts(current => { const next = { ...current }; delete next[fieldId]; return next; });
@@ -1106,7 +1120,17 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
   };
   const closeCharacterEditor = () => {
     if (characterEditorBusyRef.current || metadataBusyRef.current || contentBusyRef.current || contentCheckBusyRef.current || computedReadBusyRef.current || snapshotBusyRef.current || processorBusyRef.current || pendingFieldWritesRef.current.size > 0 || deleteBusyRef.current || deleteReconcileBusy) return;
-    if (characterEditorDirty && !window.confirm('Отменить несохранённые изменения персонажа?')) return;
+    if (characterEditorDirty) {
+      confirmation.confirm({ title: 'Отменить изменения персонажа?', message: 'Отменить несохранённые изменения персонажа?', confirmLabel: 'Отменить изменения', onConfirm: () => {
+        if (characterEditorBusyRef.current || metadataBusyRef.current || contentBusyRef.current || contentCheckBusyRef.current || computedReadBusyRef.current || snapshotBusyRef.current || processorBusyRef.current || pendingFieldWritesRef.current.size > 0 || deleteBusyRef.current || deleteReconcileBusy) return;
+        finishCloseCharacterEditor();
+      } });
+      return;
+    }
+    finishCloseCharacterEditor();
+  };
+  const finishCloseCharacterEditor = () => {
+    if (characterEditorBusyRef.current || metadataBusyRef.current || contentBusyRef.current || contentCheckBusyRef.current || computedReadBusyRef.current || snapshotBusyRef.current || processorBusyRef.current || pendingFieldWritesRef.current.size > 0 || deleteBusyRef.current || deleteReconcileBusy) return;
     setCharacterEditorOpen(false);
     setMetadataDraft(undefined);
     setDescriptionDraft(undefined);
@@ -1192,9 +1216,13 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
     onEdit={() => { setContentDraft(characterContentResource.data?.body ?? ''); setContentEditing(true); setWriteError(undefined); }}
     onSave={() => void saveCharacterContent()}
     onCancel={() => {
-      if (characterPageDirty && !window.confirm('Отменить черновик текста о персонаже?')) return;
-      setContentDraft(undefined);
-      setContentEditing(false);
+      const cancelPageDraft = () => {
+        if (contentBusyRef.current || computedReadBusyRef.current || snapshotBusyRef.current) return;
+        setContentDraft(undefined);
+        setContentEditing(false);
+      };
+      if (!characterPageDirty) { cancelPageDraft(); return; }
+      confirmation.confirm({ title: 'Отменить текст о персонаже?', message: 'Отменить черновик текста о персонаже?', confirmLabel: 'Отменить черновик', onConfirm: cancelPageDraft });
     }}
     onDelete={openContentDeleteConfirmation}
     serverSnapshot={contentServerSnapshot}
@@ -1239,7 +1267,7 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
     {characterEditorOpen && <ModalPortal isOpen onClose={closeCharacterEditor} title="Редактировать персонажа" footer={<ActionRow justify="end">
       <Button type="button" variant="secondary" disabled={editorBusy} onClick={closeCharacterEditor}>Отмена</Button>
       <Button type="button" disabled={editorWriteDisabled || !characterEditorDirty} busy={characterEditorBusy} onClick={() => void saveCharacterEditor()}>{characterEditorBusy ? 'Сохранение…' : 'Сохранить'}</Button>
-    </ActionRow>} dismissDisabled={editorBusy || Boolean(pendingDeletion?.scope === scope)}>
+    </ActionRow>} dismissDisabled={editorBusy || confirmation.pending || Boolean(pendingDeletion?.scope === scope)}>
       <>
       {metadataDraft && <List layout="vertical" stretch>
         <Field label="Имя" htmlFor={`${scope}-character-name`}>
@@ -1281,6 +1309,7 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
     >
       {pendingDeletion?.warning ?? ''}
     </ConfirmationDialog>
+    {confirmation.dialog}
   </section>);
 };
 

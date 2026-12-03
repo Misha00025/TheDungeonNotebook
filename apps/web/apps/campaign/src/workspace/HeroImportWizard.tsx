@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActionRow, Button, Checkbox, DataTable, DataTableCell, Field, Input, LinkButton, ModalPortal, Panel, Select } from '@tdn/shared';
 import { useWorkspace, useDirtyDraft } from './Workspace';
 import { useCampaignWorkspace } from './Shell';
+import { useConfirmation } from './useConfirmation';
 import { useResource } from './hooks';
 import { ApiError } from './Feedback';
 import { CampaignApiError } from './api';
@@ -62,6 +63,8 @@ export const HeroImportSummary: React.FC<SummaryProps> = ({ plan, run, campaignI
 };
 
 const HeroImportWizard: React.FC<WizardProps> = ({ sources, characters = sources, items = [], skills = [], characterItems = [], characterSkills = [], campaignId, onClose, onResult }) => {
+  const confirmation = useConfirmation();
+  useEffect(() => { confirmation.cancel(); }, [campaignId, sources, characters, items, skills, characterItems, characterSkills]);
   const { api, sessionKey } = useWorkspace();
   const { mode, permissions, permissionsLoading, reloadPermissions } = useCampaignWorkspace();
   const canWrite = mode === 'gm' && permissions.canWrite && !permissionsLoading;
@@ -226,13 +229,19 @@ const HeroImportWizard: React.FC<WizardProps> = ({ sources, characters = sources
   };
 
   const stop = () => { stopRef.current = true; setStopRequested(true); };
-  const requestClose = () => {
+  const finishClose = () => {
     if (busyRef.current) return;
     if (run?.needsCheck || (run?.attempted && !complete)) {
       if (!window.confirm('Часть данных уже могла измениться. Отмена не откатит сохранённые изменения и не выяснит неизвестный результат. Закрыть мастер?')) return;
-    } else if (dirty && !window.confirm('Выбранные данные не импортированы. Отказаться от текущего выбора?')) return;
+    }
     clearDirty();
     onClose();
+  };
+  const requestClose = () => {
+    if (busyRef.current) return;
+    if (run?.needsCheck || (run?.attempted && !complete)) { finishClose(); return; }
+    if (!dirty) { finishClose(); return; }
+    confirmation.confirm({ title: 'Отказаться от выбора данных?', message: 'Выбранные данные не импортированы. Отказаться от текущего выбора?', confirmLabel: 'Отказаться', onConfirm: finishClose });
   };
 
   const selectSource = (value: string) => {
@@ -348,7 +357,7 @@ const HeroImportWizard: React.FC<WizardProps> = ({ sources, characters = sources
     setStep(value => Math.max(1, value - 1));
   };
 
-  return <ModalPortal isOpen onClose={requestClose} title="Импорт персонажа" size="wide" dismissDisabled={busy}>
+  return <ModalPortal isOpen onClose={requestClose} title="Импорт персонажа" size="wide" dismissDisabled={busy || confirmation.pending}>
     <p>{`Шаг ${step} из 5: ${stepDescription}`}</p>
     {mode !== 'gm' && <p role="alert">Импорт доступен только в пространстве ведущего.</p>}
     {permissionsLoading && <p role="status">Проверка прав…</p>}
@@ -544,6 +553,7 @@ const HeroImportWizard: React.FC<WizardProps> = ({ sources, characters = sources
       {step === 3 && <Button type="button" disabled={busy || !canWrite || locked || Boolean(run?.needsCheck) || Boolean(genericError) || Boolean(run?.error) || allComplete} onClick={proceed}>Далее</Button>}
       {step === 4 && <Button type="button" disabled={controlsDisabled || Boolean(run?.needsCheck) || Boolean(genericError) || Boolean(run?.error)} onClick={prepare}>Далее</Button>}
     </ActionRow>
+    {confirmation.dialog}
   </ModalPortal>;
 };
 

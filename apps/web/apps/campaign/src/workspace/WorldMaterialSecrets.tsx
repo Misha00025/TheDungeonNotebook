@@ -7,6 +7,7 @@ import { useDirtyDraft, useWorkspace } from './Workspace';
 import type { MaterialKind, WorldMaterialSecret } from './types';
 import { WorldErrorPanel } from './WorldErrorPanel';
 import ConfirmationDialog from './ConfirmationDialog';
+import { useConfirmation } from './useConfirmation';
 import styles from './World.module.css';
 
 const emptySecret = (): WorldMaterialSecret => ({ body: null, bodyVersion: null });
@@ -22,6 +23,7 @@ const WorldMaterialSecrets: React.FC<{
   canWrite: boolean;
   permissionsLoading: boolean;
 }> = ({ campaignId, kind, materialId, scope, canWrite, permissionsLoading }) => {
+  const confirmation = useConfirmation();
   const { api, sessionKey } = useWorkspace();
   const { reloadPermissions } = useCampaignWorkspace();
   const enabled = canWrite && !permissionsLoading;
@@ -41,6 +43,7 @@ const WorldMaterialSecrets: React.FC<{
   const [pendingDelete, setPendingDelete] = useState<{ scope: string; campaignId: number; kind: MaterialKind; materialId: string; bodyVersion: string; warning: string }>();
   const operationRef = useRef(false);
   const mountedRef = useRef(false);
+  useEffect(() => { confirmation.cancel(); }, [scope, sessionKey, campaignId, kind, materialId]);
   const noticeSequence = useRef(0);
   const editorId = useId();
   const clearDirty = useDirtyDraft(
@@ -90,15 +93,19 @@ const WorldMaterialSecrets: React.FC<{
     setVerified(false);
   };
 
-  const cancelEditing = () => {
+  const finishCancelEditing = () => {
     if (operationRef.current) return;
-    if ((dirty || blockedOperation) && !window.confirm('Отменить черновик секрета и состояние восстановления?')) return;
     setDraft(undefined);
     setFailure(undefined);
     setCheckFailure(undefined);
     setNotice(undefined);
     setBlockedOperation(undefined);
     setVerified(false);
+  };
+  const cancelEditing = () => {
+    if (operationRef.current) return;
+    if (!dirty && !blockedOperation) { finishCancelEditing(); return; }
+    confirmation.confirm({ title: 'Отменить черновик секрета?', message: 'Отменить черновик секрета и состояние восстановления?', confirmLabel: 'Отменить черновик', onConfirm: finishCancelEditing });
   };
 
   const save = async () => {
@@ -240,6 +247,7 @@ const WorldMaterialSecrets: React.FC<{
   if (secret.error && !current) return <Panel title="Только для ГМ" headingLevel={3}><WorldErrorPanel error={secret.error} onRetry={secret.reload} /></Panel>;
 
   return <>
+    {confirmation.dialog}
     <Panel title="Только для ГМ" headingLevel={3}>
     <>
       {secret.error && <WorldErrorPanel error={secret.error} onRetry={secret.reload} />}

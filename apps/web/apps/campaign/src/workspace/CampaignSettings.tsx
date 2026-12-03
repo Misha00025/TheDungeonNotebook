@@ -8,6 +8,7 @@ import { CampaignApiError } from './api';
 import { Button, Input, Notification } from '@tdn/shared';
 import type { Revision } from './types';
 import ConfirmationDialog from './ConfirmationDialog';
+import { useConfirmation } from './useConfirmation';
 import commonStyles from '@tdn/shared/styles/common.module.css';
 import styles from './Workspace.module.css';
 
@@ -15,6 +16,8 @@ const CampaignSettings: React.FC = () => {
   const { groupId = '' } = useParams();
   const id = Number(groupId);
   const { api, sessionKey, path, navigate } = useWorkspace();
+  const confirmation = useConfirmation();
+  useEffect(() => { confirmation.cancel(); }, [sessionKey, id]);
   const { campaign, permissions, permissionsLoading = false, mode, reloadPermissions, updateCampaign } = useCampaignWorkspace();
   const [name, setName] = useState(campaign.name);
   const [baseName, setBaseName] = useState(campaign.name);
@@ -64,7 +67,12 @@ const CampaignSettings: React.FC = () => {
       setVerified(true); setConflict(true); setFrozen(false); setReadLatest(false);
     }
   }, [readLatest, latest.loading, latest.error, latest.data, campaign.metadataRevision]);
-  const cancel = () => { if (deleteBusy || dirty && !window.confirm('Отказаться от черновика настроек?')) return; setName(baseName); clearDirty(); };
+  const finishCancel = () => { if (deleteBusy || save.busy) return; setName(baseName); clearDirty(); };
+  const cancel = () => {
+    if (deleteBusy || save.busy) return;
+    if (!dirty) { finishCancel(); return; }
+    confirmation.confirm({ title: 'Отказаться от черновика настроек?', message: 'Отказаться от черновика настроек?', confirmLabel: 'Отказаться', onConfirm: finishCancel });
+  };
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (deleteBusy || mode !== 'gm' || !permissions.canWrite || permissionsLoading || !dirty || !name.trim() || save.busy || ((conflict || frozen) && !verified)) return;
@@ -192,6 +200,7 @@ const CampaignSettings: React.FC = () => {
         <Button type="button" variant="secondary" disabled={deleteBusy || !dirty || save.busy} onClick={cancel}>Отменить</Button>
       </div>
     </form>
+    {confirmation.dialog}
     {mode === 'gm' && <section aria-label="Удаление кампании">
        <Button variant="danger" type="button" disabled={deleteDisabled} busy={deleteBusy} aria-busy={deleteBusy || undefined} aria-label={`Удалить кампанию ${campaign.name}`} onClick={openCampaignDeleteConfirmation}>{deleteBusy ? 'Удаление…' : 'Удалить кампанию'}</Button>
       {deleteBusy && <p role="status">Удаление кампании…</p>}

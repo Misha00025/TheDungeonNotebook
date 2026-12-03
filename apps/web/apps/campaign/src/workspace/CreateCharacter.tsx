@@ -6,11 +6,14 @@ import { useMutation } from './hooks';
 import { CampaignApiError } from './api';
 import type { Importance } from './types';
 import { ApiError } from './Feedback';
+import { useConfirmation } from './useConfirmation';
 
 const isUncertain = (error: unknown) => error instanceof CampaignApiError && (error.unknownOutcome || ['already_published', 'content_already_prepared', 'publication_outcome_unknown'].includes(error.problem.code));
 
 const CreateCharacter: React.FC<{ campaignId: number; onClose: () => void }> = ({ campaignId, onClose }) => {
-  const { api, path, navigate } = useWorkspace();
+  const { api, path, navigate, sessionKey } = useWorkspace();
+  useEffect(() => { confirmation.cancel(); }, [sessionKey, campaignId]);
+  const confirmation = useConfirmation();
   const { campaign, permissions, lastKnownPermissions, permissionsLoading, mode } = useCampaignWorkspace();
   const writable = permissions.canWrite && !permissionsLoading;
   const [requestId] = useState(() => crypto.randomUUID());
@@ -51,10 +54,14 @@ const CreateCharacter: React.FC<{ campaignId: number; onClose: () => void }> = (
     }
   };
   const close = () => { clearDirty(); onClose(); };
-  const cancel = () => { if (creation.busy) return; if (!name && !importance || window.confirm('Отказаться от черновика персонажа?')) close(); };
+  const cancel = () => {
+    if (creation.busy) return;
+    if (!name && !importance) { close(); return; }
+    confirmation.confirm({ title: 'Отказаться от черновика персонажа?', message: 'Отказаться от черновика персонажа?', confirmLabel: 'Отказаться', onConfirm: () => { if (!creation.busy) close(); } });
+  };
   const abandon = () => { if (creation.busy) return; if (window.confirm('Отказаться от операции с неизвестным результатом?')) close(); };
   if (mode !== 'gm' || !lastKnownPermissions.canWrite) return null;
-    return <ModalPortal isOpen title="Создать персонажа" onClose={uncertain ? abandon : cancel} dismissDisabled={creation.busy}>
+    return <ModalPortal isOpen title="Создать персонажа" onClose={uncertain ? abandon : cancel} dismissDisabled={creation.busy || confirmation.pending}>
        <form aria-busy={permissionsLoading || creation.busy || undefined} onSubmit={submit}>
       <p>Персонаж использует единственный шаблон кампании.</p>
       <List layout="vertical" stretch>
@@ -67,7 +74,8 @@ const CreateCharacter: React.FC<{ campaignId: number; onClose: () => void }> = (
           ? <Button type="submit" busy={creation.busy} disabled={creation.busy}>Повторить отправку</Button>
           : <Button type="submit" busy={creation.busy} disabled={!writable || !name.trim()}>{creation.busy ? 'Создание…' : 'Создать'}</Button>}
         <Button variant="secondary" type="button" disabled={creation.busy} onClick={uncertain ? abandon : cancel}>{uncertain ? 'Отказаться от операции' : 'Отмена'}</Button>
-      </ActionRow>
+       </ActionRow>
+       {confirmation.dialog}
     </form>
   </ModalPortal>;
 };

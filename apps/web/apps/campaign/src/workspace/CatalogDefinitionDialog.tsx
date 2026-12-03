@@ -11,6 +11,7 @@ import { CatalogDefinitionFields, CatalogDefinitionSettings, createCatalogDefini
 import type { CatalogDefinitionDraft } from './CatalogDefinitionFields';
 import OwnCatalogDefinitionFields from './OwnCatalogDefinitionFields';
 import CatalogDefinitionReadView from './CatalogDefinitionReadView';
+import { useConfirmation } from './useConfirmation';
 
 type Domain = 'metadata' | 'content';
 type RecoverySnapshot = { metadata: CatalogMetadata; content: CatalogContentEnvelope; schema: CatalogAttributeSchemaEnvelope };
@@ -89,6 +90,8 @@ const CatalogDefinitionDialog: React.FC<CatalogDefinitionDialogProps> = ({
   onForbidden,
 }) => {
   const { api, sessionKey } = useWorkspace();
+  const confirmation = useConfirmation();
+  useEffect(() => { confirmation.cancel(); }, [sessionKey, campaignId, entryId, initialKind]);
   const auth = useAuth();
   const requestIdRef = useRef<string | null>(null);
   const requestId = requestIdRef.current ?? (requestIdRef.current = crypto.randomUUID());
@@ -205,11 +208,14 @@ const CatalogDefinitionDialog: React.FC<CatalogDefinitionDialogProps> = ({
     if (autoFocusName && editing && !loading && !loadingError && schema) setAutoFocusName(false);
   }, [autoFocusName, editing, loading, loadingError, schema]);
 
+  const finishClose = () => {
+    if (busyRef.current || recoveryBusyRef.current || recovering) return;
+    onCloseRef.current();
+  };
   const close = () => {
     if (busyRef.current || recoveryBusyRef.current || recovering) return;
-    if ((dirty || blockedDomains.size > 0 || creationBlocked)
-      && !window.confirm('Закрыть и потерять несохранённые изменения и состояние восстановления?')) return;
-    onCloseRef.current();
+    if (!dirty && blockedDomains.size === 0 && !creationBlocked) { finishClose(); return; }
+    confirmation.confirm({ title: 'Закрыть редактор?', message: 'Закрыть и потерять несохранённые изменения и состояние восстановления?', confirmLabel: 'Закрыть без сохранения', onConfirm: finishClose });
   };
 
   const acceptCreated = (created: CatalogCreateResult) => {
@@ -479,9 +485,8 @@ const CatalogDefinitionDialog: React.FC<CatalogDefinitionDialogProps> = ({
   const title = entryId ? metadataBaseline?.name ?? (entryKind === 'Item' ? 'Предмет' : 'Навык') : `Новый ${kindName}`;
   const fieldReadOnly = !canEdit || loading || Boolean(loadingError);
   const fieldDisabled = busy || recovering || permissionsPending || revoked || creationBlocked;
-  const cancelEditing = () => {
+  const finishCancelEditing = () => {
     if (busyRef.current || recoveryBusyRef.current || recovering || blockedDomains.size > 0 || creationBlocked) return;
-    if (dirty && !window.confirm('Отменить несохранённые изменения?')) return;
     if (metadataBaseline && contentBaseline) setDraft(draftFromServer(metadataBaseline, contentBaseline));
     else setDraft(createCatalogDefinitionDraft(initialKind));
     setInvalid(false);
@@ -489,6 +494,11 @@ const CatalogDefinitionDialog: React.FC<CatalogDefinitionDialogProps> = ({
     setFailure(undefined);
     setStatus('');
     setEditing(false);
+  };
+  const cancelEditing = () => {
+    if (busyRef.current || recoveryBusyRef.current || recovering || blockedDomains.size > 0 || creationBlocked) return;
+    if (!dirty) { finishCancelEditing(); return; }
+    confirmation.confirm({ title: 'Отменить изменения?', message: 'Отменить несохранённые изменения?', confirmLabel: 'Отменить изменения', onConfirm: finishCancelEditing });
   };
 
   const subtitle = audience === 'gm'
@@ -514,7 +524,7 @@ const CatalogDefinitionDialog: React.FC<CatalogDefinitionDialogProps> = ({
     {(loading || loadingError || !schema) && <Button type="button" variant="secondary" disabled={busy || recovering} onClick={close}>Закрыть</Button>}
   </ActionRow>;
 
-  return <ModalPortal isOpen onClose={close} title={title} subtitle={subtitle} footer={footer} size="wide" dismissDisabled={busy || recovering}>
+  return <ModalPortal isOpen onClose={close} title={title} subtitle={subtitle} footer={footer} size="wide" dismissDisabled={busy || recovering || confirmation.pending}>
     {loading && <StatePanel kind="loading">Загрузка {kindGenitive}…</StatePanel>}
     {!loading && Boolean(loadingError) && <>
       <ApiError error={loadingError} />
@@ -572,6 +582,7 @@ const CatalogDefinitionDialog: React.FC<CatalogDefinitionDialogProps> = ({
       </> : null}
       {!initialEditResolved && !loading && !loadingError && <StatePanel kind="loading">Проверка прав…</StatePanel>}
     {!loading && !loadingError && !schema && <Notification kind="error">Схема атрибутов недоступна. Сохранение невозможно.</Notification>}
+    {confirmation.dialog}
   </ModalPortal>;
 };
 

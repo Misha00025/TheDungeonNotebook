@@ -9,11 +9,14 @@ import commonStyles from '@tdn/shared/styles/common.module.css';
 import Button from '@tdn/shared/ui/Buttons/Button';
 import FieldSet from '@tdn/shared/ui/Form/FieldSet';
 import Textarea from '@tdn/shared/ui/Form/Textarea';
+import { useConfirmation } from './useConfirmation';
 
 type Props = { campaignId: number; characterId: string; baseFields: EffectiveBaseField[]; virtualFields: ComputedField[]; canWrite: boolean; busy: boolean; blocked: boolean; write: <T extends { contentRevision: Revision }>(operation: (revision: Revision) => Promise<T>, confirmed: (result: T) => void) => Promise<void> };
 const CharacterVirtuals: React.FC<Props> = ({ campaignId, characterId, baseFields, virtualFields, canWrite, busy, blocked, write }) => {
+  const confirmation = useConfirmation();
   const { api, sessionKey } = useWorkspace();
   const scope = `${sessionKey}:${campaignId}:${characterId}`;
+  useEffect(() => { confirmation.cancel(); }, [scope]);
   const [open, setOpen] = useState(false);
   const custom = useResource(`${scope}:custom-virtuals`, () => api.getCustomVirtualFields(campaignId, characterId), open);
   const overrides = useResource(`${scope}:overrides`, () => api.getOverrides(campaignId, characterId), open);
@@ -78,7 +81,14 @@ const CharacterVirtuals: React.FC<Props> = ({ campaignId, characterId, baseField
     });
   };
   if (!open) return <Button type="button" disabled={busy} onClick={() => setOpen(true)}>Индивидуальные формулы</Button>;
-  return <section className={commonStyles.card}><h2>Индивидуальные формулы</h2><Button type="button" disabled={busy} onClick={() => { if (dirty && !window.confirm('Отменить черновики индивидуальных формул?')) return; setDraft(baseline); setOverrideDrafts(overrideBaseline); setOpen(false); }}>Закрыть</Button>
+  const finishClose = () => { if (busy) return; setDraft(baseline); setOverrideDrafts(overrideBaseline); setOpen(false); };
+  const close = () => {
+    if (busy) return;
+    if (!dirty) { finishClose(); return; }
+    confirmation.confirm({ title: 'Закрыть индивидуальные формулы?', message: 'Отменить черновики индивидуальных формул?', confirmLabel: 'Отменить черновики', onConfirm: finishClose });
+  };
+  return <section className={commonStyles.card}><h2>Индивидуальные формулы</h2><Button type="button" disabled={busy} onClick={close}>Закрыть</Button>
+    {confirmation.dialog}
     {custom.loading && <p>Загрузка индивидуальных полей…</p>}{Boolean(custom.error) && <ApiError error={custom.error} onRetry={custom.reload} />}
     {definitionError.map((error, index) => <ApiError key={index} error={error} />)}
     {initialized && <><VirtualFieldsEditor campaignId={campaignId} fields={draft} onChange={setDraft} formulas={formulas} baseFields={baseFields} templateVirtualFields={templateFields} disabled={!canWrite || busy || blocked || Boolean(custom.error)} onValidityChange={setValid} />

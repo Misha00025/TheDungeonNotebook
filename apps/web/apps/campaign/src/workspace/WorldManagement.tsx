@@ -9,6 +9,7 @@ import { materialLabels } from './materialLabels';
 import { WorldErrorPanel } from './WorldErrorPanel';
 import WorldMaterialSecrets from './WorldMaterialSecrets';
 import ConfirmationDialog from './ConfirmationDialog';
+import { useConfirmation } from './useConfirmation';
 import styles from './World.module.css';
 
 export { WorldErrorPanel };
@@ -342,6 +343,8 @@ export const WorldMaterialDetail: React.FC<{
   initialBody?: WorldMaterialBody;
   initialEditRequested?: boolean;
 }> = ({ campaignId, kind, mode, materialId, scope, canWrite, permissionsLoading, onBack, initialMaterial, initialBody, initialEditRequested = false }) => {
+  const confirmation = useConfirmation();
+  useEffect(() => { confirmation.cancel(); }, [scope, campaignId, kind, materialId]);
   const { api } = useWorkspace();
   const { reloadPermissions } = useCampaignWorkspace();
   const metadata = useResource(`${scope}:material:${materialId}`, () => api.getMaterial(campaignId, kind, materialId));
@@ -443,10 +446,8 @@ export const WorldMaterialDetail: React.FC<{
     startEditing();
   }, [editRequested, writeAllowed, item, bodyData, editing, startEditing]);
 
-  const cancelEditing = () => {
+  const finishCancelEditing = () => {
     if (metadataBusyRef.current || bodyBusyRef.current) return;
-    if ((metadataDirty || bodyDirty || metadataBlocked || bodyBlocked)
-      && !window.confirm(`Отменить несохранённые изменения и состояние восстановления ${materialLabels[kind].entityLabel}?`)) return;
     setMetadataDraft(undefined);
     setBodyDraft(undefined);
     setMetadataFailure(undefined);
@@ -459,6 +460,16 @@ export const WorldMaterialDetail: React.FC<{
     setBodyVerified(false);
     setEditRequested(false);
     setEditing(false);
+  };
+  const cancelEditing = () => {
+    if (metadataBusyRef.current || bodyBusyRef.current) return;
+    if (!metadataDirty && !bodyDirty && !metadataBlocked && !bodyBlocked) { finishCancelEditing(); return; }
+    confirmation.confirm({
+      title: `Отменить изменения ${materialLabels[kind].entityLabel}?`,
+      message: `Отменить несохранённые изменения и состояние восстановления ${materialLabels[kind].entityLabel}?`,
+      confirmLabel: 'Отменить изменения',
+      onConfirm: finishCancelEditing,
+    });
   };
 
   const saveMetadata = async () => {
@@ -766,6 +777,7 @@ export const WorldMaterialDetail: React.FC<{
       permissionsLoading={permissionsLoading}
     />}
     </List></article>
+    {confirmation.dialog}
     <ConfirmationDialog
       isOpen={Boolean(pendingDelete && pendingDeleteScopeRef.current === `${scope}:${materialId}`)}
       title={`Подтверждение удаления: ${materialLabels[kind].entityLabel}`}

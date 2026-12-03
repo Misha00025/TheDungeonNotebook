@@ -9,12 +9,14 @@ import { ApiError } from './Feedback';
 import { ActionRow, Button, DataTable, DataTableCell, DataTableRow, Field, IconButton, Input, ModalPortal, Notification, PageHeader, Textarea } from '@tdn/shared';
 import { rowDirty, useFormulaRows } from './useFormulaRows';
 import ConfirmationDialog from './ConfirmationDialog';
+import { useConfirmation } from './useConfirmation';
 import styles from './Formulas.module.css';
 
 const parametersFrom = (text: string) => text.split('\n').filter((item, index, values) => index < values.length - 1 || item.length > 0);
 const isUncertain = (failure: unknown) => failure instanceof CampaignApiError && (failure.unknownOutcome || ['already_published', 'content_already_prepared', 'creation_already_published'].includes(failure.problem.code));
 
 export const CreateFormula: React.FC<{ campaignId: number; onCreated: (formula: DefinitionCreate) => void; onCancel: () => void }> = ({ campaignId, onCreated, onCancel }) => {
+  const confirmation = useConfirmation();
   const { api } = useWorkspace();
   const { permissions, permissionsLoading, campaign } = useCampaignWorkspace();
   const writable = permissions.canWrite && !permissionsLoading && campaign.id === campaignId;
@@ -65,10 +67,17 @@ export const CreateFormula: React.FC<{ campaignId: number; onCreated: (formula: 
     if (mutation.busy) return;
     if (uncertain) {
       if (!window.confirm('Результат создания формулы неизвестен. Отказаться от проверки? Формула может существовать.')) return;
-    } else if (dirty && !window.confirm('Отказаться от черновика формулы?')) return;
+    } else if (dirty) {
+      confirmation.confirm({ title: 'Отказаться от черновика формулы?', message: 'Отказаться от черновика формулы?', confirmLabel: 'Отказаться', onConfirm: () => {
+        if (mutation.busy || uncertain) return;
+        clearDirty();
+        onCancel();
+      } });
+      return;
+    }
     clearDirty(); onCancel();
   };
-  return <ModalPortal isOpen title="Создать формулу" onClose={cancel} dismissDisabled={mutation.busy}>
+  return <ModalPortal isOpen title="Создать формулу" onClose={cancel} dismissDisabled={mutation.busy || confirmation.pending}>
     <form onSubmit={create}>
       <Field label="Название" htmlFor={nameId}><Input variant="single-line" id={nameId} autoFocus value={name} disabled={!writable || uncertain || mutation.busy} onChange={event => setName(event.target.value)} /></Field>
       <Field label="Выражение" htmlFor={expressionId}><Textarea variant="multiline" id={expressionId} value={expression} disabled={!writable || uncertain || mutation.busy} onChange={event => setExpression(event.target.value)} /></Field>
@@ -79,14 +88,17 @@ export const CreateFormula: React.FC<{ campaignId: number; onCreated: (formula: 
         <Button variant="secondary" type="button" disabled={mutation.busy} onClick={cancel}>{uncertain ? 'Отказаться от проверки' : 'Отмена'}</Button>
       </ActionRow>
     </form>
+    {confirmation.dialog}
   </ModalPortal>;
 };
 
 const FormulaTableEditor: React.FC<{ campaignId: number }> = ({ campaignId }) => {
   const rows = useFormulaRows(campaignId);
+  const confirmation = useConfirmation();
   const { sessionKey } = useWorkspace();
   const [creating, setCreating] = useState(false);
   const identity = `${sessionKey}:${campaignId}`;
+  useEffect(() => { confirmation.cancel(); }, [identity]);
   const [pendingDelete, setPendingDelete] = useState<{ identity: string; id: string; revision: Revision; label: string; warning: string }>();
   const mountedRef = React.useRef(false);
   useEffect(() => {
@@ -129,11 +141,11 @@ const FormulaTableEditor: React.FC<{ campaignId: number }> = ({ campaignId }) =>
   };
   const header = <PageHeader title="Формулы" headingLevel={1} actions={<ActionRow>
     <Button type="button" disabled={!rows.canSave || creating} busy={rows.busy} onClick={() => void rows.saveAll()}>Сохранить</Button>
-    <Button type="button" variant="secondary" disabled={!rows.dirty || rows.busy || creating} onClick={() => { if (window.confirm('Отменить все изменения формул?')) rows.cancelAll(); }}>Отменить</Button>
+     <Button type="button" variant="secondary" disabled={!rows.dirty || rows.busy || creating} onClick={() => confirmation.confirm({ title: 'Отменить изменения формул?', message: 'Отменить все изменения формул?', confirmLabel: 'Отменить изменения', onConfirm: () => { if (!rows.busy && !creating && rows.dirty) rows.cancelAll(); } })}>Отменить</Button>
     <Button type="button" disabled={!rows.writable || rows.busy || creating} onClick={() => setCreating(true)}>Создать формулу</Button>
   </ActionRow>} />;
   if (rows.loading && !rows.loaded) return <main className={styles.page}>{header}<p>Загрузка формул…</p></main>;
-  return <main className={styles.page}>{header}
+  return <main className={styles.page}>{header}{confirmation.dialog}
     {Boolean(rows.listError) && <ApiError error={rows.listError} onRetry={() => void rows.reload()} />}
     {rows.feedback && <Notification kind={rows.feedback.kind} eventKey={String(rows.feedback.event)}>{rows.feedback.message}</Notification>}
     {rows.loaded && rows.rows.length === 0 && !rows.listError && <p>Формул пока нет.</p>}

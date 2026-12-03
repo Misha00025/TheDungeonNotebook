@@ -6,6 +6,7 @@ import { ApiError } from './Feedback';
 import CatalogGroupConditionDialog from './CatalogGroupConditionDialog';
 import CatalogGroupMembersDialog from './CatalogGroupMembersDialog';
 import CatalogGroupMoveDialog from './CatalogGroupMoveDialog';
+import { useConfirmation } from './useConfirmation';
 import styles from './CatalogGroupsDialog.module.css';
 import type { CatalogAttributeDefinition, CatalogGroupCondition, CatalogGroupConfigurationEnvelope, CatalogKind, CatalogMetadata } from './catalogTypes';
 import { assignConfirmedIds, createGroupDraftRow, groupDraftHierarchyError, groupDraftIsDirty, planGroupSaveStage, rowsFromAcceptedGroups, rowsFromConfiguration } from './catalogGroupDraft';
@@ -66,6 +67,8 @@ const CatalogGroupsDialog: React.FC<Props> = ({
   onForbidden,
 }) => {
   const { api, sessionKey } = useWorkspace();
+  const confirmation = useConfirmation();
+  useEffect(() => { confirmation.cancel(); }, [sessionKey, campaignId, kind]);
   const mountedRef = useRef(false);
   const loadGeneration = useRef(0);
   const busyRef = useRef(false);
@@ -172,11 +175,14 @@ const CatalogGroupsDialog: React.FC<Props> = ({
     };
   }, [campaignId, kind, api]);
 
+  const finishClose = () => {
+    if (busyRef.current || recoveryBusyRef.current || recovering) return;
+    onCloseRef.current();
+  };
   const close = () => {
     if (busyRef.current || recoveryBusyRef.current || recovering) return;
-    if ((dirty || blocked)
-      && !window.confirm('Есть несохранённые изменения. Закрыть и потерять их?')) return;
-    onCloseRef.current();
+    if (!dirty && !blocked) { finishClose(); return; }
+    confirmation.confirm({ title: 'Закрыть редактор групп?', message: 'Есть несохранённые изменения. Закрыть и потерять их?', confirmLabel: 'Закрыть без сохранения', onConfirm: finishClose });
   };
 
   const updateRow = (clientKey: string, updater: (row: CatalogGroupDraftRow) => CatalogGroupDraftRow) => {
@@ -458,7 +464,7 @@ const CatalogGroupsDialog: React.FC<Props> = ({
     return treeRows;
   };
 
-  return <ModalPortal isOpen onClose={close} title="Группы каталога" size="wide" dismissDisabled={busy || recovering}>
+  return <ModalPortal isOpen onClose={close} title="Группы каталога" size="wide" dismissDisabled={busy || recovering || confirmation.pending}>
     {loading && <StatePanel kind="loading">Загрузка групп, состава каталога и схемы условий…</StatePanel>}
     {!loading && Boolean(loadError) && <>
       <ApiError error={loadError} />
@@ -537,6 +543,7 @@ const CatalogGroupsDialog: React.FC<Props> = ({
         <Button type="button" variant="secondary" disabled={busy || recovering} onClick={close}>Отмена</Button>
       </ActionRow>
     </> : null}
+    {confirmation.dialog}
   </ModalPortal>;
 };
 

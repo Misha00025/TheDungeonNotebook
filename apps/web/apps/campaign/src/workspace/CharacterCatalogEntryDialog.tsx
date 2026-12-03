@@ -11,6 +11,7 @@ import CharacterCatalogAttributes from './CharacterCatalogAttributes';
 import { CharacterQuantityInput } from './CharacterQuantityInput';
 import CatalogDefinitionDialog from './CatalogDefinitionDialog';
 import ConfirmationDialog from './ConfirmationDialog';
+import { useConfirmation } from './useConfirmation';
 import { stringifyJson } from './json';
 import { characterQuantityToRaw, supportsCharacterAttributes, validateCharacterQuantity } from './characterCatalogModel';
 import { CatalogAttributeReadout } from './CatalogAttributeReadout';
@@ -66,6 +67,7 @@ function sameQuantity(left: JsonNumber | null, right: JsonNumber | null): boolea
 }
 
 const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = ({ entryId, readOnly = false, preview = false, characterName, audience = 'player', canAdminDefinition = false, definitionPermissionsPending = false, onDefinitionForbidden = noop, onClose }) => {
+  const confirmation = useConfirmation();
   const { api, sessionKey } = useWorkspace();
   const catalog = useCharacterCatalog();
   const auth = useAuth();
@@ -135,6 +137,7 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
   const controlsDisabled = busy || recovering || deleting || writeBlocked || readOnly || !catalog.canWrite || catalog.permissionsPending;
   const owner = `character-catalog-entry-${sessionKey}-${catalog.campaignId}-${catalog.kind}-${catalog.characterId}-${entryId}`;
   const deleteScope = `${sessionKey}:${catalog.campaignId}:${catalog.kind}:${catalog.characterId}:${entryId}`;
+  useEffect(() => { confirmation.cancel(); }, [deleteScope]);
   useDirtyDraft(owner, dirty || invalid || writeBlocked || missingDraft);
 
   const lockedOccurrenceIds = useMemo(() => {
@@ -573,16 +576,18 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
     void deleteEntry(target);
   };
 
-  const handleClose = () => {
+  const finishClose = () => {
     if (busyRef.current || recoveryBusyRef.current || recovering || deleting || definitionDialogOpen) return;
-    if ((dirty || invalid || blockedDomains.size > 0 || deleteBlocked || missingDraft)
-      && !window.confirm('Есть несохранённые изменения или незавершённое восстановление. Закрыть и потерять их?')) return;
     onCloseRef.current();
   };
+  const handleClose = () => {
+    if (busyRef.current || recoveryBusyRef.current || recovering || deleting || definitionDialogOpen) return;
+    if (!dirty && !invalid && blockedDomains.size === 0 && !deleteBlocked && !missingDraft) { finishClose(); return; }
+    confirmation.confirm({ title: 'Закрыть запись персонажа?', message: 'Есть несохранённые изменения или незавершённое восстановление. Закрыть и потерять их?', confirmLabel: 'Закрыть без сохранения', onConfirm: finishClose });
+  };
 
-  const cancelEditing = () => {
+  const finishCancelEditing = () => {
     if (busyRef.current || recoveryBusyRef.current || recovering || deleting || writeBlocked) return;
-    if ((dirty || invalid) && !window.confirm('Отменить несохранённые изменения?')) return;
     if (quantityBaseline) setQuantityRaw(characterQuantityToRaw(quantityBaseline.value));
     if (attributesBaseline) setAttributesDraft(attributesBaseline.values);
     setAttributesInvalid(false);
@@ -591,6 +596,11 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
     setFailureDomain(undefined);
     setStatus('');
     setEditing(false);
+  };
+  const cancelEditing = () => {
+    if (busyRef.current || recoveryBusyRef.current || recovering || deleting || writeBlocked) return;
+    if (!dirty && !invalid) { finishCancelEditing(); return; }
+    confirmation.confirm({ title: 'Отменить изменения записи?', message: 'Отменить несохранённые изменения?', confirmLabel: 'Отменить изменения', onConfirm: finishCancelEditing });
   };
 
   const definition = entry?.definition;
@@ -624,7 +634,7 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
   const header = catalog.canRead && !notFound ? definition?.name ?? 'Личная запись' : 'Личная запись';
   const visible = catalog.canRead && !notFound;
 
-  return <ModalPortal isOpen onClose={handleClose} title={header} subtitle={subtitle} footer={footer} size="wide" dismissDisabled={busy || recovering || deleting || definitionDialogOpen || Boolean(pendingDelete)}>
+  return <ModalPortal isOpen onClose={handleClose} title={header} subtitle={subtitle} footer={footer} size="wide" dismissDisabled={busy || recovering || deleting || definitionDialogOpen || Boolean(pendingDelete) || confirmation.pending}>
     {loading && <StatePanel kind="loading">Загрузка личной записи…</StatePanel>}
     {!loading && Boolean(readError) && <>
       <ApiError error={readError} />
@@ -726,6 +736,7 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
     >
       {pendingDelete?.warning ?? ''}
     </ConfirmationDialog>
+    {confirmation.dialog}
   </ModalPortal>;
 };
 

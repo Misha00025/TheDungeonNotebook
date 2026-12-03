@@ -2,6 +2,7 @@ import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } f
 import { ActionRow, Button, Field, Input, Notification, Select, StatePanel } from '@tdn/shared';
 import type { PresentationEnvelope, ViewMetadata } from './types';
 import { useWorkspace, useDirtyDraft } from './Workspace';
+import { useConfirmation } from './useConfirmation';
 import { CampaignApiError } from './api';
 import { addPageKey, isPageKey, readPages, readSurfaceAssignment, writePages, writeSurfaceAssignments } from './presentationModel';
 import type { PresentationPage, PresentationSurface } from './presentationModel';
@@ -54,6 +55,7 @@ const CampaignPageRow: React.FC<{
 };
 
 const CampaignPagesEditor: React.FC<{ campaignId: number; sessionKey: string; canWrite: boolean; permissionsLoading: boolean; views: ViewMetadata[]; onStateChange?: (state: { dirty: boolean; busy: boolean }) => void; onEditView?: (viewId: string, surface: Exclude<PresentationSurface, 'page'>) => void; embedded?: boolean }> = ({ campaignId, sessionKey, canWrite, views, onStateChange, onEditView, embedded = false }) => {
+  const confirmation = useConfirmation();
   const { api } = useWorkspace();
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -162,8 +164,11 @@ const CampaignPagesEditor: React.FC<{ campaignId: number; sessionKey: string; ca
     setPresentation(serverPresentation); setBaselinePages(readPages(serverPresentation)); setBaselineAssignments(readSurfaceAssignments(serverPresentation)); setReservedKeys(current => new Set([...current, ...pageKeys(serverPresentation)])); setBlocked(false); setServerPresentation(undefined); attempted.current = undefined; setWriteError(undefined); setSaved(false);
   };
   const cancelChanges = () => {
-    if (!dirty || !window.confirm('Отменить несохранённые назначения страниц?')) return;
-    setPages(baselinePages); setAssignments(baselineAssignments); setSaved(false); setPreviewKey('');
+    if (!dirty) return;
+    confirmation.confirm({ title: 'Отменить назначения страниц?', message: 'Отменить несохранённые назначения страниц?', confirmLabel: 'Отменить назначения', onConfirm: () => {
+      if (!dirty || saving || checking) return;
+      setPages(baselinePages); setAssignments(baselineAssignments); setSaved(false); setPreviewKey('');
+    } });
   };
   const addPage = () => {
     if (!presentation) return;
@@ -181,6 +186,7 @@ const CampaignPagesEditor: React.FC<{ campaignId: number; sessionKey: string; ca
   const patchPage = (key: string, patch: Partial<PresentationPage>) => setPages(current => current.map(page => page.key === key ? { ...page, ...patch } : page));
   const removePage = (key: string) => { setPages(current => current.filter(page => page.key !== key)); if (previewKey === key) setPreviewKey(''); setSaved(false); };
   return <section className={styles.section} aria-label="Назначение" aria-busy={loading}>
+    {confirmation.dialog}
     <header className={styles.header}>{!embedded && <h2>Назначение</h2>}<p>Настройте шапку, карточку и страницы персонажа для сохранённых отображений.</p></header>
     {Boolean(loadError) && <><ApiError error={loadError} /><Button variant="secondary" type="button" onClick={() => setLoadAttempt(value => value + 1)}>Повторить загрузку назначений</Button></>}
     {!presentation && loading && <StatePanel kind="loading">Загрузка назначений…</StatePanel>}

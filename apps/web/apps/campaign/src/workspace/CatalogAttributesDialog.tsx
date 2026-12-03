@@ -4,6 +4,7 @@ import { useDirtyDraft, useWorkspace } from './Workspace';
 import { CampaignApiError } from './api';
 import { ApiError } from './Feedback';
 import { stringifyJson } from './json';
+import { useConfirmation } from './useConfirmation';
 import type { CatalogAttributeDefinition, CatalogAttributeInput, CatalogAttributeSchemaEnvelope, CatalogAttributeType, CatalogKind } from './catalogTypes';
 
 type AttributeRow = {
@@ -73,6 +74,8 @@ const CatalogAttributesDialog: React.FC<Props> = ({
   onForbidden,
 }) => {
   const { api, sessionKey } = useWorkspace();
+  const confirmation = useConfirmation();
+  useEffect(() => { confirmation.cancel(); }, [sessionKey, campaignId, kind]);
   const mountedRef = useRef(false);
   const loadGeneration = useRef(0);
   const busyRef = useRef(false);
@@ -141,10 +144,14 @@ const CatalogAttributesDialog: React.FC<Props> = ({
     };
   }, [campaignId, kind, api]);
 
+  const finishClose = () => {
+    if (busyRef.current || recoveryBusyRef.current || recovering) return;
+    onCloseRef.current();
+  };
   const close = () => {
     if (busyRef.current || recoveryBusyRef.current || recovering) return;
-    if ((dirty || optionsDraftDirty || blocked) && !window.confirm('Есть несохранённые изменения. Закрыть и потерять их?')) return;
-    onCloseRef.current();
+    if (!dirty && !optionsDraftDirty && !blocked) { finishClose(); return; }
+    confirmation.confirm({ title: 'Закрыть схему атрибутов?', message: 'Есть несохранённые изменения. Закрыть и потерять их?', confirmLabel: 'Закрыть без сохранения', onConfirm: finishClose });
   };
 
   const addDefinition = () => setRows(current => [...current, {
@@ -280,7 +287,7 @@ const CatalogAttributesDialog: React.FC<Props> = ({
     setOptionsRowKey(undefined);
   };
 
-  return <ModalPortal isOpen onClose={close} title="Схема атрибутов каталога" size="wide" dismissDisabled={busy || recovering}>
+  return <ModalPortal isOpen onClose={close} title="Схема атрибутов каталога" size="wide" dismissDisabled={busy || recovering || confirmation.pending}>
     {loading && <StatePanel kind="loading">Загрузка схемы атрибутов…</StatePanel>}
     {!loading && Boolean(loadError) && <>
       <ApiError error={loadError} />
@@ -347,6 +354,7 @@ const CatalogAttributesDialog: React.FC<Props> = ({
       <ActionRow><Button type="button" size="small" disabled={writesDisabled} onClick={() => setOptionsDraft(current => [...current, { optionKey: crypto.randomUUID(), title: '' }])}>Добавить вариант</Button></ActionRow>
       <ActionRow><Button type="button" disabled={writesDisabled} onClick={applyOptions}>Применить</Button><Button type="button" variant="secondary" onClick={() => setOptionsRowKey(undefined)}>Отмена</Button></ActionRow>
     </ModalPortal>}
+    {confirmation.dialog}
   </ModalPortal>;
 };
 

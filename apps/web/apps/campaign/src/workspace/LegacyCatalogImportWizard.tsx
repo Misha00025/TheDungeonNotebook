@@ -7,6 +7,7 @@ import type { CatalogAttributeSchemaEnvelope, CatalogAttributeType, CatalogKind 
 import { catalogImportOccurrences, discoverCatalogAttributes, discoverCatalogChoiceOptions, metadataForLegacy, schemaInputs } from './legacyCatalogImport';
 import { useWorkspace, useDirtyDraft } from './Workspace';
 import { useCampaignWorkspace } from './Shell';
+import { useConfirmation } from './useConfirmation';
 
 type Props = { items: LegacyObject[]; skills: LegacyObject[]; skillAttributes: LegacyObject[]; campaignId: number; onClose: () => void };
 type Kind = CatalogKind;
@@ -17,6 +18,8 @@ const kinds: Kind[] = ['Item', 'Skill'];
 const label = (kind: Kind) => kind === 'Item' ? 'предмет' : 'навык';
 
 const LegacyCatalogImportWizard: React.FC<Props> = ({ items, skills, skillAttributes, campaignId, onClose }) => {
+  const confirmation = useConfirmation();
+  useEffect(() => { confirmation.cancel(); }, [campaignId, items, skills, skillAttributes]);
   const { api, sessionKey } = useWorkspace();
   const { mode, permissions, permissionsLoading, reloadPermissions } = useCampaignWorkspace();
   const canWrite = mode === 'gm' && permissions.canWrite && !permissionsLoading;
@@ -152,14 +155,18 @@ const LegacyCatalogImportWizard: React.FC<Props> = ({ items, skills, skillAttrib
     }
   };
 
-  const close = () => {
+  const finishClose = () => {
     if (busyRef.current) return;
-    if (dirty && !window.confirm('Выбранные определения ещё не импортированы. Отказаться от выбора?')) return;
     clearDirty();
     onClose();
   };
+  const close = () => {
+    if (busyRef.current) return;
+    if (!dirty) { finishClose(); return; }
+    confirmation.confirm({ title: 'Отказаться от выбора определений?', message: 'Выбранные определения ещё не импортированы. Отказаться от выбора?', confirmLabel: 'Отказаться', onConfirm: finishClose });
+  };
 
-  return <ModalPortal isOpen onClose={close} title="Импорт определений каталога" size="wide" dismissDisabled={busy}>
+  return <ModalPortal isOpen onClose={close} title="Импорт определений каталога" size="wide" dismissDisabled={busy || confirmation.pending}>
     <Panel><p>Импортируются только определения предметов и навыков в каталоги кампании. Назначения персонажам и изображения не импортируются.</p></Panel>
     {loading && <p role="status">Загрузка схем каталогов…</p>}
     {Boolean(loadError) && <><ApiError error={loadError} /><Button type="button" variant="secondary" disabled={busy} onClick={() => void read()}>Повторить чтение</Button></>}
@@ -203,6 +210,7 @@ const LegacyCatalogImportWizard: React.FC<Props> = ({ items, skills, skillAttrib
         ? <Button type="button" disabled={!canWrite || loading || Boolean(loadError) || blocked || selectedCount === 0} onClick={() => setStep(2)}>Далее</Button>
         : <><Button type="button" variant="secondary" disabled={busy || outcomes.length > 0} onClick={() => setStep(1)}>Назад</Button><Button type="button" disabled={!canWrite || busy || blocked || outcomes.length > 0} onClick={() => void importSelected()}>{busy ? 'Импорт…' : 'Подтвердить импорт'}</Button></>}
     </ActionRow>
+    {confirmation.dialog}
   </ModalPortal>;
 };
 
