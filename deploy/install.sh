@@ -207,6 +207,18 @@ append_project_name() {
     local envfile=$1 project=$2
     printf "COMPOSE_PROJECT_NAME='%s'\n" "$project" >> "$envfile" || fail 'Не удалось записать Compose project name.'
 }
+write_deployed_revisions() {
+    local directory=$1 revision=$2 temp service
+    shift 2
+    local marker=$directory/.tdn-deployed-revisions.tsv
+    [[ $revision =~ ^[[:xdigit:]]{40}([[:xdigit:]]{24})?$ ]] || fail 'Исходный commit не является полным SHA.'
+    [[ ! -e $marker && ! -L $marker ]] || fail "Файл deployed revisions уже существует: $marker"
+    temp=$(umask 077; mktemp "$directory/.tdn-deployed-revisions.XXXXXX") || fail "Не удалось подготовить revision map для $directory."
+    temps+=("$temp")
+    for service in "$@"; do printf '%s\t%s\n' "$service" "$revision" >> "$temp" || fail "Не удалось записать revision map для $directory."; done
+    chmod 600 "$temp" && mv -nT -- "$temp" "$marker" || fail "Не удалось сохранить revision map для $directory."
+    [[ ! -e $temp ]] || fail "Файл revision map появился во время установки: $marker"
+}
 ask_settings() {
     local flow profile
     if [[ ${selected[keycloak]:-0} == 1 && -z ${existing[keycloak]+x} ]]; then
@@ -369,7 +381,7 @@ save_menu_bindings() {
     mv -fT -- "$tmp" "$conf" || fail 'Не удалось атомарно сохранить конфигурацию меню.'
 }
 main() {
-    local src status compose_env_name area dest file
+    local src status compose_env_name area dest file source_revision
     set +x
     [[ ${1-} != --help ]] || { usage; return 0; }
     (($#==0)) || { usage >&2; return 2; }
@@ -424,6 +436,8 @@ main() {
         printf 'Меню: bash %s/menu.sh\nИсходники: %s\n' "$root" "$src"
         return 0
     fi
+    source_revision=$(git -C "$src" rev-parse HEAD 2>/dev/null) || fail 'Не удалось определить исходный commit для installed revision map.'
+    [[ $source_revision =~ ^[[:xdigit:]]{40}([[:xdigit:]]{24})?$ ]] || fail 'Исходный commit не является полным SHA.'
     phase=staging
     printf '[prepare] Подготовка выбранных bundles и конфигурации.\n'
     stage=$(mktemp -d "$root/.install-stage.XXXXXX") || fail 'Не удалось создать staging.'
@@ -496,7 +510,13 @@ main() {
         [[ ${selected[$area]:-0} == 1 && -z ${existing[$area]+x} ]] || continue
         local compose=docker-compose.yaml rc
         [[ $area != keycloak ]] || compose=docker-compose.yml
-        if (cd "$root/$area" && env -u COMPOSE_FILE -u COMPOSE_PROJECT_NAME -u COMPOSE_PROFILES -u COMPOSE_ENV_FILES docker compose --env-file .env -f "$compose" up -d --wait) >/dev/null 2>&1; then printf '[startup] Запуск %s завершён.\n' "$area"; else rc=$?; fail "Запуск $area завершился ошибкой (код $rc); установленные файлы и данные сохранены."; fi
+        if (cd "$root/$area" && env -u COMPOSE_FILE -u COMPOSE_PROJECT_NAME -u COMPOSE_PROFILES -u COMPOSE_ENV_FILES docker compose --env-file .env -f "$compose" up -d --wait) >/dev/null 2>&1; then
+            printf '[startup] Запуск %s завершён.\n' "$area"
+            case $area in
+                backend) write_deployed_revisions "$root/backend" "$source_revision" users-service campaign-service account-service api-gateway bff-web ;;
+                web) write_deployed_revisions "$root/web" "$source_revision" campaign profile login hub nginx ;;
+            esac
+        else rc=$?; fail "Запуск $area завершился ошибкой (код $rc); установленные файлы и данные сохранены."; fi
     done
     phase=complete
     printf '[complete] Установка завершена.\n'

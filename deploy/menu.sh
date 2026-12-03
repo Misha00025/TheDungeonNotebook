@@ -10,7 +10,7 @@ declare -A MENU_UPDATE_LEAVES=([backend]="" [web]="" [keycloak]="")
 declare -A MENU_UPDATE_DISABLED=([backend]="" [web]="" [keycloak]="")
 declare -A MENU_UPDATE_EXPANDED=([backend]=1 [web]=1 [keycloak]=1)
 declare -A MENU_UPDATE_SELECTED=()
-declare -a MENU_COMPOSE_ARGS=() MENU_COMPOSE_FILES=() MENU_SCREEN_BODY=() MENU_SCREEN_ACTIONS=()
+declare -a MENU_COMPOSE_ARGS=() MENU_COMPOSE_FILES=() MENU_SCREEN_BODY=() MENU_SCREEN_ACTIONS=() MENU_MAIN_NOTICE_LINES=()
 declare -a MENU_OUTPUT_LINES=() MENU_SERVICES=() MENU_PROJECTS=() MENU_PROJECT_OPTIONS=()
 declare -a MENU_UPDATE_LOG_LINES=() MENU_UPDATE_ROWS=() MENU_UPDATE_ROW_TYPE=() MENU_UPDATE_ROW_AREA=() MENU_UPDATE_ROW_SERVICE=()
 declare -a MENU_TEMP_FILES=()
@@ -25,6 +25,8 @@ MENU_UPDATE_CHECK_DIR=
 MENU_UPDATE_CHECK_PID=
 MENU_UPDATE_CHECK_STATE=not-started
 MENU_UPDATE_CHECK_NOTICE=
+MENU_BACKEND_REVISION_STATE=unmanaged
+MENU_WEB_REVISION_STATE=unmanaged
 MENU_STTY=
 MENU_SCREEN=0
 MENU_CHILD=
@@ -83,13 +85,18 @@ menu_paths_overlap() {
     [[ $left == "$right" || $left == / || $right == / || $left == "$right"/* || $right == "$left"/* ]]
 }
 
-menu_cleanup() {
+menu_update_check_stop() {
     if [[ -n $MENU_UPDATE_CHECK_PID ]]; then
         kill -TERM "$MENU_UPDATE_CHECK_PID" 2>/dev/null || :
         wait "$MENU_UPDATE_CHECK_PID" 2>/dev/null || :
         MENU_UPDATE_CHECK_PID=
     fi
     [[ -z $MENU_UPDATE_CHECK_DIR ]] || rm -rf -- "$MENU_UPDATE_CHECK_DIR"
+    MENU_UPDATE_CHECK_DIR=
+}
+
+menu_cleanup() {
+    menu_update_check_stop
     if [[ -n $MENU_CHILD ]]; then
         kill -TERM -- "-$MENU_CHILD" 2>/dev/null || :
         kill -TERM "$MENU_CHILD" 2>/dev/null || :
@@ -126,14 +133,16 @@ menu_enter() {
 }
 
 menu_update_check_worker() {
-    local directory=$1 source=$2 target=$3 downloaded=$1/menu.sh status=$1/status status_tmp=$1/status.tmp first compare_rc
-    local result=unavailable
-    if curl --connect-timeout 2 --max-time 5 --fail --location --silent --output "$downloaded" "$source" 2>/dev/null &&
-        [[ -s $downloaded ]] &&
-        IFS= read -r first < "$downloaded" &&
-        [[ $first == '#!/usr/bin/env bash' || $first == '#!/bin/bash' ]] &&
-        bash -n "$downloaded" 2>/dev/null; then
-        if command -v cmp >/dev/null 2>&1; then
+    local directory=$1 source=$2 target=$3 repository=$4 ref=$5 backend_dir=$6 web_dir=$7
+    local downloaded=$1/menu.sh status_tmp=$1/status.tmp first compare_rc result=unavailable
+    local repo_dir=$1/revisions.git target_revision area area_dir area_result
+    local -A fetched_revisions=()
+    if command -v curl >/dev/null 2>&1 && command -v cmp >/dev/null 2>&1; then
+        if curl --connect-timeout 2 --max-time 5 --fail --location --silent --output "$downloaded" "$source" 2>/dev/null &&
+            [[ -s $downloaded ]] &&
+            IFS= read -r first < "$downloaded" &&
+            [[ $first == '#!/usr/bin/env bash' || $first == '#!/bin/bash' ]] &&
+            bash -n "$downloaded" 2>/dev/null; then
             if cmp -s -- "$downloaded" "$target"; then
                 result=current
             else
@@ -141,8 +150,109 @@ menu_update_check_worker() {
                 ((compare_rc == 1)) && result=available
             fi
         fi
+        printf '%s\n' "$result" > "$status_tmp" && mv -fT -- "$status_tmp" "$directory/status"
     fi
-    printf '%s\n' "$result" > "$status_tmp" && mv -fT -- "$status_tmp" "$status"
+    for area in backend web; do
+        case $area in backend) area_dir=$backend_dir ;; web) area_dir=$web_dir ;; esac
+        [[ -n $area_dir && -d $area_dir ]] || continue
+        if [[ ! -f $area_dir/.tdn-deployed-revisions.tsv || -L $area_dir/.tdn-deployed-revisions.tsv || ! -s $area_dir/.tdn-deployed-revisions.tsv ]]; then
+            menu_revision_write_status "$directory" "$area" unknown
+        fi
+    done
+    if ! command -v git >/dev/null 2>&1 || ! command -v timeout >/dev/null 2>&1; then
+        for area in backend web; do
+            case $area in backend) area_dir=$backend_dir ;; web) area_dir=$web_dir ;; esac
+            [[ -n $area_dir && -d $area_dir && -f $area_dir/.tdn-deployed-revisions.tsv && ! -L $area_dir/.tdn-deployed-revisions.tsv && -s $area_dir/.tdn-deployed-revisions.tsv ]] || continue
+            menu_revision_write_status "$directory" "$area" unknown
+        done
+        return
+    fi
+    local has_revisions=0
+    for area_dir in "$backend_dir" "$web_dir"; do
+        [[ -n $area_dir && -d $area_dir && -f $area_dir/.tdn-deployed-revisions.tsv && ! -L $area_dir/.tdn-deployed-revisions.tsv && -s $area_dir/.tdn-deployed-revisions.tsv ]] && has_revisions=1
+    done
+    ((has_revisions)) || return
+    if ! GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=/bin/false SSH_ASKPASS=/bin/false timeout --signal=TERM 10s git init --bare --quiet "$repo_dir" 2>/dev/null ||
+        ! GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=/bin/false SSH_ASKPASS=/bin/false timeout --signal=TERM 10s git -C "$repo_dir" fetch --quiet --depth=1 --no-tags "$repository" "$ref" 2>/dev/null; then
+        for area in backend web; do
+            case $area in backend) area_dir=$backend_dir ;; web) area_dir=$web_dir ;; esac
+            [[ -n $area_dir && -d $area_dir && -f $area_dir/.tdn-deployed-revisions.tsv && ! -L $area_dir/.tdn-deployed-revisions.tsv && -s $area_dir/.tdn-deployed-revisions.tsv ]] || continue
+            menu_revision_write_status "$directory" "$area" unknown
+        done
+        return
+    fi
+    target_revision=$(git -C "$repo_dir" rev-parse --verify 'FETCH_HEAD^{commit}' 2>/dev/null) || target_revision=
+    if [[ ! $target_revision =~ ^[[:xdigit:]]{40}([[:xdigit:]]{24})?$ ]]; then
+        for area in backend web; do
+            case $area in backend) area_dir=$backend_dir ;; web) area_dir=$web_dir ;; esac
+            [[ -n $area_dir && -d $area_dir && -s $area_dir/.tdn-deployed-revisions.tsv ]] || continue
+            menu_revision_write_status "$directory" "$area" unknown
+        done
+        return
+    fi
+    for area in backend web; do
+        case $area in backend) area_dir=$backend_dir ;; web) area_dir=$web_dir ;; esac
+        [[ -n $area_dir && -d $area_dir && -f $area_dir/.tdn-deployed-revisions.tsv && ! -L $area_dir/.tdn-deployed-revisions.tsv && -s $area_dir/.tdn-deployed-revisions.tsv ]] || continue
+        menu_revision_check_area "$repo_dir" "$repository" "$target_revision" "$area" "$area_dir" fetched_revisions
+        area_result=$MENU_REVISION_RESULT
+        menu_revision_write_status "$directory" "$area" "$area_result"
+    done
+}
+
+menu_revision_write_status() {
+    local directory=$1 area=$2 state=$3 temp=$1/$2.status.tmp
+    printf '%s\n' "$state" > "$temp" && mv -fT -- "$temp" "$directory/$area.status"
+}
+
+menu_revision_check_area() {
+    local repo_dir=$1 repository=$2 target=$3 area=$4 area_dir=$5 fetched_name=$6
+    local marker=$area_dir/.tdn-deployed-revisions.tsv line service revision extra status=current changed=0
+    local -a expected=()
+    local -A seen=() revisions=()
+    local -n fetched_ref=$fetched_name
+    [[ -f $marker && ! -L $marker && -r $marker ]] || { MENU_REVISION_RESULT=unknown; return; }
+    case $area in
+        backend) expected=(users-service campaign-service account-service api-gateway bff-web) ;;
+        web) expected=(campaign profile login hub nginx) ;;
+    esac
+    while IFS= read -r line || [[ -n $line ]]; do
+        if [[ $line != *$'\t'* || $line == *$'\t'*$'\t'* ]]; then status=unknown; continue; fi
+        service=${line%%$'\t'*}
+        revision=${line#*$'\t'}
+        [[ $revision =~ ^[[:xdigit:]]{40}([[:xdigit:]]{24})?$ ]] || { status=unknown; continue; }
+        local known_service=0
+        for extra in "${expected[@]}"; do [[ $service != "$extra" ]] || known_service=1; done
+        ((known_service)) || continue
+        [[ -z ${seen[$service]+x} ]] || { status=unknown; continue; }
+        seen[$service]=1
+        revisions[$service]=$revision
+    done < "$marker"
+    for service in "${expected[@]}"; do
+        if [[ -z ${revisions[$service]+x} ]]; then status=unknown; continue; fi
+        revision=${revisions[$service]}
+        if [[ $revision != "$target" && -z ${fetched_ref[$revision]+x} ]]; then
+            if GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=/bin/false SSH_ASKPASS=/bin/false timeout --signal=TERM 10s git -C "$repo_dir" fetch --quiet --depth=1 --no-tags "$repository" "$revision" 2>/dev/null &&
+                git -C "$repo_dir" cat-file -e "$revision^{commit}" 2>/dev/null; then
+                fetched_ref[$revision]=1
+            else
+                fetched_ref[$revision]=0
+            fi
+        fi
+        if [[ $revision != "$target" && ${fetched_ref[$revision]:-0} != 1 ]]; then status=unknown; continue; fi
+        local -a paths=()
+        if [[ $area == backend ]]; then paths=(apps/backend apps/bff deploy/backend docker-compose.build.yaml Makefile)
+        else paths=(apps/web deploy/web docker-compose.build.yaml Makefile); fi
+        if git -C "$repo_dir" diff --quiet "$revision" "$target" -- "${paths[@]}" 2>/dev/null; then
+            :
+        else
+            extra=$?
+            if ((extra == 1)); then changed=1; else status=unknown; fi
+        fi
+    done
+    if ((changed)); then MENU_REVISION_RESULT=available
+    elif [[ $status == unknown ]]; then MENU_REVISION_RESULT=unknown
+    else MENU_REVISION_RESULT=current
+    fi
 }
 
 menu_update_check_start() {
@@ -150,36 +260,53 @@ menu_update_check_start() {
     if ! command -v curl >/dev/null 2>&1 || ! command -v cmp >/dev/null 2>&1; then
         MENU_UPDATE_CHECK_STATE=unavailable
         MENU_UPDATE_CHECK_NOTICE='Проверка обновления menu.sh недоступна.'
-        return
+    fi
+    if [[ -z ${MENU_PATHS[backend]} ]]; then MENU_BACKEND_REVISION_STATE=unmanaged
+    elif [[ -d ${MENU_PATHS[backend]} ]]; then MENU_BACKEND_REVISION_STATE=pending
+    else MENU_BACKEND_REVISION_STATE=missing; fi
+    if [[ -z ${MENU_PATHS[web]} ]]; then MENU_WEB_REVISION_STATE=unmanaged
+    elif [[ -d ${MENU_PATHS[web]} ]]; then MENU_WEB_REVISION_STATE=pending
+    else MENU_WEB_REVISION_STATE=missing; fi
+    if ! command -v git >/dev/null 2>&1 || ! command -v timeout >/dev/null 2>&1; then
+        [[ ${MENU_BACKEND_REVISION_STATE} != pending ]] || MENU_BACKEND_REVISION_STATE=unknown
+        [[ ${MENU_WEB_REVISION_STATE} != pending ]] || MENU_WEB_REVISION_STATE=unknown
     fi
     MENU_UPDATE_CHECK_DIR=$(umask 077; mktemp -d "${TMPDIR:-/tmp}/tdn-menu-check.XXXXXX") || {
-        MENU_UPDATE_CHECK_STATE=unavailable
-        MENU_UPDATE_CHECK_NOTICE='Проверка обновления menu.sh недоступна.'
+        [[ $MENU_UPDATE_CHECK_STATE != pending ]] || { MENU_UPDATE_CHECK_STATE=unavailable; MENU_UPDATE_CHECK_NOTICE='Проверка обновления menu.sh недоступна.'; }
+        [[ $MENU_BACKEND_REVISION_STATE != pending ]] || MENU_BACKEND_REVISION_STATE=unknown
+        [[ $MENU_WEB_REVISION_STATE != pending ]] || MENU_WEB_REVISION_STATE=unknown
         return
     }
-    menu_update_check_worker "$MENU_UPDATE_CHECK_DIR" "$MENU_RAW_URL" "$MENU_SCRIPT" >/dev/null 2>&1 &
+    menu_update_check_worker "$MENU_UPDATE_CHECK_DIR" "$MENU_RAW_URL" "$MENU_SCRIPT" "$MENU_REPOSITORY" "$MENU_REF" "${MENU_PATHS[backend]}" "${MENU_PATHS[web]}" >/dev/null 2>&1 &
     MENU_UPDATE_CHECK_PID=$!
 }
 
 menu_update_check_refresh() {
-    local result
-    [[ $MENU_UPDATE_CHECK_STATE == pending && -s $MENU_UPDATE_CHECK_DIR/status ]] || return 1
-    IFS= read -r result < "$MENU_UPDATE_CHECK_DIR/status" || result=unavailable
-    case $result in
-        available)
-            MENU_UPDATE_CHECK_STATE=available
-            MENU_UPDATE_CHECK_NOTICE='Доступно обновление menu.sh — Управление конфигурацией → Обновить menu.sh.'
-            ;;
-        current)
-            MENU_UPDATE_CHECK_STATE=current
-            MENU_UPDATE_CHECK_NOTICE=
-            ;;
-        *)
-            MENU_UPDATE_CHECK_STATE=unavailable
-            MENU_UPDATE_CHECK_NOTICE='Проверка обновления menu.sh недоступна.'
-            ;;
-    esac
-    return 0
+    local result area state
+    if [[ $MENU_UPDATE_CHECK_STATE == pending && -s $MENU_UPDATE_CHECK_DIR/status ]]; then
+        IFS= read -r result < "$MENU_UPDATE_CHECK_DIR/status" || result=unavailable
+        case $result in
+            available)
+                MENU_UPDATE_CHECK_STATE=available
+                MENU_UPDATE_CHECK_NOTICE='Доступно обновление menu.sh — Управление конфигурацией → Обновить menu.sh.'
+                ;;
+            current)
+                MENU_UPDATE_CHECK_STATE=current
+                MENU_UPDATE_CHECK_NOTICE=
+                ;;
+            *)
+                MENU_UPDATE_CHECK_STATE=unavailable
+                MENU_UPDATE_CHECK_NOTICE='Проверка обновления menu.sh недоступна.'
+                ;;
+        esac
+    fi
+    for area in backend web; do
+        case $area in backend) state=$MENU_BACKEND_REVISION_STATE ;; web) state=$MENU_WEB_REVISION_STATE ;; esac
+        [[ $state == pending && -s $MENU_UPDATE_CHECK_DIR/$area.status ]] || continue
+        IFS= read -r result < "$MENU_UPDATE_CHECK_DIR/$area.status" || result=unknown
+        case $result in available|current|unknown) state=$result ;; *) state=unknown ;; esac
+        if [[ $area == backend ]]; then MENU_BACKEND_REVISION_STATE=$state; else MENU_WEB_REVISION_STATE=$state; fi
+    done
 }
 
 menu_read_key() {
@@ -523,10 +650,36 @@ menu_update_picker() {
     done
 }
 
+menu_main_notice_lines() {
+    local area label path state text
+    MENU_MAIN_NOTICE_LINES=()
+    [[ -z $MENU_UPDATE_CHECK_NOTICE ]] || MENU_MAIN_NOTICE_LINES+=("$MENU_UPDATE_CHECK_NOTICE")
+    for area in backend web; do
+        case $area in
+            backend) label=Backend; path=${MENU_PATHS[backend]}; state=$MENU_BACKEND_REVISION_STATE ;;
+            web) label=Web; path=${MENU_PATHS[web]}; state=$MENU_WEB_REVISION_STATE ;;
+        esac
+        if [[ -z $path ]]; then
+            text='не управляется на этом хосте'
+        elif [[ $state == missing ]]; then
+            text='установка не найдена'
+        else
+            case $state in
+                available) text='доступно изменение' ;;
+                current) text='актуально' ;;
+                pending) text='проверяется…' ;;
+                *) text='версия установки неизвестна' ;;
+            esac
+        fi
+        MENU_MAIN_NOTICE_LINES+=("$label: $text")
+    done
+}
+
 screen_select() {
     MENU_TITLE=$1
     local -n body_ref=$2 actions_ref=$3
     local main_screen=${4:-no} previous_notice= need_draw=1
+    local notice_signature
     MENU_SCREEN_BODY=("${body_ref[@]}")
     MENU_SCREEN_ACTIONS=("${actions_ref[@]}")
     MENU_CHOICE=${MENU_INITIAL_CHOICE:-0} MENU_SCROLL=0 MENU_HOFFSET=0 MENU_ACTION_SCROLL=0
@@ -534,10 +687,11 @@ screen_select() {
     while :; do
         if [[ $main_screen == yes ]]; then
             menu_update_check_refresh
-            if [[ $MENU_UPDATE_CHECK_NOTICE != "$previous_notice" ]]; then
-                previous_notice=$MENU_UPDATE_CHECK_NOTICE
-                MENU_SCREEN_BODY=()
-                [[ -z $previous_notice ]] || MENU_SCREEN_BODY+=("$previous_notice")
+            menu_main_notice_lines
+            notice_signature=$(printf '%s\n' "${MENU_MAIN_NOTICE_LINES[@]}")
+            if [[ $notice_signature != "$previous_notice" ]]; then
+                previous_notice=$notice_signature
+                MENU_SCREEN_BODY=("${MENU_MAIN_NOTICE_LINES[@]}")
                 need_draw=1
             fi
         fi
@@ -1017,7 +1171,7 @@ menu_service_action() {
 }
 
 menu_update_execute() {
-    local area install_real source_real root status_output service target rc reason campaign_selected=0
+    local area install_real source_real root status_output service target rc reason campaign_selected=0 source_revision
     local -a make_targets=() selected_services=() targets=()
     local -A seen_targets=()
     MENU_UPDATE_ERROR=
@@ -1111,6 +1265,8 @@ menu_update_execute() {
         root=$(realpath -e -- "$root") || { MENU_UPDATE_ERROR='Не удалось определить корень загруженного checkout.'; return 1; }
         [[ $root == "$source_real" ]] || { MENU_UPDATE_ERROR='Загруженный каталог не является корнем Git checkout.'; return 1; }
     fi
+    source_revision=$(git -C "$source_real" rev-parse HEAD 2>/dev/null) || { MENU_UPDATE_ERROR='Не удалось определить commit собранных исходников.'; return 1; }
+    [[ $source_revision =~ ^[[:xdigit:]]{40}([[:xdigit:]]{24})?$ ]] || { MENU_UPDATE_ERROR='Commit собранных исходников не является полным SHA.'; return 1; }
     if ((${#make_targets[@]})); then
         if ! menu_run 'Сборка выбранных сервисов' 0 env -u COMPOSE_FILE -u COMPOSE_PROJECT_NAME -u COMPOSE_PROFILES -u COMPOSE_ENV_FILES -u COMPOSE_PATH_SEPARATOR -u COMPOSE_DISABLE_ENV_FILE -u BUILD_FLAGS -u IMAGE_TAG make -C "$source_real" "${make_targets[@]}" SERVICE= IMAGE_TAG=latest WEB_BUILD_ENV=template.env.build BUILD_FLAGS=; then
             if ((MENU_CANCELLED)); then MENU_UPDATE_ERROR='Обновление отменено во время сборки; сервисы не пересоздавались.'; else MENU_UPDATE_ERROR="Сборка выбранных сервисов завершилась с кодом $MENU_RC; сервисы не пересоздавались."; fi
@@ -1138,6 +1294,14 @@ menu_update_execute() {
         read -r -a targets <<< "${MENU_PLAN_SERVICES[$area]}"
         if menu_run "Пересоздание сервисов — $area" 1 bash -c 'cd "$1" || exit; shift; exec env -u COMPOSE_FILE -u COMPOSE_PROJECT_NAME -u COMPOSE_PROFILES -u COMPOSE_ENV_FILES -u COMPOSE_PATH_SEPARATOR -u COMPOSE_DISABLE_ENV_FILE docker "$@"' _ "$MENU_DIRECTORY" "${MENU_COMPOSE_ARGS[@]}" up -d --no-deps --force-recreate "${targets[@]}"; then
             MENU_UPDATE_APPLIED+=("$area")
+            if [[ $area == backend || $area == web ]]; then
+                if menu_record_deployed_revisions "$area" "${MENU_PLAN_DIR[$area]}" "$source_revision" "${targets[@]}"; then
+                    MENU_UPDATE_LOG_LINES+=("Installed revision map updated for selected services in $area.")
+                else
+                    MENU_UPDATE_LOG_LINES+=("Warning: could not update deployed revision map for $area; its version may remain unknown.")
+                fi
+                if [[ $area == backend ]]; then MENU_BACKEND_REVISION_STATE=unknown; else MENU_WEB_REVISION_STATE=unknown; fi
+            fi
         elif ((MENU_CANCELLED)); then
             MENU_UPDATE_ERROR='Обновление отменено во время пересоздания сервисов.'
             MENU_UPDATE_FAILED+=("$area (отмена; область могла быть частично пересоздана)")
@@ -1215,6 +1379,44 @@ menu_prepare_saved_plan() {
     [[ -z $project ]] || MENU_COMPOSE_ARGS+=(-p "$project")
 }
 
+menu_record_deployed_revisions() {
+    local area=$1 directory=$2 revision=$3 marker=$2/.tdn-deployed-revisions.tsv line service value temp known
+    shift 3
+    local -a known_services=()
+    local -A revisions=() selected=()
+    [[ $revision =~ ^[[:xdigit:]]{40}([[:xdigit:]]{24})?$ && -d $directory ]] || return 1
+    case $area in
+        backend) known_services=(users-service campaign-service account-service api-gateway bff-web) ;;
+        web) known_services=(campaign profile login hub nginx) ;;
+        *) return 1 ;;
+    esac
+    for service in "$@"; do
+        known=0
+        for value in "${known_services[@]}"; do [[ $service != "$value" ]] || known=1; done
+        ((known)) || return 1
+        selected[$service]=1
+    done
+    if [[ -e $marker || -L $marker ]]; then
+        [[ -f $marker && ! -L $marker ]] || return 1
+        while IFS= read -r line || [[ -n $line ]]; do
+            [[ $line == *$'\t'* && $line != *$'\t'*$'\t'* ]] || continue
+            service=${line%%$'\t'*}
+            value=${line#*$'\t'}
+            [[ $value =~ ^[[:xdigit:]]{40}([[:xdigit:]]{24})?$ ]] || continue
+            for known in "${known_services[@]}"; do
+                if [[ $service == "$known" && -z ${selected[$service]+x} ]]; then revisions[$service]=$value; break; fi
+            done
+        done < "$marker"
+    fi
+    for service in "${!selected[@]}"; do revisions[$service]=$revision; done
+    temp=$(umask 077; mktemp "$directory/.tdn-deployed-revisions.XXXXXX") || return 1
+    for service in "${known_services[@]}"; do
+        [[ -n ${revisions[$service]+x} ]] || continue
+        printf '%s\t%s\n' "$service" "${revisions[$service]}" >> "$temp" || { rm -f -- "$temp"; return 1; }
+    done
+    if ! chmod 600 "$temp" || ! mv -fT -- "$temp" "$marker"; then rm -f -- "$temp"; return 1; fi
+}
+
 menu_dashboard() {
     local -a actions=('Обновить сервисы' 'Перезапустить сервисы' 'Выключить сервисы' 'Обновить состояние' 'Назад')
     while :; do
@@ -1260,6 +1462,7 @@ menu_update_script() {
     MENU_OUTPUT_LINES=("Меню обновлено. Резервная копия: $backup_path")
     menu_result 'Обновление меню'
     menu_restore_terminal
+    menu_update_check_stop
     exec bash "$MENU_SCRIPT" --config "$MENU_CONFIG" || { printf '%s\n' 'Не удалось запустить обновлённое меню.' >&2; exit 1; }
 }
 
