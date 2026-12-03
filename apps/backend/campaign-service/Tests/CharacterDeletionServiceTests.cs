@@ -61,13 +61,9 @@ public sealed class CharacterDeletionServiceTests
         Assert.DoesNotContain(shared.Resources.Assignments, x => x.CharacterId == characterId);
         Assert.Contains(shared.Resources.Assignments, x => x.CharacterId == otherCharacterId);
         Assert.DoesNotContain(items.Store.Entries, x => x.CharacterId == characterId);
-        Assert.DoesNotContain(items.Store.Receipts, x => x.CharacterId == characterId);
         Assert.DoesNotContain(skills.Store.Entries, x => x.CharacterId == characterId);
-        Assert.DoesNotContain(skills.Store.Receipts, x => x.CharacterId == characterId);
         Assert.Contains(items.Store.Entries, x => x.Id == otherItem.Result.Entry.Record.Id);
         Assert.Contains(skills.Store.Entries, x => x.Id == otherSkill.Result.Entry.Record.Id);
-        Assert.Contains(items.Store.Receipts, x => x.CharacterId == otherCharacterId);
-        Assert.Contains(skills.Store.Receipts, x => x.CharacterId == otherCharacterId);
         Assert.False(shared.Content.Contains("characterSheets", 7, characterId));
         Assert.False(shared.Content.Contains(ItemCatalog.CharacterContentsCollection, 7, targetItem.Result.Entry.Record.Id));
         Assert.False(shared.Content.Contains(ItemCatalog.CharacterContentsCollection, 7, ownedItem.Entry.Record.Id));
@@ -77,10 +73,13 @@ public sealed class CharacterDeletionServiceTests
         Assert.True(shared.Content.Contains(SkillCatalog.CharacterContentsCollection, 7, otherSkill.Result.Entry.Record.Id));
         Assert.NotNull(await items.CatalogStore.GetAsync(7, itemDefinition.Entry.Id, default));
         Assert.NotNull(await skills.CatalogStore.GetAsync(7, skillDefinition.Entry.Id, default));
-        Assert.Equal(200, (await items.CatalogStore.GetAsync(7, itemRequest, default))!.CreatorUserId!.Value);
+        Assert.Equal(200, (await items.CatalogStore.GetAsync(7, ownedItem.Entry.Definition.Id, default))!.CreatorUserId!.Value);
         Assert.True(shared.Content.Contains(ItemCatalog.ContentsCollection, 7, itemDefinition.Entry.Id));
         Assert.True(shared.Content.Contains(SkillCatalog.ContentsCollection, 7, skillDefinition.Entry.Id));
-        Assert.True(shared.Content.Contains(ItemCatalog.ContentsCollection, 7, itemRequest));
+        Assert.True(shared.Content.Contains(ItemCatalog.ContentsCollection, 7, ownedItem.Entry.Definition.Id));
+        Assert.NotEqual(itemRequest, ownedItem.Entry.Definition.Id);
+        Assert.NotEqual(itemRequest, ownedItem.Entry.Record.Id);
+        Assert.NotEqual(ownedItem.Entry.Definition.Id, ownedItem.Entry.Record.Id);
     }
 
     private static CharacterCatalogAddRequest ItemRequest(Guid requestId, Guid definitionId) => new()

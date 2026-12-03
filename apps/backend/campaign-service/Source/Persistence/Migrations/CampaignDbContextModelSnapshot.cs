@@ -132,8 +132,8 @@ public sealed class CampaignDbContextModelSnapshot : ModelSnapshot
             .HasOne(x => x.Campaign).WithMany().HasForeignKey(x => x.CampaignId)
             .OnDelete(DeleteBehavior.Restrict).IsRequired();
 
-        ConfigureCatalog<ItemCatalog>(modelBuilder, "ItemDefinitions", "CharacterItems", "ItemAdditionReceipts");
-        ConfigureCatalog<SkillCatalog>(modelBuilder, "SkillDefinitions", "CharacterSkills", "SkillAdditionReceipts");
+        ConfigureCatalog<ItemCatalog>(modelBuilder, "ItemDefinitions", "CharacterItems");
+        ConfigureCatalog<SkillCatalog>(modelBuilder, "SkillDefinitions", "CharacterSkills");
         var material = modelBuilder.Entity<WorldMaterial>();
         material.ToTable("WorldMaterials", table => table.HasCheckConstraint("CK_WorldMaterials_MetadataRevision", "MetadataRevision >= 1"));
         material.HasKey(x => x.Id);
@@ -152,7 +152,7 @@ public sealed class CampaignDbContextModelSnapshot : ModelSnapshot
 
     }
 
-    private static void ConfigureCatalog<TCatalog>(ModelBuilder modelBuilder, string definitionTable, string characterTable, string receiptTable) where TCatalog : ICatalogType
+    private static void ConfigureCatalog<TCatalog>(ModelBuilder modelBuilder, string definitionTable, string characterTable) where TCatalog : ICatalogType
     {
         var definition = modelBuilder.Entity<CatalogEntry<TCatalog>>();
         definition.ToTable(definitionTable, table => table.HasCheckConstraint($"CK_{definitionTable}_MetadataRevision", "MetadataRevision >= 1"));
@@ -183,14 +183,5 @@ public sealed class CampaignDbContextModelSnapshot : ModelSnapshot
         characterEntry.HasOne(x => x.Character).WithMany().HasForeignKey(x => new { x.CampaignId, x.CharacterId }).HasPrincipalKey(x => new { x.CampaignId, x.Id }).OnDelete(DeleteBehavior.Restrict).IsRequired();
         characterEntry.HasOne(x => x.CatalogEntry).WithMany().HasForeignKey(x => new { x.CampaignId, x.CatalogEntryId }).HasPrincipalKey(x => new { x.CampaignId, x.Id }).OnDelete(DeleteBehavior.Restrict).IsRequired();
 
-        var receipt = modelBuilder.Entity<CatalogAdditionReceipt<TCatalog>>();
-        receipt.ToTable(receiptTable);
-        receipt.HasKey(x => new { x.CampaignId, x.CharacterId, x.RequestId });
-        receipt.Property(x => x.CampaignId).HasColumnType("int");
-        receipt.Property(x => x.CharacterId).HasColumnType("char(36)");
-        receipt.Property(x => x.RequestId).HasColumnType("char(36)");
-        receipt.Property(x => x.EntryId).HasColumnType("char(36)");
-        receipt.Property(x => x.CatalogEntryId).HasColumnType("char(36)");
-        receipt.HasOne<CharacterMetadata>().WithMany().HasForeignKey(x => new { x.CampaignId, x.CharacterId }).HasPrincipalKey(x => new { x.CampaignId, x.Id }).OnDelete(DeleteBehavior.Restrict).IsRequired();
     }
 }

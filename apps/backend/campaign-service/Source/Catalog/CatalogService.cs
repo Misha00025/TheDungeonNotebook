@@ -230,17 +230,16 @@ public sealed class CatalogService<TCatalog>(
         return CanRead(access, entry) ? entry : throw NotFound();
     }
 
-    public async Task<CatalogDefinitionPreparation<TCatalog>> PrepareCharacterOwnedEntryAsync(Subject? subject, int campaignId, CatalogCreateRequest request, CancellationToken ct)
+    public async Task<CatalogDefinitionPreparation<TCatalog>> PrepareCharacterOwnedEntryAsync(Subject? subject, int campaignId, CatalogCreateRequest request, Guid definitionId, CancellationToken ct)
     {
         var access = await campaigns.GetAccessAsync(subject, campaignId, ct);
-        var id = RequireRequestId(request.RequestId);
         var metadata = ValidateMetadata(request.Name, request.QuantityUnit, request.AllowNegative);
         if (request.IsHidden is null || !access.IsAdmin && !request.IsHidden.Value) throw Forbidden();
         if (request.Description is null || request.Attributes is null) throw BadRequest("invalid_content", "Required fields are missing.");
-        if (await store.GetAsync(campaignId, id, ct) is not null) throw AlreadyPublished(id);
+        if (await store.GetAsync(campaignId, definitionId, ct) is not null) throw AlreadyPublished(definitionId);
         var schema = await ReadSchema(campaignId, ct);
         var data = CatalogAttributeValues.ValidateContent(new CatalogContent(request.Description, request.Attributes), schema.Data, null);
-        return new(new CatalogEntry<TCatalog> { Id = id, CampaignId = campaignId, Name = request.Name!, CreatorUserId = access.Subject.Type == SubjectType.User ? access.Subject.Id : null, IsHidden = request.IsHidden.Value, QuantityUnit = metadata.Unit, AllowNegative = metadata.Negative }, data, schema);
+        return new(new CatalogEntry<TCatalog> { Id = definitionId, CampaignId = campaignId, Name = request.Name!, CreatorUserId = access.Subject.Type == SubjectType.User ? access.Subject.Id : null, IsHidden = request.IsHidden.Value, QuantityUnit = metadata.Unit, AllowNegative = metadata.Negative }, data, schema);
     }
 
     public async Task<CatalogAttributeSchemaEnvelope> GetSchemaForCharacterAsync(int campaignId, CancellationToken ct) => await ReadSchema(campaignId, ct);

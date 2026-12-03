@@ -69,15 +69,6 @@ public sealed class CharacterCatalogEntry<TCatalog> where TCatalog : ICatalogTyp
     public long MetadataRevision { get; set; } = 1;
 }
 
-public sealed class CatalogAdditionReceipt<TCatalog> where TCatalog : ICatalogType
-{
-    public int CampaignId { get; set; }
-    public Guid CharacterId { get; set; }
-    public Guid RequestId { get; set; }
-    public Guid EntryId { get; set; }
-    public Guid CatalogEntryId { get; set; }
-}
-
 public record CatalogEntryDto(Guid Id, int CampaignId, string Name, int? CreatorUserId, bool IsHidden, QuantityUnit? QuantityUnit, bool AllowNegative, long MetadataRevision);
 public sealed record CatalogAttributeDefinition(Guid Id, string Title, string TypeKey, ChoiceOption[] Options);
 public sealed record CatalogAttributeSchema(CatalogAttributeDefinition[] Definitions);

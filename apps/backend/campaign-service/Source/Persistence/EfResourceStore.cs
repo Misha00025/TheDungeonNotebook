@@ -66,8 +66,6 @@ public sealed class EfResourceStore(CampaignDbContext db) : IResourceStore
         await db.CharacterAssignments.Where(x => x.CampaignId == campaignId && x.CharacterId == characterId).ExecuteDeleteAsync(cancellationToken);
         await db.CharacterItems.Where(x => x.CampaignId == campaignId && x.CharacterId == characterId).ExecuteDeleteAsync(cancellationToken);
         await db.CharacterSkills.Where(x => x.CampaignId == campaignId && x.CharacterId == characterId).ExecuteDeleteAsync(cancellationToken);
-        await db.ItemAdditionReceipts.Where(x => x.CampaignId == campaignId && x.CharacterId == characterId).ExecuteDeleteAsync(cancellationToken);
-        await db.SkillAdditionReceipts.Where(x => x.CampaignId == campaignId && x.CharacterId == characterId).ExecuteDeleteAsync(cancellationToken);
         var deleted = await db.CharacterMetadata.Where(x => x.CampaignId == campaignId && x.Id == characterId && x.MetadataRevision == expectedRevision).ExecuteDeleteAsync(cancellationToken) == 1;
         if (deleted) await transaction.CommitAsync(cancellationToken);
         return deleted;

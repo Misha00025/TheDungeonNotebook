@@ -20,7 +20,7 @@ public sealed class LegacyCatalogCleanupTests
 {
     private static readonly string[] OldSql = ["CatalogAdditionReceipts", "CharacterCatalogEntries", "CatalogEntries"];
     private static readonly string[] OldMongo = ["catalogAttributeDefinitions", "catalogContents", "characterCatalogContents", "catalogGroups"];
-    private static readonly string[] NewSql = ["ItemDefinitions", "CharacterItems", "ItemAdditionReceipts", "SkillDefinitions", "CharacterSkills", "SkillAdditionReceipts"];
+    private static readonly string[] NewSql = ["ItemDefinitions", "CharacterItems", "SkillDefinitions", "CharacterSkills"];
     private static readonly string[] NewMongo = ["itemAttributeDefinitions", "itemContents", "characterItemContents", "itemGroups", "skillAttributeDefinitions", "skillContents", "characterSkillContents", "skillGroups"];
 
     [Fact]

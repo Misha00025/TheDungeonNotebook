@@ -18,7 +18,7 @@ internal sealed class CharacterCatalogTestFixture<TCatalog> where TCatalog : ICa
             Sheets.Resources.Characters.Any(x => x.CampaignId == campaignId && x.Id == characterId), CatalogStore);
         Catalog = new CatalogService<TCatalog>(
             new Tdn.Campaigns.Campaigns.CampaignService(Sheets.Campaigns), CatalogStore, Sheets.Content, Store, Sheets.Operations);
-        Service = new CharacterCatalogService<TCatalog>(Sheets.Sheets, Catalog, CatalogStore, Store, Sheets.Content);
+        Service = new CharacterCatalogService<TCatalog>(Sheets.Sheets, Catalog, CatalogStore, Store, Sheets.Content, Sheets.Operations);
         Groups = new CatalogGroupService<TCatalog>(new Tdn.Campaigns.Campaigns.CampaignService(Sheets.Campaigns), Catalog, CatalogStore, Sheets.Content);
     }
 
@@ -153,7 +153,6 @@ internal sealed class FakeCharacterCatalogStore<TCatalog> : ICharacterCatalogSto
     }
 
     public List<CharacterCatalogEntry<TCatalog>> Entries { get; } = [];
-    public List<CatalogAdditionReceipt<TCatalog>> Receipts { get; } = [];
     public List<string> LockOrder { get; } = [];
     public int TransactionCount { get; private set; }
     public int WriteAttempts { get; private set; }
@@ -204,20 +203,7 @@ internal sealed class FakeCharacterCatalogStore<TCatalog> : ICharacterCatalogSto
     {
         RequireTransaction();
         Entries.RemoveAll(x => x.CampaignId == campaignId && x.CatalogEntryId == catalogEntryId);
-        Receipts.RemoveAll(x => x.CampaignId == campaignId && x.CatalogEntryId == catalogEntryId);
         return Task.CompletedTask;
-    }
-
-    public Task<CatalogAdditionReceipt<TCatalog>?> GetAdditionAsync(int campaignId, Guid characterId, Guid requestId, CancellationToken cancellationToken) =>
-        Task.FromResult(Receipts.Where(x => x.CampaignId == campaignId && x.CharacterId == characterId && x.RequestId == requestId).Select(Clone).SingleOrDefault());
-
-    public Task<CatalogAdditionReceipt<TCatalog>> CreateAdditionAsync(CatalogAdditionReceipt<TCatalog> receipt, CancellationToken cancellationToken)
-    {
-        RequireTransaction();
-        WriteAttempts++;
-        if (Receipts.Any(x => x.CampaignId == receipt.CampaignId && x.CharacterId == receipt.CharacterId && x.RequestId == receipt.RequestId)) throw new DuplicateCharacterCatalogException();
-        Receipts.Add(Clone(receipt));
-        return Task.FromResult(Clone(receipt));
     }
 
     public Task<T> WithDefinitionLockAsync<T>(int campaignId, Guid catalogEntryId, Func<Task<T>> action, CancellationToken cancellationToken) =>
@@ -239,18 +225,14 @@ internal sealed class FakeCharacterCatalogStore<TCatalog> : ICharacterCatalogSto
     public void DeleteCharacterOwnedRows(int campaignId, Guid characterId)
     {
         Entries.RemoveAll(x => x.CampaignId == campaignId && x.CharacterId == characterId);
-        Receipts.RemoveAll(x => x.CampaignId == campaignId && x.CharacterId == characterId);
     }
 
-    public object CaptureState() => new State(Entries.Select(Clone).ToList(), Receipts.Select(Clone).ToList());
+    public object CaptureState() => Entries.Select(Clone).ToList();
 
     public void RestoreState(object state)
     {
-        var snapshot = (State)state;
         Entries.Clear();
-        Entries.AddRange(snapshot.Entries.Select(Clone));
-        Receipts.Clear();
-        Receipts.AddRange(snapshot.Receipts.Select(Clone));
+        Entries.AddRange(((List<CharacterCatalogEntry<TCatalog>>)state).Select(Clone));
     }
 
     private async Task<T> InTransaction<T>(Func<Task<T>> callback)
@@ -281,10 +263,4 @@ internal sealed class FakeCharacterCatalogStore<TCatalog> : ICharacterCatalogSto
         Quantity = x.Quantity, MetadataRevision = x.MetadataRevision
     };
 
-    private static CatalogAdditionReceipt<TCatalog> Clone(CatalogAdditionReceipt<TCatalog> x) => new()
-    {
-        CampaignId = x.CampaignId, CharacterId = x.CharacterId, RequestId = x.RequestId, EntryId = x.EntryId, CatalogEntryId = x.CatalogEntryId
-    };
-
-    private sealed record State(List<CharacterCatalogEntry<TCatalog>> Entries, List<CatalogAdditionReceipt<TCatalog>> Receipts);
 }

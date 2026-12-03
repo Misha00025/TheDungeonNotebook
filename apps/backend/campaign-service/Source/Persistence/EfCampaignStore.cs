@@ -167,8 +167,6 @@ public sealed class EfCampaignStore(CampaignDbContext db) : ICampaignStore
         {
             await externalCleanup();
             await db.CharacterAssignments.Where(x => x.CampaignId == campaignId).ExecuteDeleteAsync(cancellationToken);
-            await db.ItemAdditionReceipts.Where(x => x.CampaignId == campaignId).ExecuteDeleteAsync(cancellationToken);
-            await db.SkillAdditionReceipts.Where(x => x.CampaignId == campaignId).ExecuteDeleteAsync(cancellationToken);
             await db.CharacterItems.Where(x => x.CampaignId == campaignId).ExecuteDeleteAsync(cancellationToken);
             await db.CharacterSkills.Where(x => x.CampaignId == campaignId).ExecuteDeleteAsync(cancellationToken);
             await db.CharacterMetadata.Where(x => x.CampaignId == campaignId).ExecuteDeleteAsync(cancellationToken);

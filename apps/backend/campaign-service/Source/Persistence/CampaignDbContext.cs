@@ -19,8 +19,6 @@ public sealed class CampaignDbContext(DbContextOptions<CampaignDbContext> option
     public DbSet<CatalogEntry<SkillCatalog>> SkillDefinitions => Set<CatalogEntry<SkillCatalog>>();
     public DbSet<CharacterCatalogEntry<ItemCatalog>> CharacterItems => Set<CharacterCatalogEntry<ItemCatalog>>();
     public DbSet<CharacterCatalogEntry<SkillCatalog>> CharacterSkills => Set<CharacterCatalogEntry<SkillCatalog>>();
-    public DbSet<CatalogAdditionReceipt<ItemCatalog>> ItemAdditionReceipts => Set<CatalogAdditionReceipt<ItemCatalog>>();
-    public DbSet<CatalogAdditionReceipt<SkillCatalog>> SkillAdditionReceipts => Set<CatalogAdditionReceipt<SkillCatalog>>();
     public DbSet<WorldMaterial> WorldMaterials => Set<WorldMaterial>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -131,14 +129,5 @@ public sealed class CampaignDbContext(DbContextOptions<CampaignDbContext> option
         characterEntry.HasOne(x => x.Character).WithMany().HasForeignKey(x => new { x.CampaignId, x.CharacterId }).HasPrincipalKey(x => new { x.CampaignId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         characterEntry.HasOne(x => x.CatalogEntry).WithMany().HasForeignKey(x => new { x.CampaignId, x.CatalogEntryId }).HasPrincipalKey(x => new { x.CampaignId, x.Id }).OnDelete(DeleteBehavior.Restrict);
 
-        var receipt = modelBuilder.Entity<CatalogAdditionReceipt<TCatalog>>();
-        receipt.ToTable(TCatalog.AdditionReceiptsTable);
-        receipt.HasKey(x => new { x.CampaignId, x.CharacterId, x.RequestId });
-        receipt.Property(x => x.CampaignId).IsRequired();
-        receipt.Property(x => x.CharacterId).IsRequired();
-        receipt.Property(x => x.RequestId).IsRequired();
-        receipt.Property(x => x.EntryId).IsRequired();
-        receipt.Property(x => x.CatalogEntryId).IsRequired();
-        receipt.HasOne<Tdn.Campaigns.Sheets.CharacterMetadata>().WithMany().HasForeignKey(x => new { x.CampaignId, x.CharacterId }).HasPrincipalKey(x => new { x.CampaignId, x.Id }).OnDelete(DeleteBehavior.Restrict);
     }
 }

@@ -242,14 +242,18 @@ public sealed class CatalogServiceTests
             Quantity = 1,
             Attributes = []
         }, default);
-        Assert.Equal(ownedId, owned.Entry.Definition.Id);
-        var authorContent = await characterCatalog.Catalog.UpdateContentAsync(Member, 7, ownedId,
+        var ownedDefinitionId = owned.Entry.Definition.Id;
+        Assert.NotEqual(ownedId, ownedDefinitionId);
+        Assert.NotEqual(ownedId, owned.Entry.Record.Id);
+        Assert.NotEqual(ownedDefinitionId, owned.Entry.Record.Id);
+        Assert.Equal(ownedDefinitionId, owned.Entry.Record.CatalogEntryId);
+        var authorContent = await characterCatalog.Catalog.UpdateContentAsync(Member, 7, ownedDefinitionId,
             new CatalogContentUpdateRequest { ExpectedRevision = 1, Description = "own hidden content", Attributes = [] }, default);
         Assert.Equal("own hidden content", authorContent.Data.Description);
-        var authorMetadata = await characterCatalog.Catalog.UpdateMetadataAsync(Member, 7, ownedId,
+        var authorMetadata = await characterCatalog.Catalog.UpdateMetadataAsync(Member, 7, ownedDefinitionId,
             new CatalogMetadataUpdateRequest { Name = "author private edited", ExpectedRevision = 1 }, default);
         Assert.Equal(2, authorMetadata.MetadataRevision);
-        var authorCannotPublish = await Error(() => characterCatalog.Catalog.UpdateMetadataAsync(Member, 7, ownedId,
+        var authorCannotPublish = await Error(() => characterCatalog.Catalog.UpdateMetadataAsync(Member, 7, ownedDefinitionId,
             new CatalogMetadataUpdateRequest { Name = "author private edited", IsHidden = false, ExpectedRevision = 2 }, default));
         Assert.Equal(403, authorCannotPublish.StatusCode);
         var publicOther = await f.Service.CreateAsync(CampaignAdmin, 7, CreateRequest(Guid.NewGuid(), "public other", QuantityUnit.Whole, false, []), default);
@@ -267,7 +271,7 @@ public sealed class CatalogServiceTests
         var unrelatedCharacter = await characters.AddCharacterAsync();
         var doomedId = (await f.Service.CreateAsync(GlobalAdmin, 7, CreateRequest(Guid.NewGuid(), "Doomed", QuantityUnit.Single, false, []), default)).Entry.Id;
         var keptId = (await f.Service.CreateAsync(GlobalAdmin, 7, CreateRequest(Guid.NewGuid(), "Kept", QuantityUnit.Single, false, []), default)).Entry.Id;
-        var characterCatalog = new CharacterCatalogService<ItemCatalog>(f.Sheets.Sheets, f.Service, f.Store, f.Records, f.Sheets.Content);
+        var characterCatalog = new CharacterCatalogService<ItemCatalog>(f.Sheets.Sheets, f.Service, f.Store, f.Records, f.Sheets.Content, f.Sheets.Operations);
 
         async Task<CharacterCatalogAddResponse> Attach(Guid characterId, Guid definitionId)
         {
@@ -309,7 +313,6 @@ public sealed class CatalogServiceTests
         Assert.Null(await f.Store.GetAsync(7, doomedId, default));
         Assert.Null(await f.Sheets.Content.GetAsync<CatalogContent>(ItemCatalog.ContentsCollection, 7, doomedId, default));
         Assert.DoesNotContain(f.Records.Entries, x => x.CatalogEntryId == doomedId);
-        Assert.DoesNotContain(f.Records.Receipts, x => x.CatalogEntryId == doomedId);
         Assert.False(f.Sheets.Content.Contains(ItemCatalog.CharacterContentsCollection, 7, instanceA.Entry.Record.Id));
         Assert.False(f.Sheets.Content.Contains(ItemCatalog.CharacterContentsCollection, 7, instanceB.Entry.Record.Id));
 
@@ -326,7 +329,6 @@ public sealed class CatalogServiceTests
         Assert.NotNull(await f.Store.GetAsync(7, keptId, default));
         Assert.NotNull(await f.Sheets.Content.GetAsync<CatalogContent>(ItemCatalog.ContentsCollection, 7, keptId, default));
         Assert.Contains(f.Records.Entries, x => x.Id == keptInstance.Entry.Record.Id);
-        Assert.Contains(f.Records.Receipts, x => x.CatalogEntryId == keptId);
         Assert.True(f.Sheets.Content.Contains(ItemCatalog.CharacterContentsCollection, 7, keptInstance.Entry.Record.Id));
     }
 

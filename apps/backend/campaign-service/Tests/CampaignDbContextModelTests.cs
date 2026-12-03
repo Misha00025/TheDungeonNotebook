@@ -14,7 +14,7 @@ namespace CampaignService.Tests;
 public sealed class CampaignDbContextModelTests
 {
     [Fact]
-    public void CurrentModelUsesSixSeparateCatalogTablesAndCurrentMigrationCreatesThemOnly()
+    public void CurrentModelUsesFourSeparateCatalogTablesAndDropsBothFormerReceiptTables()
     {
         using var context = CreateContext();
         Assert.False(context.Database.HasPendingModelChanges());
@@ -23,17 +23,13 @@ public sealed class CampaignDbContextModelTests
         var skill = model.FindEntityType(typeof(CatalogEntry<SkillCatalog>))!;
         var characterItem = model.FindEntityType(typeof(CharacterCatalogEntry<ItemCatalog>))!;
         var characterSkill = model.FindEntityType(typeof(CharacterCatalogEntry<SkillCatalog>))!;
-        var itemReceipt = model.FindEntityType(typeof(CatalogAdditionReceipt<ItemCatalog>))!;
-        var skillReceipt = model.FindEntityType(typeof(CatalogAdditionReceipt<SkillCatalog>))!;
         Assert.Equal("ItemDefinitions", item.GetTableName());
         Assert.Equal("SkillDefinitions", skill.GetTableName());
         Assert.Equal("CharacterItems", characterItem.GetTableName());
         Assert.Equal("CharacterSkills", characterSkill.GetTableName());
-        Assert.Equal("ItemAdditionReceipts", itemReceipt.GetTableName());
-        Assert.Equal("SkillAdditionReceipts", skillReceipt.GetTableName());
         Assert.Null(model.FindEntityType(typeof(CatalogEntry<>)));
         Assert.Null(model.FindEntityType(typeof(CharacterCatalogEntry<>)));
-        Assert.Null(model.FindEntityType(typeof(CatalogAdditionReceipt<>)));
+        Assert.DoesNotContain(model.GetEntityTypes(), entity => entity.GetTableName() is "ItemAdditionReceipts" or "SkillAdditionReceipts");
         Assert.Null(item.FindProperty("Kind"));
         Assert.Null(skill.FindProperty("Kind"));
         Assert.DoesNotContain(model.GetEntityTypes(), entity => entity.GetProperties().Any(property => property.Name == "CatalogKind"));
@@ -45,12 +41,10 @@ public sealed class CampaignDbContextModelTests
         Assert.Equal("decimal(65,28)", characterItem.FindProperty(nameof(CharacterCatalogEntry<ItemCatalog>.Quantity))!.GetColumnType());
         Assert.True(characterItem.FindProperty(nameof(CharacterCatalogEntry<ItemCatalog>.MetadataRevision))!.IsConcurrencyToken);
         Assert.True(characterSkill.FindProperty(nameof(CharacterCatalogEntry<SkillCatalog>.MetadataRevision))!.IsConcurrencyToken);
-        Assert.Equal(new[] { "CampaignId", "CharacterId", "RequestId" }, itemReceipt.FindPrimaryKey()!.Properties.Select(x => x.Name));
-        Assert.Equal(new[] { "CampaignId", "CharacterId", "RequestId" }, skillReceipt.FindPrimaryKey()!.Properties.Select(x => x.Name));
 
         var migrator = context.Database.GetService<IMigrator>();
         var script = migrator.GenerateScript();
-        foreach (var table in new[] { "ItemDefinitions", "CharacterItems", "ItemAdditionReceipts", "SkillDefinitions", "CharacterSkills", "SkillAdditionReceipts" })
+        foreach (var table in new[] { "ItemDefinitions", "CharacterItems", "SkillDefinitions", "CharacterSkills" })
             Assert.Contains($"CREATE TABLE `{table}`", script);
         Assert.DoesNotContain("INSERT INTO `ItemDefinitions`", script);
         Assert.DoesNotContain("INSERT INTO `SkillDefinitions`", script);
@@ -59,11 +53,9 @@ public sealed class CampaignDbContextModelTests
         var newCatalog = migrator.GenerateScript("20261121000200_CharacterCatalog", "20261123000100_SeparateCatalogs");
         Assert.Contains("CREATE TABLE `ItemDefinitions`", newCatalog);
         Assert.Contains("CREATE TABLE `CharacterItems`", newCatalog);
-        Assert.Contains("CREATE TABLE `ItemAdditionReceipts`", newCatalog);
         Assert.Contains("CREATE TABLE `SkillDefinitions`", newCatalog);
         Assert.Contains("CREATE TABLE `CharacterSkills`", newCatalog);
-        Assert.Contains("CREATE TABLE `SkillAdditionReceipts`", newCatalog);
-        foreach (var table in new[] { "ItemDefinitions", "CharacterItems", "ItemAdditionReceipts", "SkillDefinitions", "CharacterSkills", "SkillAdditionReceipts" })
+        foreach (var table in new[] { "ItemDefinitions", "CharacterItems", "SkillDefinitions", "CharacterSkills" })
             Assert.DoesNotContain($"INSERT INTO `{table}`", newCatalog);
         foreach (var table in new[] { "CatalogEntries", "CharacterCatalogEntries", "CatalogAdditionReceipts" })
             Assert.DoesNotContain($"FROM `{table}`", newCatalog);
@@ -71,6 +63,15 @@ public sealed class CampaignDbContextModelTests
         var migration = migrationAssembly.Migrations["20261123000100_SeparateCatalogs"];
         var separateCatalogs = (Migration)migrationAssembly.CreateMigration(migration, context.Database.ProviderName!);
         Assert.All(separateCatalogs.UpOperations, operation => Assert.True(operation is CreateTableOperation or CreateIndexOperation));
+        var currentMigrations = context.GetService<IMigrationsAssembly>();
+        var dropMigrationId = currentMigrations.Migrations.Keys.Single(x => x.Contains("RemoveCatalogAdditionReceipts", StringComparison.Ordinal));
+        var dropMigration = currentMigrations.CreateMigration(currentMigrations.Migrations[dropMigrationId], context.Database.ProviderName!);
+        var droppedTables = Assert.IsType<DropTableOperation[]>(dropMigration.UpOperations.OfType<DropTableOperation>().ToArray());
+        Assert.Equal(new[] { "ItemAdditionReceipts", "SkillAdditionReceipts" }, droppedTables.Select(x => x.Name));
+        Assert.Equal(2, dropMigration.UpOperations.Count);
+        var dropScript = migrator.GenerateScript("20261202000100_WorldMaterialScopes", dropMigrationId);
+        Assert.Contains("DROP TABLE `ItemAdditionReceipts`", dropScript);
+        Assert.Contains("DROP TABLE `SkillAdditionReceipts`", dropScript);
         Assert.DoesNotContain("DROP TABLE", newCatalog);
         Assert.DoesNotContain("CampaignTemplates", newCatalog);
         Assert.DoesNotContain("CREATE TABLE `CharacterMetadata`", newCatalog);
@@ -94,12 +95,13 @@ public sealed class CampaignDbContextModelTests
         var instance = migrations.CreateMigration(migration, context.Database.ProviderName!);
         var frozenTarget = instance.TargetModel;
         var snapshot = context.GetService<IDesignTimeModel>().Model;
-        foreach (var type in new[] { typeof(CatalogEntry<ItemCatalog>), typeof(CatalogEntry<SkillCatalog>), typeof(CharacterCatalogEntry<ItemCatalog>), typeof(CharacterCatalogEntry<SkillCatalog>), typeof(CatalogAdditionReceipt<ItemCatalog>), typeof(CatalogAdditionReceipt<SkillCatalog>) })
+        foreach (var type in new[] { typeof(CatalogEntry<ItemCatalog>), typeof(CatalogEntry<SkillCatalog>), typeof(CharacterCatalogEntry<ItemCatalog>), typeof(CharacterCatalogEntry<SkillCatalog>) })
             Assert.Equal(snapshot.FindEntityType(type)!.GetTableName(), frozenTarget.FindEntityType(type)!.GetTableName());
+        Assert.Contains(frozenTarget.GetEntityTypes(), entity => entity.GetTableName() == "ItemAdditionReceipts");
+        Assert.Contains(frozenTarget.GetEntityTypes(), entity => entity.GetTableName() == "SkillAdditionReceipts");
         Assert.NotSame(snapshot, frozenTarget);
         Assert.Null(frozenTarget.FindEntityType(typeof(CatalogEntry<>)));
         Assert.Null(frozenTarget.FindEntityType(typeof(CharacterCatalogEntry<>)));
-        Assert.Null(frozenTarget.FindEntityType(typeof(CatalogAdditionReceipt<>)));
     }
 
     [Fact]
@@ -164,11 +166,9 @@ public sealed class CampaignDbContextModelTests
     {
         var definition = model.FindEntityType(typeof(CatalogEntry<TCatalog>))!;
         var local = model.FindEntityType(typeof(CharacterCatalogEntry<TCatalog>))!;
-        var receipt = model.FindEntityType(typeof(CatalogAdditionReceipt<TCatalog>))!;
         Assert.Equal(new[] { nameof(CatalogEntry<TCatalog>.Id) }, definition.FindPrimaryKey()!.Properties.Select(x => x.Name));
         Assert.Equal(new[] { nameof(CatalogEntry<TCatalog>.CampaignId), nameof(CatalogEntry<TCatalog>.Id) }, definition.GetKeys().Single(x => !x.IsPrimaryKey()).Properties.Select(x => x.Name));
         Assert.Equal(new[] { nameof(CharacterCatalogEntry<TCatalog>.Id) }, local.FindPrimaryKey()!.Properties.Select(x => x.Name));
-        Assert.Equal(new[] { nameof(CatalogAdditionReceipt<TCatalog>.CampaignId), nameof(CatalogAdditionReceipt<TCatalog>.CharacterId), nameof(CatalogAdditionReceipt<TCatalog>.RequestId) }, receipt.FindPrimaryKey()!.Properties.Select(x => x.Name));
         Assert.Equal(new[] { nameof(CharacterCatalogEntry<TCatalog>.CampaignId), nameof(CharacterCatalogEntry<TCatalog>.CharacterId), nameof(CharacterCatalogEntry<TCatalog>.CatalogEntryId) }, local.GetIndexes().Single(x => x.Properties.Select(p => p.Name).SequenceEqual([nameof(CharacterCatalogEntry<TCatalog>.CampaignId), nameof(CharacterCatalogEntry<TCatalog>.CharacterId), nameof(CharacterCatalogEntry<TCatalog>.CatalogEntryId)])).Properties.Select(x => x.Name));
         Assert.Contains(local.GetIndexes(), x => x.Properties.Select(p => p.Name).SequenceEqual([nameof(CharacterCatalogEntry<TCatalog>.CampaignId), nameof(CharacterCatalogEntry<TCatalog>.CatalogEntryId)]));
         Assert.Contains(definition.GetIndexes(), x => x.Properties.Select(p => p.Name).SequenceEqual([nameof(CatalogEntry<TCatalog>.CampaignId)]));
@@ -186,15 +186,8 @@ public sealed class CampaignDbContextModelTests
         Assert.Equal("decimal(65,28)", local.FindProperty(nameof(CharacterCatalogEntry<TCatalog>.Quantity))!.GetColumnType());
         Assert.True(definition.FindProperty(nameof(CatalogEntry<TCatalog>.MetadataRevision))!.IsConcurrencyToken);
         Assert.True(local.FindProperty(nameof(CharacterCatalogEntry<TCatalog>.MetadataRevision))!.IsConcurrencyToken);
-        Assert.DoesNotContain(receipt.GetForeignKeys(), x => x.PrincipalEntityType.ClrType == typeof(CatalogEntry<TCatalog>));
-        Assert.Single(receipt.GetForeignKeys());
-        var receiptCharacterFk = Assert.Single(receipt.GetForeignKeys());
-        Assert.Equal(typeof(CharacterMetadata), receiptCharacterFk.PrincipalEntityType.ClrType);
-        Assert.Equal(new[] { nameof(CatalogAdditionReceipt<TCatalog>.CampaignId), nameof(CatalogAdditionReceipt<TCatalog>.CharacterId) }, receiptCharacterFk.Properties.Select(x => x.Name));
-        Assert.Equal(DeleteBehavior.Restrict, receiptCharacterFk.DeleteBehavior);
         Assert.Null(definition.FindProperty("Kind"));
         Assert.Null(local.FindProperty("Kind"));
-        Assert.Null(receipt.FindProperty("Kind"));
     }
 
     private static CampaignDbContext CreateContext()

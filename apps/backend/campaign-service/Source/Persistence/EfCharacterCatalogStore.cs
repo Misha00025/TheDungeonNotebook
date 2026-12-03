@@ -25,15 +25,6 @@ public sealed class EfCharacterCatalogStore<TCatalog>(CampaignDbContext db) : IC
     public async Task DeleteByCatalogEntryAsync(int campaignId, Guid catalogEntryId, CancellationToken ct)
     {
         await db.Set<CharacterCatalogEntry<TCatalog>>().Where(x => x.CampaignId == campaignId && x.CatalogEntryId == catalogEntryId).ExecuteDeleteAsync(ct);
-        await db.Set<CatalogAdditionReceipt<TCatalog>>().Where(x => x.CampaignId == campaignId && x.CatalogEntryId == catalogEntryId).ExecuteDeleteAsync(ct);
-    }
-    public Task<CatalogAdditionReceipt<TCatalog>?> GetAdditionAsync(int campaignId, Guid characterId, Guid requestId, CancellationToken ct) => db.Set<CatalogAdditionReceipt<TCatalog>>().AsNoTracking().SingleOrDefaultAsync(x => x.CampaignId == campaignId && x.CharacterId == characterId && x.RequestId == requestId, ct);
-
-    public async Task<CatalogAdditionReceipt<TCatalog>> CreateAdditionAsync(CatalogAdditionReceipt<TCatalog> receipt, CancellationToken ct)
-    {
-        db.Set<CatalogAdditionReceipt<TCatalog>>().Add(receipt);
-        try { await db.SaveChangesAsync(ct); return receipt; }
-        catch (DbUpdateException exception) when (IsDuplicate(exception)) { db.ChangeTracker.Clear(); throw new DuplicateCharacterCatalogException(); }
     }
 
     public async Task<T> WithDefinitionLockAsync<T>(int campaignId, Guid catalogEntryId, Func<Task<T>> action, CancellationToken ct)

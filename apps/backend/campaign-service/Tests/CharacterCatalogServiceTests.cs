@@ -2,6 +2,7 @@ using Tdn.Campaigns.Access;
 using Tdn.Campaigns.Campaigns;
 using Tdn.Campaigns.Catalog;
 using Tdn.Campaigns.Sheets;
+using System.Text.Json;
 
 namespace CampaignService.Tests;
 
@@ -136,22 +137,60 @@ public sealed class CharacterCatalogServiceTests
     }
 
     [Fact]
-    public async Task RepeatedRequestIdDoesNotAddQuantityAgainAndReceiptSurvivesDeletion()
+    public async Task InventoryOperationReplayPreservesOriginalResultsAndIndependentResourceIds()
     {
         var f = CharacterCatalogTestFixture<ItemCatalog>.Create();
         var character = await f.AddCharacterAsync();
         var definition = await f.CreateDefinitionAsync(unit: QuantityUnit.Whole);
-        var first = await Add(f.Service, character, definition.Entry.Id, 2m);
-        var repeat = await Error(() => f.Service.AddAsync(Member, 7, character, Request(first.Result.RequestId, definition.Entry.Id, 2m), default));
-        Assert.Equal("addition_already_applied", repeat.Code);
-        Assert.Equal(2m, (await f.Service.GetAsync(Member, 7, character, first.Result.Entry.Record.Id, default)).Record.Quantity);
+        var existing = await Add(f.Service, character, definition.Entry.Id, 2m);
+        var requestId = Guid.NewGuid();
+        var request = Request(requestId, definition.Entry.Id, 3m);
 
-        var receipt = await f.Service.GetAdditionAsync(Member, 7, character, first.Result.RequestId, default);
-        Assert.Equal(first.Result.Entry.Record.Id, receipt.EntryId);
-        Assert.Equal(2m, (await f.Service.GetAsync(Member, 7, character, first.Result.Entry.Record.Id, default)).Record.Quantity);
-        await f.Service.DeleteAsync(Member, 7, character, first.Result.Entry.Record.Id, first.Result.Entry.Record.MetadataRevision, default);
-        Assert.Equal(first.Result.Entry.Record.Id, (await f.Service.GetAdditionAsync(Member, 7, character, first.Result.RequestId, default)).EntryId);
-        Assert.Single(f.Store.Receipts);
+        var originalAdd = await f.Service.AddAsync(Member, 7, character, request, default);
+        var replayedAdd = await f.Service.AddAsync(Member, 7, character, request, default);
+
+        Assert.False(originalAdd.Created);
+        Assert.False(replayedAdd.Created);
+        Assert.Equal(JsonSerializer.Serialize(originalAdd.Result), JsonSerializer.Serialize(replayedAdd.Result));
+        Assert.NotEqual(requestId, originalAdd.Result.Entry.Record.Id);
+        Assert.Equal(existing.Result.Entry.Record.Id, originalAdd.Result.Entry.Record.Id);
+        Assert.Single(f.Store.Entries.Where(x => x.CampaignId == 7 && x.CharacterId == character && x.CatalogEntryId == definition.Entry.Id));
+        Assert.Equal(5m, (await f.Service.GetAsync(Member, 7, character, originalAdd.Result.Entry.Record.Id, default)).Record.Quantity);
+
+        var addition = await f.Service.GetAdditionAsync(Member, 7, character, requestId, default);
+        Assert.Equal(new CharacterCatalogAdditionDto(7, character, requestId, originalAdd.Result.Entry.Record.Id, definition.Entry.Id), addition);
+
+        var ownRequestId = Guid.NewGuid();
+        var ownRequest = new CharacterCatalogCreateRequest
+        {
+            RequestId = ownRequestId,
+            Definition = new CharacterCatalogDefinitionInput
+            {
+                Name = "owned replay", IsHidden = true, QuantityUnit = QuantityUnit.Single,
+                AllowNegative = false, Description = "owned", Attributes = []
+            },
+            Quantity = 1,
+            Attributes = []
+        };
+        var contentCreatesBefore = f.Sheets.Content.CreateCount;
+        var definitionsBefore = f.CatalogStore.Entries.Count;
+        var recordsBefore = f.Store.Entries.Count;
+
+        var originalOwn = await f.Service.CreateOwnAsync(Member, 7, character, ownRequest, default);
+        var replayedOwn = await f.Service.CreateOwnAsync(Member, 7, character, ownRequest, default);
+        var definitionId = originalOwn.Entry.Definition.Id;
+        var entryId = originalOwn.Entry.Record.Id;
+
+        Assert.Equal(JsonSerializer.Serialize(originalOwn), JsonSerializer.Serialize(replayedOwn));
+        Assert.NotEqual(ownRequestId, definitionId);
+        Assert.NotEqual(ownRequestId, entryId);
+        Assert.NotEqual(definitionId, entryId);
+        Assert.Equal(definitionId, originalOwn.Entry.Record.CatalogEntryId);
+        Assert.Equal(definitionsBefore + 1, f.CatalogStore.Entries.Count);
+        Assert.Equal(recordsBefore + 1, f.Store.Entries.Count);
+        Assert.Equal(contentCreatesBefore + 2, f.Sheets.Content.CreateCount);
+        Assert.True(f.Sheets.Content.Contains(ItemCatalog.ContentsCollection, 7, definitionId));
+        Assert.True(f.Sheets.Content.Contains(ItemCatalog.CharacterContentsCollection, 7, entryId));
     }
 
     [Fact]
@@ -224,9 +263,12 @@ public sealed class CharacterCatalogServiceTests
         Assert.Equal(requestId, created.RequestId);
         Assert.Equal(200, created.Entry.Definition.CreatorUserId);
         Assert.True(created.Entry.Definition.IsHidden);
-        Assert.Equal("owned", (await f.Catalog.GetAsync(Member, 7, requestId, default)).Name);
-        Assert.Equal("owned", (await f.Catalog.GetAsync(new Subject(SubjectType.Admin, 9), 7, requestId, default)).Name);
-        var published = await f.Catalog.UpdateMetadataAsync(new Subject(SubjectType.Admin, 9), 7, requestId,
+        var ownedDefinitionId = created.Entry.Definition.Id;
+        Assert.NotEqual(requestId, ownedDefinitionId);
+        Assert.Equal(ownedDefinitionId, created.Entry.Record.CatalogEntryId);
+        Assert.Equal("owned", (await f.Catalog.GetAsync(Member, 7, ownedDefinitionId, default)).Name);
+        Assert.Equal("owned", (await f.Catalog.GetAsync(new Subject(SubjectType.Admin, 9), 7, ownedDefinitionId, default)).Name);
+        var published = await f.Catalog.UpdateMetadataAsync(new Subject(SubjectType.Admin, 9), 7, ownedDefinitionId,
             new CatalogMetadataUpdateRequest { Name = "owned", IsHidden = false, ExpectedRevision = 1 }, default);
         Assert.False(published.IsHidden);
     }
@@ -261,9 +303,6 @@ public sealed class CharacterCatalogServiceTests
         var skillAdd = await skills.Service.AddAsync(Member, 7, character, Request(requestId, skill.Entry.Id, null), default);
         Assert.Equal(requestId, itemAdd.Result.RequestId);
         Assert.Equal(requestId, skillAdd.Result.RequestId);
-        Assert.Single(items.Store.Receipts);
-        Assert.Single(skills.Store.Receipts);
-
     }
 
     private static Task<(CharacterCatalogAddResponse Result, bool Created)> Add<T>(CharacterCatalogService<T> service, Guid character, Guid definitionId, decimal? quantity, CatalogAttributeValue[]? attributes = null, Subject? subject = null) where T : ICatalogType =>
