@@ -81,10 +81,12 @@ function makeRequest(handler?: RequestHandler) {
     if (url === '/api/campaigns/12/catalog/items' || url.startsWith('/api/campaigns/12/catalog/items?')) return response([rawDefinition(sourceDefinition)]);
     if (url === `/api/campaigns/12/catalog/items/${sourceId}`) return response(rawDefinition(sourceDefinition));
     if (url === `/api/campaigns/12/catalog/items/${sourceId}/content`) return response(sourceContent);
-    if (url.startsWith(`/api/campaigns/12/characters/${characterId}/items/additions/`)) return response({ code: 'not_found', title: 'Not found', detail: 'Not found' }, 404);
     if (url === `/api/campaigns/12/characters/${characterId}/items/${recordId}` && method === 'GET') return response(rawEntry(makeEntry()));
     if (url === `/api/campaigns/12/characters/${characterId}/items/${recordId}` && method === 'DELETE') return new Response(null, { status: 204 });
-    if (url.startsWith(`/api/campaigns/12/characters/${characterId}/items`) && method === 'POST') return response({ requestId: 'request', entry: rawEntry(makeEntry()) });
+    if (url.startsWith(`/api/campaigns/12/characters/${characterId}/items`) && method === 'POST') {
+      const body = parseJson(String(options?.body)) as { requestId: string };
+      return response({ requestId: body.requestId, entry: rawEntry(makeEntry()) });
+    }
     if (url.startsWith(`/api/campaigns/12/characters/${characterId}/items`) && method === 'PUT') return response(rawEntry(makeEntry()));
     return response({ code: 'not_found', title: 'Not found', detail: `Unexpected request: ${url}` }, 404);
   });
@@ -349,26 +351,16 @@ describe('character catalog consumer', () => {
     expect(await screen.findByRole('button', { name: 'Обновлённый паёк' })).toBeInTheDocument();
   });
 
-  it('retains an uncertain add operation across permission refresh and confirms it without reposting', async () => {
-    let receiptReads = 0;
-    let submittedRequestId = '';
+  it('stops an uncertain add without retrying or looking up the operation ID', async () => {
     const source = { ...sourceDefinition, quantityUnit: 'Whole' as const };
     const existing = makeEntry({ id: 'created-record', quantity: 1, definition: source });
-    const created = makeEntry({ id: 'created-record', quantity: 2, definition: source });
     const { request, calls } = makeRequest((url, options) => {
       if (url === '/api/campaigns/12/catalog/items' || url.startsWith('/api/campaigns/12/catalog/items?')) return response([rawDefinition(source)]);
       if (url === `/api/campaigns/12/catalog/items/${sourceId}`) return response(rawDefinition(source));
       if (url === `/api/campaigns/12/characters/${characterId}/items` && options?.method === 'GET') return response([existing]);
       if (url === `/api/campaigns/12/characters/${characterId}/items` && options?.method === 'POST') {
-        submittedRequestId = String((parseJson(String(options.body)) as any).requestId);
         return response({ code: 'publication_outcome_unknown', title: 'Unavailable', detail: 'Unknown outcome' }, 503);
       }
-      if (url.startsWith(`/api/campaigns/12/characters/${characterId}/items/additions/`)) {
-        receiptReads += 1;
-        if (receiptReads === 1) return response({ code: 'not_found', title: 'Not found', detail: 'Not found' }, 404);
-        return response({ campaignId: 12, characterId, requestId: submittedRequestId, entryId: created.record.id, catalogEntryId: sourceId });
-      }
-      if (url === `/api/campaigns/12/characters/${characterId}/items/${created.record.id}` && options?.method === 'GET') return response(created);
       return undefined;
     });
     const mounted = render(catalogTree(request, { canWrite: true }));
@@ -377,18 +369,10 @@ describe('character catalog consumer', () => {
     await expandCatalogAndSelect(addDialog, sourceDefinition.name);
     await waitFor(() => expect(screen.getByRole('button', { name: 'Добавить персонажу' })).toBeEnabled());
     fireEvent.click(await screen.findByRole('button', { name: 'Добавить персонажу' }));
-    expect(await screen.findByText('Добавление пока не подтверждено. Проверку можно повторить.')).toBeInTheDocument();
-
     mounted.rerender(catalogTree(request, { canRead: true, canWrite: false, permissionsPending: true }));
-    expect(screen.getByRole('dialog', { name: 'Добавить предмет' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Проверить результат добавления' }));
-
-    expect(await screen.findByRole('button', { name: 'Тайный паёк' })).toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: 'Тайный паёк' })).toHaveLength(1);
-    expect(await screen.findByRole('cell', { name: '2' })).toBeInTheDocument();
-    expect(screen.queryByRole('dialog', { name: 'Добавить предмет' })).not.toBeInTheDocument();
+    await screen.findByRole('dialog', { name: 'Добавить предмет' });
     expect(calls.filter(([url, options]) => url === `/api/campaigns/12/characters/${characterId}/items` && options?.method === 'POST')).toHaveLength(1);
-    expect(calls.filter(([url]) => url.endsWith(`/additions/${submittedRequestId}`))).toHaveLength(2);
+    expect(calls.filter(([url]) => url.includes(`/characters/${characterId}/items/additions/`))).toHaveLength(0);
   });
 
   it.each(['inventory', 'skills'])('opens the GM %s service and switches to the player character root', async service => {

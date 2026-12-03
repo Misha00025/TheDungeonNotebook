@@ -71,7 +71,7 @@ Success is `200` with the updated campaign DTO and incremented `metadataRevision
 
 Only a global Admin, matching Group, or User campaign admin may delete a campaign. `expectedRevision` is a required int64 query parameter of at least 1 and is checked under a SQL row lock. Success is `204 No Content`; missing/out-of-scope campaign is `404`; non-admin member is `403`; stale revision is `409` (`revision_conflict`).
 
-Deletion removes the campaign's Mongo documents from the campaign-owned collections, its `{WorldContent:RootPath}/{campaignId}` body directory, and its SQL-owned rows in FK-safe order, including characters, assignments, formulas, Views, catalog definitions/instances/receipts, world-material metadata, members, and template metadata. It does not delete external user records or data belonging to other campaigns. SQL and Mongo/filesystem do not share a transaction. If external cleanup or SQL commit cannot be confirmed, the service returns `503 deletion_outcome_unknown`; retrying while campaign metadata remains treats already-absent external data as clean.
+Deletion removes the campaign's Mongo documents from the campaign-owned collections, its `{WorldContent:RootPath}/{campaignId}` body directory, and its SQL-owned rows in FK-safe order, including characters, assignments, formulas, Views, catalog definitions/instances, world-material metadata, members, and template metadata. It does not delete external user records or data belonging to other campaigns. SQL and Mongo/filesystem do not share a transaction. If external cleanup or SQL commit cannot be confirmed, the service returns `503 deletion_outcome_unknown`; retrying while campaign metadata remains treats already-absent external data as clean.
 
 ## `GET /api/campaigns/{campaignId}/members`
 

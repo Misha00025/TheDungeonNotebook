@@ -4,7 +4,7 @@ import { CampaignApiError as ApiError } from './api';
 import { validateFieldValue } from './ValueInput';
 import type { BaseField, CharacterMetadata, CharacterSheetEnvelope, EffectiveBaseField, Importance, JsonNumber, JsonValue, Revision, TemplateContentEnvelope, ValueType } from './types';
 import type { LegacyField, LegacyObject } from './legacyDiscovery';
-import type { CatalogKind, CatalogMetadata, CharacterCatalogAdditionDto, CharacterCatalogEntryEnvelope } from './catalogTypes';
+import type { CatalogKind, CatalogMetadata, CharacterCatalogEntryEnvelope } from './catalogTypes';
 
 export type HeroPartAction = '' | 'skip' | 'replace';
 export interface HeroFieldChoice { selected: boolean; targetId: string; action: HeroPartAction }
@@ -48,7 +48,7 @@ export interface HeroImportRun {
   error?: unknown;
   createdMetadata?: Record<string, CharacterMetadata>;
 }
-export type HeroImportApi = Pick<ReturnType<typeof createCampaignApi>, 'characterPermissions' | 'getCharacter' | 'getSheet' | 'getTemplateContent' | 'createCharacter' | 'putCharacter' | 'putDescription' | 'putBaseValue'> & Partial<Pick<ReturnType<typeof createCampaignApi>, 'listCatalog' | 'listCharacterEntries' | 'addCharacterEntry' | 'putCharacterEntryQuantity' | 'getCharacterAddition' | 'getCharacterEntry'>>;
+export type HeroImportApi = Pick<ReturnType<typeof createCampaignApi>, 'characterPermissions' | 'getCharacter' | 'getSheet' | 'getTemplateContent' | 'createCharacter' | 'putCharacter' | 'putDescription' | 'putBaseValue'> & Partial<Pick<ReturnType<typeof createCampaignApi>, 'listCatalog' | 'listCharacterEntries' | 'addCharacterEntry' | 'putCharacterEntryQuantity'>>;
 
 export function createHeroDraft(source: LegacyObject, sourceIndex: number, catalogSources: HeroCatalogSource[] = []): HeroDraft {
   return {
@@ -505,48 +505,13 @@ export async function recheckHeroImport(api: HeroImportApi, campaignId: number, 
         continue;
       }
     }
-    const receiptExists = async (step: Extract<HeroImportStep, { kind: 'catalog' }>, requestId: string): Promise<boolean> => {
-      if (!api.getCharacterAddition || !api.getCharacterEntry) throw new Error('API не поддерживает проверку подтверждения назначения.');
-      let receipt: CharacterCatalogAdditionDto;
-      try {
-        receipt = await request(() => api.getCharacterAddition!(campaignId, step.catalogKind, state.targets[step.targetKey].metadata.id, requestId));
-      } catch (error) {
-        if ((error as { status?: number })?.status === 404) return false;
-        throw error;
-      }
-      const characterId = state.targets[step.targetKey].metadata.id;
-      if (receipt.requestId !== requestId || receipt.campaignId !== campaignId || receipt.characterId !== characterId || receipt.catalogEntryId !== step.catalogEntryId) throw new Error('Подтверждение назначения не соответствует импортируемой записи.');
-      try {
-        const entry = await request(() => api.getCharacterEntry!(campaignId, step.catalogKind, characterId, receipt.entryId));
-        if (entry.record.id !== receipt.entryId || entry.record.campaignId !== campaignId || entry.record.characterId !== characterId || entry.record.catalogEntryId !== step.catalogEntryId || entry.definition.kind !== step.catalogKind) throw new Error('Запись подтверждения не соответствует импорту.');
-      } catch (error) {
-        if ((error as { status?: number })?.status !== 404) throw error;
-      }
-      return true;
-    };
     for (const step of plan.steps) {
-      if (step.kind === 'catalog' && ['pending', 'unknown', 'failed'].includes(state.statuses[step.key])) {
-        const target = state.targets[step.targetKey];
-        const entries = step.catalogKind === 'Item' ? target?.itemEntries ?? [] : target?.skillEntries ?? [];
-        const matches = entries.filter(entry => entry.record.catalogEntryId === step.catalogEntryId);
-        let confirmed: boolean;
-        if (step.operation === 'single') {
-          let confirmedReceipts = 0;
-          for (const requestId of step.requestIds) if (await receiptExists(step, requestId)) confirmedReceipts++;
-          confirmed = confirmedReceipts === step.desiredAdds;
-        } else if (step.operation === 'skill') {
-          confirmed = matches.length > 0;
-          if (!confirmed && step.requestIds[0]) confirmed = await receiptExists(step, step.requestIds[0]);
-        } else {
-          confirmed = matches.length === 1 && String(matches[0].record.quantity) === String(step.amount);
-          if (!confirmed && !step.records.length && step.requestIds[0]) confirmed = await receiptExists(step, step.requestIds[0]);
-        }
-        state.statuses[step.key] = confirmed ? 'verified' : 'pending';
-      } else if (state.statuses[step.key] === 'unknown' || state.statuses[step.key] === 'failed') state.statuses[step.key] = 'pending';
+      if (step.kind === 'catalog' && state.statuses[step.key] === 'failed') state.statuses[step.key] = 'pending';
     }
-    state.needsCheck = false;
-    state.stopped = false;
-    delete state.error;
+    const unresolvedCatalogAdd = plan.steps.some(step => step.kind === 'catalog' && state.statuses[step.key] === 'unknown');
+    state.needsCheck = unresolvedCatalogAdd;
+    state.stopped = unresolvedCatalogAdd;
+    if (!unresolvedCatalogAdd) delete state.error;
   } catch (error) {
     state.needsCheck = true;
     state.stopped = true;

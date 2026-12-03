@@ -1,4 +1,5 @@
 from typing import Annotated, Any, Literal
+from uuid import uuid4
 
 from mcp.server.mcpserver.context import Context
 from mcp_types import CallToolResult
@@ -157,10 +158,11 @@ def _condition_error(exc: Exception) -> CallToolResult:
     return error_result("invalid_condition", str(exc), None)
 
 
-def _create_recovery(request_id: MaterialUUID) -> str:
+def _create_recovery() -> str:
     return (
-        f"Check get_catalog_entry with entry_id={request_id}; do not repeat create "
-        "or use a different request_id until the result is known."
+        "The create outcome is unknown. This invocation used an internal operation key, not a resource ID. "
+        "Do not repeat the mutation blindly or look up an entity using that key. The server-generated resource "
+        "ID was not received; verify through independently available campaign records before deciding what to do."
     )
 
 
@@ -196,13 +198,12 @@ def register_standalone_catalog_tools(server: Any) -> None:
 
     @server.tool(
         name="create_catalog_entry",
-        description="Create an administrator-only shared item or skill definition using an explicit request_id. Requires catalog.create. Items require quantity_unit; skills require quantity_unit=null and allow_negative=false.",
+        description="Create an administrator-only shared item or skill definition; the MCP server generates an internal operation key for each invocation and the response carries the definition resource ID. If the outcome is unknown, do not repeat the mutation blindly or use an operation key as a resource ID. Requires catalog.create. Items require quantity_unit; skills require quantity_unit=null and allow_negative=false.",
         structured_output=False,
     )
     async def create_catalog_entry(
         campaign_id: Annotated[CampaignId, Field(description="Positive int32 campaign ID.")],
         catalog_kind: Annotated[CatalogKind, Field(description="Definition catalog: items or skills.")],
-        request_id: Annotated[MaterialUUID, Field(description="Explicit non-zero UUID used as requestId and definition identity.")],
         name: Annotated[str, Field(description="Non-whitespace definition name.")],
         is_hidden: Annotated[bool, Field(description="Whether the definition is hidden from ordinary members.")],
         description: Annotated[str, Field(description="Definition description; empty is allowed.")],
@@ -220,7 +221,7 @@ def register_standalone_catalog_tools(server: Any) -> None:
             values = _attributes_payload(attributes)
         except (ValueError, TypeError):
             return _invalid_value_json()
-        identifier = str(request_id)
+        identifier = str(uuid4())
         body = {
             "requestId": identifier,
             "name": name,
@@ -232,9 +233,10 @@ def register_standalone_catalog_tools(server: Any) -> None:
         }
         return await call_gateway(
             ctx, "POST", _catalog_path(campaign_id, catalog_kind), body=body,
-            write=True, request_id=identifier, resource_id=identifier,
-            expected="catalog_definition_created", read_tool_name="get_catalog_entry",
-            recovery_instruction=_create_recovery(request_id),
+            write=True, request_id=identifier,
+            expected="catalog_definition_created",
+            read_tool_name="get_catalog_entry",
+            recovery_instruction=_create_recovery(),
         )
 
     @server.tool(
@@ -275,7 +277,7 @@ def register_standalone_catalog_tools(server: Any) -> None:
 
     @server.tool(
         name="delete_catalog_entry",
-        description="Delete a shared definition using metadataRevision. Campaign administrators only; the Campaign Service removes dependent instances, receipts, content, and explicit group references. Requires catalog.delete.",
+        description="Delete a shared definition using metadataRevision. Campaign administrators only; the Campaign Service removes dependent instances, content, and explicit group references. Requires catalog.delete.",
         structured_output=False,
     )
     async def delete_catalog_entry(

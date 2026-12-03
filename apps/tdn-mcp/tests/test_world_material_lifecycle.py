@@ -25,6 +25,7 @@ async def test_world_material_lifecycle_through_registered_mcp_tools():
         "body": None,
         "body_version": None,
         "revision": initial_revision,
+        "operation_id": None,
     }
 
     def card():
@@ -44,7 +45,10 @@ async def test_world_material_lifecycle_through_registered_mcp_tools():
         collection = f"/api/campaigns/{campaign_id}/world/lore"
         if request.method == "POST" and path == collection:
             payload = json.loads(request.content)
-            assert payload["requestId"] == str(material_id)
+            operation_id = UUID(payload["requestId"])
+            assert operation_id.int != 0
+            assert operation_id != material_id
+            state["operation_id"] = operation_id
             state["material"] = {
                 "title": payload["title"],
                 "description": payload["description"],
@@ -108,7 +112,6 @@ async def test_world_material_lifecycle_through_registered_mcp_tools():
             {
                 "campaign_id": campaign_id,
                 "kind": "lore",
-                "request_id": str(material_id),
                 "title": "Draft Gazette",
                 "description": "Keep this description",
                 "tags": ["archive", "winter"],
@@ -118,7 +121,9 @@ async def test_world_material_lifecycle_through_registered_mcp_tools():
         created_data = created.structured_content["data"]
         assert created.is_error is False
         assert created_data["material"]["isPublished"] is False
-        assert created_data["material"]["id"] == str(material_id)
+        created_material_id = created_data["material"]["id"]
+        assert created_material_id == str(material_id)
+        assert created_material_id != str(state["operation_id"])
         assert created_data["material"]["metadataRevision"] == str(initial_revision)
 
         replaced_body = await call(
@@ -126,7 +131,7 @@ async def test_world_material_lifecycle_through_registered_mcp_tools():
             {
                 "campaign_id": campaign_id,
                 "kind": "lore",
-                "material_id": str(material_id),
+                "material_id": created_material_id,
                 "body": updated_body,
                 "expected_version": created_data["bodyVersion"],
             },
@@ -139,7 +144,7 @@ async def test_world_material_lifecycle_through_registered_mcp_tools():
             {
                 "campaign_id": campaign_id,
                 "kind": "lore",
-                "material_id": str(material_id),
+                "material_id": created_material_id,
                 "expected_revision": created_data["material"]["metadataRevision"],
                 "title": "Published Gazette",
                 "is_published": True,
@@ -150,7 +155,7 @@ async def test_world_material_lifecycle_through_registered_mcp_tools():
 
         material = await call(
             "get_world_material",
-            {"campaign_id": campaign_id, "kind": "lore", "material_id": str(material_id)},
+            {"campaign_id": campaign_id, "kind": "lore", "material_id": created_material_id},
         )
         assert material.is_error is False
         material_data = material.structured_content["data"]
@@ -162,7 +167,7 @@ async def test_world_material_lifecycle_through_registered_mcp_tools():
 
         body = await call(
             "get_world_material_body",
-            {"campaign_id": campaign_id, "kind": "lore", "material_id": str(material_id)},
+            {"campaign_id": campaign_id, "kind": "lore", "material_id": created_material_id},
         )
         assert body.is_error is False
         assert body.structured_content["data"]["body"] == updated_body

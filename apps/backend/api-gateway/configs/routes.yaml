@@ -594,17 +594,6 @@ routes:
     auth: required
     methods: [POST]
 
-  - path: /api/campaigns/{campaignId}/characters/{characterId}/items/additions/{requestId}
-    proxy:
-      service: campaign
-      path: /api/campaigns/{campaignId}/characters/{characterId}/items/additions/{requestId}
-      headers:
-        X-Subject: "{state.x_subject}"
-    pre_request_handler: campaign_upstream
-    response_handler: campaign_response
-    auth: required
-    methods: [GET]
-
   - path: /api/campaigns/{campaignId}/characters/{characterId}/items/{entryId}
     proxy:
       service: campaign
@@ -659,17 +648,6 @@ routes:
     response_handler: campaign_response
     auth: required
     methods: [POST]
-
-  - path: /api/campaigns/{campaignId}/characters/{characterId}/skills/additions/{requestId}
-    proxy:
-      service: campaign
-      path: /api/campaigns/{campaignId}/characters/{characterId}/skills/additions/{requestId}
-      headers:
-        X-Subject: "{state.x_subject}"
-    pre_request_handler: campaign_upstream
-    response_handler: campaign_response
-    auth: required
-    methods: [GET]
 
   - path: /api/campaigns/{campaignId}/characters/{characterId}/skills/{entryId}
     proxy:

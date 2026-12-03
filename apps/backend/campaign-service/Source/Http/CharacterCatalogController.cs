@@ -20,10 +20,6 @@ public sealed class CharacterCatalogController(CharacterCatalogService<ItemCatal
         return Created($"/api/campaigns/{campaignId}/characters/{characterId}/items/{result.Entry.Record.Id}", result);
     }
 
-    [HttpGet("additions/{requestId:guid}")]
-    public async Task<ActionResult<CharacterCatalogAdditionDto>> Addition(int campaignId, Guid characterId, Guid requestId, CancellationToken ct) =>
-        Ok(await catalog.GetAdditionAsync(ReadSubject(), campaignId, characterId, requestId, ct));
-
     [HttpPost("create")]
     public async Task<IActionResult> Create(int campaignId, Guid characterId, [FromBody] CharacterCatalogCreateRequest request, CancellationToken ct)
     {

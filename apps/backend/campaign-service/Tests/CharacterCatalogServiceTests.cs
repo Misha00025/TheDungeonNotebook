@@ -157,9 +157,6 @@ public sealed class CharacterCatalogServiceTests
         Assert.Single(f.Store.Entries.Where(x => x.CampaignId == 7 && x.CharacterId == character && x.CatalogEntryId == definition.Entry.Id));
         Assert.Equal(5m, (await f.Service.GetAsync(Member, 7, character, originalAdd.Result.Entry.Record.Id, default)).Record.Quantity);
 
-        var addition = await f.Service.GetAdditionAsync(Member, 7, character, requestId, default);
-        Assert.Equal(new CharacterCatalogAdditionDto(7, character, requestId, originalAdd.Result.Entry.Record.Id, definition.Entry.Id), addition);
-
         var ownRequestId = Guid.NewGuid();
         var ownRequest = new CharacterCatalogCreateRequest
         {

@@ -30,6 +30,7 @@ async def test_template_formula_view_sources_definition_scenario():
         "view_roots": None,
         "template_payload": None,
         "virtual_fields_payload": None,
+        "operation_ids": {},
     }
 
     def json_response(status: int, payload: dict):
@@ -80,12 +81,17 @@ async def test_template_formula_view_sources_definition_scenario():
             return json_response(200, template_content())
         if request.method == "POST" and path == f"{campaign_root}/system/formulas":
             payload = simplejson.loads(request.content, use_decimal=True, allow_nan=False)
-            assert payload == {
-                "requestId": str(formula_id),
+            operation_id = UUID(payload["requestId"])
+            assert operation_id.int != 0
+            assert operation_id != formula_id
+            assert {
+                key: value for key, value in payload.items() if key != "requestId"
+            } == {
                 "name": "Double strength",
                 "expression": "strength * 2",
                 "parameters": ["strength"],
             }
+            state["operation_ids"]["formula"] = operation_id
             state["formula"] = {
                 "id": str(formula_id),
                 "key": formula_id.hex,
@@ -142,7 +148,10 @@ async def test_template_formula_view_sources_definition_scenario():
             )
         if request.method == "POST" and path == f"{campaign_root}/system/views":
             payload = simplejson.loads(request.content, use_decimal=True, allow_nan=False)
-            assert payload["requestId"] == str(view_id)
+            operation_id = UUID(payload["requestId"])
+            assert operation_id.int != 0
+            assert operation_id != view_id
+            state["operation_ids"]["view"] = operation_id
             assert payload["name"] == "Strength view"
             assert payload["roots"][0]["kind"] == "layout"
             widget = payload["roots"][0]["children"][0]
@@ -263,7 +272,6 @@ async def test_template_formula_view_sources_definition_scenario():
             "create_formula",
             {
                 "campaign_id": campaign_id,
-                "request_id": str(formula_id),
                 "name": "Double strength",
                 "expression": "strength * 2",
                 "parameters": ["strength"],
@@ -272,6 +280,7 @@ async def test_template_formula_view_sources_definition_scenario():
         assert formula.is_error is False
         formula_data = formula.structured_content["data"]
         assert formula_data["id"] == str(formula_id)
+        assert formula_data["id"] != str(state["operation_ids"]["formula"])
         assert formula_data["contentRevision"] == "1"
         assert state["formula"]["expression"] == "strength * 2"
         assert state["formula"]["parameters"] == ["strength"]
@@ -313,7 +322,6 @@ async def test_template_formula_view_sources_definition_scenario():
             "create_view",
             {
                 "campaign_id": campaign_id,
-                "request_id": str(view_id),
                 "name": "Strength view",
                 "roots": [
                     {
@@ -344,8 +352,10 @@ async def test_template_formula_view_sources_definition_scenario():
             },
         )
         assert view.is_error is False
-        assert view.structured_content["data"]["id"] == str(view_id)
-        assert view.structured_content["data"]["contentRevision"] == "1"
+        view_data = view.structured_content["data"]
+        assert view_data["id"] == str(view_id)
+        assert view_data["id"] != str(state["operation_ids"]["view"])
+        assert view_data["contentRevision"] == "1"
         persisted_widget = state["view_roots"][0]["children"][0]
         assert type(persisted_widget["params"]["opaqueInteger"]) is int
         assert persisted_widget["params"]["opaqueInteger"] == opaque_integer
@@ -354,7 +364,7 @@ async def test_template_formula_view_sources_definition_scenario():
             "get_view_sources",
             {
                 "campaign_id": campaign_id,
-                "view_id": str(view_id),
+                "view_id": view_data["id"],
                 "character_id": str(character_id),
             },
         )

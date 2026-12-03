@@ -2,7 +2,7 @@
 
 This standalone local container exposes campaign discovery, world-material, character inventory, standalone catalog-definition, system-definition, and rule tools through the official MCP Streamable HTTP transport. It is a single-user local service; it has no database, local content cache, current-campaign state, resources, prompts, batch jobs, or approval workflow. Tool availability is static. The Gateway enforces the configured PAT's grants on every API request.
 
-The current service registers 90 tools across discovery, world materials, characters/sheets, character inventory, standalone item/skill catalogs, campaign system definitions, views, formulas, and rules.
+The current service registers 89 tools across discovery, world materials, characters/sheets, character inventory, standalone item/skill catalogs, campaign system definitions, views, formulas, and rules.
 
 The first iteration contains nine discovery/world-material tools:
 
@@ -21,7 +21,7 @@ The first iteration contains nine discovery/world-material tools:
 | `delete_world_material_secrets` | `DELETE /api/campaigns/{campaignId}/world/{kind}/{id}/secrets?expectedVersion=` | `world.delete` |
 | `delete_world_material` | `DELETE /api/campaigns/{campaignId}/world/{kind}/{id}?expectedRevision=` | `world.delete` |
 
-Supported `kind` values are `locations`, `organizations`, and `lore`. All world tools require an explicit positive int32 `campaign_id`. Create requires an explicit non-zero UUID `request_id`; the Gateway contract uses this UUID as the created resource ID and starts publication as false.
+Supported `kind` values are `locations`, `organizations`, and `lore`. All world tools require an explicit positive int32 `campaign_id`. `create_world_material` accepts no operation ID from the caller: MCP generates an internal UUID for each invocation, sends it as the backend `requestId`, and returns the backend's resource UUID in the existing result. New materials start unpublished. If the result is unknown, do not repeat the mutation blindly or GET an entity by the internal operation key; the next create invocation receives a different key.
 
 Metadata revisions are int64 values exposed to MCP clients as decimal strings. The write request converts these strings to JSON integers for the Gateway. Body `bodyVersion`/`expectedVersion` is a separate opaque lowercase SHA-256 string for the UTF-8 Markdown body; it must not be substituted for a metadata revision. Metadata and body are changed independently.
 
@@ -53,9 +53,9 @@ The second iteration adds 19 character tools. Every operation requires an explic
 | `set_character_virtual_override` | `PUT /api/campaigns/{campaignId}/characters/{characterId}/virtual-overrides/{virtualFieldId}` | `characters.update` |
 | `reset_character_virtual_override` | `DELETE /api/campaigns/{campaignId}/characters/{characterId}/virtual-overrides/{virtualFieldId}?expectedRevision=` | `characters.delete` |
 
-Character creation requires a non-zero `request_id`, used only as the operation identity; the character receives an independent server-generated UUID returned in the metadata DTO. `importance` is optional; omit it to use the campaign service's configured default. Available values are `Background`, `Secondary`, and `Key`. The service creates an empty character sheet and does not copy template defaults into stored values.
+`create_character` accepts no operation ID from the caller. MCP generates one internal UUID per invocation and sends it as backend `requestId`; the character receives an independent server-generated UUID in the returned metadata DTO. `importance` is optional; omit it to use the campaign service's configured default. Available values are `Background`, `Secondary`, and `Key`. The service creates an empty character sheet and does not copy template defaults into stored values.
 
-If character creation reports `outcome: "unknown"` (including `503 publication_outcome_unknown`), the outcome remains unknown; there is no status lookup. Do not retry automatically, choose a new request ID, or pass `request_id` to `get_character`. Only use the server-generated character DTO `id` as the character UUID. On explicit user instruction, repeating the same create command with the same request ID and original payload within the five-minute Redis retention replays the original result without another publish; a different payload under that key returns `409 already_published`, and an in-progress duplicate may return `409 content_already_prepared`.
+If character creation reports `outcome: "unknown"` (for example `503 operation_outcome_unknown`), the outcome remains unknown; there is no MCP status lookup. Do not invoke the mutation again blindly or use its internal operation key with `get_character`. Only use the server-generated character DTO `id` as the character UUID. A later create invocation has a new operation key and is not a replay of the unknown call.
 
 To create and populate a character, first use `create_character`, then `get_character_sheet` to read active field IDs, effective values, and the character `contentRevision`. Use `set_character_base_value` with a field ID from that sheet and its `contentRevision` as `expected_revision`; read the effective result with `get_character_sheet` or calculated virtual results with `get_computed_character_sheet`. Campaign template content, template virtual fields, and formulas can be managed with the definition tools below; these use campaign-level revisions, not the character's sheet revision.
 
@@ -69,31 +69,29 @@ The About-character content tools perform full replacement without a preliminary
 
 ## Character items and skills
 
-The third iteration adds 13 tools for records already attached to a character. Every tool requires explicit positive int32 `campaign_id` and non-zero `character_id`. `catalog_entry_id` must identify an existing definition known to the caller; these inventory tools do not browse standalone catalogs or create catalog definitions.
+The third iteration adds 11 tools for records already attached to a character. Every tool requires explicit positive int32 `campaign_id` and non-zero `character_id`. `catalog_entry_id` must identify an existing definition known to the caller; these inventory tools do not browse standalone catalogs or create catalog definitions.
 
 | Tool | Gateway operation | PAT grant |
 |---|---|---|
 | `list_character_items` | `GET /api/campaigns/{campaignId}/characters/{characterId}/items` | `characters.read` |
 | `get_character_item` | `GET /api/campaigns/{campaignId}/characters/{characterId}/items/{entryId}` | `characters.read` |
 | `add_character_item` | `POST /api/campaigns/{campaignId}/characters/{characterId}/items` | `characters.create` and `characters.update` |
-| `get_character_item_addition` | `GET /api/campaigns/{campaignId}/characters/{characterId}/items/additions/{requestId}` | `characters.read` |
 | `replace_character_item_attributes` | `PUT /api/campaigns/{campaignId}/characters/{characterId}/items/{entryId}/attributes` | `characters.update` |
 | `set_character_item_quantity` | `PUT /api/campaigns/{campaignId}/characters/{characterId}/items/{entryId}/quantity` | `characters.update` |
 | `delete_character_item` | `DELETE /api/campaigns/{campaignId}/characters/{characterId}/items/{entryId}?expectedRevision=` | `characters.delete` |
 | `list_character_skills` | `GET /api/campaigns/{campaignId}/characters/{characterId}/skills` | `characters.read` |
 | `get_character_skill` | `GET /api/campaigns/{campaignId}/characters/{characterId}/skills/{entryId}` | `characters.read` |
 | `add_character_skill` | `POST /api/campaigns/{campaignId}/characters/{characterId}/skills` | `characters.create` |
-| `get_character_skill_addition` | `GET /api/campaigns/{campaignId}/characters/{characterId}/skills/additions/{requestId}` | `characters.read` |
 | `replace_character_skill_attributes` | `PUT /api/campaigns/{campaignId}/characters/{characterId}/skills/{entryId}/attributes` | `characters.update` |
 | `delete_character_skill` | `DELETE /api/campaigns/{campaignId}/characters/{characterId}/skills/{entryId}?expectedRevision=` | `characters.delete` |
 
-Both add tools require explicit `request_id`, `catalog_entry_id`, and `attributes` (send `[]` when empty). Attribute entries use `id`, `attribute_id`, `edit_level` (`Definition` or `Character`), and `value_json`; each value is parsed and sent as native JSON. Returned effective and explicit attributes expose their native `value` as compact JSON text in `value_json`, preserving numeric precision without guessing a type from arbitrary attribute strings.
+Both add tools require `catalog_entry_id` and `attributes` (send `[]` when empty); MCP generates an internal operation UUID for each invocation. Attribute entries use `id`, `attribute_id`, `edit_level` (`Definition` or `Character`), and `value_json`; each value is parsed and sent as native JSON. Returned effective and explicit attributes expose their native `value` as compact JSON text in `value_json`, preserving numeric precision without guessing a type from arbitrary attribute strings.
 
 For item add, `quantity` is optional and supplied as a decimal string. Skill add has no quantity input. Item quantity writes also take a decimal string. Decimal quantities are encoded as native JSON decimal numbers, never binary floats or quoted strings; the Campaign Service decides representability and applies its existing validation. In item records and responses, quantity is exposed as a string; skill quantity remains `null`.
 
 Record `metadataRevision` governs quantity updates and deletion. `localContentRevision` governs complete attribute replacement and must be positive; stackable item local revision zero is not accepted by that tool and remains subject to service validation. `definitionContentRevision` and `localContentRevision` are separate from the record metadata revision.
 
-An item add may return `200` when the service applies the request to an existing stack, or `201` for a new record; skill add creates a record and returns `201`. If the result is unknown, check the matching `get_character_item_addition` or `get_character_skill_addition` with the original `request_id`. Do not retry with the same or a new ID until the receipt establishes the outcome. Deleting a record does not delete its definition, receipt, or Mongo content. Private-definition creation (`POST .../create`), item effects, and skill effects are not exposed.
+An item add may return `200` when the service applies the request to an existing stack, or `201` for a new record; skill add creates a record and returns `201`. The existing add response continues to include backend `requestId`; the returned entry contains its independent server-generated resource ID. If the result is unknown, do not repeat the mutation blindly or treat the internally generated operation UUID as an entry ID. Operation results are temporary and there is no public operation-result lookup. Deleting a record does not provide permanent operation history or remove its definition or Mongo content. Private-definition creation (`POST .../create`), item effects, and skill effects are not exposed.
 
 ## Standalone item and skill catalogs
 
@@ -117,13 +115,13 @@ These 13 tools manage shared definitions under a campaign's `/catalog/items` or 
 
 `catalogKind` is exactly `items` or `skills`.
 
-`list_catalog_entries` returns definitions visible to the caller. Hidden definitions are visible only to a campaign administrator or their creator User. Creation is administrator-only: provide an explicit `request_id`, `name`, `is_hidden`, `description`, and complete `attributes` array. Items also require `quantity_unit` (`Whole`, `Fractional`, or `Single`) and `allow_negative`; skills require `quantity_unit=null` and `allow_negative=false`. A created definition is shared catalog data, not a character inventory entry.
+`list_catalog_entries` returns definitions visible to the caller. Hidden definitions are visible only to a campaign administrator or their creator User. Creation is administrator-only: provide `name`, `is_hidden`, `description`, and the complete `attributes` array; MCP generates a fresh internal operation UUID for each invocation. Items also require `quantity_unit` (`Whole`, `Fractional`, or `Single`) and `allow_negative`; skills require `quantity_unit=null` and `allow_negative=false`. A created definition is shared catalog data, not a character inventory entry.
 
 Metadata replacement requires `name` and the current positive `metadataRevision`; optional `is_hidden`, `quantity_unit`, and `allow_negative` are sent only when supplied (including explicit false/null). Content replacement is a complete replacement of `description` and `attributes`, guarded by positive `contentRevision`. Attribute occurrences use the shared `CatalogAttributeInput` contract and exact JSON text in `value_json`; values are sent as native JSON without guessing types or losing integer precision. Attribute schema and group configuration are separate full-replacement singletons guarded by their own `contentRevision`; revision zero is valid when first creating either configuration. Schema definitions use `type_key` values `integer`, `number`, `string`, `boolean`, `singleChoice`, or `multiChoice`, and require `options` even when empty.
 
 Group configuration includes `id`, `title`, nullable `parent_id`, `entry_ids`, and nullable recursive `condition`; conditions use `operator` and only the applicable `attribute_id`, `value_json`, or `children` fields. `value_json` is exact JSON text and comparisons receive native JSON. Campaign Service validates condition shape, current schema compatibility, tree structure, IDs, and cycles. Configuration and group-entry reads expose only the visibility allowed by Campaign Service; the administrator-only configuration may include hidden explicit IDs. Reading the full group configuration is subject to the backend administrator check even though the PAT grant is `catalog.read`.
 
-Definition creation and metadata/content/schema/group replacements are not retried. After an unknown create outcome, query `get_catalog_entry` with the same `entry_id`/original `request_id`; do not create again with another ID. For unknown metadata writes/deletes use `get_catalog_entry`; content writes use `get_catalog_entry_content`; schema writes use `get_catalog_attribute_schema`; group writes use `get_catalog_group_configuration`. A 404 does not prove a write is safe to repeat. Definition deletion is administrator-only and, per Campaign Service behavior, removes its attached instances, receipts, content, and explicit group references; it preserves other definitions, characters, groups, and conditions.
+Definition creation and metadata/content/schema/group replacements are not retried automatically. After an unknown create outcome, do not GET an entity using the internal operation key or invoke create again blindly; the next call has a new key. For unknown metadata writes/deletes use `get_catalog_entry` with the known `entry_id`; content writes use `get_catalog_entry_content`; schema writes use `get_catalog_attribute_schema`; group writes use `get_catalog_group_configuration`. A 404 does not prove a write is safe to repeat. Definition deletion is administrator-only and, per Campaign Service behavior, removes its attached instances, content, and explicit group references; it preserves other definitions, characters, groups, and conditions. Operation results are temporary, not permanent history.
 
 Example item creation and a first schema replacement (IDs are illustrative; no credential is included):
 
@@ -133,7 +131,6 @@ Example item creation and a first schema replacement (IDs are illustrative; no c
   "arguments": {
     "campaign_id": 17,
     "catalog_kind": "items",
-    "request_id": "22222222-2222-2222-2222-222222222222",
     "name": "Field Rations",
     "is_hidden": false,
     "quantity_unit": "Whole",
@@ -188,7 +185,7 @@ Rules use the fixed `/api/campaigns/{campaignId}/system/materials/rules` resourc
 | `get_system_rule_secrets` / `replace_system_rule_secrets` | `GET` / `PUT .../rules/{ruleId}/secrets` | `system.read` / `system.update` |
 | `delete_system_rule_secrets` | `DELETE .../rules/{ruleId}/secrets?expectedVersion=` | `system.delete` |
 
-Rule creation starts unpublished. Publish via metadata replacement with `is_published=true` and the current `metadataRevision`. Body versions are SHA-256 values independent from metadata revisions. Rule secrets additionally require campaign-administrator access in Campaign Service.
+Rule creation starts unpublished. MCP generates an internal operation UUID per invocation; the successful response supplies the rule resource ID. Publish via metadata replacement with `is_published=true` and the current `metadataRevision`. Body versions are SHA-256 values independent from metadata revisions. Rule secrets additionally require campaign-administrator access in Campaign Service.
 
 Revision values are decimal strings in MCP inputs and outputs. Metadata revisions and view/formula content revisions start at `1`; template content and virtual-field replacements share one `contentRevision`, where `0` is valid for an uninitialized template and the first successful replacement advances it. Full replacement tools send the supplied revision directly without a preliminary GET or automatic conflict retry.
 
@@ -200,7 +197,7 @@ Views use the campaign service's current recursive `ViewNode` shape: ordered roo
 
 `get_view_sources` requires an explicit `character_id` and both read grants. It returns the backend projection and observed `viewContentRevision`, character `contentRevision`, `templateContentRevision`, and formula revisions. Projected source values are returned as `value_json` containing exact native JSON text; null values and diagnostics are preserved, and no source type is guessed.
 
-Formula creation requires explicit `request_id`, `name`, `expression`, and `parameters`; the request UUID becomes the formula ID. Formula content replacement requires the complete expression and parameter array. Backend parser, binding, and calculation rules remain authoritative.
+Formula creation requires `name`, `expression`, and `parameters`; MCP generates an internal operation UUID per invocation, and the successful response supplies the formula resource ID. View creation follows the same internal-key pattern. Formula content replacement requires the complete expression and parameter array. Backend parser, binding, and calculation rules remain authoritative.
 
 `delete_view` and `delete_formula` pass backend dependency refusals through as errors. A view may be in use by presentation defaults; a formula may be referenced by template or custom virtual fields. Remove those references through their supported service operations before deletion. Unknown write outcomes are not retried; recovery for a known view or formula uses `get_view` or `get_formula`, respectively.
 
@@ -250,7 +247,7 @@ The listener binds to `0.0.0.0` in the container, while Compose publishes it onl
 
 Tool results provide `structuredContent` and an equivalent JSON text block. Gateway errors retain their HTTP status and safe application code/message. Gateway access errors such as invalid credentials, insufficient scope, hidden/not-found resources, conflicts, and service-unavailable responses are errors, never successful data.
 
-There are no automatic retries. If a write reports `outcome: "unknown"`, do not immediately repeat it. For a known material UUID, use `get_world_material` if the PAT has read permission; secrets writes must be checked with `get_world_material_secrets`. For system rules, check metadata/create with `get_system_rule`, body writes with `get_system_rule_body`, and secrets writes with `get_system_rule_secrets`. For an item/skill add, use its matching receipt lookup with the original `request_id`; for template, view, or formula content writes, use the matching content read tool. Metadata writes can be checked with `get_template_metadata`, `get_view`, or `get_formula`. A `404` does not prove that the original write is safe to repeat. Character creation uses `request_id` only as the operation identity and gets its resource UUID from the server; on explicit instruction, replay only the same command with the original payload and key within five minutes. Other create operations retain their existing resource-identity behavior. For a connection failure before a response, the result does not claim that a write did or did not happen.
+There are no automatic retries. Every create/add invocation generates a fresh internal operation UUID and sends it as backend `requestId`; callers do not choose a key, and the next invocation is a new operation. If a write reports `outcome: "unknown"`, do not invoke the mutation again blindly or infer that it was not applied. For a known resource UUID, use the corresponding read tool when permitted; do not GET by an internal operation key when the resource ID was not received. Secrets writes must be checked with their secrets tools. Item/skill addition results have no public operation lookup. For template, view, or formula content writes, use the matching content read tool. A `404` does not prove that the original write is safe to repeat. A connection failure before a response does not establish whether the write happened.
 
 ## Local Python environment
 

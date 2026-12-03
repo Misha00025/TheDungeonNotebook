@@ -103,27 +103,6 @@ public sealed class RedisOperationExecutor(
         }
     }
 
-    internal async Task<RedisOperationSnapshot<TResult>?> ReadOperationAsync<TResult>(
-        string scope,
-        int campaignId,
-        Subject subject,
-        Guid requestId,
-        CancellationToken cancellationToken)
-        where TResult : class
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        OperationRecord<TResult>? record;
-        try
-        {
-            record = await ReadCurrentRecordAsync<TResult>(redis.Value.GetDatabase(), BuildKey(scope, campaignId, subject, requestId));
-        }
-        catch (RedisException)
-        {
-            throw RedisUnavailable();
-        }
-        return record is null ? null : new RedisOperationSnapshot<TResult>(record.State, record.Result);
-    }
-
     private async Task RenewLeaseAsync(IDatabase database, RedisKey key, string owner, CancellationToken cancellationToken, Action lost)
     {
         var interval = TimeSpan.FromTicks(Math.Max(TimeSpan.FromMilliseconds(1).Ticks, options.Value.Retention.Ticks / 3));
@@ -226,5 +205,3 @@ public sealed class RedisOperationExecutor(
         }
     }
 }
-
-internal sealed record RedisOperationSnapshot<TResult>(string State, TResult? Result) where TResult : class;

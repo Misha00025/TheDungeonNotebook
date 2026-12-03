@@ -32,7 +32,7 @@ def error_result(
         error["requestId"] = request_id
     if outcome_unknown:
         error["outcome"] = "unknown"
-        identity = resource_id or request_id
+        identity = resource_id
         if recovery_instruction:
             error["message"] = f"{message} {recovery_instruction}"
         elif identity:

@@ -41,19 +41,6 @@ public sealed class CharacterCatalogService<TCatalog>(
         var definition = await catalogStore.GetAsync(campaignId, entry.CatalogEntryId, ct) ?? throw NotFound(entryId);
         return await BuildEnvelope(entry, definition, ct);
     }
-    public async Task<CharacterCatalogAdditionDto> GetAdditionAsync(Subject? subject, int campaignId, Guid characterId, Guid requestId, CancellationToken ct)
-    {
-        await sheets.EnsureCharacterAccessAsync(subject, campaignId, characterId, false, ct);
-        var operationExecutor = operations ?? throw new InvalidOperationException("The Redis operation executor is required for character catalog additions.");
-        var operation = await operationExecutor.ReadOperationAsync<CharacterCatalogOperationResult>(
-            OperationScope(characterId), campaignId, subject!, requestId, ct);
-        if (operation is null) throw NotFound(requestId);
-        if (operation.State != "completed" || operation.Result is null)
-            throw PublicationOutcomeUnknown(requestId);
-        var record = operation.Result.Result.Entry.Record;
-        return new(record.CampaignId, record.CharacterId, operation.Result.Result.RequestId, record.Id, record.CatalogEntryId);
-    }
-
     public async Task<(CharacterCatalogAddResponse Result, bool Created)> AddAsync(Subject? subject, int campaignId, Guid characterId, CharacterCatalogAddRequest request, CancellationToken ct)
     {
         await sheets.EnsureCharacterAccessAsync(subject, campaignId, characterId, true, ct);

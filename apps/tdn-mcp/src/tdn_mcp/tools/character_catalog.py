@@ -1,6 +1,7 @@
 import re
 from decimal import Decimal, InvalidOperation
 from typing import Annotated, Any
+from uuid import uuid4
 
 from mcp.server.mcpserver.context import Context
 from mcp_types import CallToolResult
@@ -54,11 +55,6 @@ def _invalid_attributes() -> CallToolResult:
     )
 
 
-def _add_recovery(catalog: str, request_id: MaterialUUID) -> str:
-    tool = "get_character_item_addition" if catalog == "items" else "get_character_skill_addition"
-    return f"Check the receipt with {tool} using request_id={request_id}; do not retry or use a new request_id."
-
-
 def _register_catalog_tools(server: Any, catalog: str, has_quantity: bool) -> None:
     singular = "item" if has_quantity else "skill"
     plural = "items" if has_quantity else "skills"
@@ -104,7 +100,6 @@ def _register_catalog_tools(server: Any, catalog: str, has_quantity: bool) -> No
     async def perform_add(
         campaign_id: Annotated[CampaignId, Field(description="Positive int32 campaign ID.")],
         character_id: Annotated[MaterialUUID, Field(description="Non-zero character UUID.")],
-        request_id: Annotated[MaterialUUID, Field(description="Explicit non-zero operation UUID used to look up the add receipt.")],
         catalog_entry_id: Annotated[MaterialUUID, Field(description="Existing non-zero visible catalog definition UUID.")],
         attributes: Annotated[list[CatalogAttributeInput], Field(description="Required attributes array; use an empty array when there are no explicit attributes.")],
         quantity: str | None,
@@ -118,8 +113,9 @@ def _register_catalog_tools(server: Any, catalog: str, has_quantity: bool) -> No
             quantity_value = _quantity_value(quantity) if quantity is not None else None
         except ValueError:
             return error_result("invalid_quantity", "quantity must be a finite decimal string.", None)
+        operation_id = str(uuid4())
         body: dict[str, Any] = {
-            "requestId": str(request_id),
+            "requestId": operation_id,
             "catalogEntryId": str(catalog_entry_id),
             "attributes": attribute_values,
         }
@@ -131,15 +127,13 @@ def _register_catalog_tools(server: Any, catalog: str, has_quantity: bool) -> No
             _catalog_path(campaign_id, character_id, catalog),
             body=body,
             write=True,
-            request_id=str(request_id),
+            request_id=operation_id,
             expected="catalog_add",
-            recovery_instruction=_add_recovery(catalog, request_id),
         )
 
     description = (
-        f"Attach an existing visible catalog definition by catalog_entry_id using an explicit request_id and required attributes array. "
-        f"Requires {create_grants}. Addition outcomes can be checked with the matching get_character_{singular}_addition receipt tool; "
-        "do not retry an uncertain add."
+        f"Attach an existing visible catalog definition by catalog_entry_id with the required attributes array. The MCP server generates an internal operation UUID for each invocation. "
+        f"Requires {create_grants}. If an add outcome is unknown, do not repeat it blindly or treat the operation UUID as an entry UUID."
     )
     if has_quantity:
         @server.tool(
@@ -150,14 +144,13 @@ def _register_catalog_tools(server: Any, catalog: str, has_quantity: bool) -> No
         async def add_item(
             campaign_id: Annotated[CampaignId, Field(description="Positive int32 campaign ID.")],
             character_id: Annotated[MaterialUUID, Field(description="Non-zero character UUID.")],
-            request_id: Annotated[MaterialUUID, Field(description="Explicit non-zero operation UUID used to look up the add receipt.")],
             catalog_entry_id: Annotated[MaterialUUID, Field(description="Existing non-zero visible catalog definition UUID.")],
             attributes: Annotated[list[CatalogAttributeInput], Field(description="Required attributes array; use an empty array when there are no explicit attributes.")],
             quantity: Annotated[str | None, Field(description="Optional finite decimal string quantity for an item; omit when not supplied.")] = None,
             ctx: Context = None,
         ) -> CallToolResult:
             return await perform_add(
-                campaign_id, character_id, request_id, catalog_entry_id, attributes, quantity, ctx
+                campaign_id, character_id, catalog_entry_id, attributes, quantity, ctx
             )
     else:
         @server.tool(
@@ -168,32 +161,13 @@ def _register_catalog_tools(server: Any, catalog: str, has_quantity: bool) -> No
         async def add_skill(
             campaign_id: Annotated[CampaignId, Field(description="Positive int32 campaign ID.")],
             character_id: Annotated[MaterialUUID, Field(description="Non-zero character UUID.")],
-            request_id: Annotated[MaterialUUID, Field(description="Explicit non-zero operation UUID used to look up the add receipt.")],
             catalog_entry_id: Annotated[MaterialUUID, Field(description="Existing non-zero visible catalog definition UUID.")],
             attributes: Annotated[list[CatalogAttributeInput], Field(description="Required attributes array; use an empty array when there are no explicit attributes.")],
             ctx: Context = None,
         ) -> CallToolResult:
             return await perform_add(
-                campaign_id, character_id, request_id, catalog_entry_id, attributes, None, ctx
+                campaign_id, character_id, catalog_entry_id, attributes, None, ctx
             )
-
-    @server.tool(
-        name=f"get_character_{singular}_addition",
-        description=f"Look up the receipt for an add using its original request_id. Requires {read_grant}.",
-        structured_output=False,
-    )
-    async def get_addition(
-        campaign_id: Annotated[CampaignId, Field(description="Positive int32 campaign ID.")],
-        character_id: Annotated[MaterialUUID, Field(description="Non-zero character UUID.")],
-        request_id: Annotated[MaterialUUID, Field(description="Original non-zero add request UUID.")],
-        ctx: Context = None,
-    ) -> CallToolResult:
-        return await call_gateway(
-            ctx,
-            "GET",
-            f"{_catalog_path(campaign_id, character_id, catalog)}/additions/{request_id}",
-            expected="catalog_addition",
-        )
 
     @server.tool(
         name=f"replace_character_{singular}_attributes",
@@ -252,7 +226,7 @@ def _register_catalog_tools(server: Any, catalog: str, has_quantity: bool) -> No
 
     @server.tool(
         name=f"delete_character_{singular}",
-        description=f"Delete the attached {singular} record using its metadataRevision. The definition and add receipt remain. Requires characters.delete.",
+        description=f"Delete the attached {singular} record using its metadataRevision. The definition remains; operation results are temporary and do not provide permanent add history. Requires characters.delete.",
         structured_output=False,
     )
     async def delete_entry(

@@ -28,11 +28,10 @@ def register_rule_tools(server: Any) -> None:
         identifier = material_id(rule_id, "rule_id")
         return await get_metadata(ctx, material_path(campaign, _BASE), identifier, _READ)
 
-    @server.tool(name="create_system_rule", description="Create an unpublished system rule. Supply request_id as its explicit UUID. Requires system.create.", structured_output=False)
-    async def create_system_rule(campaign_id: Annotated[CampaignId, Field(description="Positive int32 campaign ID.")], request_id: Annotated[MaterialUUID, Field(description="Explicit non-zero UUID used as requestId and rule identity.")], title: Annotated[str, Field(description="Non-whitespace rule title.")], description: Annotated[str, Field(description="Description; empty is allowed.")], tags: Annotated[list[str], Field(description="Rule tags.")], body: Annotated[str, Field(description="Markdown body; empty is allowed.")], ctx: Context = None) -> CallToolResult:
+    @server.tool(name="create_system_rule", description="Create an unpublished system rule. The MCP server generates an internal operation key for each invocation; the response supplies the resource UUID. If the outcome is unknown, do not repeat the mutation blindly or use an operation key as a resource ID. Requires system.create.", structured_output=False)
+    async def create_system_rule(campaign_id: Annotated[CampaignId, Field(description="Positive int32 campaign ID.")], title: Annotated[str, Field(description="Non-whitespace rule title.")], description: Annotated[str, Field(description="Description; empty is allowed.")], tags: Annotated[list[str], Field(description="Rule tags.")], body: Annotated[str, Field(description="Markdown body; empty is allowed.")], ctx: Context = None) -> CallToolResult:
         campaign = campaign_id_fn(campaign_id)
-        identifier = material_id(request_id, "request_id")
-        return await create_material(ctx, material_path(campaign, _BASE), identifier, title, description, tags, body, _READ)
+        return await create_material(ctx, material_path(campaign, _BASE), title, description, tags, body, _READ)
 
     @server.tool(name="replace_system_rule_metadata", description="Replace rule metadata using metadataRevision; publish by setting is_published. Requires system.update.", structured_output=False)
     async def replace_system_rule_metadata(campaign_id: Annotated[CampaignId, Field(description="Positive int32 campaign ID.")], rule_id: Annotated[MaterialUUID, Field(description="Non-zero rule UUID.")], title: Annotated[str, Field(description="Non-whitespace title.")], description: Annotated[str, Field(description="Description; empty is allowed.")], tags: Annotated[list[str], Field(description="Replacement tags.")], is_published: Annotated[bool, Field(description="Whether the rule is published.")], expected_revision: Annotated[Revision, Field(description="Expected metadataRevision.")], ctx: Context = None) -> CallToolResult:

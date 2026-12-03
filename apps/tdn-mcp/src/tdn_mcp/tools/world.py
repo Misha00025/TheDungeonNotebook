@@ -67,13 +67,12 @@ def register_world_tools(server: Any) -> None:
 
     @server.tool(
         name="create_world_material",
-        description="Create an unpublished Markdown world material. Supply an explicit non-zero requestId UUID. Requires world.create.",
+        description="Create an unpublished Markdown world material. The MCP server generates an internal operation key for each invocation; the response supplies the resource UUID. If the outcome is unknown, do not repeat the mutation blindly or use an operation key as a resource ID. Requires world.create.",
         structured_output=False,
     )
     async def create_world_material(
         campaign_id: Annotated[CampaignId, Field(description="Positive int32 campaign ID.")],
         kind: Annotated[WorldKind, Field(description="Material category: locations, organizations, or lore.")],
-        request_id: Annotated[MaterialUUID, Field(description="Explicit non-zero UUID used as requestId and resource identity.")],
         title: Annotated[str, Field(description="Non-whitespace material title.")],
         description: Annotated[str, Field(description="Description; an empty string is allowed.")],
         tags: Annotated[list[str], Field(description="Required tag strings; each must be non-empty.")],
@@ -82,8 +81,7 @@ def register_world_tools(server: Any) -> None:
     ) -> CallToolResult:
         campaign = campaign_id_fn(campaign_id)
         category = _kind(kind)
-        request = material_id_fn(request_id)
-        return await create_material(ctx, _path(campaign, category), request, title, description, tags, body, "get_world_material")
+        return await create_material(ctx, _path(campaign, category), title, description, tags, body, "get_world_material")
 
     @server.tool(
         name="replace_world_material_metadata",

@@ -33,10 +33,8 @@ for _path in (
     "/api/campaigns/{campaignId}/characters/{characterId}/virtual-overrides",
     "/api/campaigns/{campaignId}/characters/{characterId}/items",
     "/api/campaigns/{campaignId}/characters/{characterId}/items/{entryId}",
-    "/api/campaigns/{campaignId}/characters/{characterId}/items/additions/{requestId}",
     "/api/campaigns/{campaignId}/characters/{characterId}/skills",
     "/api/campaigns/{campaignId}/characters/{characterId}/skills/{entryId}",
-    "/api/campaigns/{campaignId}/characters/{characterId}/skills/additions/{requestId}",
 ):
     _add("GET", _path, _CHARACTERS + "." + _READ)
 

@@ -128,11 +128,6 @@ async def call_gateway(
             and isinstance(data, dict)
             and isinstance(data.get("requestId"), str)
             and _is_catalog_envelope(data.get("entry"))
-            or expected == "catalog_addition"
-            and isinstance(data, dict)
-            and isinstance(data.get("requestId"), str)
-            and isinstance(data.get("entryId"), str)
-            and isinstance(data.get("catalogEntryId"), str)
             or expected == "template_content"
             and isinstance(data, dict)
             and isinstance(data.get("contentRevision"), str)

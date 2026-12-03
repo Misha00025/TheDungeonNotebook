@@ -1,4 +1,5 @@
 from typing import Annotated, Any
+from uuid import uuid4
 
 from mcp.server.mcpserver.context import Context
 from mcp_types import CallToolResult
@@ -22,6 +23,14 @@ from tdn_mcp.tools.common import call_gateway
 
 def _campaign_path(campaign_id: int) -> str:
     return f"/api/campaigns/{campaign_id}/system"
+
+
+def _create_recovery_instruction() -> str:
+    return (
+        "The create outcome is unknown. This invocation used an internal operation key, not a resource ID. "
+        "Do not repeat the mutation blindly or GET an entity using that key. The server-generated resource ID "
+        "was not received; verify through independently available campaign records before deciding what to do."
+    )
 
 
 def _view_node_payload(node: LayoutNodeInput | WidgetNodeInput) -> dict[str, Any]:
@@ -205,12 +214,11 @@ def register_definition_tools(server: Any) -> None:
 
     @server.tool(
         name="create_view",
-        description="Create a view using an explicit request_id, name, and typed layout/widget roots. A view is definition data; this does not configure presentation defaults. Requires system.create.",
+        description="Create a view; the MCP server generates an internal operation key for each invocation, and the response supplies the view resource ID. A view is definition data; this does not configure presentation defaults. If the outcome is unknown, do not repeat the mutation blindly or use an operation key as a view ID. Requires system.create.",
         structured_output=False,
     )
     async def create_view(
         campaign_id: Annotated[CampaignId, Field(description="Positive int32 campaign ID.")],
-        request_id: Annotated[MaterialUUID, Field(description="Explicit non-zero UUID used as the new view ID.")],
         name: Annotated[str, Field(description="Non-whitespace view name.")],
         roots: Annotated[list[ViewNodeInput], Field(description="Complete ordered root node array; may be empty.")],
         ctx: Context = None,
@@ -219,16 +227,17 @@ def register_definition_tools(server: Any) -> None:
             wire_roots = [_view_node_payload(node) for node in roots]
         except (ValueError, TypeError):
             return error_result("invalid_params_json", "Every params_json must contain valid JSON.", None)
-        resource_id = str(request_id)
+        operation_id = str(uuid4())
         return await call_gateway(
             ctx,
             "POST",
             f"{_campaign_path(campaign_id)}/views",
-            body={"requestId": resource_id, "name": name, "roots": wire_roots},
+            body={"requestId": operation_id, "name": name, "roots": wire_roots},
             write=True,
-            request_id=resource_id,
-            resource_id=resource_id,
+            request_id=operation_id,
             expected="view_created",
+            read_tool_name="get_view",
+            recovery_instruction=_create_recovery_instruction(),
         )
 
     @server.tool(
@@ -366,32 +375,32 @@ def register_definition_tools(server: Any) -> None:
 
     @server.tool(
         name="create_formula",
-        description="Create a formula with an explicit request_id, name, expression, and required parameters array. The request UUID becomes the formula ID. Requires system.create.",
+        description="Create a formula; the MCP server generates an internal operation key for each invocation, and the response supplies the formula resource ID. If the outcome is unknown, do not repeat the mutation blindly or use an operation key as a formula ID. Requires system.create.",
         structured_output=False,
     )
     async def create_formula(
         campaign_id: Annotated[CampaignId, Field(description="Positive int32 campaign ID.")],
-        request_id: Annotated[MaterialUUID, Field(description="Explicit non-zero UUID used as the new formula ID.")],
         name: Annotated[str, Field(description="Formula name.")],
         expression: Annotated[str, Field(description="Formula expression parsed by the service.")],
         parameters: Annotated[list[str], Field(description="Required formula parameter array; may be empty.")],
         ctx: Context = None,
     ) -> CallToolResult:
-        resource_id = str(request_id)
+        operation_id = str(uuid4())
         return await call_gateway(
             ctx,
             "POST",
             f"{_campaign_path(campaign_id)}/formulas",
             body={
-                "requestId": resource_id,
+                "requestId": operation_id,
                 "name": name,
                 "expression": expression,
                 "parameters": parameters,
             },
             write=True,
-            request_id=resource_id,
-            resource_id=resource_id,
+            request_id=operation_id,
             expected="formula_created",
+            read_tool_name="get_formula",
+            recovery_instruction=_create_recovery_instruction(),
         )
 
     @server.tool(

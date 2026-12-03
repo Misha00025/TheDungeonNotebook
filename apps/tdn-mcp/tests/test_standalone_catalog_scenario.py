@@ -29,6 +29,7 @@ async def test_catalog_definition_content_revision_scenario_through_registered_m
         "metadata_revision": initial_metadata_revision,
         "content_revision": initial_content_revision,
         "requests": [],
+        "operation_id": None,
     }
 
     def definition():
@@ -85,7 +86,10 @@ async def test_catalog_definition_content_revision_scenario_through_registered_m
             )
         if request.method == "POST" and path == collection:
             payload = simplejson.loads(request.content, use_decimal=True, allow_nan=False)
-            assert payload["requestId"] == str(entry_id)
+            operation_id = UUID(payload["requestId"])
+            assert operation_id.int != 0
+            assert operation_id != entry_id
+            state["operation_id"] = operation_id
             assert payload["quantityUnit"] == "Whole"
             assert type(payload["attributes"][0]["value"]) is int
             assert payload["attributes"][0]["value"] == initial_value
@@ -172,7 +176,6 @@ async def test_catalog_definition_content_revision_scenario_through_registered_m
             {
                 "campaign_id": campaign_id,
                 "catalog_kind": "items",
-                "request_id": str(entry_id),
                 "name": "Ancient Coin",
                 "is_hidden": False,
                 "quantity_unit": "Whole",
@@ -190,13 +193,16 @@ async def test_catalog_definition_content_revision_scenario_through_registered_m
         )
         assert created.is_error is False
         created_data = created.structured_content["data"]
+        created_entry_id = created_data["entry"]["id"]
+        assert created_entry_id == str(entry_id)
+        assert created_entry_id != str(state["operation_id"])
         assert created_data["entry"]["metadataRevision"] == str(initial_metadata_revision)
         assert created_data["content"]["contentRevision"] == str(initial_content_revision)
         assert created_data["content"]["data"]["attributes"][0]["value_json"] == str(initial_value)
 
         first_read = await call(
             "get_catalog_entry_content",
-            {"campaign_id": campaign_id, "catalog_kind": "items", "entry_id": str(entry_id)},
+            {"campaign_id": campaign_id, "catalog_kind": "items", "entry_id": created_entry_id},
         )
         assert first_read.is_error is False
         first_data = first_read.structured_content["data"]
@@ -208,7 +214,7 @@ async def test_catalog_definition_content_revision_scenario_through_registered_m
             {
                 "campaign_id": campaign_id,
                 "catalog_kind": "items",
-                "entry_id": str(entry_id),
+                "entry_id": created_entry_id,
                 "description": "A revalued coin from a lost empire.",
                 "attributes": [
                     {
@@ -226,7 +232,7 @@ async def test_catalog_definition_content_revision_scenario_through_registered_m
 
         final_read = await call(
             "get_catalog_entry_content",
-            {"campaign_id": campaign_id, "catalog_kind": "items", "entry_id": str(entry_id)},
+            {"campaign_id": campaign_id, "catalog_kind": "items", "entry_id": created_entry_id},
         )
         assert final_read.is_error is False
         final_data = final_read.structured_content["data"]
@@ -236,7 +242,7 @@ async def test_catalog_definition_content_revision_scenario_through_registered_m
 
         metadata = await call(
             "get_catalog_entry",
-            {"campaign_id": campaign_id, "catalog_kind": "items", "entry_id": str(entry_id)},
+            {"campaign_id": campaign_id, "catalog_kind": "items", "entry_id": created_entry_id},
         )
         assert metadata.is_error is False
         assert metadata.structured_content["data"]["metadataRevision"] == str(initial_metadata_revision)

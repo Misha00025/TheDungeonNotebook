@@ -25,6 +25,7 @@ async def test_system_rule_draft_body_publish_scenario_through_registered_mcp_to
         "body_version": None,
         "revision": initial_revision,
         "requests": [],
+        "operation_id": None,
     }
 
     def card():
@@ -44,7 +45,10 @@ async def test_system_rule_draft_body_publish_scenario_through_registered_mcp_to
         state["requests"].append(request)
         if request.method == "POST" and request.url.path == collection:
             payload = json.loads(request.content)
-            assert payload["requestId"] == str(rule_id)
+            operation_id = UUID(payload["requestId"])
+            assert operation_id.int != 0
+            assert operation_id != rule_id
+            state["operation_id"] = operation_id
             state["rule"] = {
                 "title": payload["title"],
                 "description": payload["description"],
@@ -107,7 +111,6 @@ async def test_system_rule_draft_body_publish_scenario_through_registered_mcp_to
             "create_system_rule",
             {
                 "campaign_id": campaign_id,
-                "request_id": str(rule_id),
                 "title": "Travel through the Ashen Vale",
                 "description": "A draft travel rule.",
                 "tags": ["travel", "draft"],
@@ -117,6 +120,8 @@ async def test_system_rule_draft_body_publish_scenario_through_registered_mcp_to
         assert created.is_error is False
         created_data = created.structured_content["data"]
         assert created_data["material"]["kind"] == "rules"
+        assert created_data["material"]["id"] == str(rule_id)
+        assert created_data["material"]["id"] != str(state["operation_id"])
         assert created_data["material"]["isPublished"] is False
         assert created_data["material"]["metadataRevision"] == str(initial_revision)
         initial_body_version = created_data["bodyVersion"]
@@ -125,7 +130,7 @@ async def test_system_rule_draft_body_publish_scenario_through_registered_mcp_to
             "replace_system_rule_body",
             {
                 "campaign_id": campaign_id,
-                "rule_id": str(rule_id),
+                "rule_id": created_data["material"]["id"],
                 "body": published_body,
                 "expected_version": initial_body_version,
             },
@@ -143,7 +148,7 @@ async def test_system_rule_draft_body_publish_scenario_through_registered_mcp_to
             "replace_system_rule_metadata",
             {
                 "campaign_id": campaign_id,
-                "rule_id": str(rule_id),
+                "rule_id": created_data["material"]["id"],
                 "title": "Travel through the Ashen Vale",
                 "description": "A published travel rule.",
                 "tags": ["travel", "published"],
@@ -162,7 +167,7 @@ async def test_system_rule_draft_body_publish_scenario_through_registered_mcp_to
 
         read_back = await call(
             "get_system_rule_body",
-            {"campaign_id": campaign_id, "rule_id": str(rule_id)},
+            {"campaign_id": campaign_id, "rule_id": created_data["material"]["id"]},
         )
         assert read_back.is_error is False
         assert read_back.structured_content["data"]["body"] == published_body

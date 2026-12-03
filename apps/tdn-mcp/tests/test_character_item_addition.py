@@ -13,18 +13,17 @@ from tdn_mcp.registration import create_server
 
 
 @pytest.mark.asyncio
-async def test_add_fractional_stack_item_and_read_entry_and_receipt():
+async def test_add_fractional_stack_item_and_read_entry():
     campaign_id = 17
     character_id = UUID("b1dc4a77-465a-4c48-b365-967ff13c040f")
     catalog_entry_id = UUID("d42fc064-f863-4e16-ad09-e7504cf0b833")
     entry_id = UUID("36d22e18-c4e7-49b6-9d50-0758383b6e08")
-    request_id = UUID("95de25db-d632-4584-b16d-a247c17087e5")
     requested_quantity_text = "0.1234567890123456789012345678"
     requested_quantity = Decimal(requested_quantity_text)
     initial_quantity = Decimal("1")
     state = {
         "quantity": initial_quantity,
-        "receipt": None,
+        "operation_id": None,
         "wire_quantity": None,
         "wire_attributes": None,
     }
@@ -67,7 +66,10 @@ async def test_add_fractional_stack_item_and_read_entry_and_receipt():
         collection = f"/api/campaigns/{campaign_id}/characters/{character_id}/items"
         if request.method == "POST" and request.url.path == collection:
             payload = simplejson.loads(request.content, use_decimal=True, allow_nan=False)
-            assert payload["requestId"] == str(request_id)
+            operation_id = UUID(payload["requestId"])
+            assert operation_id.int != 0
+            assert operation_id != entry_id
+            state["operation_id"] = operation_id
             assert payload["catalogEntryId"] == str(catalog_entry_id)
             assert payload["attributes"] == []
             assert type(payload["quantity"]) is Decimal
@@ -77,24 +79,15 @@ async def test_add_fractional_stack_item_and_read_entry_and_receipt():
             with localcontext() as decimal_context:
                 decimal_context.prec = 60
                 state["quantity"] = state["quantity"] + payload["quantity"]
-            state["receipt"] = {
-                "campaignId": campaign_id,
-                "characterId": str(character_id),
-                "requestId": str(request_id),
-                "entryId": str(entry_id),
-                "catalogEntryId": str(catalog_entry_id),
-            }
             return json_response(
                 200,
                 {
-                    "requestId": str(request_id),
+                    "requestId": str(operation_id),
                     "entry": envelope(),
                 },
             )
         if request.method == "GET" and request.url.path == f"{collection}/{entry_id}":
             return json_response(200, envelope())
-        if request.method == "GET" and request.url.path == f"{collection}/additions/{request_id}":
-            return json_response(200, state["receipt"])
         return json_response(404, {"detail": {"error": "not_found"}})
 
     settings = Settings(
@@ -123,12 +116,38 @@ async def test_add_fractional_stack_item_and_read_entry_and_receipt():
         return await server.call_tool(name, arguments, context=context)
 
     try:
+        all_tools = await server.list_tools()
+        tools = {tool.name: tool for tool in all_tools}
+        inventory_tools = {
+            "list_character_items",
+            "get_character_item",
+            "add_character_item",
+            "replace_character_item_attributes",
+            "set_character_item_quantity",
+            "delete_character_item",
+            "list_character_skills",
+            "get_character_skill",
+            "add_character_skill",
+            "replace_character_skill_attributes",
+            "delete_character_skill",
+        }
+        inventory_names = {
+            name for name in tools
+            if name.startswith(("list_character_item", "get_character_item", "add_character_item",
+                                "replace_character_item", "set_character_item", "delete_character_item",
+                                "list_character_skill", "get_character_skill", "add_character_skill",
+                                "replace_character_skill", "delete_character_skill"))
+        }
+        assert inventory_names == inventory_tools
+        assert not {"get_character_item_addition", "get_character_skill_addition"} & tools.keys()
+        for name in ("add_character_item", "add_character_skill"):
+            assert "request_id" not in tools[name].input_schema["properties"]
+
         added = await call(
             "add_character_item",
             {
                 "campaign_id": campaign_id,
                 "character_id": str(character_id),
-                "request_id": str(request_id),
                 "catalog_entry_id": str(catalog_entry_id),
                 "attributes": [],
                 "quantity": requested_quantity_text,
@@ -138,7 +157,7 @@ async def test_add_fractional_stack_item_and_read_entry_and_receipt():
         add_data = added.structured_content["data"]
         expected_quantity = "1.1234567890123456789012345678"
         assert added.structured_content["httpStatus"] == 200
-        assert add_data["requestId"] == str(request_id)
+        assert add_data["requestId"] == str(state["operation_id"])
         assert add_data["entry"]["record"]["quantity"] == expected_quantity
         assert add_data["entry"]["record"]["id"] == str(entry_id)
         assert add_data["entry"]["record"]["characterId"] == str(character_id)
@@ -167,20 +186,5 @@ async def test_add_fractional_stack_item_and_read_entry_and_receipt():
         assert entry_data["effectiveAttributes"] == []
         assert entry_data["explicitAttributes"] == []
 
-        receipt = await call(
-            "get_character_item_addition",
-            {
-                "campaign_id": campaign_id,
-                "character_id": str(character_id),
-                "request_id": str(request_id),
-            },
-        )
-        assert receipt.is_error is False
-        receipt_data = receipt.structured_content["data"]
-        assert receipt_data["campaignId"] == campaign_id
-        assert receipt_data["characterId"] == str(character_id)
-        assert receipt_data["requestId"] == str(request_id)
-        assert receipt_data["entryId"] == str(entry_id)
-        assert receipt_data["catalogEntryId"] == str(catalog_entry_id)
     finally:
         await gateway.close()

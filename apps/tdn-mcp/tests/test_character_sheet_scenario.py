@@ -14,7 +14,6 @@ from tdn_mcp.registration import create_server
 @pytest.mark.asyncio
 async def test_create_character_set_integer_base_value_and_read_effective_sheets():
     campaign_id = 17
-    request_id = UUID("a375ec12-d43e-4d24-a89f-59725258df66")
     character_id = UUID("b1dc4a77-465a-4c48-b365-967ff13c040f")
     field_id = UUID("e5087ac8-0c32-4e51-95f8-41dd3588fd4d")
     initial_revision = 9007199254741039
@@ -25,6 +24,7 @@ async def test_create_character_set_integer_base_value_and_read_effective_sheets
         "content_revision": initial_revision,
         "explicit_value": None,
         "create_payload": None,
+        "operation_id": None,
         "template_default": template_default,
     }
 
@@ -59,7 +59,11 @@ async def test_create_character_set_integer_base_value_and_read_effective_sheets
         if request.method == "POST" and path == collection:
             payload = json.loads(request.content)
             state["create_payload"] = payload
-            assert payload == {"requestId": str(request_id), "name": "Mira"}
+            operation_id = UUID(payload["requestId"])
+            assert operation_id.int != 0
+            assert operation_id != character_id
+            assert payload["name"] == "Mira"
+            state["operation_id"] = operation_id
             state["character"] = {
                 "id": str(character_id),
                 "campaignId": campaign_id,
@@ -120,15 +124,15 @@ async def test_create_character_set_integer_base_value_and_read_effective_sheets
             "create_character",
             {
                 "campaign_id": campaign_id,
-                "request_id": str(request_id),
                 "name": "Mira",
             },
         )
         assert created.is_error is False
         character = created.structured_content["data"]
-        assert state["create_payload"] == {"requestId": str(request_id), "name": "Mira"}
+        assert state["create_payload"]["requestId"] == str(state["operation_id"])
+        assert state["create_payload"]["name"] == "Mira"
         assert character["id"] == str(character_id)
-        assert character["id"] != str(request_id)
+        assert character["id"] != str(state["operation_id"])
         assert character["name"] == "Mira"
         assert character["importance"] == "Background"
 

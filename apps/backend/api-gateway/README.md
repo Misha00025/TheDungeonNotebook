@@ -18,7 +18,7 @@ The PAT route policy is in [`pat_policy.py`](pat_policy.py). Its allowed operati
 
 | Grant | Allowed operations |
 |---|---|
-| `characters.read` | Character lists, character data/sheets, custom virtual fields and overrides, and character item/skill reads and additions |
+| `characters.read` | Character lists, character data/sheets, custom virtual fields and overrides, and character item/skill reads |
 | `characters.create` | Character creation, skill assignment, and item assignment when combined with `characters.update` |
 | `characters.update` | Character updates, base values, custom virtual fields/overrides, and character item/skill attributes and item quantity |
 | `characters.delete` | Character, base-value, override, item, and skill deletion |
@@ -55,7 +55,7 @@ Catalog PAT access covers only the exact existing item and skill routes below. E
 | `PUT` | `/api/campaigns/{campaignId}/catalog/items/groups` | `/api/campaigns/{campaignId}/catalog/skills/groups` | `catalog.update` |
 | `DELETE` | `/api/campaigns/{campaignId}/catalog/items/{entryId}` | `/api/campaigns/{campaignId}/catalog/skills/{entryId}` | `catalog.delete` |
 
-These are exact route grants, not a prefix-wide catalog permission. Campaign Service continues to enforce campaign access, hidden-definition visibility, creator/admin access, and revisions. Schema and group PUTs remain full replacements and require only `catalog.update`. `catalog.*` grants do not authorize `/characters/{characterId}/items/create` or `/skills/create`; inventory assignment remains under the existing character grants. Definition deletion retains the catalog cascade: attached instances and their local content, add receipts, and explicit group references are removed, while other definitions and characters remain. See the Campaign Service [catalog contract](../campaign-service/docs/catalog.md).
+These are exact route grants, not a prefix-wide catalog permission. Campaign Service continues to enforce campaign access, hidden-definition visibility, creator/admin access, and revisions. Schema and group PUTs remain full replacements and require only `catalog.update`. `catalog.*` grants do not authorize `/characters/{characterId}/items/create` or `/skills/create`; inventory assignment remains under the existing character grants. Definition deletion retains the catalog cascade: attached instances and their local content, and explicit group references are removed, while other definitions and characters remain. See the Campaign Service [catalog contract](../campaign-service/docs/catalog.md).
 
 PATs can be selected and managed through the Account API exposed by the BFF. This does not imply PAT support in the Web UI.
 
@@ -74,7 +74,7 @@ The template proxy exposes only GET/PUT on `/api/campaigns/{campaignId}/system/t
 
 Separate item and skill routes use `/api/campaigns/{campaignId}/catalog/items` and `/catalog/skills`, including each scope's attribute-schema and group routes. Attribute schemas are replaced through full PUT with `expectedRevision`; definitions omitted from the replacement are deleted. Catalog definitions can also be deleted on their existing resource routes with `DELETE .../{entryId}?expectedRevision={revision}`; the verified subject and query pass through unchanged and campaign-service enforces admin access. See the campaign-service [catalog contract](../campaign-service/docs/catalog.md).
 
-Character items and skills use separate explicit routes under `/api/campaigns/{campaignId}/characters/{characterId}/items` and `/skills`; see the campaign-service [character catalog contract](../campaign-service/docs/character-catalog.md). These routes forward the verified `X-Subject` one-to-one and do not add policy hooks or parameter injection.
+Character items and skills use separate explicit routes under `/api/campaigns/{campaignId}/characters/{characterId}/items` and `/skills`; the POST collection routes assign entries and GET resource routes read them. There are no operation-result lookup routes. See the campaign-service [character catalog contract](../campaign-service/docs/character-catalog.md). These routes forward the verified `X-Subject` one-to-one and do not add policy hooks or parameter injection.
 
 World materials are proxied one-to-one under `/api/campaigns/{campaignId}/world/{kind}`, including metadata, `/body`, and explicit `/{id}/secrets` routes (`GET`, `PUT`, `DELETE`). Routes use the existing campaign upstream/response hooks and verified `X-Subject`; query parameters and bodies are not rewritten, so list `search` and secret `expectedVersion` pass through unchanged. The former exact `tag` filter is not part of the service contract. The supported kinds and service behavior are documented in the campaign-service [world content contract](../campaign-service/docs/world-content.md).
 

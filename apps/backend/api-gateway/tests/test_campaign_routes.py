@@ -50,7 +50,7 @@ def controller_endpoints():
 
 
 class CampaignRouteTests(unittest.TestCase):
-    def test_creation_status_routes_are_absent_while_original_create_and_receipt_routes_remain(self):
+    def test_creation_status_routes_are_absent_while_campaign_creation_status_remains(self):
         config = yaml.safe_load((GATEWAY / "configs" / "routes.yaml").read_text())
         routes = {route["path"]: route for route in config["routes"] if isinstance(route, dict)}
         removed = (
@@ -89,8 +89,8 @@ class CampaignRouteTests(unittest.TestCase):
         for scope in ("items", "skills"):
             path = f"/api/campaigns/{{campaignId}}/characters/{{characterId}}/{scope}/additions/{{requestId}}"
             with self.subTest(path=path):
-                self.assertEqual(["GET"], routes[path]["methods"])
-                self.assertEqual({"characters.read"}, PAT_ROUTE_GRANTS[("GET", path)])
+                self.assertNotIn(path, routes)
+                self.assertNotIn(("GET", path), PAT_ROUTE_GRANTS)
 
     def test_character_content_route_has_explicit_methods_and_verified_subject_hooks(self):
         config = yaml.safe_load((GATEWAY / "configs" / "routes.yaml").read_text())
@@ -247,7 +247,6 @@ class CampaignRouteTests(unittest.TestCase):
         expected_common = {
             "": ["GET", "POST"],
             "/create": ["POST"],
-            "/additions/{requestId}": ["GET"],
             "/{entryId}": ["GET", "DELETE"],
             "/{entryId}/attributes": ["PUT"],
         }

@@ -33,7 +33,6 @@ export type CharacterCatalogEntryEnvelope = {
   definitionContentRevision: Revision;
   localContentRevision: Revision;
 };
-export type CharacterCatalogAdditionDto = { campaignId: number; characterId: string; requestId: string; entryId: string; catalogEntryId: string };
 export type CharacterCatalogAddResponse = { requestId: string; entry: CharacterCatalogEntryEnvelope };
 export type CharacterCatalogAddRequest = { requestId: string; catalogEntryId: string; quantity?: JsonNumber | null; attributes: CatalogAttributeOccurrence[] };
 export type CharacterCatalogDefinitionInput = { name: string; isHidden: boolean; quantityUnit?: QuantityUnit | null; allowNegative: boolean; description: string; attributes: CatalogAttributeOccurrence[] };

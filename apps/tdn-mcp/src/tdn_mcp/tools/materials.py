@@ -1,6 +1,6 @@
 import re
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from mcp.server.mcpserver.context import Context
 from mcp_types import CallToolResult
@@ -41,14 +41,20 @@ async def get_metadata(ctx: Context, path: str, identifier: str, read_tool_name:
 
 
 async def create_material(
-    ctx: Context, path: str, request_id: str, title: str, description: str,
+    ctx: Context, path: str, title: str, description: str,
     tags: list[str], body: str, read_tool_name: str,
 ) -> CallToolResult:
+    request_id = str(uuid4())
     return await call_gateway(
         ctx, "POST", path,
         body={"requestId": request_id, "title": title, "description": description, "tags": tags, "body": body},
-        write=True, request_id=request_id, resource_id=request_id, expected="created",
+        write=True, request_id=request_id, expected="created",
         read_tool_name=read_tool_name,
+        recovery_instruction=(
+            "The create outcome is unknown. This invocation used an internal operation key, not a resource ID. "
+            "Do not repeat the mutation blindly or GET an entity using that key. The server-generated resource ID "
+            "was not received; verify through independently available campaign records before deciding what to do."
+        ),
     )
 
 

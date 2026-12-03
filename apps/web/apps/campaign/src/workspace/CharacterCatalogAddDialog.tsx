@@ -35,12 +35,12 @@ export type CharacterCatalogAddDialogProps = {
 
 function safeErrorMessage(error: unknown): string {
   if (!(error instanceof CampaignApiError)) return 'Не удалось выполнить операцию. Попробуйте ещё раз.';
-  if (error.unknownOutcome || error.status === 0) return 'Не удалось подтвердить добавление. Сначала проверьте результат, чтобы не добавить повторно.';
+  if (error.unknownOutcome || error.status === 0) return 'Не удалось подтвердить добавление. Операция остановлена, чтобы не повторить её вслепую.';
   if (error.problem.code === 'stack_state_not_supported') return 'Личные характеристики доступны только для навыков и предметов с количеством «Единичный». Измените настройки предмета или удалите личные характеристики.';
   if (error.status === 400) return 'Проверьте количество и характеристики предмета или навыка.';
   if (error.status === 403) return 'Право записи персонажа больше недоступно.';
   if (error.status === 404) return 'Запись каталога больше недоступна.';
-  if (error.status === 409) return 'Не удалось подтвердить добавление. Проверьте результат, прежде чем продолжить.';
+  if (error.status === 409) return 'Не удалось подтвердить добавление. Операция остановлена, чтобы не повторить её вслепую.';
   if (error.status === 503) return 'Сервис временно недоступен.';
   return 'Не удалось выполнить операцию. Попробуйте ещё раз.';
 }
@@ -119,10 +119,7 @@ const CharacterCatalogAddDialog: React.FC<CharacterCatalogAddDialogProps> = ({
   const [localAttributesInvalid, setLocalAttributesInvalid] = useState(false);
   const [busy, setBusy] = useState(false);
   const [blocked, setBlocked] = useState(false);
-  const [confirmedRemoved, setConfirmedRemoved] = useState(false);
   const [failure, setFailure] = useState<unknown>();
-  const [verificationError, setVerificationError] = useState<unknown>();
-  const [verificationMessage, setVerificationMessage] = useState('');
 
   const scope = `${sessionKey}:${catalog.campaignId}:${catalog.characterId}:${kind}`;
   const preview = useResource(`${scope}:definition-preview:${previewEntryId ?? ''}`, async () => {
@@ -132,7 +129,7 @@ const CharacterCatalogAddDialog: React.FC<CharacterCatalogAddDialogProps> = ({
       api.getCatalogContent(catalog.campaignId, kind, previewEntryId),
     ]);
     return { metadata, content };
-  }, mode === 'catalog' && Boolean(previewEntryId) && !blocked && !confirmedRemoved);
+  }, mode === 'catalog' && Boolean(previewEntryId) && !blocked);
   const definitions = catalog.definitions ?? [];
   const schemaReady = catalog.definitions !== undefined && !catalog.schemaLoading;
   useEffect(() => {
@@ -161,7 +158,7 @@ const CharacterCatalogAddDialog: React.FC<CharacterCatalogAddDialogProps> = ({
   }, []);
 
   useEffect(() => {
-    if (mode !== 'catalog' || !selectedEntryId || blocked || confirmedRemoved) {
+    if (mode !== 'catalog' || !selectedEntryId || blocked) {
       setSourceLoading(false);
       return;
     }
@@ -191,7 +188,7 @@ const CharacterCatalogAddDialog: React.FC<CharacterCatalogAddDialogProps> = ({
     return () => {
       sourceReadGeneration.current += 1;
     };
-  }, [mode, selectedEntryId, blocked, confirmedRemoved, sourceRetry, api, catalog.campaignId, kind]);
+  }, [mode, selectedEntryId, blocked, sourceRetry, api, catalog.campaignId, kind]);
 
   const ownDraftDirty = stringifyJson(ownDraft) !== stringifyJson(ownBaseline);
   const localAttributesDirty = localAttributes.length > 0;
@@ -241,70 +238,25 @@ const CharacterCatalogAddDialog: React.FC<CharacterCatalogAddDialogProps> = ({
     || Boolean(ownSourceRowsInvalid);
   const ownDirty = mode === 'own' && (ownDraftDirty || localAttributesDirty || quantityDirty);
   const sourceDirty = mode === 'catalog' && Boolean(selectedEntryId) && (localAttributesDirty || quantityDirty);
-  const dirty = !confirmedRemoved && (ownDirty || sourceDirty);
+  const dirty = ownDirty || sourceDirty;
 
   const lockedOccurrenceIds = [...new Set([
     ...localBindingMismatches.map(value => value.id),
     ...localEditLevelMismatches.map(value => value.id),
   ])];
-  const fieldsDisabled = busy || blocked || confirmedRemoved || !canWriteRef.current || catalog.permissionsPending || definitionPermissionsPending;
+  const fieldsDisabled = busy || blocked || !canWriteRef.current || catalog.permissionsPending || definitionPermissionsPending;
   const canPublish = canPublishDefinition && canWriteRef.current && !catalog.permissionsPending && !definitionPermissionsPending;
-  useDirtyDraft(`character-catalog-add-${scope}-${requestIdRef.current}`, dirty || blocked && !confirmedRemoved);
+  useDirtyDraft(`character-catalog-add-${scope}-${requestIdRef.current}`, dirty || blocked);
 
   const acceptConfirmedEntry = (entry: CharacterCatalogEntryEnvelope) => {
     catalog.upsert(entry);
     setBlocked(false);
-    setVerificationError(undefined);
-    setVerificationMessage('');
     onAddedRef.current?.(entry);
     onCloseRef.current();
   };
 
-  const checkReceipt = async () => {
-    const requestId = requestIdRef.current;
-    if (!requestId || !mountedRef.current) return;
-    setVerificationError(undefined);
-    setVerificationMessage('');
-    try {
-      const receipt = await api.getCharacterAddition(catalog.campaignId, kind, catalog.characterId, requestId);
-      if (!mountedRef.current) return;
-      if (receipt.requestId !== requestId || receipt.campaignId !== catalog.campaignId || receipt.characterId !== catalog.characterId) {
-        setVerificationError(new Error('Receipt did not match this operation.'));
-        return;
-      }
-      try {
-        const entry = await api.getCharacterEntry(catalog.campaignId, kind, catalog.characterId, receipt.entryId);
-        if (!mountedRef.current) return;
-        if (entry.record.id !== receipt.entryId || entry.record.campaignId !== catalog.campaignId || entry.record.characterId !== catalog.characterId || entry.record.catalogEntryId !== receipt.catalogEntryId || entry.definition.kind !== kind) {
-          setVerificationError(new Error('Receipt entry did not match the operation.'));
-          return;
-        }
-        acceptConfirmedEntry(entry);
-      } catch (error) {
-        if (!mountedRef.current) return;
-        if ((error as { status?: number })?.status === 404) {
-          catalog.remove(receipt.entryId);
-          setBlocked(false);
-          setConfirmedRemoved(true);
-          setSelectedEntryId(undefined);
-          setSelectedSource(undefined);
-          setVerificationMessage('Добавление подтверждено, но запись уже удалена.');
-          return;
-        }
-        if ((error as { status?: number })?.status === 403) catalog.reportAccessFailure(error);
-        setVerificationError(error);
-      }
-    } catch (error) {
-      if (!mountedRef.current) return;
-      if ((error as { status?: number })?.status === 403) catalog.reportAccessFailure(error);
-      if ((error as { status?: number })?.status === 404) {
-          setVerificationMessage('Добавление пока не подтверждено. Проверку можно повторить.');
-      } else setVerificationError(error);
-    }
-  };
-
   const submit = async () => {
-    if (busyRef.current || blocked || confirmedRemoved || !canWriteRef.current || catalog.permissionsPending || definitionPermissionsPending || invalid || !schemaReady) return;
+    if (busyRef.current || blocked || !canWriteRef.current || catalog.permissionsPending || definitionPermissionsPending || invalid || !schemaReady) return;
     if (mode === 'own' && !ownDraft.name.trim()) return;
     const requestId = requestIdRef.current;
     if (!requestId) return;
@@ -339,7 +291,6 @@ const CharacterCatalogAddDialog: React.FC<CharacterCatalogAddDialogProps> = ({
     busyRef.current = true;
     setBusy(true);
     setFailure(undefined);
-    setVerificationError(undefined);
     try {
       const response = mode === 'catalog'
         ? await catalog.runWrite(() => api.addCharacterEntry(catalog.campaignId, kind, catalog.characterId, payload as CharacterCatalogAddRequest))
@@ -349,14 +300,12 @@ const CharacterCatalogAddDialog: React.FC<CharacterCatalogAddDialogProps> = ({
         const mismatch = new CampaignApiError(0, { code: 'unknown_outcome', title: 'Unknown outcome', detail: 'The publication response did not match the submitted operation.' }, true);
         setBlocked(true);
         setFailure(mismatch);
-        await checkReceipt();
         return;
       }
       if (response.entry.record.campaignId !== catalog.campaignId || response.entry.record.characterId !== catalog.characterId || response.entry.definition.kind !== kind) {
         const mismatch = new CampaignApiError(0, { code: 'unknown_outcome', title: 'Unknown outcome', detail: 'The publication response did not match the current catalog scope.' }, true);
         setBlocked(true);
         setFailure(mismatch);
-        await checkReceipt();
         return;
       }
       acceptConfirmedEntry(response.entry);
@@ -367,7 +316,6 @@ const CharacterCatalogAddDialog: React.FC<CharacterCatalogAddDialogProps> = ({
       if (isUncertainOrDuplicate(error)) {
         setBlocked(true);
         setFailure(error);
-        await checkReceipt();
       } else setFailure(error);
     } finally {
       busyRef.current = false;
@@ -385,9 +333,6 @@ const CharacterCatalogAddDialog: React.FC<CharacterCatalogAddDialogProps> = ({
     sourceReadGeneration.current += 1;
     requestIdRef.current = crypto.randomUUID();
     setFailure(undefined);
-    setVerificationError(undefined);
-    setVerificationMessage('');
-    setConfirmedRemoved(false);
     setBlocked(false);
     setSelectedEntryId(undefined);
     setSelectedSource(undefined);
@@ -408,13 +353,13 @@ const CharacterCatalogAddDialog: React.FC<CharacterCatalogAddDialogProps> = ({
   };
 
   const changeMode = (nextMode: Mode) => {
-    if (nextMode === mode || previewEntryId || busyRef.current || blocked || confirmedRemoved || !canWriteRef.current) return;
+    if (nextMode === mode || previewEntryId || busyRef.current || blocked || !canWriteRef.current) return;
     if (dirty && !window.confirm('Отменить черновик текущего способа добавления?')) return;
     resetForModeChange(nextMode);
   };
 
   const chooseEntry = (metadata: CatalogMetadata): boolean => {
-    if (busyRef.current || blocked || confirmedRemoved || !canWriteRef.current || catalog.permissionsPending || definitionPermissionsPending) return false;
+    if (busyRef.current || blocked || !canWriteRef.current || catalog.permissionsPending || definitionPermissionsPending) return false;
     if (selectedEntryId === metadata.id) {
       setChoosing(false);
       return true;
@@ -423,9 +368,6 @@ const CharacterCatalogAddDialog: React.FC<CharacterCatalogAddDialogProps> = ({
     sourceReadGeneration.current += 1;
     requestIdRef.current = crypto.randomUUID();
     setFailure(undefined);
-    setVerificationError(undefined);
-    setVerificationMessage('');
-    setConfirmedRemoved(false);
     setSelectedSource(undefined);
     setSourceError(undefined);
     setLocalAttributes([]);
@@ -442,7 +384,7 @@ const CharacterCatalogAddDialog: React.FC<CharacterCatalogAddDialogProps> = ({
   };
 
   const openPreview = (metadata: CatalogMetadata) => {
-    if (busyRef.current || blocked || confirmedRemoved) return;
+    if (busyRef.current || blocked) return;
     previewTriggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     restorePreviewFocusRef.current = false;
     setPreviewEntryId(metadata.id);
@@ -455,7 +397,7 @@ const CharacterCatalogAddDialog: React.FC<CharacterCatalogAddDialogProps> = ({
 
   const choosePreview = () => {
     const metadata = preview.data?.metadata;
-    if (!metadata || preview.loading || preview.error || busy || blocked || confirmedRemoved || !schemaReady || !canWriteRef.current || catalog.permissionsPending || definitionPermissionsPending) return;
+    if (!metadata || preview.loading || preview.error || busy || blocked || !schemaReady || !canWriteRef.current || catalog.permissionsPending || definitionPermissionsPending) return;
     if (chooseEntry(metadata)) closePreview(false);
   };
 
@@ -469,12 +411,8 @@ const CharacterCatalogAddDialog: React.FC<CharacterCatalogAddDialogProps> = ({
 
   const close = () => {
     if (busyRef.current) return;
-    if (confirmedRemoved) {
-      onCloseRef.current();
-      return;
-    }
     if (blocked) {
-      if (!window.confirm('Результат добавления неизвестен. Закрыть без проверки? Черновик и возможность проверки будут потеряны.')) return;
+      if (!window.confirm('Результат добавления неизвестен. Закрыть операцию?')) return;
       onCloseRef.current();
       return;
     }
@@ -486,12 +424,10 @@ const CharacterCatalogAddDialog: React.FC<CharacterCatalogAddDialogProps> = ({
   const footer = <div className={styles.footer}>
     <span />
     <ActionRow className={styles.footerActions} justify="end">
-      {confirmedRemoved
-        ? <Button type="button" variant="secondary" onClick={close}>Закрыть</Button>
-        : previewEntryId
+      {previewEntryId
           ? <>
             <Button type="button" variant="secondary" disabled={busy} onClick={close}>Отмена</Button>
-            <Button type="button" disabled={busy || blocked || confirmedRemoved || !catalog.canWrite || catalog.permissionsPending || definitionPermissionsPending || !schemaReady || preview.loading || Boolean(preview.error) || !preview.data} onClick={choosePreview}>Выбрать</Button>
+            <Button type="button" disabled={busy || blocked || !catalog.canWrite || catalog.permissionsPending || definitionPermissionsPending || !schemaReady || preview.loading || Boolean(preview.error) || !preview.data} onClick={choosePreview}>Выбрать</Button>
           </>
         : <>
           <Button type="button" variant="secondary" disabled={busy} onClick={close}>Отмена</Button>
@@ -507,14 +443,10 @@ const CharacterCatalogAddDialog: React.FC<CharacterCatalogAddDialogProps> = ({
   const subtitle = characterName ? `У персонажа «${characterName}»` : undefined;
 
   return <ModalPortal isOpen onClose={close} title={title} subtitle={subtitle} footer={footer} size="wide" dismissDisabled={busy}>
-    {confirmedRemoved
-      ? <section>
-        <p role="status">{verificationMessage}</p>
-      </section>
-      : <div className={styles.content}>
+    <div className={styles.content}>
         {!previewEntryId && <ActionRow className={styles.modeActions}>
-          <Button type="button" size="small" variant={mode === 'catalog' ? 'primary' : 'secondary'} disabled={busy || blocked || confirmedRemoved || !canWriteRef.current} onClick={() => changeMode('catalog')}>Из каталога</Button>
-          <Button type="button" size="small" variant={mode === 'own' ? 'primary' : 'secondary'} disabled={busy || blocked || confirmedRemoved || !canWriteRef.current} onClick={() => changeMode('own')}>Создать своё</Button>
+          <Button type="button" size="small" variant={mode === 'catalog' ? 'primary' : 'secondary'} disabled={busy || blocked || !canWriteRef.current} onClick={() => changeMode('catalog')}>Из каталога</Button>
+          <Button type="button" size="small" variant={mode === 'own' ? 'primary' : 'secondary'} disabled={busy || blocked || !canWriteRef.current} onClick={() => changeMode('own')}>Создать своё</Button>
         </ActionRow>}
 
         {catalog.permissionsPending && <p role="status">Проверка прав. Запись до её завершения отключена.</p>}
@@ -525,7 +457,7 @@ const CharacterCatalogAddDialog: React.FC<CharacterCatalogAddDialogProps> = ({
           <Button type="button" disabled={busy || blocked || definitionPermissionsPending} onClick={catalog.reload}>Повторить чтение схемы</Button>
         </>}
 
-        {mode === 'catalog' && catalog.canRead && !blocked && !confirmedRemoved && <div style={{ display: choosing && !previewEntryId ? undefined : 'none' }}>
+        {mode === 'catalog' && catalog.canRead && !blocked && <div style={{ display: choosing && !previewEntryId ? undefined : 'none' }}>
           <CatalogBrowser campaignId={catalog.campaignId} kind={kind} audience={audience} canManage={false} permissionsPending={definitionPermissionsPending} onForbidden={() => onDefinitionForbidden?.()} onSelectEntry={selectFromBrowser} selectionDisabled={fieldsDisabled || !schemaReady} />
         </div>}
 
@@ -621,22 +553,11 @@ const CharacterCatalogAddDialog: React.FC<CharacterCatalogAddDialogProps> = ({
         </section>}
 
         {Boolean(failure) && <><ApiError error={failure} /><p role="alert">{safeErrorMessage(failure)}</p></>}
-        {Boolean(verificationError) && <><ApiError error={verificationError} /><p role="alert">{safeErrorMessage(verificationError)}</p></>}
-        {verificationMessage && <p role="status">{verificationMessage}</p>}
         {blocked && <section className={styles.section}>
-          <h3>Проверка добавления</h3>
-          <p>Не удалось подтвердить добавление. Сначала проверьте результат, чтобы не добавить повторно.</p>
-          <Button type="button" disabled={busy} onClick={() => {
-            if (busyRef.current) return;
-            busyRef.current = true;
-            setBusy(true);
-            void checkReceipt().finally(() => {
-              busyRef.current = false;
-              if (mountedRef.current) setBusy(false);
-            });
-          }}>Проверить результат добавления</Button>
+          <h3>Операция остановлена</h3>
+          <p>Результат добавления неизвестен. Операция остановлена; не повторяйте её вслепую.</p>
         </section>}
-      </div>}
+      </div>
   </ModalPortal>;
 };
 

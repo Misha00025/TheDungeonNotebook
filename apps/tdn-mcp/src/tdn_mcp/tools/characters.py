@@ -1,5 +1,6 @@
 import json
 from typing import Annotated, Any
+from uuid import uuid4
 
 from mcp.server.mcpserver.context import Context
 from mcp_types import CallToolResult
@@ -38,17 +39,17 @@ def register_character_tools(server: Any) -> None:
 
     @server.tool(
         name="create_character",
-        description="Create a character using request_id only as the operation identity; the returned character has an independent server-generated UUID. importance is optional; when omitted, the campaign service applies its configured default. If the outcome is unknown, it remains unknown; do not automatically retry, use request_id with get_character, or infer a resource ID. An explicit repeat of the same command with the same request_id and original payload within five minutes is deduplicated. Requires characters.create.",
+        description="Create a character. The MCP server generates an internal operation key for each invocation; the returned character has an independent server-generated UUID. importance is optional; when omitted, the campaign service applies its configured default. If the outcome is unknown, do not repeat the mutation blindly or use an operation key as a character ID. Requires characters.create.",
         structured_output=False,
     )
     async def create_character(
         campaign_id: Annotated[CampaignId, Field(description="Positive int32 campaign ID.")],
-        request_id: Annotated[MaterialUUID, Field(description="Explicit non-zero UUID used only as the creation operation requestId.")],
         name: Annotated[str, Field(description="Non-whitespace character name.")],
         importance: Annotated[Importance | None, Field(description="Optional importance: Background, Secondary, or Key. Omit to use the service default.")] = None,
         ctx: Context = None,
     ) -> CallToolResult:
-        body: dict[str, Any] = {"requestId": _id(request_id), "name": name}
+        operation_id = str(uuid4())
+        body: dict[str, Any] = {"requestId": operation_id, "name": name}
         if importance is not None:
             body["importance"] = importance
         return await call_gateway(
@@ -57,10 +58,10 @@ def register_character_tools(server: Any) -> None:
             _character_path(campaign_id),
             body=body,
             write=True,
-            request_id=_id(request_id),
+            request_id=operation_id,
             expected="character_created",
             expected_campaign_id=campaign_id,
-            recovery_instruction="The creation outcome is unknown. Do not retry automatically or use request_id as a resource ID. If explicitly requested, repeat the same command with the same request_id and original payload within five minutes; the service deduplicates it.",
+            recovery_instruction="The creation outcome is unknown. This invocation used an internal operation key, not a character ID. Do not repeat the mutation blindly or GET a character using that key. The server-generated character ID was not received; verify through independently available campaign records before deciding what to do.",
         )
 
     @server.tool(
