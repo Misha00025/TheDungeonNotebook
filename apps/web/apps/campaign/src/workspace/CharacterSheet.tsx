@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { ActionRow, Badge, Button, Checkbox, Field, FieldSet, IconButton, Input, LinkButton, List, ModalPortal, Notification, PageHeader, Select, StatePanel, Textarea } from '@tdn/shared';
+import ConfirmationDialog from './ConfirmationDialog';
 import type { NotificationKind } from '@tdn/shared';
 import { useWorkspace, useDirtyDraft } from './Workspace';
 import { useOptionalCampaignWorkspace } from './Shell';
@@ -32,6 +33,9 @@ type MetadataDraft = { name: string; importance: CharacterMetadata['importance']
 type FieldFingerprint = { valueType: ValueType; typeRevision: Revision; options: ChoiceOption[]; baselineValue: JsonValue };
 type PendingFieldWrite = { value: JsonValue; raw?: string; fingerprint: FieldFingerprint };
 type ContentWriter = <T extends { contentRevision: Revision }>(operation: (revision: Revision) => Promise<T>, confirmed: (result: T) => void, refreshComputed?: boolean) => Promise<boolean>;
+type PendingCharacterDelete =
+  | { kind: 'delete-character'; scope: string; id: string; revision: Revision; warning: string }
+  | { kind: 'delete-description'; scope: string; id: string; revision: Revision; warning: string };
 const sheetSchemaFingerprint = (value: ComputedSheet) => stringifyJson({ templateContentRevision: value.templateContentRevision, baseFields: value.baseFields.map(field => ({ id: field.id, key: field.key, title: field.title, description: field.description, valueType: field.valueType, typeRevision: field.typeRevision, options: field.options })) });
 const fieldFingerprint = (field: ComputedSheet['baseFields'][number]): FieldFingerprint => ({ valueType: field.valueType, typeRevision: field.typeRevision, options: field.options.map(option => ({ optionKey: option.optionKey, title: option.title })), baselineValue: field.effectiveValue });
 const sameFingerprint = (left: FieldFingerprint, right: FieldFingerprint) => left.valueType === right.valueType && stringifyJson(left.typeRevision) === stringifyJson(right.typeRevision) && stringifyJson(left.options) === stringifyJson(right.options);
@@ -118,6 +122,7 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
   const [writeStatusEvent, setWriteStatusEvent] = useState(0);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const deleteBusyRef = useRef(false);
+  const [pendingDeletion, setPendingDeletion] = useState<PendingCharacterDelete>();
   const [deleteBlocked, setDeleteBlocked] = useState(false);
   const [deleteForbidden, setDeleteForbidden] = useState(false);
   const [deleteStatus, setDeleteStatus] = useState('');
@@ -172,6 +177,7 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
     activeRef.current = true;
     return () => { activeRef.current = false; };
   }, []);
+  useEffect(() => { setPendingDeletion(undefined); }, [scope]);
   useEffect(() => {
     const screen = playerScreenResource.data;
     if (!screen || screen === hydratedPlayerScreenRef.current) return;
@@ -384,17 +390,36 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
       if (activeRef.current) setDeleteReconcileBusy(false);
     }
   };
-  const deleteCharacter = async () => {
-    if (!deletePermissionAllowed || deleteBlocked || deleteOperationBusy || !metadata || !metadataConfirmed || !currentPermissions || permissionPending || deleteBusyRef.current) return;
+  const openCharacterDeleteConfirmation = () => {
+    const current = metadataRef.current;
+    if (!deletePermissionAllowed || deleteBlocked || deleteOperationBusy || !current || !metadataConfirmed || !currentPermissions || permissionPending || deleteBusyRef.current || characterEditorBusyRef.current) return;
     const hasDrafts = routeDirty || hasUnconfirmedDrafts();
-    const warning = `Удалить персонажа «${metadata.name}»? Будут удалены его лист, личные данные, назначения, экземпляры предметов и навыков и локальные данные. Общие определения и другие персонажи сохранятся.${hasDrafts ? ' Текущие локальные несохранённые изменения и черновики будут потеряны.' : ''}`;
-    if (!window.confirm(warning)) return;
-    if (!deletePermissionAllowed || permissionPending || deleteOperationBusy || deleteBusyRef.current) return;
+    const warning = `Удалить персонажа «${current.name}»? Будут удалены его лист, личные данные, назначения, экземпляры предметов и навыков и локальные данные. Общие определения и другие персонажи сохранятся.${hasDrafts ? ' Текущие локальные несохранённые изменения и черновики будут потеряны.' : ''}`;
+    setPendingDeletion({ kind: 'delete-character', scope, id: characterId, revision: current.metadataRevision, warning });
+  };
+  const deleteCharacter = async (target: Extract<PendingCharacterDelete, { kind: 'delete-character' }>) => {
+    const current = metadataRef.current;
+    if (
+      !activeRef.current
+      || target.scope !== scope
+      || target.id !== characterId
+      || !current
+      || current.id !== target.id
+      || String(current.metadataRevision) !== String(target.revision)
+      || !deletePermissionAllowed
+      || deleteBlocked
+      || deleteOperationBusy
+      || !metadataConfirmed
+      || !currentPermissions
+      || permissionPending
+      || characterEditorBusyRef.current
+      || deleteBusyRef.current
+    ) return;
     deleteBusyRef.current = true;
     setDeleteBusy(true);
     setDeleteStatus('');
     try {
-      await api.deleteCharacter(campaignId, characterId, metadata.metadataRevision);
+      await api.deleteCharacter(campaignId, characterId, target.revision);
       if (!activeRef.current) return;
       clearCharacterDirty();
       navigate(path(`/${campaignId}/gm/characters`), { replace: true });
@@ -416,6 +441,32 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
       deleteBusyRef.current = false;
       if (activeRef.current) setDeleteBusy(false);
     }
+  };
+  const confirmDeleteCharacter = () => {
+    const target = pendingDeletion;
+    const current = metadataRef.current;
+    if (
+      !target
+      || target.kind !== 'delete-character'
+      || target.scope !== scope
+      || target.id !== characterId
+      || !current
+      || current.id !== target.id
+      || String(current.metadataRevision) !== String(target.revision)
+      || !deletePermissionAllowed
+      || deleteBlocked
+      || deleteOperationBusy
+      || !metadataConfirmed
+      || !currentPermissions
+      || permissionPending
+      || characterEditorBusyRef.current
+      || deleteBusyRef.current
+    ) {
+      setPendingDeletion(undefined);
+      return;
+    }
+    setPendingDeletion(undefined);
+    void deleteCharacter(target);
   };
   const refreshComputedSheet = useCallback(async (duringContentWrite = false) => {
     if (!activeRef.current || computedReadBusyRef.current || (!duringContentWrite && contentBusyRef.current) || snapshotBusyRef.current) return;
@@ -660,12 +711,32 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
     );
     if (!saved) await checkCharacterContent();
   };
-  const deleteCharacterContent = async () => {
+  const openContentDeleteConfirmation = () => {
     const baseline = characterContentResource.data;
-    if (!baseline?.body?.trim() || !contentCanWrite || contentBusyRef.current || sheetBlocked || snapshotBusy || snapshotError) return;
-    if (!window.confirm('Удалить текст о персонаже? Это действие нельзя отменить.')) return;
-    if (contentRevisionRef.current === undefined || stringifyJson(baseline.contentRevision) !== stringifyJson(contentRevisionRef.current)) {
-      await checkCharacterContent();
+    const revision = contentRevisionRef.current;
+    if (!baseline?.body?.trim() || !contentCanWrite || contentBusyRef.current || sheetBlocked || snapshotBusy || snapshotError || characterEditorBusyRef.current) return;
+    if (revision === undefined || String(baseline.contentRevision) !== String(revision)) {
+      void checkCharacterContent();
+      return;
+    }
+    setPendingDeletion({ kind: 'delete-description', scope, id: characterId, revision: baseline.contentRevision, warning: 'Удалить текст о персонаже? Это действие нельзя отменить.' });
+  };
+  const deleteCharacterContent = async (target: Extract<PendingCharacterDelete, { kind: 'delete-description' }>) => {
+    const baseline = characterContentResource.data;
+    if (
+      !activeRef.current
+      || target.scope !== scope
+      || target.id !== characterId
+      || !baseline?.body?.trim()
+      || String(baseline.contentRevision) !== String(target.revision)
+      || String(contentRevisionRef.current) !== String(target.revision)
+      || !contentCanWrite
+      || contentBusyRef.current
+      || sheetBlocked
+      || snapshotBusy
+      || snapshotError
+      || characterEditorBusyRef.current
+    ) {
       return;
     }
     const deleted = await runContent(
@@ -680,7 +751,36 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
         showWriteStatus('Текст удалён.');
       }
     );
-    if (!deleted) await checkCharacterContent();
+    if (!deleted && activeRef.current) await checkCharacterContent();
+  };
+  const confirmDeleteCharacterContent = () => {
+    const target = pendingDeletion;
+    const baseline = characterContentResource.data;
+    if (
+      !target
+      || target.kind !== 'delete-description'
+      || target.scope !== scope
+      || target.id !== characterId
+      || !baseline?.body?.trim()
+      || String(baseline.contentRevision) !== String(target.revision)
+      || String(contentRevisionRef.current) !== String(target.revision)
+      || !contentCanWrite
+      || contentBusyRef.current
+      || sheetBlocked
+      || snapshotBusy
+      || snapshotError
+      || characterEditorBusyRef.current
+    ) {
+      const revisionChanged = Boolean(target?.kind === 'delete-description' && baseline && (
+        String(baseline.contentRevision) !== String(target.revision)
+        || String(contentRevisionRef.current) !== String(target.revision)
+      ));
+      setPendingDeletion(undefined);
+      if (revisionChanged && activeRef.current) void checkCharacterContent();
+      return;
+    }
+    setPendingDeletion(undefined);
+    void deleteCharacterContent(target);
   };
 
   const drainFieldWrites = async () => {
@@ -1096,7 +1196,7 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
       setContentDraft(undefined);
       setContentEditing(false);
     }}
-    onDelete={() => void deleteCharacterContent()}
+    onDelete={openContentDeleteConfirmation}
     serverSnapshot={contentServerSnapshot}
     serverSnapshotError={contentCheckError}
     checking={contentChecking}
@@ -1139,7 +1239,7 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
     {characterEditorOpen && <ModalPortal isOpen onClose={closeCharacterEditor} title="Редактировать персонажа" footer={<ActionRow justify="end">
       <Button type="button" variant="secondary" disabled={editorBusy} onClick={closeCharacterEditor}>Отмена</Button>
       <Button type="button" disabled={editorWriteDisabled || !characterEditorDirty} busy={characterEditorBusy} onClick={() => void saveCharacterEditor()}>{characterEditorBusy ? 'Сохранение…' : 'Сохранить'}</Button>
-    </ActionRow>} dismissDisabled={editorBusy}>
+    </ActionRow>} dismissDisabled={editorBusy || Boolean(pendingDeletion?.scope === scope)}>
       <>
       {metadataDraft && <List layout="vertical" stretch>
         <Field label="Имя" htmlFor={`${scope}-character-name`}>
@@ -1165,9 +1265,22 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
       {(sheetBlocked || metadataBlocked) && !serverSheetSnapshot && !serverMetadataSnapshot && <div className={characterStyles.pageConflict}><Notification kind="warning" eventKey={`${sheetBlocked}:${metadataBlocked}`}>Проверяем результат сохранения. Повторная запись автоматически не выполняется.</Notification><Button variant="secondary" type="button" disabled={editorBusy || snapshotBusy} onClick={retrySnapshot}>Проверить данные и права</Button></div>}
       {characterEditorStatus && <p role="status">{characterEditorStatus}</p>}
       {deleteStatus && <div role="status"><Notification kind={deleteStatusKind} eventKey={`${scope}:${deleteStatus}`}>{deleteStatus}</Notification>{deleteBlocked && !deleteForbidden && <ActionRow><Button variant="secondary" type="button" disabled={deleteReconcileBusy || deleteBusy} aria-busy={deleteReconcileBusy || undefined} onClick={() => void reconcileDeletion()}>{deleteReconcileBusy ? 'Проверка…' : 'Проверить состояние'}</Button>{deleteMissing && <Button type="button" disabled={deleteReconcileBusy || deleteBusy} onClick={() => navigate(path(`/${campaignId}/gm/characters`), { replace: true })}>Открыть список персонажей</Button>}</ActionRow>}</div>}
-      {deletePermissionAllowed && <ActionRow justify="start"><Button variant="danger" type="button" disabled={deleteBlocked || deleteOperationBusy || editorBusy || permissionPending || !metadataConfirmed} busy={deleteBusy} onClick={() => void deleteCharacter()}>{deleteBusy ? 'Удаление…' : 'Удалить персонажа'}</Button></ActionRow>}
+      {deletePermissionAllowed && <ActionRow justify="start"><Button variant="danger" type="button" disabled={deleteBlocked || deleteOperationBusy || editorBusy || permissionPending || !metadataConfirmed} busy={deleteBusy} onClick={openCharacterDeleteConfirmation}>{deleteBusy ? 'Удаление…' : 'Удалить персонажа'}</Button></ActionRow>}
       </>
     </ModalPortal>}
+    <ConfirmationDialog
+      isOpen={Boolean(pendingDeletion && pendingDeletion.scope === scope)}
+      title={pendingDeletion?.kind === 'delete-character' ? 'Удалить персонажа?' : 'Удалить текст о персонаже?'}
+      confirmLabel={pendingDeletion?.kind === 'delete-character' ? 'Удалить персонажа' : 'Удалить текст'}
+      disabled={pendingDeletion?.kind === 'delete-character' ? deleteBusy : contentBusy}
+      onConfirm={() => {
+        if (pendingDeletion?.kind === 'delete-character') void confirmDeleteCharacter();
+        else void confirmDeleteCharacterContent();
+      }}
+      onCancel={() => setPendingDeletion(undefined)}
+    >
+      {pendingDeletion?.warning ?? ''}
+    </ConfirmationDialog>
   </section>);
 };
 

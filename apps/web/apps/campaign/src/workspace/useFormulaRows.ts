@@ -161,9 +161,9 @@ export function useFormulaRows(campaignId: number) {
   }, [update]);
   const reload = useCallback(() => load(true), [load]);
   const created = useCallback(() => { void load(true); }, [load]);
-  const deleteFormula = useCallback(async (id: string) => {
+  const deleteFormula = useCallback(async (id: string, expectedRevision?: FormulaMetadata['metadataRevision']) => {
     const row = stateRef.current.rows.find(item => item.id === id);
-    if (busyRef.current || !writableRef.current || !row || row.missing || !stateRef.current.loaded ||
+    if (busyRef.current || !writableRef.current || !row || (expectedRevision !== undefined && String(row.metadataBaseline.metadataRevision) !== String(expectedRevision)) || row.missing || !stateRef.current.loaded ||
       stateRef.current.rows.some(rowDirty) || !row.metadataBaseline.metadataRevision || stateRef.current.deleteRecovery) return;
     busyRef.current = true;
     const gen = ++generation.current; const identityAtStart = identity;

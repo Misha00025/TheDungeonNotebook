@@ -6,6 +6,8 @@ import { useMutation, useResource } from './hooks';
 import { ApiError } from './Feedback';
 import { CampaignApiError } from './api';
 import { Button, Input, Notification } from '@tdn/shared';
+import type { Revision } from './types';
+import ConfirmationDialog from './ConfirmationDialog';
 import commonStyles from '@tdn/shared/styles/common.module.css';
 import styles from './Workspace.module.css';
 
@@ -27,6 +29,7 @@ const CampaignSettings: React.FC = () => {
   const [deleteBusy, setDeleteBusy] = useState(false);
   const deleteBusyRef = useRef(false);
   const activeRef = useRef(true);
+  const [pendingDelete, setPendingDelete] = useState<{ campaignId: number; sessionKey: string; metadataRevision: Revision; name: string; warning: string }>();
   const [deleteBlocked, setDeleteBlocked] = useState(false);
   const [deleteForbidden, setDeleteForbidden] = useState(false);
   const [deleteReconcileBusy, setDeleteReconcileBusy] = useState(false);
@@ -41,6 +44,7 @@ const CampaignSettings: React.FC = () => {
   const save = useMutation((value: { name: string; expectedRevision: typeof revision }) => api.renameCampaign(id, value));
 
   useEffect(() => { activeRef.current = true; return () => { activeRef.current = false; }; }, []);
+  useEffect(() => { setPendingDelete(undefined); }, [id, sessionKey]);
   useEffect(() => {
     const nextRevision = String(campaign.metadataRevision);
     if (seenCampaignRevision.current === nextRevision) return;
@@ -108,14 +112,32 @@ const CampaignSettings: React.FC = () => {
       if (activeRef.current) setDeleteReconcileBusy(false);
     }
   };
-  const removeCampaign = async () => {
+  const openCampaignDeleteConfirmation = () => {
     if (deleteDisabled || deleteBusyRef.current || !deleteAllowed) return;
     const warning = `Удалить кампанию «${campaign.name}»? Будут удалены все принадлежащие ей данные: персонажи и назначения, формулы, отображения (Views), определения и экземпляры каталога, подключённые материалы мира, участники и метаданные шаблона. Это действие нельзя отменить. Внешние учётные записи пользователей и данные других кампаний не удаляются.`;
-    if (!window.confirm(warning)) return;
-    if (deleteDisabled || deleteBusyRef.current || !deleteAllowed) return;
+    setPendingDelete({ campaignId: id, sessionKey, metadataRevision: revision, name: campaign.name, warning });
+  };
+  const removeCampaign = async () => {
+    const target = pendingDelete;
+    if (
+      !target
+      || !activeRef.current
+      || target.campaignId !== id
+      || target.sessionKey !== sessionKey
+      || campaign.id !== target.campaignId
+      || String(revision) !== String(target.metadataRevision)
+      || String(campaign.metadataRevision) !== String(target.metadataRevision)
+      || deleteDisabled
+      || deleteBusyRef.current
+      || !deleteAllowed
+    ) {
+      setPendingDelete(undefined);
+      return;
+    }
+    setPendingDelete(undefined);
     deleteBusyRef.current = true; setDeleteBusy(true); setDeleteStatus('');
     try {
-      await api.deleteCampaign(id, revision);
+      await api.deleteCampaign(target.campaignId, target.metadataRevision);
       if (!activeRef.current) return;
       clearDirty();
       navigate(path('/'), { replace: true });
@@ -171,12 +193,22 @@ const CampaignSettings: React.FC = () => {
       </div>
     </form>
     {mode === 'gm' && <section aria-label="Удаление кампании">
-      <Button variant="danger" type="button" disabled={deleteDisabled} busy={deleteBusy} aria-busy={deleteBusy || undefined} aria-label={`Удалить кампанию ${campaign.name}`} onClick={removeCampaign}>{deleteBusy ? 'Удаление…' : 'Удалить кампанию'}</Button>
+       <Button variant="danger" type="button" disabled={deleteDisabled} busy={deleteBusy} aria-busy={deleteBusy || undefined} aria-label={`Удалить кампанию ${campaign.name}`} onClick={openCampaignDeleteConfirmation}>{deleteBusy ? 'Удаление…' : 'Удалить кампанию'}</Button>
       {deleteBusy && <p role="status">Удаление кампании…</p>}
       {deleteStatus && <Notification kind={deleteStatusKind} eventKey={deleteStatus}>{deleteStatus}</Notification>}
       {deleteBlocked && !deleteForbidden && !deleteMissing && <Button type="button" disabled={deleteReconcileBusy} aria-busy={deleteReconcileBusy || undefined} onClick={reconcileDeletion}>{deleteReconcileBusy ? 'Проверка…' : 'Проверить состояние кампании'}</Button>}
-      {deleteBlocked && !deleteForbidden && deleteMissing && <Button type="button" onClick={() => navigate(path('/'), { replace: true })}>К списку кампаний</Button>}
-    </section>}
+     {deleteBlocked && !deleteForbidden && deleteMissing && <Button type="button" onClick={() => navigate(path('/'), { replace: true })}>К списку кампаний</Button>}
+     </section>}
+    <ConfirmationDialog
+      isOpen={Boolean(pendingDelete && pendingDelete.campaignId === id && pendingDelete.sessionKey === sessionKey)}
+      title={`Удалить кампанию «${pendingDelete?.name ?? ''}»?`}
+      confirmLabel="Удалить кампанию"
+      disabled={deleteBusy}
+      onConfirm={() => void removeCampaign()}
+      onCancel={() => setPendingDelete(undefined)}
+    >
+      {pendingDelete?.warning ?? ''}
+    </ConfirmationDialog>
   </section>;
 };
 

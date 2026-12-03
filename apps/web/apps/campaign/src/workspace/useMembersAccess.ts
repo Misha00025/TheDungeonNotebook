@@ -227,9 +227,9 @@ export function useMembersAccess(campaignId: number) {
     if (!row) return Promise.resolve(false);
     return mutate(memberOperationKey(userId), { kind: 'role', busy: false, blocked: false, targetValue: isAdmin, userId }, () => apiRef.current.putMember(campaignId, userId, { isAdmin, expectedRevision: row.metadataRevision }), (current, result) => ({ ...current, members: upsertMember(current.members, result) }));
   }, [campaignId, mutate]);
-  const removeMember = useCallback((userId: number) => {
+  const removeMember = useCallback((userId: number, expectedRevision?: Revision) => {
     const row = stateRef.current.members.find(item => item.userId === userId);
-    if (!row) return Promise.resolve(false);
+    if (!row || (expectedRevision !== undefined && String(row.metadataRevision) !== String(expectedRevision))) return Promise.resolve(false);
     return mutate(memberOperationKey(userId), { kind: 'member-delete', busy: false, blocked: false, userId }, async () => { await apiRef.current.deleteMember(campaignId, userId, row.metadataRevision); }, current => ({ ...current, members: removeMemberRow(current.members, userId) }));
   }, [campaignId, mutate]);
   const setAssignmentAccess = useCallback((characterId: string, userId: number, canWrite: boolean) => {
@@ -239,11 +239,11 @@ export function useMembersAccess(campaignId: number) {
     if (!row || !permitted()) return Promise.resolve(false);
     return mutate(assignmentOperationKey(characterId, userId), { kind: 'access', busy: false, blocked: false, targetValue: canWrite, userId, characterId }, () => apiRef.current.putAssignment(campaignId, characterId, userId, { canWrite, expectedRevision: row.metadataRevision }), (current, result) => ({ ...current, characters: current.characters.map(item => item.character.id === characterId ? { ...item, assignments: upsertAssignment(item.assignments, result) } : item) }), permitted);
   }, [campaignId, mutate]);
-  const removeAssignment = useCallback((characterId: string, userId: number) => {
+  const removeAssignment = useCallback((characterId: string, userId: number, expectedRevision?: Revision) => {
     const entry = stateRef.current.characters.find(item => item.character.id === characterId);
     const row = entry?.assignments.find(item => item.userId === userId);
     const permitted = () => Boolean(writableRef.current && !stateRef.current.charsError && stateRef.current.characters.find(item => item.character.id === characterId)?.permissions?.canManageAccess && !stateRef.current.characters.find(item => item.character.id === characterId)?.loading && !stateRef.current.characters.find(item => item.character.id === characterId)?.unavailable && !stateRef.current.characters.find(item => item.character.id === characterId)?.error);
-    if (!row || !permitted()) return Promise.resolve(false);
+    if (!row || (expectedRevision !== undefined && String(row.metadataRevision) !== String(expectedRevision)) || !permitted()) return Promise.resolve(false);
     return mutate(assignmentOperationKey(characterId, userId), { kind: 'assignment-delete', busy: false, blocked: false, userId, characterId }, async () => { await apiRef.current.deleteAssignment(campaignId, characterId, userId, row.metadataRevision); }, current => ({ ...current, characters: current.characters.map(item => item.character.id === characterId ? { ...item, assignments: removeAssignmentRow(item.assignments, userId) } : item) }), permitted);
   }, [campaignId, mutate]);
 

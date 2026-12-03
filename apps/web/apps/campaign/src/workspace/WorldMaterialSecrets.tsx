@@ -6,6 +6,7 @@ import { useCampaignWorkspace } from './Shell';
 import { useDirtyDraft, useWorkspace } from './Workspace';
 import type { MaterialKind, WorldMaterialSecret } from './types';
 import { WorldErrorPanel } from './WorldErrorPanel';
+import ConfirmationDialog from './ConfirmationDialog';
 import styles from './World.module.css';
 
 const emptySecret = (): WorldMaterialSecret => ({ body: null, bodyVersion: null });
@@ -37,7 +38,9 @@ const WorldMaterialSecrets: React.FC<{
   const [blockedOperation, setBlockedOperation] = useState<'save' | 'delete'>();
   const [verified, setVerified] = useState(false);
   const [forbidden, setForbidden] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<{ scope: string; campaignId: number; kind: MaterialKind; materialId: string; bodyVersion: string; warning: string }>();
   const operationRef = useRef(false);
+  const mountedRef = useRef(false);
   const noticeSequence = useRef(0);
   const editorId = useId();
   const clearDirty = useDirtyDraft(
@@ -69,8 +72,13 @@ const WorldMaterialSecrets: React.FC<{
   };
 
   useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
+  useEffect(() => {
     if (secret.error) handleForbidden(secret.error);
   }, [secret.error, secret.setData, reloadPermissions, clearDirty]);
+  useEffect(() => { setPendingDelete(undefined); }, [scope, sessionKey, campaignId, kind, materialId]);
 
   const startEditing = () => {
     if (!enabled || !current) return;
@@ -123,16 +131,34 @@ const WorldMaterialSecrets: React.FC<{
     }
   };
 
-  const deleteSecret = async () => {
-    if (!enabled || !current || current.body === null || !current.bodyVersion || blockedOperation || operationRef.current) return;
-    if (!window.confirm('Удалить секрет материала?')) return;
+  const openDeleteConfirmation = () => {
+    if (!enabled || forbidden || !current || current.body === null || !current.bodyVersion || blockedOperation || operationRef.current) return;
+    setPendingDelete({ scope, campaignId, kind, materialId, bodyVersion: current.bodyVersion, warning: 'Удалить секрет материала?' });
+  };
+
+  const deleteSecret = async (target: NonNullable<typeof pendingDelete>) => {
+    if (
+      !enabled
+      || !mountedRef.current
+      || forbidden
+      || !current
+      || current.body === null
+      || !current.bodyVersion
+      || current.bodyVersion !== target.bodyVersion
+      || target.scope !== scope
+      || target.campaignId !== campaignId
+      || target.kind !== kind
+      || target.materialId !== materialId
+      || blockedOperation
+      || operationRef.current
+    ) return;
     operationRef.current = true;
     setOperation('deleting');
     setFailure(undefined);
     setCheckFailure(undefined);
     setNotice(undefined);
     try {
-      await api.deleteMaterialSecrets(campaignId, kind, materialId, current.bodyVersion);
+      await api.deleteMaterialSecrets(target.campaignId, target.kind, target.materialId, target.bodyVersion);
       secret.setData(emptySecret());
       setDraft(undefined);
       setBlockedOperation(undefined);
@@ -150,6 +176,30 @@ const WorldMaterialSecrets: React.FC<{
       operationRef.current = false;
       setOperation(undefined);
     }
+  };
+
+  const confirmDeleteSecret = () => {
+    const target = pendingDelete;
+    if (
+      !target
+      || !mountedRef.current
+      || target.scope !== scope
+      || target.campaignId !== campaignId
+      || target.kind !== kind
+      || target.materialId !== materialId
+      || !current
+      || current.body === null
+      || current.bodyVersion !== target.bodyVersion
+      || !enabled
+      || forbidden
+      || blockedOperation
+      || operationRef.current
+    ) {
+      setPendingDelete(undefined);
+      return;
+    }
+    setPendingDelete(undefined);
+    void deleteSecret(target);
   };
 
   const checkLatest = async () => {
@@ -189,7 +239,8 @@ const WorldMaterialSecrets: React.FC<{
   if (secret.loading && !current) return <Panel title="Только для ГМ" headingLevel={3}><StatePanel kind="loading">Загрузка секрета…</StatePanel></Panel>;
   if (secret.error && !current) return <Panel title="Только для ГМ" headingLevel={3}><WorldErrorPanel error={secret.error} onRetry={secret.reload} /></Panel>;
 
-  return <Panel title="Только для ГМ" headingLevel={3}>
+  return <>
+    <Panel title="Только для ГМ" headingLevel={3}>
     <>
       {secret.error && <WorldErrorPanel error={secret.error} onRetry={secret.reload} />}
       {notice && <Notification kind="success" eventKey={notice.eventKey}>{notice.message}</Notification>}
@@ -200,7 +251,7 @@ const WorldMaterialSecrets: React.FC<{
         <MarkdownViewer value={current.body!} className={styles.markdown} />
         <ActionRow justify="end">
           <Button type="button" size="small" disabled={!enabled || Boolean(operation) || Boolean(blockedOperation)} onClick={startEditing}>Изменить</Button>
-          <Button type="button" size="small" variant="secondary" disabled={!enabled || Boolean(operation) || Boolean(blockedOperation)} onClick={() => void deleteSecret()}>Удалить</Button>
+         <Button type="button" size="small" variant="secondary" disabled={!enabled || Boolean(operation) || Boolean(blockedOperation)} onClick={openDeleteConfirmation}>Удалить</Button>
         </ActionRow>
       </>}
       {draft !== undefined && <>
@@ -223,7 +274,18 @@ const WorldMaterialSecrets: React.FC<{
       </StatePanel>}
       {failure && <WorldErrorPanel error={failure} />}
     </>
-  </Panel>;
+    </Panel>
+    <ConfirmationDialog
+      isOpen={Boolean(pendingDelete && pendingDelete.scope === scope && pendingDelete.campaignId === campaignId && pendingDelete.kind === kind && pendingDelete.materialId === materialId)}
+      title="Удалить секрет материала?"
+      confirmLabel="Удалить"
+      disabled={operation === 'deleting'}
+      onConfirm={confirmDeleteSecret}
+      onCancel={() => setPendingDelete(undefined)}
+    >
+      {pendingDelete?.warning ?? ''}
+    </ConfirmationDialog>
+  </>;
 };
 
 export default WorldMaterialSecrets;

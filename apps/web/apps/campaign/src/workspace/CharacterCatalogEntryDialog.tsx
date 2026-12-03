@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ActionRow, Button, ModalPortal, StatePanel, useAuth } from '@tdn/shared';
 import { compareNumber } from 'lossless-json';
 import type { JsonNumber } from './types';
-import type { CatalogAttributeDefinition, CatalogAttributeOccurrence, CharacterCatalogEntryEnvelope } from './catalogTypes';
+import type { CatalogAttributeDefinition, CatalogAttributeOccurrence, CatalogKind, CharacterCatalogEntryEnvelope } from './catalogTypes';
 import { useCharacterCatalog } from './CharacterCatalogContext';
 import { CampaignApiError } from './api';
 import { useDirtyDraft, useWorkspace } from './Workspace';
@@ -10,6 +10,7 @@ import { ApiError } from './Feedback';
 import CharacterCatalogAttributes from './CharacterCatalogAttributes';
 import { CharacterQuantityInput } from './CharacterQuantityInput';
 import CatalogDefinitionDialog from './CatalogDefinitionDialog';
+import ConfirmationDialog from './ConfirmationDialog';
 import { stringifyJson } from './json';
 import { characterQuantityToRaw, supportsCharacterAttributes, validateCharacterQuantity } from './characterCatalogModel';
 import { CatalogAttributeReadout } from './CatalogAttributeReadout';
@@ -101,6 +102,8 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
   const [blockedDomains, setBlockedDomains] = useState<Set<Domain>>(() => new Set());
   const [recoverySnapshots, setRecoverySnapshots] = useState<Partial<Record<Domain, EntrySnapshot>>>({});
   const [deleteBlocked, setDeleteBlocked] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<{ scope: string; entryId: string; campaignId: number; characterId: string; kind: CatalogKind; revision: CharacterCatalogEntryEnvelope['record']['metadataRevision']; warning: string }>();
+  const quantityBaselineRef = useRef<QuantityBaseline | undefined>(undefined);
   const [editing, setEditing] = useState(false);
   const [definitionDialogOpen, setDefinitionDialogOpen] = useState(false);
   const definitionChangedRef = useRef(false);
@@ -131,6 +134,7 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
   const writeBlocked = blockedDomains.size > 0 || deleteBlocked;
   const controlsDisabled = busy || recovering || deleting || writeBlocked || readOnly || !catalog.canWrite || catalog.permissionsPending;
   const owner = `character-catalog-entry-${sessionKey}-${catalog.campaignId}-${catalog.kind}-${catalog.characterId}-${entryId}`;
+  const deleteScope = `${sessionKey}:${catalog.campaignId}:${catalog.kind}:${catalog.characterId}:${entryId}`;
   useDirtyDraft(owner, dirty || invalid || writeBlocked || missingDraft);
 
   const lockedOccurrenceIds = useMemo(() => {
@@ -145,7 +149,9 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
     entryRef.current = snapshot.entry;
     setEntry(snapshot.entry);
     setDefinitions(snapshot.definitions);
-    setQuantityBaseline({ value: snapshot.entry.record.quantity, revision: snapshot.entry.record.metadataRevision });
+    const nextBaseline = { value: snapshot.entry.record.quantity, revision: snapshot.entry.record.metadataRevision };
+    quantityBaselineRef.current = nextBaseline;
+    setQuantityBaseline(nextBaseline);
     setAttributesBaseline({ values: snapshot.entry.explicitAttributes, revision: snapshot.entry.localContentRevision });
     setQuantityRaw(characterQuantityToRaw(snapshot.entry.record.quantity));
     setAttributesDraft(snapshot.entry.explicitAttributes);
@@ -227,6 +233,7 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
       generationRef.current += 1;
     };
   }, []);
+  useEffect(() => { setPendingDelete(undefined); }, [deleteScope]);
 
   useEffect(() => {
     if (entryRef.current || notFound || initialLoadStartedRef.current || catalog.permissionsPending) return;
@@ -238,7 +245,9 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
     entryRef.current = snapshot.entry;
     setEntry(snapshot.entry);
     setDefinitions(snapshot.definitions);
-    setQuantityBaseline({ value: snapshot.entry.record.quantity, revision: snapshot.entry.record.metadataRevision });
+    const nextBaseline = { value: snapshot.entry.record.quantity, revision: snapshot.entry.record.metadataRevision };
+    quantityBaselineRef.current = nextBaseline;
+    setQuantityBaseline(nextBaseline);
     setAttributesBaseline({ values: snapshot.entry.explicitAttributes, revision: snapshot.entry.localContentRevision });
     setQuantityRaw(characterQuantityToRaw(snapshot.entry.record.quantity));
     setAttributesDraft(snapshot.entry.explicitAttributes);
@@ -273,7 +282,9 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
         if (!mountedRef.current) return;
         entryRef.current = updated;
         setEntry(updated);
-        setQuantityBaseline({ value: updated.record.quantity, revision: updated.record.metadataRevision });
+        const nextBaseline = { value: updated.record.quantity, revision: updated.record.metadataRevision };
+        quantityBaselineRef.current = nextBaseline;
+        setQuantityBaseline(nextBaseline);
         setQuantityRaw(characterQuantityToRaw(updated.record.quantity));
         quantityConfirmed = true;
         if (!attributesWereDirty) {
@@ -312,7 +323,9 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
         setAttributesBaseline({ values: updated.explicitAttributes, revision: updated.localContentRevision });
         setAttributesDraft(updated.explicitAttributes);
         setAttributesEditorGeneration(value => value + 1);
-        setQuantityBaseline({ value: updated.record.quantity, revision: updated.record.metadataRevision });
+        const nextBaseline = { value: updated.record.quantity, revision: updated.record.metadataRevision };
+        quantityBaselineRef.current = nextBaseline;
+        setQuantityBaseline(nextBaseline);
         setQuantityRaw(characterQuantityToRaw(updated.record.quantity));
         catalog.upsert(updated);
         setStatus(quantityWasDirty ? 'Изменения сохранены.' : 'Характеристики сохранены.');
@@ -377,7 +390,9 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
     setEntry(snapshot.entry);
     setDefinitions(snapshot.definitions);
     if (domain === 'quantity') {
-      setQuantityBaseline({ value: snapshot.entry.record.quantity, revision: snapshot.entry.record.metadataRevision });
+      const nextBaseline = { value: snapshot.entry.record.quantity, revision: snapshot.entry.record.metadataRevision };
+      quantityBaselineRef.current = nextBaseline;
+      setQuantityBaseline(nextBaseline);
       if (action === 'accept') setQuantityRaw(characterQuantityToRaw(snapshot.entry.record.quantity));
       if (!attributesDirty && !attributesInvalid) {
         setAttributesBaseline({ values: snapshot.entry.explicitAttributes, revision: snapshot.entry.localContentRevision });
@@ -392,7 +407,9 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
         setAttributesEditorGeneration(value => value + 1);
       }
       if (!quantityDirty) {
-        setQuantityBaseline({ value: snapshot.entry.record.quantity, revision: snapshot.entry.record.metadataRevision });
+        const nextBaseline = { value: snapshot.entry.record.quantity, revision: snapshot.entry.record.metadataRevision };
+        quantityBaselineRef.current = nextBaseline;
+        setQuantityBaseline(nextBaseline);
         setQuantityRaw(characterQuantityToRaw(snapshot.entry.record.quantity));
       }
     }
@@ -447,21 +464,57 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
     }
   };
 
-  const deleteEntry = async () => {
+  const openDeleteConfirmation = () => {
+    const baseline = quantityBaselineRef.current;
+    const currentEntry = entryRef.current;
     if (busyRef.current || recoveryBusyRef.current) return;
-    if (readOnly || !entry || !quantityBaseline || !catalog.canWrite || dirty || invalid || controlsDisabled || deleteBlocked) return;
-    if (!window.confirm('Удалить личную запись? Предмет или навык в каталоге останется.')) return;
+    if (readOnly || !currentEntry || !baseline || !catalog.canWrite || dirty || invalid || controlsDisabled || deleteBlocked) return;
+    setPendingDelete({
+      scope: deleteScope,
+      entryId,
+      campaignId: catalog.campaignId,
+      characterId: catalog.characterId,
+      kind: catalog.kind,
+      revision: baseline.revision,
+      warning: 'Удалить личную запись? Предмет или навык в каталоге останется.',
+    });
+  };
+
+  const deleteEntry = async (target: NonNullable<typeof pendingDelete>) => {
+    const baseline = quantityBaselineRef.current;
+    const currentEntry = entryRef.current;
+    if (
+      busyRef.current
+      || recoveryBusyRef.current
+      || !mountedRef.current
+      || readOnly
+      || !currentEntry
+      || !baseline
+      || !canWriteRef.current
+      || dirty
+      || invalid
+      || controlsDisabled
+      || deleteBlocked
+      || target.scope !== deleteScope
+      || target.entryId !== entryId
+      || target.campaignId !== catalog.campaignId
+      || target.characterId !== catalog.characterId
+      || target.kind !== catalog.kind
+      || currentEntry.record.id !== target.entryId
+      || String(currentEntry.record.metadataRevision) !== String(target.revision)
+      || String(baseline.revision) !== String(target.revision)
+    ) return;
     busyRef.current = true;
     setDeleting(true);
     setFailure(undefined);
     setFailureDomain(undefined);
     try {
       await catalog.runWrite(() => api.deleteCharacterEntry(
-        catalog.campaignId,
-        catalog.kind,
-        catalog.characterId,
-        entryId,
-        quantityBaseline.revision,
+         target.campaignId,
+         target.kind,
+         target.characterId,
+         target.entryId,
+         target.revision,
       ));
       if (!mountedRef.current) return;
       catalog.remove(entryId);
@@ -485,6 +538,39 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
       busyRef.current = false;
       if (mountedRef.current) setDeleting(false);
     }
+  };
+
+  const confirmDeleteEntry = () => {
+    const target = pendingDelete;
+    const baseline = quantityBaselineRef.current;
+    const currentEntry = entryRef.current;
+    if (
+      !target
+      || !mountedRef.current
+      || target.scope !== deleteScope
+      || target.entryId !== entryId
+      || target.campaignId !== catalog.campaignId
+      || target.characterId !== catalog.characterId
+      || target.kind !== catalog.kind
+      || !currentEntry
+      || currentEntry.record.id !== target.entryId
+      || !baseline
+      || String(currentEntry.record.metadataRevision) !== String(target.revision)
+      || String(baseline.revision) !== String(target.revision)
+      || readOnly
+      || !canWriteRef.current
+      || dirty
+      || invalid
+      || controlsDisabled
+      || deleteBlocked
+      || busyRef.current
+      || recoveryBusyRef.current
+    ) {
+      setPendingDelete(undefined);
+      return;
+    }
+    setPendingDelete(undefined);
+    void deleteEntry(target);
   };
 
   const handleClose = () => {
@@ -519,7 +605,7 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
 
   const footer = <div className={styles.footer}>
     <div className={styles.footerLeft}>
-      {!loading && !readError && !notFound && entry && !editing && catalog.canWrite && !readOnly && <Button type="button" variant="secondary" disabled={controlsDisabled || dirty || invalid || blockedDomains.size > 0 || deleteBlocked} onClick={() => void deleteEntry()}>Убрать у персонажа</Button>}
+      {!loading && !readError && !notFound && entry && !editing && catalog.canWrite && !readOnly && <Button type="button" variant="secondary" disabled={controlsDisabled || dirty || invalid || blockedDomains.size > 0 || deleteBlocked} onClick={openDeleteConfirmation}>Убрать у персонажа</Button>}
       {canOpenDefinition && <Button type="button" variant="secondary" onClick={() => { definitionChangedRef.current = false; setDefinitionDialogOpen(true); }}>{audience === 'gm' ? `Изменить ${definition?.kind === 'Skill' ? 'навык' : 'предмет'} в каталоге` : `Изменить мой ${definition?.kind === 'Skill' ? 'навык' : 'предмет'}`}</Button>}
     </div>
     <ActionRow className={styles.footerActions} justify="end">
@@ -538,7 +624,7 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
   const header = catalog.canRead && !notFound ? definition?.name ?? 'Личная запись' : 'Личная запись';
   const visible = catalog.canRead && !notFound;
 
-  return <ModalPortal isOpen onClose={handleClose} title={header} subtitle={subtitle} footer={footer} size="wide" dismissDisabled={busy || recovering || deleting || definitionDialogOpen}>
+  return <ModalPortal isOpen onClose={handleClose} title={header} subtitle={subtitle} footer={footer} size="wide" dismissDisabled={busy || recovering || deleting || definitionDialogOpen || Boolean(pendingDelete)}>
     {loading && <StatePanel kind="loading">Загрузка личной записи…</StatePanel>}
     {!loading && Boolean(readError) && <>
       <ApiError error={readError} />
@@ -630,6 +716,16 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
         }
       }}
     />}
+    <ConfirmationDialog
+      isOpen={Boolean(pendingDelete && pendingDelete.scope === deleteScope)}
+      title="Удалить личную запись?"
+      confirmLabel="Убрать у персонажа"
+      disabled={deleting}
+      onConfirm={confirmDeleteEntry}
+      onCancel={() => setPendingDelete(undefined)}
+    >
+      {pendingDelete?.warning ?? ''}
+    </ConfirmationDialog>
   </ModalPortal>;
 };
 

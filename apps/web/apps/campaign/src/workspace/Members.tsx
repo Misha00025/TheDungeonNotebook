@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { ActionRow, Button, DataTable, DataTableActions, DataTableCell, Field, IconButton, List, ListItem, ModalPortal, Notification, Panel, Select } from '@tdn/shared';
+import ConfirmationDialog from './ConfirmationDialog';
 import CampaignSearchToolbar from './CampaignSearchToolbar';
 import { useWorkspace } from './Workspace';
 import { useResource } from './hooks';
@@ -30,25 +31,74 @@ const OperationRecovery: React.FC<{ op?: MemberOperation; onRead?: () => void; o
   </div>;
 };
 
-const AssignmentLine: React.FC<{ entry: CharacterAccessEntry; userName: string; userId: number; access: ReturnType<typeof useMembersAccess>; participantsLoading: boolean }> = ({ entry, userName: memberName, userId, access, participantsLoading }) => {
+const AssignmentLine: React.FC<{ entry: CharacterAccessEntry; userName: string; userId: number; campaignId: number; sessionKey: string; access: ReturnType<typeof useMembersAccess>; participantsLoading: boolean }> = ({ entry, userName: memberName, userId, campaignId, sessionKey, access, participantsLoading }) => {
   const characterId = entry.character.id;
   const assignment = entry.assignments.find(item => item.userId === userId);
+  const identity = `${sessionKey}:${campaignId}:${characterId}:${userId}`;
+  const [pendingDelete, setPendingDelete] = useState<{ identity: string; characterId: string; userId: number; revision: NonNullable<typeof assignment>['metadataRevision']; action: 'assignment-delete'; warning: string }>();
+  const mountedRef = useRef(false);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
+  useEffect(() => { setPendingDelete(undefined); }, [identity]);
   if (!assignment) return null;
   const op = access.operationForAssignment(characterId, userId);
   const canWrite = op?.kind === 'access' && op.targetValue !== undefined ? op.targetValue : assignment.canWrite;
   const disabled = !access.writable || access.isBusy || participantsLoading || Boolean(access.charsError) || entry.loading || Boolean(entry.error || entry.unavailable) || !entry.permissions?.canManageAccess || Boolean(op?.blocked || op?.busy);
-  const remove = () => {
-    if (!window.confirm('Снять доступ к персонажу? Назначение будет удалено без каскада.')) return;
-    void access.removeAssignment(characterId, userId);
+  const openDeleteConfirmation = () => {
+    if (disabled) return;
+    setPendingDelete({ identity, characterId, userId, revision: assignment.metadataRevision, action: 'assignment-delete', warning: 'Снять доступ к персонажу? Назначение будет удалено без каскада.' });
   };
-  return <ListItem className={styles.assignmentItem} density="compact">
+  const confirmDelete = () => {
+    const target = pendingDelete;
+    const currentEntry = access.characters.find(item => item.character.id === characterId);
+    const currentAssignment = currentEntry?.assignments.find(item => item.userId === userId);
+    const currentOperation = access.operationForAssignment(characterId, userId);
+    if (
+      !target
+      || !mountedRef.current
+      || target.action !== 'assignment-delete'
+      || target.identity !== identity
+      || target.characterId !== characterId
+      || target.userId !== userId
+      || !currentEntry
+      || !currentAssignment
+      || String(currentAssignment.metadataRevision) !== String(target.revision)
+      || !access.writable
+      || access.isBusy
+      || participantsLoading
+      || Boolean(access.charsError)
+      || currentEntry.loading
+      || Boolean(currentEntry.error || currentEntry.unavailable)
+      || !currentEntry.permissions?.canManageAccess
+      || Boolean(currentOperation?.blocked || currentOperation?.busy)
+    ) {
+      setPendingDelete(undefined);
+      return;
+    }
+    setPendingDelete(undefined);
+    void access.removeAssignment(characterId, userId, target.revision);
+  };
+  return <>
+    <ListItem className={styles.assignmentItem} density="compact">
     <span className={styles.assignmentName}>{entry.character.name}</span>
     <Select variant="embedded" aria-label={`Уровень доступа ${entry.character.name} для ${memberName}`} value={canWrite ? 'write' : 'read'} disabled={disabled} onChange={event => void access.setAssignmentAccess(characterId, userId, event.target.value === 'write')}>
       <option value="read">Просмотр</option><option value="write">Редактирование</option>
     </Select>
-    <IconButton icon="delete" variant="danger" title={`Снять доступ ${memberName} к ${entry.character.name}`} ariaLabel={`Снять доступ ${memberName} к ${entry.character.name}`} disabled={disabled} onClick={remove} />
+    <IconButton icon="delete" variant="danger" title={`Снять доступ ${memberName} к ${entry.character.name}`} ariaLabel={`Снять доступ ${memberName} к ${entry.character.name}`} disabled={disabled} onClick={openDeleteConfirmation} />
     <OperationRecovery op={op} onRead={() => void access.rereadAssignment(characterId, userId)} onRetry={() => void access.retryOperation(access.assignmentOperationKey(characterId, userId))} onDiscard={() => access.discardOperation(access.assignmentOperationKey(characterId, userId))} readLabel={`Перечитать доступ ${memberName} к ${entry.character.name}`} disabled={!access.writable || access.isBusy} />
-  </ListItem>;
+    </ListItem>
+    <ConfirmationDialog
+      isOpen={Boolean(pendingDelete && pendingDelete.identity === identity)}
+      title={`Снять доступ к «${entry.character.name}»?`}
+      confirmLabel="Снять доступ"
+      onConfirm={confirmDelete}
+      onCancel={() => setPendingDelete(undefined)}
+    >
+      {pendingDelete?.warning ?? ''}
+    </ConfirmationDialog>
+  </>;
 };
 
 const MemberRow: React.FC<{ member: Member; campaignId: number; sessionKey: string; access: ReturnType<typeof useMembersAccess>; onAssign: (member: Member, displayName: string) => void; charactersComplete: boolean; participantsLoading: boolean; onProfileState: (userId: number, state?: { loading: boolean; failed: boolean }) => void; profileRetryVersion: number }> = ({ member, campaignId, sessionKey, access, onAssign, charactersComplete, participantsLoading, onProfileState, profileRetryVersion }) => {
@@ -63,14 +113,45 @@ const MemberRow: React.FC<{ member: Member; campaignId: number; sessionKey: stri
     if (profile.error) profile.reload();
   }, [profile.error, profile.reload, profileRetryVersion]);
   const name = profile.data ? userName(profile.data) : 'Участник';
+  const identity = `${sessionKey}:${campaignId}:member:${member.userId}`;
+  const [pendingDelete, setPendingDelete] = useState<{ identity: string; userId: number; revision: Member['metadataRevision']; action: 'member-delete'; warning: string }>();
+  const mountedRef = useRef(false);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
+  useEffect(() => { setPendingDelete(undefined); }, [identity]);
   const visibleProfileName = profile.data ? userLabel(profile.data) : profile.error ? 'Профиль недоступен' : null;
   const assignments = access.characters.filter(entry => entry.assignments.some(item => item.userId === member.userId));
   const op = access.operationForMember(member.userId);
   const memberBlocked = Boolean(op?.blocked);
   const rowDisabled = !access.writable || access.isBusy || participantsLoading || memberBlocked;
-  const remove = () => {
-    if (!window.confirm('Удалить членство в кампании? Доступы к персонажам автоматически не удаляются.')) return;
-    void access.removeMember(member.userId);
+  const openDeleteConfirmation = () => {
+    if (rowDisabled || Boolean(op?.blocked || op?.busy)) return;
+    setPendingDelete({ identity, userId: member.userId, revision: member.metadataRevision, action: 'member-delete', warning: 'Удалить членство в кампании? Доступы к персонажам автоматически не удаляются.' });
+  };
+  const confirmDelete = () => {
+    const target = pendingDelete;
+    const currentMember = access.members.find(item => item.userId === member.userId);
+    const currentOperation = access.operationForMember(member.userId);
+    if (
+      !target
+      || !mountedRef.current
+      || target.action !== 'member-delete'
+      || target.identity !== identity
+      || target.userId !== member.userId
+      || !currentMember
+      || String(currentMember.metadataRevision) !== String(target.revision)
+      || !access.writable
+      || access.isBusy
+      || participantsLoading
+      || Boolean(currentOperation?.blocked || currentOperation?.busy)
+    ) {
+      setPendingDelete(undefined);
+      return;
+    }
+    setPendingDelete(undefined);
+    void access.removeMember(target.userId, target.revision);
   };
   const errorConflict = isMemberAssignmentsConflict(op?.error);
   return <tr aria-label={`Участник ${name}`}>
@@ -80,14 +161,23 @@ const MemberRow: React.FC<{ member: Member; campaignId: number; sessionKey: stri
       {!errorConflict && <OperationRecovery op={op} onRead={() => void access.rereadMember(member.userId)} onRetry={() => void access.retryOperation(access.memberOperationKey(member.userId))} onDiscard={() => access.discardOperation(access.memberOperationKey(member.userId))} readLabel={`Перечитать участника ${name}`} disabled={!access.writable || access.isBusy} />}
     </DataTableCell>
     <DataTableCell><List className={styles.assignmentList} layout="vertical" gap="small" stretch>
-      {assignments.map(entry => <AssignmentLine key={entry.character.id} entry={entry} userName={name} userId={member.userId} access={access} participantsLoading={participantsLoading} />)}
+       {assignments.map(entry => <AssignmentLine key={entry.character.id} entry={entry} userName={name} userId={member.userId} campaignId={campaignId} sessionKey={sessionKey} access={access} participantsLoading={participantsLoading} />)}
       {assignments.length === 0 && charactersComplete && <span>Персонажи не назначены.</span>}
     </List></DataTableCell>
     <DataTableCell sizing="control"><DataTableActions>
       <IconButton icon="add" size="small" title={`Назначить персонажа ${name}`} ariaLabel={`Назначить персонажа ${name}`} disabled={rowDisabled} onClick={() => onAssign(member, name)} />
       <IconButton icon={member.isAdmin ? 'arrow-down' : 'arrow-up'} size="small" title={member.isAdmin ? `Понизить ${name} до игрока` : `Повысить ${name} до ГМ`} ariaLabel={member.isAdmin ? `Понизить ${name} до игрока` : `Повысить ${name} до ГМ`} disabled={rowDisabled || Boolean(op?.blocked || op?.busy)} onClick={() => void access.setMemberRole(member.userId, !member.isAdmin)} />
-      <IconButton icon="delete" size="small" variant="danger" title={`Удалить участника ${name}`} ariaLabel={`Удалить участника ${name}`} disabled={rowDisabled || Boolean(op?.blocked || op?.busy)} onClick={remove} />
+       <IconButton icon="delete" size="small" variant="danger" title={`Удалить участника ${name}`} ariaLabel={`Удалить участника ${name}`} disabled={rowDisabled || Boolean(op?.blocked || op?.busy)} onClick={openDeleteConfirmation} />
     </DataTableActions></DataTableCell>
+    <ConfirmationDialog
+      isOpen={Boolean(pendingDelete && pendingDelete.identity === identity)}
+      title={`Удалить членство участника «${name}»?`}
+      confirmLabel="Удалить участника"
+      onConfirm={confirmDelete}
+      onCancel={() => setPendingDelete(undefined)}
+    >
+      {pendingDelete?.warning ?? ''}
+    </ConfirmationDialog>
   </tr>;
 };
 

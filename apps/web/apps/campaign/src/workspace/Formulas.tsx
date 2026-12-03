@@ -4,10 +4,11 @@ import { useWorkspace, useDirtyDraft } from './Workspace';
 import { useCampaignWorkspace } from './Shell';
 import { CampaignApiError } from './api';
 import { useMutation } from './hooks';
-import type { DefinitionCreate } from './types';
+import type { DefinitionCreate, Revision } from './types';
 import { ApiError } from './Feedback';
 import { ActionRow, Button, DataTable, DataTableCell, DataTableRow, Field, IconButton, Input, ModalPortal, Notification, PageHeader, Textarea } from '@tdn/shared';
 import { rowDirty, useFormulaRows } from './useFormulaRows';
+import ConfirmationDialog from './ConfirmationDialog';
 import styles from './Formulas.module.css';
 
 const parametersFrom = (text: string) => text.split('\n').filter((item, index, values) => index < values.length - 1 || item.length > 0);
@@ -83,7 +84,49 @@ export const CreateFormula: React.FC<{ campaignId: number; onCreated: (formula: 
 
 const FormulaTableEditor: React.FC<{ campaignId: number }> = ({ campaignId }) => {
   const rows = useFormulaRows(campaignId);
+  const { sessionKey } = useWorkspace();
   const [creating, setCreating] = useState(false);
+  const identity = `${sessionKey}:${campaignId}`;
+  const [pendingDelete, setPendingDelete] = useState<{ identity: string; id: string; revision: Revision; label: string; warning: string }>();
+  const mountedRef = React.useRef(false);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
+  useEffect(() => { setPendingDelete(undefined); }, [identity]);
+  const openDeleteConfirmation = (row: (typeof rows.rows)[number], label: string) => {
+    if (!rows.writable || rows.busy || creating || rows.dirty || rowDirty(row) || row.missing || rows.deleteRecovery || !row.metadataBaseline.metadataRevision) return;
+    setPendingDelete({
+      identity,
+      id: row.id,
+      revision: row.metadataBaseline.metadataRevision,
+      label,
+      warning: `Удалить формулу «${label}» вместе с выражением и параметрами? Виртуальные поля не будут изменены.`,
+    });
+  };
+  const confirmDeleteFormula = () => {
+    const target = pendingDelete;
+    const current = target && rows.rows.find(item => item.id === target.id);
+    if (
+      !target
+      || !mountedRef.current
+      || target.identity !== identity
+      || !current
+      || String(current.metadataBaseline.metadataRevision) !== String(target.revision)
+      || !rows.writable
+      || rows.busy
+      || creating
+      || rows.dirty
+      || rowDirty(current)
+      || current.missing
+      || rows.deleteRecovery
+    ) {
+      setPendingDelete(undefined);
+      return;
+    }
+    setPendingDelete(undefined);
+    void rows.deleteFormula(target.id, target.revision);
+  };
   const header = <PageHeader title="Формулы" headingLevel={1} actions={<ActionRow>
     <Button type="button" disabled={!rows.canSave || creating} busy={rows.busy} onClick={() => void rows.saveAll()}>Сохранить</Button>
     <Button type="button" variant="secondary" disabled={!rows.dirty || rows.busy || creating} onClick={() => { if (window.confirm('Отменить все изменения формул?')) rows.cancelAll(); }}>Отменить</Button>
@@ -110,9 +153,7 @@ const FormulaTableEditor: React.FC<{ campaignId: number }> = ({ campaignId }) =>
               {row.missing && <p role="alert">{row.nameBlocked || row.contentBlocked ? 'Формула отсутствует в списке. Перечитайте формулу для проверки результата.' : 'Формула отсутствует на сервере. Отмените черновик.'}</p>}
               {(Boolean(row.loadError) || row.nameBlocked || row.contentBlocked) && <Button type="button" variant="secondary" disabled={rows.busy || creating} onClick={() => void rows.rereadRow(row.id)}>Перечитать формулу {label}</Button>}
             </DataTableCell>
-            <DataTableCell sizing="control">{canDelete && <IconButton icon="delete" variant="danger" size="small" title={`Удалить формулу ${label}`} ariaLabel={`Удалить формулу ${label}`} onClick={() => {
-              if (window.confirm(`Удалить формулу «${label}» вместе с выражением и параметрами? Виртуальные поля не будут изменены.`)) void rows.deleteFormula(row.id);
-            }} />}</DataTableCell>
+            <DataTableCell sizing="control">{canDelete && <IconButton icon="delete" variant="danger" size="small" title={`Удалить формулу ${label}`} ariaLabel={`Удалить формулу ${label}`} onClick={() => openDeleteConfirmation(row, label)} />}</DataTableCell>
          </DataTableRow>;
       })}</tbody>
     </DataTable>
@@ -121,7 +162,17 @@ const FormulaTableEditor: React.FC<{ campaignId: number }> = ({ campaignId }) =>
       : 'Результат удаления неизвестен. Перечитайте список; повторное удаление до этого заблокировано.'}
       {' '}<Button type="button" variant="secondary" disabled={rows.busy || creating} onClick={() => void rows.reload()}>Перечитать список</Button>
     </p>}
-    {creating && <CreateFormula campaignId={campaignId} onCancel={() => setCreating(false)} onCreated={() => { setCreating(false); rows.created(); }} />}
+     {creating && <CreateFormula campaignId={campaignId} onCancel={() => setCreating(false)} onCreated={() => { setCreating(false); rows.created(); }} />}
+     <ConfirmationDialog
+       isOpen={Boolean(pendingDelete && pendingDelete.identity === identity)}
+       title={`Удалить формулу «${pendingDelete?.label ?? ''}»?`}
+       confirmLabel="Удалить формулу"
+       disabled={rows.busy}
+       onConfirm={confirmDeleteFormula}
+       onCancel={() => setPendingDelete(undefined)}
+     >
+       {pendingDelete?.warning ?? ''}
+     </ConfirmationDialog>
   </main>;
 };
 
