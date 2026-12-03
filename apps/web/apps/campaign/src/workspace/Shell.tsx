@@ -190,11 +190,9 @@ const CampaignShell: React.FC<{ campaignHeaderTarget?: HTMLElement | null }> = (
       </Select>
     </Field>}
   </>;
-  const campaignSelectorsInHeader = campaignHeaderTarget === undefined
-    ? campaignSelectors
-    : campaignHeaderTarget
-      ? createPortal(campaignSelectors, campaignHeaderTarget)
-      : null;
+  const campaignSelectorsInHeader = campaignHeaderTarget
+    ? createPortal(campaignSelectors, campaignHeaderTarget)
+    : null;
   return <CampaignContext.Provider value={{ campaign: campaign.data, permissions: effective, lastKnownPermissions: permission.data, permissionsLoading: permission.loading || Boolean(permission.error), mode, reloadCampaign: campaign.reload, reloadPermissions: permission.reload, updateCampaign }}>
     <WorkspaceLayout fluid className={styles.layout} navigation={
        <SectionNav aria-label="Разделы кампании" variant="rail" hideOnMobile className={styles.rail} items={nav.map(([label, route]) => {
@@ -205,7 +203,7 @@ const CampaignShell: React.FC<{ campaignHeaderTarget?: HTMLElement | null }> = (
        })} />
       } mobileNavigation={<BottomNavigation key={mobileNavigationKey} aria-label="Навигация кампании на телефоне" items={mobileItems} />}>
       <CampaignLocationNavigatorContext.Provider value={navigatorActive}>
-        {campaignSelectorsInHeader && <div className={styles.campaignSelectors}>{campaignSelectorsInHeader}</div>}
+         {campaignHeaderTarget && campaignSelectorsInHeader && <div className={styles.campaignSelectors}>{campaignSelectorsInHeader}</div>}
         <div className={styles.workspace}>
           {navigatorActive && <div className={[styles.desktopNavigator, mobileNavigatorOpen && styles.mobileNavigator].filter(Boolean).join(' ')}>
             <NavigatorPanel

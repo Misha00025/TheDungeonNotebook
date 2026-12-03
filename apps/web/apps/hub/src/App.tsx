@@ -10,7 +10,7 @@ import RemoteBoundary from './remote/RemoteBoundary';
 import Login from './pages/Login';
 import styles from './App.module.css';
 
-const ProfileGate: React.FC<{ auth: AuthContextType; campaignHeaderTarget: HTMLElement | null }> = ({ auth, campaignHeaderTarget }) => {
+const ProfileGate: React.FC<{ auth: AuthContextType }> = ({ auth }) => {
   const { loading, error, profileNotFound, fetchProfile } = useProfile(true);
   const location = useLocation();
   const navigate = useNavigate();
@@ -91,7 +91,7 @@ const ProfileGate: React.FC<{ auth: AuthContextType; campaignHeaderTarget: HTMLE
   if (profileNotFound) return <RemoteBoundary name="campaign" module="CompleteProfile" auth={auth} onCompleted={fetchProfile} />;
   return (
     <Routes location={accepted}>
-      <Route path="/groups/*" element={<RemoteBoundary name="campaign" module="App" auth={auth} onNavigationGuardChange={onNavigationGuardChange} campaignHeaderTarget={campaignHeaderTarget} />} />
+      <Route path="/groups/*" element={<RemoteBoundary name="campaign" module="App" auth={auth} onNavigationGuardChange={onNavigationGuardChange} campaignHeaderTarget={null} />} />
       <Route path="/profile/*" element={<RemoteBoundary name="profile" module="App" auth={auth} />} />
       <Route path="/settings" element={<SettingsPlaceholder />} />
       <Route path="/complete-registration" element={<Navigate to="/profile" replace />} />
@@ -104,11 +104,6 @@ const ProfileGate: React.FC<{ auth: AuthContextType; campaignHeaderTarget: HTMLE
 
 const AppContent: React.FC = () => {
   const auth = useAuth();
-  const location = useLocation();
-  const [campaignHeaderTarget, setCampaignHeaderTarget] = useState<HTMLElement | null>(null);
-  const setCampaignHeaderHost = useCallback((element: HTMLDivElement | null) => {
-    setCampaignHeaderTarget(element);
-  }, []);
   if (auth.status === 'loading') return <div>Загрузка…</div>;
   if (auth.status === 'error') return <><Notification kind="error" eventKey={auth.error}>Не удалось проверить сессию. Попробуйте ещё раз.</Notification><button onClick={() => void auth.refreshSession()}>Повторить</button></>;
   if (auth.status === 'anonymous') return <Login />;
@@ -118,11 +113,10 @@ const AppContent: React.FC = () => {
         navItems={hubNavItems}
         brand={names.title}
         variant="header"
-        context={location.pathname.startsWith('/groups') ? <div ref={setCampaignHeaderHost} /> : null}
       />
       <main className={`${styles.appContent} app-content`}>
         {auth.error && <Notification kind="error" eventKey={auth.error}>Не удалось выполнить действие с сессией. Попробуйте ещё раз.</Notification>}
-        <ProfileGate key={String(auth.userId)} auth={auth} campaignHeaderTarget={campaignHeaderTarget} />
+        <ProfileGate key={String(auth.userId)} auth={auth} />
       </main>
     </>
   );
