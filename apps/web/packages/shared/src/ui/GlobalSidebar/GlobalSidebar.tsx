@@ -19,6 +19,7 @@
 // используется.
 
 import React, { useState } from 'react';
+import type { ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useSidebar } from '../SidebarContext';
 import { useAuth } from '../../auth/useAuth';
@@ -34,12 +35,16 @@ interface GlobalSidebarProps {
   title?: string;
   /** Оставлено для обратной совместимости; на раскладку не влияет. */
   mode?: 'inline' | 'fixed';
+  variant?: 'sidebar' | 'header';
+  context?: ReactNode;
 }
 
 const GlobalSidebar: React.FC<GlobalSidebarProps> = ({
   navItems,
   brand = 'The Dungeon Notebook',
   title = 'Меню',
+  variant = 'sidebar',
+  context,
 }) => {
   const { isOpen, open, close } = useSidebar();
   const { logout } = useAuth();
@@ -64,16 +69,36 @@ const GlobalSidebar: React.FC<GlobalSidebarProps> = ({
 
   return (
     <>
-      {/* Верхняя плашка — только мобильные. */}
-      <header className={styles.topbar}>
+      <header className={`${styles.topbar} ${variant === 'header' ? styles.headerVariant : ''}`}>
         <button className={styles.burger} onClick={open} aria-label="Открыть меню">
           ☰
         </button>
         <span className={styles.brand}>{brand}</span>
+        {variant === 'header' && (
+          <>
+            <nav className={styles.headerNav} aria-label="Основная навигация">
+              {navItems.map((item) => (
+                <Link
+                  key={item.id}
+                  to={item.path}
+                  className={`${styles.headerLink} ${isActive(item.path) ? styles.active : ''}`}
+                >
+                  {item.label}
+                </Link>
+              ))}
+            </nav>
+            <div className={styles.context}>{context}</div>
+            <div className={styles.headerActions}>
+              <button className={styles.headerLogout} onClick={handleLogout} disabled={loggingOut}>
+                Выйти
+              </button>
+              <ThemeToggle />
+            </div>
+          </>
+        )}
       </header>
 
-      {/* Рейл — только ПК, свёрнутое состояние. */}
-      <nav className={styles.rail} aria-label="Основная навигация">
+      {variant === 'sidebar' && <nav className={styles.rail} aria-label="Основная навигация">
         <button
           className={`${styles.railItem} ${styles.railToggle}`}
           onClick={open}
@@ -96,7 +121,7 @@ const GlobalSidebar: React.FC<GlobalSidebarProps> = ({
         ))}
         <div className={styles.spacer} />
         <ThemeToggle variant="rail" />
-      </nav>
+      </nav>}
 
       {isOpen && <div className={styles.overlay} onClick={close} />}
 

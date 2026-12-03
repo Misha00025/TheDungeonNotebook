@@ -6,13 +6,23 @@ import DropdownMenu from '../DropdownMenu/DropdownMenu';
 import useMediaQuery from '../hooks/useMediaQuery';
 import styles from './BottomNavigation.module.css';
 
-export type BottomNavigationItem = {
+type BottomNavigationItemBase = {
   id: string;
   label: string;
   icon: React.ReactNode;
-  to: To;
   active?: boolean;
 };
+
+export type BottomNavigationItem = BottomNavigationItemBase & (
+  | {
+      to: To;
+      onClick?: never;
+    }
+  | {
+      to?: never;
+      onClick: () => void;
+    }
+);
 
 export type BottomNavigationProps = {
   'aria-label': string;
@@ -65,10 +75,23 @@ export default function BottomNavigation({ items, 'aria-label': ariaLabel }: Bot
   return createPortal(
     <nav ref={navigationRef} className={styles.navigation} aria-label={ariaLabel}>
       {visibleItems.map(item => (
-        <Link key={item.id} to={item.to} className={styles.item} aria-current={item.active ? 'page' : undefined}>
-          <span className={styles.icon} aria-hidden="true">{item.icon}</span>
-          <span className={styles.label}>{item.label}</span>
-        </Link>
+        'to' in item && item.to !== undefined ? (
+          <Link key={item.id} to={item.to} className={styles.item} aria-current={item.active ? 'page' : undefined}>
+            <span className={styles.icon} aria-hidden="true">{item.icon}</span>
+            <span className={styles.label}>{item.label}</span>
+          </Link>
+        ) : (
+          <button
+            key={item.id}
+            type="button"
+            className={styles.item}
+            onClick={item.onClick}
+            aria-pressed={item.active !== undefined ? item.active : undefined}
+          >
+            <span className={styles.icon} aria-hidden="true">{item.icon}</span>
+            <span className={styles.label}>{item.label}</span>
+          </button>
+        )
       ))}
       {overflowItems.length > 0 && (
         <DropdownMenu
@@ -78,7 +101,11 @@ export default function BottomNavigation({ items, 'aria-label': ariaLabel }: Bot
           buttonTitle="Ещё"
           align="right"
           position="top"
-          items={overflowItems.map(item => ({ label: item.label, icon: item.icon, to: item.to, active: item.active }))}
+          items={overflowItems.map(item => (
+            'to' in item && item.to !== undefined
+              ? { label: item.label, icon: item.icon, to: item.to, active: item.active }
+              : { label: item.label, icon: item.icon, onClick: item.onClick, active: item.active }
+          ))}
         />
       )}
       <span ref={measurementRef} className={styles.measurementSlot} aria-hidden="true" />

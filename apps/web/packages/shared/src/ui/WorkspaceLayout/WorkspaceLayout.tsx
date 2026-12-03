@@ -6,11 +6,12 @@ export type WorkspaceLayoutProps = HTMLAttributes<HTMLDivElement> & {
   navigation: ReactNode;
   children: ReactNode;
   mobileNavigation?: ReactNode;
+  fluid?: boolean;
 };
 
-export default function WorkspaceLayout({ navigation, children, mobileNavigation, className, ...props }: WorkspaceLayoutProps) {
+export default function WorkspaceLayout({ navigation, children, mobileNavigation, fluid = false, className, ...props }: WorkspaceLayoutProps) {
   return (
-    <div {...props} className={[styles.workspace, mobileNavigation != null && styles.hasMobileNavigation, className].filter(Boolean).join(' ')}>
+    <div {...props} className={[styles.workspace, fluid && styles.fluid, mobileNavigation != null && styles.hasMobileNavigation, className].filter(Boolean).join(' ')}>
       <div className={styles.grid}>
         <aside className={styles.navigation}>{navigation}</aside>
         <div className={styles.content}>{children}</div>

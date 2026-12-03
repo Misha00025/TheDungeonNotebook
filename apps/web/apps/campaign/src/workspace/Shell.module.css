@@ -1,0 +1,77 @@
+.workspace {
+  display: flex;
+  min-width: 0;
+  width: 100%;
+  min-height: 100%;
+}
+
+.rail {
+  width: 48px;
+}
+
+.desktopNavigator {
+  flex: 0 0 auto;
+  min-width: 0;
+  height: 100%;
+}
+
+.layout {
+  min-height: 100vh;
+}
+
+.campaignSelectors {
+  display: flex;
+  align-items: end;
+  gap: 12px;
+  padding: 8px 12px;
+}
+
+.workArea {
+  flex: 1 1 0;
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.mobileNavigator {
+  display: none;
+}
+
+.mobileBack {
+  min-height: 44px;
+}
+
+.navigatorItem {
+  min-height: 32px;
+}
+
+@media (max-width: 768px) {
+  .workspace {
+    display: block;
+    min-height: 0;
+  }
+
+  .rail,
+  .desktopNavigator {
+    display: none;
+  }
+
+  .mobileNavigator {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: calc(100dvh - 9rem);
+    overflow: hidden;
+  }
+
+  .workArea {
+    min-height: 0;
+  }
+
+  .hiddenOnMobile {
+    display: none;
+  }
+
+  .navigatorItem {
+    min-height: 44px;
+  }
+}

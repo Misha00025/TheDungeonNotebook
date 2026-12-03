@@ -1,8 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useContext, useEffect, useState } from 'react';
 import { Link, Outlet, useLocation, useParams } from 'react-router-dom';
 import { IconButton, List, NavigationListItem, PageHeader, StatePanel } from '@tdn/shared';
 import CampaignSearchToolbar from './CampaignSearchToolbar';
-import { useCampaignWorkspace } from './Shell';
+import { CampaignLocationNavigatorContext, useCampaignWorkspace } from './Shell';
 import { useWorkspace } from './Workspace';
 import Characters from './Characters';
 import { useResource } from './hooks';
@@ -13,6 +13,7 @@ import { CreateWorldMaterialPage, WorldErrorPanel, WorldMaterialDetail } from '.
 import { CampaignTabbedScreen, tabRoutes } from './TabbedScreen';
 import type { CampaignTab } from './TabbedScreen';
 import styles from './World.module.css';
+import shellStyles from './Shell.module.css';
 
 type MaterialRouteState = {
   material?: WorldMaterial;
@@ -39,6 +40,7 @@ const WorldContent: React.FC<{ kind: MaterialKind; section: MaterialSection; mat
   const campaignId = Number(groupId);
   const { path, sessionKey, navigate } = useWorkspace();
   const { mode, permissions, permissionsLoading = false } = useCampaignWorkspace();
+  const locationsNavigatorActive = useContext(CampaignLocationNavigatorContext);
   const scope = `${sessionKey}:${campaignId}:${mode}:${kind}`;
   const canWrite = mode === 'gm' && permissions.canWrite && !permissionsLoading;
   const routeState = location.state as MaterialRouteState | null;
@@ -65,7 +67,9 @@ const WorldContent: React.FC<{ kind: MaterialKind; section: MaterialSection; mat
   }, [campaignId, hasEditIntent, kind, materialId, mode, navigate, path, routeState]);
 
   return materialId === undefined
-      ? <WorldList key={`${scope}:list`} campaignId={campaignId} kind={kind} section={section} mode={mode} scope={scope} canWrite={canWrite} permissionsLoading={permissionsLoading} initialSearch={routeState?.materialReturnSearch ?? ''} createdMaterial={returnedMaterial && returnedMaterial.campaignId === campaignId && returnedMaterial.kind === kind ? returnedMaterial : undefined} />
+      ? section === 'world' && kind === 'locations' && locationsNavigatorActive
+        ? null
+        : <WorldList key={`${scope}:list`} campaignId={campaignId} kind={kind} section={section} mode={mode} scope={scope} canWrite={canWrite} permissionsLoading={permissionsLoading} initialSearch={routeState?.materialReturnSearch ?? ''} createdMaterial={returnedMaterial && returnedMaterial.campaignId === campaignId && returnedMaterial.kind === kind ? returnedMaterial : undefined} />
       : <WorldMaterialDetail
           campaignId={campaignId}
           kind={kind}
@@ -101,6 +105,36 @@ export const CampaignMaterialRoute: React.FC<{ kind: MaterialKind; section: Mate
 };
 
 export const WorldCharactersPage: React.FC = () => <Characters worldTab />;
+
+export const WorldLocationNavigator: React.FC = () => {
+  const { groupId = '' } = useParams();
+  const location = useLocation();
+  const campaignId = Number(groupId);
+  const { path, sessionKey } = useWorkspace();
+  const { mode, permissions, permissionsLoading = false } = useCampaignWorkspace();
+  const scope = `${sessionKey}:${campaignId}:${mode}:locations`;
+  const routeState = location.state as MaterialRouteState | null;
+  const returnedMaterial = routeState?.material;
+  const [createdMaterialId, setCreatedMaterialId] = useState('');
+  useEffect(() => {
+    if (returnedMaterial?.campaignId === campaignId && returnedMaterial.kind === 'locations') setCreatedMaterialId(returnedMaterial.id);
+  }, [campaignId, returnedMaterial]);
+
+  return <WorldList
+    key={`${scope}:navigator`}
+    campaignId={campaignId}
+    kind="locations"
+    section="world"
+    mode={mode}
+    scope={scope}
+    canWrite={mode === 'gm' && permissions.canWrite && !permissionsLoading}
+    permissionsLoading={permissionsLoading}
+    initialSearch={routeState?.materialReturnSearch ?? ''}
+    createdMaterial={returnedMaterial && returnedMaterial.campaignId === campaignId && returnedMaterial.kind === 'locations' ? returnedMaterial : undefined}
+    compact
+    refreshKey={createdMaterialId}
+  />;
+};
 
 export const WorldCreatePage: React.FC<{
   campaignId: number;
@@ -203,12 +237,14 @@ const WorldList: React.FC<{
   permissionsLoading: boolean;
   initialSearch: string;
   createdMaterial?: WorldMaterial;
-}> = ({ campaignId, kind, section, mode, scope, canWrite, permissionsLoading, initialSearch, createdMaterial }) => {
+  compact?: boolean;
+  refreshKey?: string;
+}> = ({ campaignId, kind, section, mode, scope, canWrite, permissionsLoading, initialSearch, createdMaterial, compact = false, refreshKey = '' }) => {
   const { api, path, navigate } = useWorkspace();
   const { reloadPermissions } = useCampaignWorkspace();
   const [searchDraft, setSearchDraft] = useState(initialSearch);
   const [search, setSearch] = useState(initialSearch.trim());
-  const resource = useResource(`${scope}:list:${search}`, () => api.listMaterials(campaignId, kind, search || undefined));
+  const resource = useResource(`${scope}:list:${search}:${refreshKey}`, () => api.listMaterials(campaignId, kind, search || undefined));
   const entries = (resource.data ?? []).filter(item => mode !== 'player' || item.isPublished);
   const createdFilterMismatch = createdMaterial
     && initialSearch.trim()
@@ -250,7 +286,7 @@ const WorldList: React.FC<{
     {resource.error && <WorldErrorPanel error={resource.error} onRetry={resource.reload} />}
     {resource.data && entries.length === 0 && <StatePanel kind="empty">{search ? `${materialLabels[kind].tabLabel} не найдены` : materialLabels[kind].emptyLabel}</StatePanel>}
     {resource.data && entries.length > 0 && <List aria-label={materialLabels[kind].tabLabel} layout="vertical" gap="small" stretch>
-      {entries.map(item => <WorldListItem key={item.id} item={item} campaignId={campaignId} kind={kind} section={section} mode={mode} canWrite={canWrite} />)}
+      {entries.map(item => <WorldListItem key={item.id} item={item} campaignId={campaignId} kind={kind} section={section} mode={mode} canWrite={canWrite} compact={compact} />)}
     </List>}
   </>;
 };
@@ -262,8 +298,10 @@ const WorldListItem: React.FC<{
   section: MaterialSection;
   mode: 'gm' | 'player';
   canWrite: boolean;
-}> = ({ item, campaignId, kind, section, mode, canWrite }) => {
+  compact?: boolean;
+}> = ({ item, campaignId, kind, section, mode, canWrite, compact = false }) => {
   const { path, navigate } = useWorkspace();
+  const location = useLocation();
 
   const openEditor = () => navigate(path(materialPath(campaignId, 'gm', section, kind, item.id)), {
     state: { materialEditRequested: true, materialId: item.id, materialKind: kind },
@@ -272,14 +310,17 @@ const WorldListItem: React.FC<{
     ? <IconButton icon="edit" title="Редактировать" ariaLabel={`Редактировать: ${item.title}`} size="small" variant="ghost" onClick={openEditor} />
     : undefined;
   const detailPath = path(materialPath(campaignId, mode, section, kind, item.id));
+  const active = compact && location.pathname === detailPath;
   const tags = item.tags.map((label, index) => ({ key: `${index}:${label}`, label }));
 
   return <NavigationListItem
     accented={mode === 'gm' && item.isPublished}
     title={item.title}
-    description={item.description}
-    tags={tags}
+    description={compact ? undefined : item.description}
+    tags={compact ? undefined : tags}
     to={detailPath}
+    active={active}
+    className={compact ? shellStyles.navigatorItem : undefined}
     actions={actions}
   />;
 };

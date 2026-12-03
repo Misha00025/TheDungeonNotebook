@@ -57,11 +57,11 @@ const LegacyMembersEntry: React.FC = () => {
   const { path } = useWorkspace();
   return <Navigate to={path(`/${groupId}/gm/settings/members`)} replace />;
 };
-const GuardedRoutes: React.FC = () => {
+const GuardedRoutes: React.FC<{ campaignHeaderTarget?: HubRemoteProps['campaignHeaderTarget'] }> = ({ campaignHeaderTarget }) => {
   const accepted = useAcceptedLocation();
   return <Routes location={accepted}>
     <Route index element={<Campaigns />} />
-    <Route path=":groupId" element={<Shell />}>
+    <Route path=":groupId" element={<Shell campaignHeaderTarget={campaignHeaderTarget} />}>
       <Route index element={<ModeEntry />} />
       <Route path="gm/overview" element={<CampaignOverview />} />
       <Route path="gm/system" element={<SystemSections />}>
@@ -135,10 +135,10 @@ const LegacyCharacterRoute: React.FC = () => {
   const mode = permissions.canWrite ? 'gm' : 'player';
   return <Navigate to={path(`/${groupId}/${mode}/characters/${encodeURIComponent(characterId)}`)} replace />;
 };
-const AppContent: React.FC<{ onNavigationGuardChange?: HubRemoteProps['onNavigationGuardChange'] }> = ({ onNavigationGuardChange }) => {
+const AppContent: React.FC<{ onNavigationGuardChange?: HubRemoteProps['onNavigationGuardChange']; campaignHeaderTarget?: HubRemoteProps['campaignHeaderTarget'] }> = ({ onNavigationGuardChange, campaignHeaderTarget }) => {
   const { authenticated, userId } = useAuth();
   if (!authenticated) return null;
-  return <WorkspaceProvider key={String(userId)}><DirtyProvider onNavigationGuardChange={onNavigationGuardChange}><GuardedRoutes /></DirtyProvider></WorkspaceProvider>;
+  return <WorkspaceProvider key={String(userId)}><DirtyProvider onNavigationGuardChange={onNavigationGuardChange}><GuardedRoutes campaignHeaderTarget={campaignHeaderTarget} /></DirtyProvider></WorkspaceProvider>;
 };
-const App: React.FC<HubRemoteProps> = ({ auth, onNavigationGuardChange }) => <RemoteAuthProvider auth={auth}><AppContent onNavigationGuardChange={onNavigationGuardChange} /></RemoteAuthProvider>;
+const App: React.FC<HubRemoteProps> = ({ auth, onNavigationGuardChange, campaignHeaderTarget }) => <RemoteAuthProvider auth={auth}><AppContent onNavigationGuardChange={onNavigationGuardChange} campaignHeaderTarget={campaignHeaderTarget} /></RemoteAuthProvider>;
 export default App;

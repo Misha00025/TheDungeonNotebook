@@ -7,6 +7,28 @@
   container-type: inline-size;
 }
 
+.fluid {
+  max-width: none;
+  margin-inline: 0;
+}
+
+.fluid .grid {
+  grid-template-columns: 48px minmax(0, 1fr);
+  gap: 0;
+  min-height: 100vh;
+}
+
+.fluid .navigation {
+  display: block;
+  width: 48px;
+}
+
+.fluid .content {
+  display: block;
+  max-width: none;
+  margin-inline: 0;
+}
+
 .grid {
   display: grid;
   grid-template-columns: 13.75rem minmax(0, 1fr);
@@ -36,6 +58,14 @@
 }
 
 @media (max-width: 768px) {
+  .fluid .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .fluid .navigation {
+    display: none;
+  }
+
   .hasMobileNavigation {
     padding-bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px));
   }

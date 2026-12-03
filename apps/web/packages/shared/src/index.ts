@@ -108,6 +108,8 @@ export { default as WorkspaceLayout } from './ui/WorkspaceLayout/WorkspaceLayout
 export type { WorkspaceLayoutProps } from './ui/WorkspaceLayout/WorkspaceLayout';
 export { default as SectionNav } from './ui/SectionNav/SectionNav';
 export type { SectionNavProps, SectionNavItem } from './ui/SectionNav/SectionNav';
+export { default as NavigatorPanel } from './ui/NavigatorPanel/NavigatorPanel';
+export type { NavigatorPanelProps } from './ui/NavigatorPanel/NavigatorPanel';
 export { default as BottomNavigation } from './ui/BottomNavigation/BottomNavigation';
 export type { BottomNavigationProps, BottomNavigationItem } from './ui/BottomNavigation/BottomNavigation';
 export { default as NavigationIcon } from './ui/NavigationIcon/NavigationIcon';

@@ -5,6 +5,12 @@
   min-width: 0;
 }
 
+.compact {
+  display: flex;
+  align-items: stretch;
+  min-height: 32px;
+}
+
 .link {
   position: relative;
   z-index: 1;
@@ -18,6 +24,74 @@
   font: inherit;
   overflow-wrap: anywhere;
   text-decoration: none;
+}
+
+.compactLink {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 32px;
+  padding: 0 0.5rem;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  overflow: hidden;
+}
+
+.compactLink:hover,
+.compactLink[aria-current='page'] {
+  background: var(--bg-secondary);
+}
+
+.compactLink:focus-visible {
+  border-radius: 4px;
+}
+
+.compactLink.accented {
+  border: 0;
+  padding-inline-start: 0.5rem;
+}
+
+.icon {
+  display: inline-flex;
+  flex: 0 0 16px;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+}
+
+.icon > svg {
+  width: 16px;
+  height: 16px;
+}
+
+.compact .header {
+  flex: 1 1 auto;
+  width: auto;
+  overflow: hidden;
+}
+
+.compact .titleGroup {
+  flex: 1 1 auto;
+}
+
+.compact .title {
+  flex: 1 1 auto;
+}
+
+.compact .tagArea {
+  flex: 0 1 auto;
+}
+
+.compact .actions {
+  position: static;
+  z-index: auto;
+  flex: 0 0 auto;
+  align-self: stretch;
+  align-items: center;
+  padding-inline-end: 0.25rem;
 }
 
 .link.accented {
@@ -116,4 +190,18 @@
   flex: 0 0 auto;
   max-width: none;
   max-inline-size: none;
+}
+
+@media (max-width: 768px), (pointer: coarse) {
+  .compact {
+    min-height: 44px;
+  }
+
+  .compactLink {
+    min-height: 44px;
+  }
+
+  .compact .actions > * {
+    min-height: 44px;
+  }
 }
