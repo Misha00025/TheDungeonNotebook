@@ -37,6 +37,10 @@
   width: 48px;
 }
 
+.fluid.bounded .navigation {
+  align-self: stretch;
+}
+
 .fluid .content {
   display: block;
   max-width: none;

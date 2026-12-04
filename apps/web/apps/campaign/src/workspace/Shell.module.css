@@ -21,7 +21,8 @@
 }
 
 .layout {
-  min-height: 0;
+  flex: 1 1 0;
+  min-block-size: 0;
 }
 
 .layout.standalone {

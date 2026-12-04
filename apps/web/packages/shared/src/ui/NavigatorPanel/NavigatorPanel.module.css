@@ -71,10 +71,6 @@
   border-bottom: 0;
 }
 
-.restore {
-  transform: rotate(180deg);
-}
-
 .compact {
   width: 100%;
   height: 100%;

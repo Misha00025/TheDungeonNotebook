@@ -43,11 +43,10 @@ export default function NavigatorPanel({
         {!collapsed && <h2 className={styles.title}>{title}</h2>}
         {!collapsed && actions != null && <div className={styles.actions}>{actions}</div>}
         <IconButton
-          icon="arrow-left"
+          icon={collapsed ? 'chevron-right' : 'chevron-left'}
           title={collapsed ? `Развернуть: ${title}` : `Свернуть: ${title}`}
           ariaLabel={collapsed ? `Развернуть: ${title}` : `Свернуть: ${title}`}
           variant="ghost"
-          className={collapsed ? styles.restore : undefined}
           onClick={() => onCollapsedChange(!collapsed)}
         />
       </header>

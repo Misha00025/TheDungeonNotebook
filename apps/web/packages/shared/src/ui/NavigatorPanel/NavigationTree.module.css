@@ -26,14 +26,6 @@
   height: 28px;
 }
 
-.expand svg {
-  transition: transform 120ms ease;
-}
-
-.expanded svg {
-  transform: rotate(180deg);
-}
-
 .mainAction {
   display: flex;
   flex: 1 1 auto;

@@ -112,13 +112,13 @@ export function NavigationTree({
             <div className={styles.row} style={{ '--tree-depth': depth } as React.CSSProperties}>
               {hasChildren ? (
                 <IconButton
-                  icon="arrow-down"
+                  icon={isExpanded ? 'chevron-down' : 'chevron-right'}
                   title={isExpanded ? `Свернуть: ${node.label}` : `Раскрыть: ${node.label}`}
                   ariaLabel={isExpanded ? `Свернуть: ${node.label}` : `Раскрыть: ${node.label}`}
                   aria-expanded={isExpanded}
                   aria-controls={contentId}
                   size="small"
-                  className={[styles.expand, isExpanded && styles.expanded].filter(Boolean).join(' ')}
+                  className={styles.expand}
                   onClick={() => toggleExpanded(node.id)}
                   disabled={node.disabled}
                 />
