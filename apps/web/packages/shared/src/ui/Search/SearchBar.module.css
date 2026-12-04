@@ -14,8 +14,8 @@
 }
 
 .searchInput {
-  padding-inline-start: 2.5rem;
-  padding-inline-end: 2.5rem;
+  padding-inline-start: max(2.5rem, calc(12px + 1.5rem));
+  padding-inline-end: max(2.5rem, calc(12px + 1.5rem));
 }
 
 .searchIcon,
@@ -53,8 +53,8 @@
 
 @media (max-width: 768px) {
   .searchInput {
-    padding-inline-start: 2.25rem;
-    padding-inline-end: 2.25rem;
+    padding-inline-start: max(2.25rem, calc(12px + 1.25rem));
+    padding-inline-end: max(2.25rem, calc(12px + 1.25rem));
   }
 
   .searchIcon {

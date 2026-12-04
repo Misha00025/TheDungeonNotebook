@@ -22,16 +22,12 @@
 }
 
 .single-line {
-  padding: 0.375rem 0.5rem;
-  border: 0;
-  border-block-end: 1px solid var(--border-color);
-  border-radius: 0;
+  padding-inline: 12px;
 }
 
 .multiline {
-  padding: 0.375rem 0.5rem;
-  border: 1px solid var(--border-color);
-  border-radius: var(--border-radius-md);
+  min-height: 80px;
+  padding: 12px;
   resize: vertical;
 }
 
@@ -75,6 +71,15 @@
   color: var(--text-primary);
   line-height: 1.25;
   transition: border-color 120ms ease, background-color 120ms ease, box-shadow 120ms ease;
+}
+
+.textControl.single-line {
+  padding-inline: 12px;
+}
+
+.textControl.multiline {
+  min-height: 80px;
+  padding: 12px;
 }
 
 .size-compact {

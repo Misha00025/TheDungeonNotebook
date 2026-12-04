@@ -42,7 +42,13 @@ const NativeSelect = forwardRef<HTMLSelectElement, NativeSelectProps>(function N
   { variant, className, ...props },
   ref
 ) {
-  return <select {...props} ref={ref} className={[inputStyles.input, variant && inputStyles[variant], className].filter(Boolean).join(' ')} />;
+  return <select {...props} ref={ref} className={[
+    inputStyles.input,
+    inputStyles.textControl,
+    inputStyles['size-default'],
+    variant && inputStyles[variant],
+    className
+  ].filter(Boolean).join(' ')} />;
 });
 
 function CustomSelect({
