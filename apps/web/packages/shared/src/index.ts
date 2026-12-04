@@ -36,6 +36,13 @@ export {
 } from './theme/color';
 
 // --- ui ---
+export { useDragDrop } from './ui/hooks/useDragDrop';
+export type {
+  DragDropPreview,
+  DragDropTargetId,
+  DragDropTargetHandlers,
+  UseDragDropOptions,
+} from './ui/hooks/useDragDrop';
 export { default as PageLayout } from './ui/PageLayout/PageLayout';
 export type { PageLayoutProps } from './ui/PageLayout/PageLayout';
 export { default as Tooltip } from './ui/Tooltip/Tooltip';

@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { PropsWithChildren } from 'react';
+import type { DockPlacement } from '@tdn/shared';
 import { WorkTabs } from './WorkTabs';
 import type { WorkTabsCommand, WorkTabsState } from './WorkTabs';
 import { reduceWorkTabs } from './WorkTabs';
@@ -26,6 +27,9 @@ type WorkspaceDisplayContextValue = {
   state: DisplayState;
   show: (request: WorkspacePageRequest) => void;
   activate: (key: string) => void;
+  activateGroup: (groupId: string) => void;
+  place: (key: string, targetGroupId: string, placement: DockPlacement, anchor?: { key: string; position: 'before' | 'after' }) => void;
+  resize: (splitId: string, ratio: number) => void;
   requestClose: (key: string) => void;
   isDirty: (key: string) => boolean;
   consumeWorkspaceEditIntent: (request: WorkspaceEditIntentRequest) => void;
@@ -41,7 +45,7 @@ export type WorkspaceDisplayProviderProps = PropsWithChildren<{
   sessionKey?: string;
 }>;
 
-const emptyState: DisplayState = { tabs: [], activeKey: undefined };
+const emptyState: DisplayState = { tabs: [], tree: null, activeGroupId: null, nextNodeId: 1 };
 
 const tabDirtyScope = (sessionKey: string, campaignId: number, mode: WorkspaceMode, key: string) =>
   ['campaign-workspace', sessionKey, String(campaignId), mode, 'tab', key] as const;
@@ -181,6 +185,11 @@ const WorkspaceDisplayController: React.FC<WorkspaceDisplayProviderProps & { res
   }, [apply, campaignId, mode, onShowWork]);
 
   const activate = useCallback((key: string) => apply({ type: 'activate', key }), [apply]);
+  const activateGroup = useCallback((groupId: string) => apply({ type: 'activate-group', groupId }), [apply]);
+  const place = useCallback((key: string, targetGroupId: string, placement: DockPlacement, anchor?: { key: string; position: 'before' | 'after' }) => {
+    apply({ type: 'place', key, targetGroupId, placement, anchor });
+  }, [apply]);
+  const resize = useCallback((splitId: string, ratio: number) => apply({ type: 'resize', splitId, ratio }), [apply]);
 
   const requestClose = useCallback((key: string) => {
     if (!stateRef.current.tabs.some(tab => tab.key === key)) return;
@@ -222,6 +231,9 @@ const WorkspaceDisplayController: React.FC<WorkspaceDisplayProviderProps & { res
     state,
     show,
     activate,
+    activateGroup,
+    place,
+    resize,
     requestClose,
     isDirty,
     consumeWorkspaceEditIntent,
@@ -256,7 +268,10 @@ export function WorkspaceDisplaySurface() {
     <WorkTabs
       state={display.state}
       onActivate={display.activate}
+      onActivateGroup={display.activateGroup}
       onRequestClose={display.requestClose}
+      onPlace={display.place}
+      onResize={display.resize}
       isDirty={display.isDirty}
       renderPage={tab => (
         <DirtyScopeProvider scope={tabDirtyScope(display.sessionKey, display.campaignId, display.mode, tab.key)}>

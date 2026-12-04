@@ -1,18 +1,30 @@
 import React from 'react';
 import type { DragEvent } from 'react';
+import type { DragDropTargetHandlers } from '../hooks/useDragDrop';
 import styles from './DockTarget.module.css';
 
 export type DockPlacement = 'merge' | 'left' | 'right' | 'top' | 'bottom';
 
-export type DockTargetProps = {
+type DockTargetBaseProps = {
   dragging: boolean;
   activePlacement?: DockPlacement;
   allowed?: readonly DockPlacement[];
-  onPreview: (placement: DockPlacement | null) => void;
-  onDrop: (placement: DockPlacement, event: React.DragEvent<HTMLElement>) => void;
   compact?: boolean;
   className?: string;
 };
+
+export type DockTargetProps = DockTargetBaseProps & (
+  | {
+    getTargetProps: (placement: DockPlacement) => DragDropTargetHandlers;
+    onPreview?: (placement: DockPlacement | null) => void;
+    onDrop?: (placement: DockPlacement, event: React.DragEvent<HTMLElement>) => void;
+  }
+  | {
+    getTargetProps?: undefined;
+    onPreview: (placement: DockPlacement | null) => void;
+    onDrop: (placement: DockPlacement, event: React.DragEvent<HTMLElement>) => void;
+  }
+);
 
 const placements: readonly DockPlacement[] = ['merge', 'left', 'right', 'top', 'bottom'];
 
@@ -30,6 +42,7 @@ export function DockTarget({
   allowed,
   onPreview,
   onDrop,
+  getTargetProps,
   compact = false,
   className,
 }: DockTargetProps) {
@@ -43,20 +56,24 @@ export function DockTarget({
         const isAllowed = allowed === undefined || allowed.includes(placement);
         if (!isAllowed) return null;
 
-        const handleDragOver = (event: DragEvent<HTMLDivElement>) => {
-          event.preventDefault();
-          onPreview(placement);
-        };
-        const handleDragLeave = (event: DragEvent<HTMLDivElement>) => {
-          const nextTarget = event.relatedTarget;
-          if (nextTarget instanceof Node && event.currentTarget.contains(nextTarget)) return;
-          onPreview(null);
-        };
-        const handleDrop = (event: DragEvent<HTMLDivElement>) => {
-          event.preventDefault();
-          event.stopPropagation();
-          onDrop(placement, event as React.DragEvent<HTMLElement>);
-        };
+        const eventProps: DragDropTargetHandlers = getTargetProps
+          ? getTargetProps(placement)
+          : {
+            onDragOver: (event: DragEvent<HTMLElement>) => {
+              event.preventDefault();
+              onPreview?.(placement);
+            },
+            onDragLeave: (event: DragEvent<HTMLElement>) => {
+              const nextTarget = event.relatedTarget;
+              if (nextTarget instanceof Node && event.currentTarget.contains(nextTarget)) return;
+              onPreview?.(null);
+            },
+            onDrop: (event: DragEvent<HTMLElement>) => {
+              event.preventDefault();
+              event.stopPropagation();
+              onDrop?.(placement, event);
+            },
+          };
 
         return (
           <div
@@ -66,9 +83,7 @@ export function DockTarget({
               styles[placement],
               activePlacement === placement && styles.active,
             ].filter(Boolean).join(' ')}
-            onDragOver={handleDragOver}
-            onDragLeave={handleDragLeave}
-            onDrop={handleDrop}
+            {...eventProps}
           >
             <span className={styles.label}>{labels[placement]}</span>
           </div>
