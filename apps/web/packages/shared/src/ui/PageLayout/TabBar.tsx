@@ -27,6 +27,7 @@ export interface ControlledTabBarProps {
   tabs: ControlledTabItem[];
   activeTabId: string | null;
   onSelect: (id: string) => void;
+  renderItem?: (item: ControlledTabItem, state: { active: boolean; onSelect: () => void }) => React.ReactNode;
   orientation?: 'top' | 'bottom';
   'aria-label'?: string;
   hideOnMobile?: boolean;
@@ -71,10 +72,13 @@ const RouteTabBar: React.FC<TabBarProps> = ({ tabs, basePath, activeTabId, orien
   </TabBarShell>;
 };
 
-const ControlledTabBar: React.FC<ControlledTabBarProps> = ({ tabs, activeTabId, onSelect, orientation = 'top', 'aria-label': ariaLabel = 'Разделы', hideOnMobile = false }) => (
+const ControlledTabBar: React.FC<ControlledTabBarProps> = ({ tabs, activeTabId, onSelect, renderItem, orientation = 'top', 'aria-label': ariaLabel = 'Разделы', hideOnMobile = false }) => (
   <TabBarShell orientation={orientation} ariaLabel={ariaLabel} hideOnMobile={hideOnMobile}>
     {tabs.map(tab => {
       const active = tab.id === activeTabId;
+      if (renderItem) {
+        return <React.Fragment key={tab.id}>{renderItem(tab, { active, onSelect: () => onSelect(tab.id) })}</React.Fragment>;
+      }
       return <button key={tab.id} type="button" aria-current={active ? 'page' : undefined} className={`${styles.tabItem} ${styles.tabItemButton}${active ? ` ${styles.tabItemActive}` : ''}${orientation === 'bottom' ? ` ${styles.tabItemBottom}` : ''}`} onClick={() => onSelect(tab.id)}>{tab.label}</button>;
     })}
   </TabBarShell>

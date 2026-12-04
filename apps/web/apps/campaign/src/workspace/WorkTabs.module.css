@@ -3,13 +3,6 @@
   min-height: 0;
 }
 
-.tabs {
-  display: flex;
-  min-width: 0;
-  overflow-x: auto;
-  overflow-y: hidden;
-}
-
 .pages {
   display: flex;
   flex: 1 1 auto;

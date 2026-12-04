@@ -1,5 +1,6 @@
 .tab {
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
   gap: 2px;
   box-sizing: border-box;

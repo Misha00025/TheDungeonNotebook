@@ -1,6 +1,6 @@
 import React from 'react';
 import type { ReactNode } from 'react';
-import { Panel, WorkspaceTab } from '@tdn/shared';
+import { Panel, TabBar, WorkspaceTab } from '@tdn/shared';
 import styles from './WorkTabs.module.css';
 
 export type WorkTab<T> = {
@@ -81,19 +81,26 @@ export function WorkTabs<T>({
       title="Рабочая область"
       className={styles.workspace}
       toolbar={
-        <nav className={styles.tabs} aria-label="Рабочие вкладки">
-          {state.tabs.map(tab => (
-            <WorkspaceTab
-              key={tab.key}
-              title={tab.title}
-              icon={tab.icon ?? <></>}
-              active={state.activeKey === tab.key}
-              dirty={isDirty?.(tab.key)}
-              onActivate={() => onActivate(tab.key)}
-              onRequestClose={() => onRequestClose(tab.key)}
-            />
-          ))}
-        </nav>
+        <TabBar
+          aria-label="Рабочие вкладки"
+          tabs={state.tabs.map(tab => ({ id: tab.key, label: tab.title }))}
+          activeTabId={state.activeKey ?? null}
+          onSelect={onActivate}
+          renderItem={(item, selection) => {
+            const tab = state.tabs.find(candidate => candidate.key === item.id);
+            if (!tab) return null;
+            return (
+              <WorkspaceTab
+                title={tab.title}
+                icon={tab.icon ?? <></>}
+                active={selection.active}
+                dirty={isDirty?.(tab.key)}
+                onActivate={selection.onSelect}
+                onRequestClose={() => onRequestClose(tab.key)}
+              />
+            );
+          }}
+        />
       }
     >
       <div className={styles.pages}>
