@@ -1,8 +1,11 @@
-import React, { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Navigate, Outlet, useLocation, useParams } from 'react-router-dom';
 import { Field, NavigationIcon, Notification, SectionNav, Select, StatePanel, WorkspaceLayout } from '@tdn/shared';
 import type { Campaign, Permissions } from './types';
+import type { CatalogKind } from './catalogTypes';
+import { CatalogDirectoryActivationContext, CatalogDirectoryProvider } from './CatalogDirectory';
+import { CatalogCreateProvider } from './CatalogCreate';
 import { useAcceptedLocation, useWorkspace } from './Workspace';
 import { useVisitHistory } from './VisitHistory';
 import { useResource } from './hooks';
@@ -50,6 +53,27 @@ const CampaignShell: React.FC<{ campaignHeaderTarget?: HTMLElement | null }> = (
     accepted.pathname === path(`/${id}/${mode}/world/${kind}`),
   );
   const navigationScope = `${sessionKey}:${id}:${mode}`;
+  const catalogKindForPath = (pathname: string): CatalogKind | undefined => {
+    const itemPath = path(`/${id}/${mode}/catalog/items`);
+    const skillPath = path(`/${id}/${mode}/catalog/skills`);
+    if (pathname === itemPath || pathname.startsWith(`${itemPath}/`)) return 'Item';
+    if (pathname === skillPath || pathname.startsWith(`${skillPath}/`)) return 'Skill';
+    return undefined;
+  };
+  const catalogRouteKind = catalogKindForPath(accepted.pathname);
+  const [catalogActivation, setCatalogActivation] = useState<{ scope: string; kinds: Set<CatalogKind> }>({
+    scope: navigationScope,
+    kinds: new Set(catalogRouteKind ? [catalogRouteKind] : []),
+  });
+  const activeCatalogKinds = catalogActivation.scope === navigationScope
+    ? new Set([...catalogActivation.kinds, ...(catalogRouteKind ? [catalogRouteKind] : [])])
+    : new Set(catalogRouteKind ? [catalogRouteKind] : []);
+  const activateCatalogKind = useCallback((kind: CatalogKind) => setCatalogActivation(current => {
+    if (current.scope === navigationScope && current.kinds.has(kind)) return current;
+    const kinds = new Set(current.scope === navigationScope ? current.kinds : []);
+    kinds.add(kind);
+    return { scope: navigationScope, kinds };
+  }), [navigationScope]);
   const sections = getCampaignSections(mode, permission.data?.canWrite ?? false);
   const routeSection = accepted.pathname.includes(`/${id}/gm/overview`)
     ? 'overview'
@@ -185,6 +209,10 @@ const CampaignShell: React.FC<{ campaignHeaderTarget?: HTMLElement | null }> = (
   };
   const showWork = () => setMobileNavigatorOpen(false);
   return <CampaignContext.Provider value={{ campaign: campaign.data, permissions: effective, lastKnownPermissions: permission.data, permissionsLoading: permission.loading || Boolean(permission.error), mode, reloadCampaign: campaign.reload, reloadPermissions: permission.reload, updateCampaign }}>
+    <CatalogDirectoryActivationContext.Provider value={activateCatalogKind}>
+    <CatalogCreateProvider key={navigationScope}>
+    <CatalogDirectoryProvider scope={`${sessionKey}:${id}:${mode}:Item`} campaignId={id} kind="Item" enabled={activeCatalogKinds.has('Item')}>
+    <CatalogDirectoryProvider scope={`${sessionKey}:${id}:${mode}:Skill`} campaignId={id} kind="Skill" enabled={activeCatalogKinds.has('Skill')}>
       <WorkspaceLayout fluid bounded className={`${styles.layout} ${campaignHeaderTarget === undefined ? styles.standalone : ''}`} navigation={
         <SectionNav aria-label="Разделы кампании" variant="rail" hideOnMobile className={styles.rail} items={sections.map(section => ({
           label: section.label,
@@ -216,7 +244,11 @@ const CampaignShell: React.FC<{ campaignHeaderTarget?: HTMLElement | null }> = (
             <Outlet />
           </CampaignNavigator>
        </CampaignLocationNavigatorContext.Provider>
-    </WorkspaceLayout>
+      </WorkspaceLayout>
+    </CatalogDirectoryProvider>
+    </CatalogDirectoryProvider>
+    </CatalogCreateProvider>
+    </CatalogDirectoryActivationContext.Provider>
   </CampaignContext.Provider>;
 };
 const Shell: React.FC<{ campaignHeaderTarget?: HTMLElement | null }> = ({ campaignHeaderTarget }) => { const { groupId = '' } = useParams(); return <CampaignShell key={groupId} campaignHeaderTarget={campaignHeaderTarget} />; };

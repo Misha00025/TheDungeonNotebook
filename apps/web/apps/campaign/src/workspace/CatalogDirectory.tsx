@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useMemo } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useWorkspace } from './Workspace';
 import { useResource } from './hooks';
@@ -33,7 +33,11 @@ export type CatalogDirectoryValue = {
   retry: () => void;
 };
 
-const CatalogDirectoryContext = createContext<CatalogDirectoryValue | null>(null);
+type CatalogDirectoryRegistry = Partial<Record<CatalogKind, CatalogDirectoryValue>>;
+const CatalogDirectoryContext = createContext<CatalogDirectoryRegistry>({});
+export const CatalogDirectoryActivationContext = createContext<(kind: CatalogKind) => void>(() => undefined);
+export const catalogEntryPath = (campaignId: number, mode: 'gm' | 'player', kind: CatalogKind, entryId: string) =>
+  `/${campaignId}/${mode}/catalog/${kind === 'Item' ? 'items' : 'skills'}/${encodeURIComponent(entryId)}`;
 
 function useCatalogDirectorySource({
   scope,
@@ -66,6 +70,16 @@ function useCatalogDirectorySource({
     })),
     enabled && Boolean(groups.data) && !groupsForbidden,
   );
+  const pendingMembershipRefresh = useRef(false);
+  const [membershipRefreshVersion, setMembershipRefreshVersion] = useState(0);
+  useEffect(() => {
+    pendingMembershipRefresh.current = false;
+  }, [scope]);
+  useEffect(() => {
+    if (!pendingMembershipRefresh.current || memberships.loading) return;
+    pendingMembershipRefresh.current = false;
+    memberships.reload();
+  }, [memberships.loading, memberships.reload, membershipRefreshVersion]);
   const contentCache = useMemo(() => new Map<string, Promise<CatalogContentEnvelope>>(), [api, scope]);
   const schemaRevision = String(schema.data?.contentRevision ?? '');
   const loadContent = useCallback((entryId: string) => {
@@ -100,8 +114,15 @@ function useCatalogDirectorySource({
       else next.push(saved);
       catalog.setData(next);
     }
-    if (memberships.data) memberships.reload();
-  }, [catalog.data, catalog.reload, catalog.setData, contentCache, memberships.data, memberships.reload, schemaRevision]);
+    if (groups.data) {
+      if (memberships.loading) {
+        pendingMembershipRefresh.current = true;
+        setMembershipRefreshVersion(version => version + 1);
+      } else {
+        memberships.reload();
+      }
+    }
+  }, [catalog.data, catalog.reload, catalog.setData, contentCache, groups.data, memberships.loading, memberships.reload, schemaRevision]);
   const acceptSchema = useCallback((result: CatalogAttributeSchemaEnvelope) => {
     schema.setData(result);
     clearContentCache();
@@ -132,8 +153,10 @@ export const CatalogDirectoryProvider: React.FC<{
   enabled?: boolean;
   children: ReactNode;
 }> = ({ scope, campaignId, kind, enabled = true, children }) => {
+  const parent = useContext(CatalogDirectoryContext);
   const value = useCatalogDirectorySource({ scope, campaignId, kind, enabled });
-  return <CatalogDirectoryContext.Provider value={value}>{children}</CatalogDirectoryContext.Provider>;
+  const registry = useMemo(() => ({ ...parent, [kind]: value }), [parent, kind, value]);
+  return <CatalogDirectoryContext.Provider value={registry}>{children}</CatalogDirectoryContext.Provider>;
 };
 
 export const useCatalogDirectory = ({
@@ -149,7 +172,8 @@ export const useCatalogDirectory = ({
   enabled?: boolean;
   isolated?: boolean;
 }) => {
-  const shared = useContext(CatalogDirectoryContext);
+  const registry = useContext(CatalogDirectoryContext);
+  const shared = registry[kind];
   const matches = !isolated && shared?.scope === scope;
   const local = useCatalogDirectorySource({
     scope,

@@ -1,5 +1,5 @@
 import React from 'react';
-import { useParams } from 'react-router-dom';
+import { Route, useNavigate, useParams } from 'react-router-dom';
 import { useWorkspace } from './Workspace';
 import { useCampaignWorkspace } from './Shell';
 import CatalogBrowser, { CatalogAttributeValuesEditor } from './CatalogBrowser';
@@ -7,7 +7,8 @@ import type { CatalogKind } from './catalogTypes';
 import { PageHeader } from '@tdn/shared';
 import { CampaignTabbedScreen, tabRoutes } from './TabbedScreen';
 import type { CampaignTab } from './TabbedScreen';
-import { CatalogCreateProvider } from './CatalogCreate';
+import { CatalogDefinitionEditor } from './CatalogDefinitionEditor';
+import { catalogEntryPath, useCatalogDirectory } from './CatalogDirectory';
 
 export { CatalogAttributeValuesEditor };
 
@@ -20,8 +21,8 @@ const CatalogBody: React.FC<{ kind: CatalogKind }> = ({ kind }) => {
 };
 
 export const catalogTabs: CampaignTab[] = [
-  { id: 'items', label: 'Предметы', path: 'items', scope: CatalogCreateProvider, element: <CatalogBody kind="Item" /> },
-  { id: 'skills', label: 'Навыки', path: 'skills', scope: CatalogCreateProvider, element: <CatalogBody kind="Skill" /> },
+  { id: 'items', label: 'Предметы', path: 'items', element: <CatalogBody kind="Item" /> },
+  { id: 'skills', label: 'Навыки', path: 'skills', element: <CatalogBody kind="Skill" /> },
 ];
 
 const CatalogScreen: React.FC<{ content?: React.ReactNode }> = ({ content }) => {
@@ -41,6 +42,36 @@ const CatalogScreen: React.FC<{ content?: React.ReactNode }> = ({ content }) => 
 export const CatalogRoute: React.FC = () => <CatalogScreen />;
 
 export const catalogRouteElements = () => tabRoutes(catalogTabs);
+
+export { catalogEntryPath };
+
+const CatalogEntryPage: React.FC<{ kind: CatalogKind; mode: 'gm' | 'player' }> = ({ kind, mode }) => {
+  const { groupId = '', entryId = '' } = useParams();
+  const { path, navigate, sessionKey } = useWorkspace();
+  const { permissions, permissionsLoading, reloadPermissions } = useCampaignWorkspace();
+  const campaignId = Number(groupId);
+  const directory = useCatalogDirectory({ scope: `${sessionKey}:${campaignId}:${mode}:${kind}`, campaignId, kind });
+  const canAdmin = mode === 'gm' && !permissionsLoading && permissions.canWrite;
+  const listPath = path(`/${groupId}/${mode}/catalog/${kind === 'Item' ? 'items' : 'skills'}`);
+  return <CatalogDefinitionEditor
+    key={`${sessionKey}:${campaignId}:${mode}:${kind}:${entryId}`}
+    campaignId={campaignId}
+    entryId={entryId}
+    initialKind={kind}
+    canAdmin={canAdmin}
+    audience={mode}
+    permissionsPending={permissionsLoading}
+    presentation="page"
+    onClose={() => navigate(listPath)}
+    onSaved={directory.acceptMetadata}
+    onForbidden={reloadPermissions}
+  />;
+};
+
+export const catalogEntryRouteElements = (mode: 'gm' | 'player') => [
+  <Route key={`${mode}-catalog-item-entry`} path="items/:entryId" element={<CatalogEntryPage kind="Item" mode={mode} />} />,
+  <Route key={`${mode}-catalog-skill-entry`} path="skills/:entryId" element={<CatalogEntryPage kind="Skill" mode={mode} />} />,
+];
 
 const CatalogStandalone: React.FC<{ kind?: CatalogKind }> = ({ kind = 'Item' }) => {
   return <CatalogScreen content={<CatalogBody kind={kind} />} />;

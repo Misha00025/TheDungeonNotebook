@@ -11,7 +11,7 @@ import { PlayerCharactersEntry } from './workspace/Characters';
 import CampaignOverview from './workspace/CampaignOverview';
 import CampaignManagement, { campaignManagementRouteElements } from './workspace/CampaignManagement';
 import SystemSections, { systemSectionRouteElements } from './workspace/SystemSections';
-import { CatalogRoute, catalogRouteElements } from './workspace/Catalog';
+import { CatalogRoute, catalogEntryRouteElements, catalogRouteElements } from './workspace/Catalog';
 import { WorldCharactersPage, worldMaterialRouteElements } from './workspace/World';
 import CharacterSheet from './workspace/CharacterSheet';
 import '@tdn/shared/styles/globals.css';
@@ -75,6 +75,7 @@ const GuardedRoutes: React.FC<{ campaignHeaderTarget?: HubRemoteProps['campaignH
       <Route path="gm/catalog">
         <Route index element={<Navigate to="items" replace />} />
         <Route element={<CatalogRoute />} >{catalogRouteElements()}</Route>
+        {catalogEntryRouteElements('gm')}
       </Route>
       <Route path="gm/world">
         <Route index element={<Navigate to="locations" replace />} />
@@ -84,6 +85,7 @@ const GuardedRoutes: React.FC<{ campaignHeaderTarget?: HubRemoteProps['campaignH
       <Route path="player/catalog">
         <Route index element={<Navigate to="items" replace />} />
         <Route element={<CatalogRoute />} >{catalogRouteElements()}</Route>
+        {catalogEntryRouteElements('player')}
       </Route>
       <Route path="player/world">
         <Route index element={<Navigate to="locations" replace />} />

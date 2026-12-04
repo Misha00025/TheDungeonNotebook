@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Badge,
   BottomNavigation,
@@ -19,6 +19,13 @@ import { materialPath, useWorldMaterialList } from './World';
 import CreateCharacter from './CreateCharacter';
 import type { WorldKind, WorldMaterial } from './types';
 import { materialLabels } from './materialLabels';
+import { catalogEntryPath, CatalogDirectoryActivationContext, useCatalogDirectory } from './CatalogDirectory';
+import { buildCatalogBrowseModel } from './catalogBrowseModel';
+import type { CatalogBrowseSection } from './catalogBrowseModel';
+import type { CatalogKind } from './catalogTypes';
+import { useCatalogCreateDialog } from './CatalogCreate';
+import CatalogDefinitionDialog from './CatalogDefinitionDialog';
+import { CampaignApiError } from './api';
 import styles from './Shell.module.css';
 
 export type CampaignSectionId = 'overview' | 'characters' | 'world' | 'catalog' | 'system' | 'management';
@@ -49,6 +56,10 @@ export const getCampaignSections = (mode: 'gm' | 'player', canWrite: boolean): C
 const worldKinds: WorldKind[] = ['lore', 'locations', 'organizations'];
 const worldPath = (campaignId: number, mode: 'gm' | 'player', kind: WorldKind, materialId?: string) =>
   materialPath(campaignId, mode, 'world', kind, materialId);
+const catalogKinds: CatalogKind[] = ['Item', 'Skill'];
+const catalogKindName = (kind: CatalogKind) => kind === 'Item' ? 'Предметы' : 'Навыки';
+const catalogKindNode = (kind: CatalogKind) => `catalog-kind:${kind}`;
+const catalogEntryNode = (kind: CatalogKind, sectionKey: string, entryId: string) => `catalog-entry:${kind}:${sectionKey}:${entryId}`;
 
 const sectionForPath = (pathname: string, path: (relative?: string) => string, campaignId: number, mode: 'gm' | 'player'): CampaignSectionId | undefined => {
   const roots: [CampaignSectionId, string][] = [
@@ -79,6 +90,10 @@ const routeNodeForPath = (pathname: string, path: (relative?: string) => string,
   ];
   const match = routes.find(([, route]) => pathname === route);
   if (match) return match[0];
+  for (const kind of catalogKinds) {
+    const root = path(`/${campaignId}/${mode}/catalog/${kind === 'Item' ? 'items' : 'skills'}`);
+    if (pathname.startsWith(`${root}/`)) return `catalog-route:${kind}:${decodeURIComponent(pathname.slice(root.length + 1))}`;
+  }
   for (const kind of worldKinds) {
     const root = path(worldPath(campaignId, mode, kind));
     if (pathname === root) return `world-kind:${kind}`;
@@ -86,6 +101,24 @@ const routeNodeForPath = (pathname: string, path: (relative?: string) => string,
   }
   const sheet = pathname.match(new RegExp(`/${mode}/characters/([^/]+)`));
   return sheet ? `character:${decodeURIComponent(sheet[1])}` : undefined;
+};
+
+const CatalogCreationHost: React.FC<{ campaignId: number; mode: 'gm' | 'player'; kind: CatalogKind }> = ({ campaignId, mode, kind }) => {
+  const create = useCatalogCreateDialog();
+  const { sessionKey } = useWorkspace();
+  const directory = useCatalogDirectory({ scope: `${sessionKey}:${campaignId}:${mode}:${kind}`, campaignId, kind });
+  const { permissions, permissionsLoading, reloadPermissions } = useCampaignWorkspace();
+  if (!create?.dialog || create.dialog.entryId || create.dialog.initialKind !== kind) return null;
+  return <CatalogDefinitionDialog
+    campaignId={campaignId}
+    initialKind={kind}
+    canAdmin={mode === 'gm' && !permissionsLoading && permissions.canWrite}
+    audience={mode}
+    permissionsPending={permissionsLoading}
+    onClose={() => create.setDialog(undefined)}
+    onSaved={directory.acceptMetadata}
+    onForbidden={reloadPermissions}
+  />;
 };
 
 type RouteState = { material?: WorldMaterial; materialReturnSearch?: string };
@@ -115,6 +148,11 @@ const CampaignNavigatorView: React.FC<{
 }) => {
   const { path, navigate, sessionKey } = useWorkspace();
   const directory = useCharacterDirectory();
+  const catalogCreate = useCatalogCreateDialog();
+  const activateCatalogKind = React.useContext(CatalogDirectoryActivationContext);
+  const itemDirectory = useCatalogDirectory({ scope: `${sessionKey}:${campaignId}:${mode}:Item`, campaignId, kind: 'Item' });
+  const skillDirectory = useCatalogDirectory({ scope: `${sessionKey}:${campaignId}:${mode}:Skill`, campaignId, kind: 'Skill' });
+  const catalogDirectories: Record<CatalogKind, ReturnType<typeof useCatalogDirectory>> = { Item: itemDirectory, Skill: skillDirectory };
   const accepted = useAcceptedLocation();
   const directoryScope = `${sessionKey}:${campaignId}:characters`;
   const worldScope = `${sessionKey}:${campaignId}:${mode}`;
@@ -124,6 +162,7 @@ const CampaignNavigatorView: React.FC<{
   });
   const [selectedNode, setSelectedNode] = useState('');
   const [activeWorldKind, setActiveWorldKind] = useState<WorldKind>('locations');
+  const [activeCatalogKind, setActiveCatalogKind] = useState<CatalogKind>('Item');
   const [worldSearchDrafts, setWorldSearchDrafts] = useState<Partial<Record<WorldKind, string>>>({});
   const [worldSearches, setWorldSearches] = useState<Partial<Record<WorldKind, string>>>({});
   const [refreshKeys, setRefreshKeys] = useState<Partial<Record<WorldKind, string>>>({});
@@ -147,6 +186,10 @@ const CampaignNavigatorView: React.FC<{
   });
   const acceptedWorldListPath = acceptedWorldKind != null
     && accepted.pathname === path(worldPath(campaignId, mode, acceptedWorldKind));
+  const acceptedCatalogKind = catalogKinds.find(kind => {
+    const root = path(`/${campaignId}/${mode}/catalog/${kind === 'Item' ? 'items' : 'skills'}`);
+    return accepted.pathname === root || accepted.pathname.startsWith(`${root}/`);
+  });
 
   useEffect(() => {
     if (expansions.scope !== expansionScope) {
@@ -170,6 +213,22 @@ const CampaignNavigatorView: React.FC<{
         : { scope: expansionScope, values: { ...values, world: [...worldExpanded, nodeId] } };
     });
   }, [acceptedWorldKind, expansionScope]);
+  useEffect(() => {
+    if (!acceptedCatalogKind) return;
+    activateCatalogKind(acceptedCatalogKind);
+    setExpansions(current => {
+      const values = current.scope === expansionScope ? current.values : { world: ['world-kind:locations'], characters: ['character-directory'] };
+      const catalogExpanded = values.catalog ?? [];
+      const category = catalogKindNode(acceptedCatalogKind);
+      return {
+        scope: expansionScope,
+        values: {
+          ...values,
+          catalog: [...new Set([...catalogExpanded, category])],
+        },
+      };
+    });
+  }, [acceptedCatalogKind, activateCatalogKind, expansionScope]);
   useEffect(() => {
     setSelectedNode(routeNodeForPath(accepted.pathname, path, campaignId, mode) ?? '');
   }, [accepted.pathname, path, campaignId, mode]);
@@ -259,8 +318,94 @@ const CampaignNavigatorView: React.FC<{
       /> : undefined,
     }));
   };
+  const catalogModels = Object.fromEntries(catalogKinds.map(kind => {
+    const source = catalogDirectories[kind];
+    const forbidden = source.catalog.error instanceof CampaignApiError
+      && (source.catalog.error.status === 403 || source.catalog.error.status === 404);
+    const groupsForbidden = source.groups.error instanceof CampaignApiError
+      && (source.groups.error.status === 403 || source.groups.error.status === 404);
+    const model = source.catalog.data && !forbidden
+      ? buildCatalogBrowseModel({
+        rootCatalog: source.catalog.data,
+        groups: groupsForbidden ? [] : source.groups.data?.groups ?? [],
+        memberships: source.memberships.data ?? [],
+        kind,
+        search: '',
+        summariesReady: Boolean(source.groups.data) && !source.groups.error,
+        membershipsReady: Boolean(source.memberships.data) && !source.memberships.error && !source.groups.error,
+      })
+      : undefined;
+    return [kind, { source, model, forbidden, groupsForbidden }];
+  })) as Record<CatalogKind, {
+    source: typeof itemDirectory;
+    model: ReturnType<typeof buildCatalogBrowseModel> | undefined;
+    forbidden: boolean;
+    groupsForbidden: boolean;
+  }>;
+  const catalogTargets = new Map<string, { kind: CatalogKind; id: string }>();
+  const catalogSectionNodes = (kind: CatalogKind, section: CatalogBrowseSection): NavigationTreeNode[] => {
+    const groupNode = `catalog-section:${kind}:${section.key}`;
+    const entryNodes = section.ownEntries.map(entry => {
+      const id = catalogEntryNode(kind, section.key, entry.id);
+      catalogTargets.set(id, { kind, id: entry.id });
+      return { id, label: entry.name, icon: <NavigationIcon name={kind === 'Item' ? 'archive' : 'function'} /> };
+    });
+    const stateNodes = section.state === 'loading'
+      ? [{ id: `${groupNode}:loading`, label: 'Загрузка состава группы…', icon: <NavigationIcon name="document" />, disabled: true }]
+      : section.state === 'error'
+        ? [{ id: `${groupNode}:error`, label: 'Не удалось загрузить состав группы', icon: <NavigationIcon name="document" />, disabled: true }]
+        : section.diagnostics.length
+          ? [{ id: `${groupNode}:diagnostics`, label: 'Есть проблемы с условиями группы', icon: <NavigationIcon name="document" />, disabled: true }]
+          : [];
+    return [{
+      id: groupNode,
+      label: section.title,
+      icon: <NavigationIcon name="archive" />,
+      children: [...stateNodes, ...entryNodes, ...section.children.flatMap(child => catalogSectionNodes(kind, child))],
+    }];
+  };
+  const catalogCategoryChildren = (kind: CatalogKind): NavigationTreeNode[] => {
+    const { source, model, forbidden, groupsForbidden } = catalogModels[kind];
+    if (!expandedSet.has(catalogKindNode(kind))) {
+      return [{ id: `${catalogKindNode(kind)}:unloaded`, label: 'Раскройте категорию для загрузки записей', icon: <NavigationIcon name="document" />, disabled: true }];
+    }
+    if (source.catalog.loading && !source.catalog.data) {
+      return [{ id: `${catalogKindNode(kind)}:loading`, label: 'Загрузка записей…', icon: <NavigationIcon name="document" />, disabled: true }];
+    }
+    if (forbidden) {
+      return [{ id: `${catalogKindNode(kind)}:forbidden`, label: 'Категория недоступна', icon: <NavigationIcon name="document" />, disabled: true }];
+    }
+    if (source.catalog.error && !source.catalog.data) {
+      return [{ id: `${catalogKindNode(kind)}:error`, label: 'Не удалось загрузить записи', icon: <NavigationIcon name="document" />, disabled: true }];
+    }
+    if (!model) return [{ id: `${catalogKindNode(kind)}:empty`, label: 'Записей пока нет', icon: <NavigationIcon name="document" />, disabled: true }];
+    if (source.groups.loading && !source.groups.data) {
+      return [{ id: `${catalogKindNode(kind)}:groups-loading`, label: 'Загрузка групп каталога…', icon: <NavigationIcon name="document" />, disabled: true }];
+    }
+    const groupUnavailable = groupsForbidden
+      || Boolean(source.groups.error && !source.groups.data)
+      || Boolean(source.memberships.error && !source.memberships.data);
+    const sections = groupUnavailable ? [] : model.sections.flatMap(section => section.key === 'ungrouped'
+      ? section.ownEntries.map(entry => {
+        const id = catalogEntryNode(kind, 'ungrouped', entry.id);
+        catalogTargets.set(id, { kind, id: entry.id });
+        return { id, label: entry.name, icon: <NavigationIcon name={kind === 'Item' ? 'archive' : 'function'} /> };
+      })
+      : catalogSectionNodes(kind, section));
+    if (model.ungroupedState === 'loading') sections.unshift({ id: `${catalogKindNode(kind)}:membership-loading`, label: 'Проверка групп…', icon: <NavigationIcon name="document" />, disabled: true });
+    if (model.ungroupedState === 'unavailable' || groupUnavailable) sections.unshift({
+      id: `${catalogKindNode(kind)}:membership-error`,
+      label: 'Состав групп недоступен',
+      icon: <NavigationIcon name="document" />,
+      disabled: true,
+    });
+    if (!sections.length && source.groups.data && model.ungroupedState === 'ready') {
+      sections.push({ id: `${catalogKindNode(kind)}:empty`, label: 'Записей пока нет', icon: <NavigationIcon name="document" />, disabled: true });
+    }
+    return sections;
+  };
 
-  const nodes = useMemo<NavigationTreeNode[]>(() => {
+  const nodes = (() => {
     switch (selectedSection) {
       case 'overview':
         return [{ id: 'overview', label: 'Обзор кампании', icon: <NavigationIcon name="home" /> }];
@@ -288,15 +433,33 @@ const CampaignNavigatorView: React.FC<{
           children: worldChildren(kind),
         }));
       case 'catalog':
-        return [{
-          id: 'catalog',
-          label: 'Каталог',
-          icon: <NavigationIcon name="archive" />,
-          children: [
-            { id: 'catalog-items', label: 'Предметы', icon: <NavigationIcon name="archive" /> },
-            { id: 'catalog-skills', label: 'Навыки', icon: <NavigationIcon name="function" /> },
-          ],
-        }];
+        return catalogKinds.map(kind => ({
+          id: catalogKindNode(kind),
+          label: catalogKindName(kind),
+          icon: <NavigationIcon name={kind === 'Item' ? 'archive' : 'function'} />,
+          actions: <>
+            {mode === 'gm' && canWrite && !permissionsLoading && catalogCreate && <IconButton
+              icon="add"
+              title={`Создать: ${kind === 'Item' ? 'предмет' : 'навык'}`}
+              ariaLabel={`Создать: ${kind === 'Item' ? 'предмет' : 'навык'}`}
+              size="small"
+              variant="ghost"
+              onClick={() => {
+                activateCatalogKind(kind);
+                catalogCreate.setDialog({ initialKind: kind });
+              }}
+            />}
+            <DropdownMenu
+              buttonTitle={`Инструменты: ${catalogKindName(kind).toLowerCase()}`}
+              items={[{
+                label: `Открыть список: ${catalogKindName(kind).toLowerCase()}`,
+                icon: <NavigationIcon name="archive" />,
+                to: path(`/${campaignId}/${mode}/catalog/${kind === 'Item' ? 'items' : 'skills'}`),
+              }]}
+            />
+          </>,
+          children: catalogCategoryChildren(kind),
+        }));
       case 'system':
         return [
           { id: 'system-rules', label: 'Правила', icon: <NavigationIcon name="document" /> },
@@ -313,7 +476,7 @@ const CampaignNavigatorView: React.FC<{
           { id: 'management-export', label: 'Экспорт', icon: <NavigationIcon name="archive" /> },
         ];
     }
-  }, [selectedSection, mode, canWrite, permissionsLoading, characterNodes, listingCharactersInWork, directory?.loading, directory?.error, legacyCharacterListPath, worldSearches, worldLists, activeWorldKind, expandedIds]);
+  })();
 
   const openNode = (nodeId: string) => {
     if (nodeId.startsWith('world-kind:')) {
@@ -327,11 +490,28 @@ const CampaignNavigatorView: React.FC<{
       if (!expandedSet.has(nodeId)) onExpandedChange([...expandedIds, nodeId]);
       return;
     }
-    if (nodeId === 'catalog') {
-      setSelectedNode(nodeId);
+    if (nodeId.startsWith('catalog-kind:')) {
+      const kind = nodeId.slice('catalog-kind:'.length) as CatalogKind;
+      const categoryId = catalogKindNode(kind);
+      setActiveCatalogKind(kind);
+      if (expandedSet.has(categoryId)) onExpandedChange(expandedIds.filter(id => id !== categoryId));
+      else {
+        activateCatalogKind(kind);
+        onExpandedChange([...expandedIds, categoryId]);
+      }
+      return;
+    }
+    if (nodeId.startsWith('catalog-section:')) {
       onExpandedChange(expandedSet.has(nodeId)
         ? expandedIds.filter(id => id !== nodeId)
         : [...expandedIds, nodeId]);
+      return;
+    }
+    const catalogTarget = catalogTargets.get(nodeId);
+    if (catalogTarget) {
+      const target = path(catalogEntryPath(campaignId, mode, catalogTarget.kind, catalogTarget.id));
+      if (`${accepted.pathname}${accepted.search}${accepted.hash}` === target) onShowWork();
+      else navigate(target);
       return;
     }
     for (const kind of worldKinds) {
@@ -380,13 +560,38 @@ const CampaignNavigatorView: React.FC<{
       loading={worldList.loading}
     />
     : undefined;
+  const activeCatalogStatusKind = acceptedCatalogKind
+    ?? (expandedSet.has(catalogKindNode(activeCatalogKind)) ? activeCatalogKind : undefined)
+    ?? catalogKinds.find(kind => expandedSet.has(catalogKindNode(kind)));
+  const catalogStatus = activeCatalogStatusKind ? catalogModels[activeCatalogStatusKind] : undefined;
   const navigatorStatus = selectedSection === 'world'
     ? worldList.loading && !worldList.data
       ? <StatePanel kind="loading">Загрузка {materialLabels[activeWorldKind].listLabel}…</StatePanel>
       : worldList.error
         ? <StatePanel kind="error" actions={<Button size="small" variant="secondary" onClick={worldList.reload}>Повторить</Button>}>Не удалось загрузить {materialLabels[activeWorldKind].listLabel}.</StatePanel>
         : undefined
-    : selectedSection === 'characters' && directory?.enabled
+      : selectedSection === 'catalog' && catalogStatus
+        ? catalogStatus.source.catalog.loading && !catalogStatus.source.catalog.data
+          ? <StatePanel kind="loading">Загрузка {catalogKindName(activeCatalogStatusKind!).toLowerCase()}…</StatePanel>
+          : catalogStatus.forbidden
+            ? <StatePanel kind="error">Категория недоступна.</StatePanel>
+              : catalogStatus.source.catalog.error
+              ? <StatePanel kind="error" actions={<Button size="small" variant="secondary" onClick={catalogStatus.source.catalog.reload}>Повторить</Button>}>Не удалось загрузить каталог.</StatePanel>
+              : catalogStatus.groupsForbidden
+                ? <StatePanel kind="error">Группы каталога недоступны.</StatePanel>
+                : catalogStatus.source.groups.loading && !catalogStatus.source.groups.data
+                  ? <StatePanel kind="loading">Загрузка групп каталога…</StatePanel>
+                : catalogStatus.source.groups.error
+                  ? <StatePanel kind="error" actions={<Button size="small" variant="secondary" onClick={catalogStatus.source.groups.reload}>Повторить</Button>}>Не удалось загрузить группы каталога.</StatePanel>
+                  : catalogStatus.model?.ungroupedState === 'loading'
+                    ? <StatePanel kind="loading">Проверка состава групп каталога…</StatePanel>
+                : catalogStatus.model?.ungroupedState === 'unavailable'
+                      || catalogStatus.source.memberships.data?.some(result => Boolean(result.error))
+                      ? <StatePanel kind="error" actions={<Button size="small" variant="secondary" onClick={catalogStatus.source.invalidateMemberships}>Повторить загрузку групп</Button>}>Не удалось определить состав групп каталога.</StatePanel>
+                      : catalogStatus.model?.noMatches
+                        ? <StatePanel kind="empty">В этой категории пока нет записей.</StatePanel>
+                        : undefined
+      : selectedSection === 'characters' && directory?.enabled
       ? directory.loading && !directory.characters
         ? <StatePanel kind="loading">Загрузка доступных персонажей…</StatePanel>
         : directory.error
@@ -421,6 +626,15 @@ const CampaignNavigatorView: React.FC<{
     }
     onShowWork();
   }, [locationKey, acceptedWorldListPath, onSelectSection, onShowWork, selectedSection, returnedState?.material, acceptedWorldKind, accepted.pathname, path, campaignId, mode]);
+
+  const activeRouteNode = routeNodeForPath(accepted.pathname, path, campaignId, mode);
+  const selectedCatalogEntryNode = activeRouteNode?.startsWith('catalog-route:')
+    ? [...catalogTargets].find(([, target]) => `${target.kind}:${target.id}` === activeRouteNode.slice('catalog-route:'.length))?.[0]
+    : undefined;
+  const selectedCatalogCategory = activeRouteNode === 'catalog-items'
+    ? catalogKindNode('Item')
+    : activeRouteNode === 'catalog-skills' ? catalogKindNode('Skill') : undefined;
+  const treeSelectedId = selectedCatalogEntryNode ?? selectedCatalogCategory ?? (selectedNode || activeRouteNode);
 
   return <CampaignNavigatorContext.Provider value={true}>
     <div className={styles.workspace}>
@@ -461,10 +675,20 @@ const CampaignNavigatorView: React.FC<{
               label={`Навигация: ${sections.find(section => section.id === selectedSection)?.label ?? 'кампания'}`}
               nodes={nodes}
               expandedIds={expandedIds}
-              selectedId={selectedNode || routeNodeForPath(accepted.pathname, path, campaignId, mode)}
-              onExpandedChange={onExpandedChange}
+              selectedId={treeSelectedId}
               onSelect={id => {
-                if (id === 'character-directory' || id === 'catalog' || id.startsWith('world-kind:')) setSelectedNode(id);
+                if (id === 'character-directory' || id.startsWith('world-kind:')) setSelectedNode(id);
+              }}
+              onExpandedChange={next => {
+                next.forEach(id => {
+                  if (expandedSet.has(id) || !id.startsWith('catalog-kind:')) return;
+                  const kind = id.slice('catalog-kind:'.length) as CatalogKind;
+                  if (catalogKinds.includes(kind)) {
+                    setActiveCatalogKind(kind);
+                    activateCatalogKind(kind);
+                  }
+                });
+                onExpandedChange(next);
               }}
               onOpen={openNode}
             />
@@ -483,6 +707,8 @@ const CampaignNavigatorView: React.FC<{
         if (directory?.scope === directoryScope) directory.retry();
       }}
     />}
+    <CatalogCreationHost campaignId={campaignId} mode={mode} kind="Item" />
+    <CatalogCreationHost campaignId={campaignId} mode={mode} kind="Skill" />
   </CampaignNavigatorContext.Provider>;
 };
 

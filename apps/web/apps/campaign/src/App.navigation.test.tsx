@@ -15,6 +15,63 @@ describe('campaign navigation under the Hub route', () => {
   beforeEach(() => window.localStorage.clear());
   afterEach(() => { vi.restoreAllMocks(); window.localStorage.clear(); });
 
+  it('opens an existing catalog item directly from its URL', async () => {
+    const previousMatchMedia = Object.getOwnPropertyDescriptor(window, 'matchMedia');
+    const item = {
+      id: 'direct-entry-37',
+      campaignId: 12,
+      name: 'Starfall tonic',
+      creatorUserId: 23,
+      isHidden: false,
+      quantityUnit: 'Whole',
+      allowNegative: false,
+      metadataRevision: 1,
+    };
+    const description = 'A silver-blue tonic brewed beneath the winter stars, restoring a small amount of health.';
+    const request = vi.fn(async (url: string) => {
+      if (url === '/api/campaigns') return response([campaign(12)]);
+      if (url === '/api/campaigns/12') return response(campaign(12));
+      if (url === '/api/campaigns/12/permissions') return response({ canRead: true, canWrite: false, canManageAccess: false });
+      if (url === '/api/campaigns/12/catalog/items/direct-entry-37') return response(item);
+      if (url === '/api/campaigns/12/catalog/items/direct-entry-37/content') {
+        return response({ campaignId: 12, resourceId: item.id, contentRevision: 3, data: { description, attributes: [] } });
+      }
+      if (url === '/api/campaigns/12/catalog/items') return response([item]);
+      if (url === '/api/campaigns/12/catalog/items/groups') return response({ campaignId: 12, contentRevision: 1, groups: [] });
+      if (url === '/api/campaigns/12/catalog/items/attributes') return response({ campaignId: 12, contentRevision: 1, data: { definitions: [] } });
+      throw new Error(`Unexpected request: ${url}`);
+    });
+    try {
+      Object.defineProperty(window, 'matchMedia', {
+        configurable: true,
+        value: (query: string) => ({
+          media: query,
+          matches: false,
+          onchange: null,
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+          dispatchEvent: vi.fn(),
+        }),
+      });
+      const { unmount } = render(
+        <MemoryRouter initialEntries={['/groups/12/player/catalog/items/direct-entry-37']}>
+          <Routes>
+            <Route path="/groups/*" element={<App auth={makeAuth(request)} />} />
+          </Routes>
+        </MemoryRouter>,
+      );
+      try {
+        expect(await screen.findByRole('heading', { name: 'Starfall tonic' })).toBeInTheDocument();
+        expect(await screen.findByText(description)).toBeInTheDocument();
+      } finally {
+        unmount();
+      }
+    } finally {
+      if (previousMatchMedia) Object.defineProperty(window, 'matchMedia', previousMatchMedia);
+      else Reflect.deleteProperty(window, 'matchMedia');
+    }
+  });
+
   it.each([{ basename: '', initial: '/groups/12/gm/overview', prefix: '/groups' }, { basename: '/tdn', initial: '/tdn/groups/12/gm/overview', prefix: '/tdn/groups' }])('keeps section links under the matched mount with basename "$basename"', async ({ basename, initial, prefix }) => {
     const request = vi.fn(async (url: string) => {
       if (url === '/api/campaigns') return response([campaign(12), campaign(13)]);
