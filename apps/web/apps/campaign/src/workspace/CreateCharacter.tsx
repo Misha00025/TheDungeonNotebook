@@ -10,7 +10,7 @@ import { useConfirmation } from './useConfirmation';
 
 const isUncertain = (error: unknown) => error instanceof CampaignApiError && (error.unknownOutcome || ['already_published', 'content_already_prepared', 'publication_outcome_unknown'].includes(error.problem.code));
 
-const CreateCharacter: React.FC<{ campaignId: number; onClose: () => void }> = ({ campaignId, onClose }) => {
+const CreateCharacter: React.FC<{ campaignId: number; onClose: () => void; onCreated?: () => void }> = ({ campaignId, onClose, onCreated }) => {
   const { api, path, navigate, sessionKey } = useWorkspace();
   useEffect(() => { confirmation.cancel(); }, [sessionKey, campaignId]);
   const confirmation = useConfirmation();
@@ -31,6 +31,7 @@ const CreateCharacter: React.FC<{ campaignId: number; onClose: () => void }> = (
   const finish = (characterId: string) => {
     if (!active.current) return;
     clearDirty();
+    onCreated?.();
     onClose();
     navigate(path(`/${campaign.id}/gm/characters/${encodeURIComponent(characterId)}`));
   };

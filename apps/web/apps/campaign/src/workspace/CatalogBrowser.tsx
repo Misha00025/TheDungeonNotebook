@@ -1,7 +1,6 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActionRow, Button, IconButton, StatePanel, useAuth } from '@tdn/shared';
 import { useWorkspace } from './Workspace';
-import { useResource } from './hooks';
 import { ApiError } from './Feedback';
 import { CampaignApiError } from './api';
 import { CatalogAttributeValuesEditor } from './CatalogAttributeValuesEditor';
@@ -10,20 +9,18 @@ import CatalogDefinitionDialog from './CatalogDefinitionDialog';
 import CatalogGroupsDialog from './CatalogGroupsDialog';
 import CatalogSections from './CatalogSections';
 import { buildCatalogBrowseModel } from './catalogBrowseModel';
-import type { CatalogMembershipResult } from './catalogBrowseModel';
-import type { CatalogAttributeSchemaEnvelope, CatalogContentEnvelope, CatalogGroupConfigurationEnvelope, CatalogGroupsEnvelope, CatalogGroupSummary, CatalogKind, CatalogMetadata } from './catalogTypes';
+import type { CatalogAttributeSchemaEnvelope, CatalogContentEnvelope, CatalogGroupConfigurationEnvelope, CatalogGroupsEnvelope, CatalogKind, CatalogMetadata } from './catalogTypes';
 import type { DefinitionDialogState } from './CatalogDialogState';
 import { useCatalogCreateDialog } from './CatalogCreate';
 import CampaignSearchToolbar from './CampaignSearchToolbar';
 import { CatalogCreateAction } from './CatalogCreate';
 import ConfirmationDialog from './ConfirmationDialog';
 import type { Revision } from './types';
+import { useCatalogDirectory } from './CatalogDirectory';
 
 export { CatalogAttributeValuesEditor };
 
 type SearchExpansion = { scope: string; searching: boolean; previousKeys: Set<string> };
-const emptyGroups: CatalogGroupSummary[] = [];
-
 export type CatalogBrowserProps = {
   campaignId: number;
   kind: CatalogKind;
@@ -40,6 +37,7 @@ const CatalogBrowser: React.FC<CatalogBrowserProps> = ({ campaignId, kind, audie
   const auth = useAuth();
   const identity = `${sessionKey}:${campaignId}:${kind}`;
   const browseScope = `${identity}:${kind}`;
+  const directoryScope = `${sessionKey}:${campaignId}:${audience}:${kind}`;
   const canManage = audience === 'gm' && !permissionsPending && canManageProp;
   const canKeepManagementDialogs = audience === 'gm' && (permissionsPending || canManage) && !onSelectEntry;
   const createDialog = useCatalogCreateDialog();
@@ -59,41 +57,17 @@ const CatalogBrowser: React.FC<CatalogBrowserProps> = ({ campaignId, kind, audie
   const deleteBusyRef = useRef(false);
   const [deleteRecovery, setDeleteRecovery] = useState<'uncertain' | 'confirmed-refresh-failed'>();
   const [deleteRecoveryBusy, setDeleteRecoveryBusy] = useState(false);
-  const previewPromises = useMemo(() => new Map<string, Promise<CatalogContentEnvelope>>(), [api, identity]);
-
-  const rootCatalog = useResource<CatalogMetadata[]>(`${identity}:catalog-browse`, () => api.listCatalog(campaignId, kind));
-  const summaries = useResource(`${identity}:catalog-groups`, () => api.getCatalogGroups(campaignId, kind));
-  const schema = useResource(`${identity}:catalog-attributes`, () => api.getCatalogAttributes(campaignId, kind));
+  const directory = useCatalogDirectory({ scope: directoryScope, campaignId, kind, isolated: Boolean(onSelectEntry) });
+  const rootCatalog = directory.catalog;
+  const summaries = directory.groups;
+  const schema = directory.schema;
+  const memberships = directory.memberships;
   const schemaRevision = String(schema.data?.contentRevision ?? '');
   const schemaForbidden = schema.error instanceof CampaignApiError
     && (schema.error.status === 403 || schema.error.status === 404);
-  const loadPreview = useCallback((entryId: string) => {
-    const key = `${schemaRevision}:${entryId}`;
-    const existing = previewPromises.get(key);
-    if (existing) return existing;
-    const request = api.getCatalogContent(campaignId, kind, entryId);
-    previewPromises.set(key, request);
-    request.catch(() => {
-      if (previewPromises.get(key) === request) previewPromises.delete(key);
-    });
-    return request;
-  }, [api, campaignId, kind, previewPromises, schemaRevision]);
   const summariesForbidden = summaries.error instanceof CampaignApiError
     && (summaries.error.status === 403 || summaries.error.status === 404);
-  const groups = summariesForbidden ? emptyGroups : summaries.data?.groups ?? emptyGroups;
-  const membershipScope = `${String(summaries.data?.contentRevision ?? '')}:${groups.map(group => group.id).join(',')}`;
-  const memberships = useResource<CatalogMembershipResult[]>(
-    `${identity}:catalog-memberships:${membershipScope}`,
-    async () => Promise.all(groups.map(async group => {
-      try {
-        const result = await api.getCatalogGroupEntries(campaignId, kind, group.id);
-        return { groupId: group.id, entries: result.entries, diagnostics: result.diagnostics };
-      } catch (error) {
-        return { groupId: group.id, error };
-      }
-    })),
-    Boolean(summaries.data) && !summariesForbidden,
-  );
+  const groups = summariesForbidden ? [] : summaries.data?.groups ?? [];
 
   useEffect(() => {
     if (!canKeepManagementDialogs) {
@@ -158,11 +132,8 @@ const CatalogBrowser: React.FC<CatalogBrowserProps> = ({ campaignId, kind, audie
     && (canManage || entry.creatorUserId !== null && entry.creatorUserId === Number(auth.userId));
   const canDeleteEntry = () => canManage && !onSelectEntry && !deleteRecovery && !deletingEntryId && !deleteBusyRef.current;
   const acceptCatalogSnapshot = (entries: CatalogMetadata[], groupEnvelope: CatalogGroupsEnvelope) => {
-    rootCatalog.setData(entries);
-    summaries.setData(groupEnvelope);
-    previewPromises.clear();
+    directory.acceptSnapshot(entries, groupEnvelope);
     setPreviewVersions({});
-    memberships.reload();
   };
   const reconcileDeletion = async () => {
     setDeleteRecoveryBusy(true);
@@ -224,29 +195,13 @@ const CatalogBrowser: React.FC<CatalogBrowserProps> = ({ campaignId, kind, audie
     }
   };
   const acceptSavedMetadata = (saved: CatalogMetadata, content?: CatalogContentEnvelope) => {
-    const previewKey = `${schemaRevision}:${saved.id}`;
-    if (content) previewPromises.set(previewKey, Promise.resolve(content));
-    else previewPromises.delete(previewKey);
     setPreviewVersions(current => ({ ...current, [saved.id]: (current[saved.id] ?? 0) + 1 }));
-    const current = rootCatalog.data;
-    if (!current) {
-      rootCatalog.reload();
-    } else {
-      const index = current.findIndex(item => item.id === saved.id);
-      const next = [...current];
-      if (index >= 0) next[index] = saved;
-      else next.push(saved);
-      rootCatalog.setData(next);
-    }
-    if (memberships.data) memberships.reload();
+    directory.acceptMetadata(saved, content);
   };
 
   const acceptSavedSchema = (result: CatalogAttributeSchemaEnvelope) => {
-    schema.setData(result);
-    previewPromises.clear();
     setPreviewVersions({});
-    summaries.reload();
-    memberships.reload();
+    directory.acceptSchema(result);
   };
 
   const allSectionsOpen = Boolean(model?.sectionKeys.length)
@@ -289,7 +244,7 @@ const CatalogBrowser: React.FC<CatalogBrowserProps> = ({ campaignId, kind, audie
     {model && <>
       {model.ungroupedState === 'loading' && summaries.data && <StatePanel kind="loading">Проверка принадлежности записей к группам…</StatePanel>}
       {model.ungroupedState === 'unavailable' && (memberships.data?.some(result => result.error)
-        ? <><StatePanel kind="error">Не удалось определить, какие записи не входят в группы.</StatePanel><Button size="small" variant="ghost" type="button" onClick={memberships.reload}>Повторить загрузку групп</Button></>
+        ? <><StatePanel kind="error">Не удалось определить, какие записи не входят в группы.</StatePanel><Button size="small" variant="ghost" type="button" onClick={directory.invalidateMemberships}>Повторить загрузку групп</Button></>
         : summaries.error ? null : <StatePanel kind="loading">Загрузка групп каталога…</StatePanel>)}
       {model.noMatches && !rootCatalog.error && <StatePanel kind="empty">Ничего не найдено</StatePanel>}
       <CatalogSections key={identity} sections={model.sections} openKeys={openKeys} onToggle={(key, open) => setExpanded(current => {
@@ -298,11 +253,11 @@ const CatalogBrowser: React.FC<CatalogBrowserProps> = ({ campaignId, kind, audie
         if (open) keys.add(key);
         else keys.delete(key);
         return { scope: browseScope, keys };
-      })} onEditEntry={editEntry} canEditEntry={canEditEntry} onDeleteEntry={deleteEntry} canDeleteEntry={canDeleteEntry} deletingEntryId={deletingEntryId} onSelectEntry={onSelectEntry} selectionDisabled={selectionDisabled} onRetryMembership={() => memberships.reload()} definitions={schemaForbidden ? undefined : schema.data?.data.definitions} attributeSchemaLoading={schema.loading && !schema.data && !schema.error} attributeSchemaError={schema.error} onRetryAttributeSchema={schema.reload} showVisibility={audience === 'gm'} loadContent={loadPreview} previewScope={`${identity}:${schemaRevision}`} previewVersions={previewVersions} />
+      })} onEditEntry={editEntry} canEditEntry={canEditEntry} onDeleteEntry={deleteEntry} canDeleteEntry={canDeleteEntry} deletingEntryId={deletingEntryId} onSelectEntry={onSelectEntry} selectionDisabled={selectionDisabled} onRetryMembership={() => directory.invalidateMemberships()} definitions={schemaForbidden ? undefined : schema.data?.data.definitions} attributeSchemaLoading={schema.loading && !schema.data && !schema.error} attributeSchemaError={schema.error} onRetryAttributeSchema={schema.reload} showVisibility={audience === 'gm'} loadContent={directory.loadContent} previewScope={`${identity}:${schemaRevision}`} previewVersions={previewVersions} />
     </>}
     {definitionDialog && <CatalogDefinitionDialog key={`${identity}:${definitionDialog.entryId ?? `new-${definitionDialog.initialKind}`}`} campaignId={campaignId} entryId={definitionDialog.entryId} initialMode={definitionDialog.initialMode} initialKind={definitionDialog.initialKind} canAdmin={canManage} audience={audience} permissionsPending={permissionsPending} onClose={() => setDefinitionDialog(undefined)} onSaved={acceptSavedMetadata} onForbidden={onForbidden} />}
     {canKeepManagementDialogs && attributesOpen && <CatalogAttributesDialog key={`${identity}:attributes`} campaignId={campaignId} kind={kind} canManage={canManage} permissionsPending={permissionsPending} onClose={() => setAttributesOpen(false)} onSaved={acceptSavedSchema} onForbidden={onForbidden} />}
-    {canKeepManagementDialogs && groupsOpen && <CatalogGroupsDialog key={`${identity}:groups`} campaignId={campaignId} kind={kind} canManage={canManage} permissionsPending={permissionsPending} onClose={() => setGroupsOpen(false)} onSaved={(result: CatalogGroupConfigurationEnvelope) => summaries.setData({ campaignId: result.campaignId, contentRevision: result.contentRevision, groups: result.data.groups.map(({ id, title, parentId }) => ({ id, title, parentId })) })} onForbidden={onForbidden} />}
+    {canKeepManagementDialogs && groupsOpen && <CatalogGroupsDialog key={`${identity}:groups`} campaignId={campaignId} kind={kind} canManage={canManage} permissionsPending={permissionsPending} onClose={() => setGroupsOpen(false)} onSaved={(result: CatalogGroupConfigurationEnvelope) => directory.updateGroups(result.data.groups.map(({ id, title, parentId }) => ({ id, title, parentId })), result.contentRevision)} onForbidden={onForbidden} />}
     <ConfirmationDialog
       isOpen={Boolean(pendingDelete && pendingDeleteIdentityRef.current === identity)}
       title={`Удалить определение ${kind === 'Item' ? 'предмет' : 'навык'} «${pendingDelete?.name ?? ''}»?`}

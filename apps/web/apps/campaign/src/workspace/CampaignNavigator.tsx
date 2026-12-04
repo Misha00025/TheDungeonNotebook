@@ -4,6 +4,7 @@ import {
   BottomNavigation,
   Button,
   DropdownMenu,
+  IconButton,
   NavigationIcon,
   NavigationTree,
   NavigatorPanel,
@@ -15,6 +16,7 @@ import { CharacterDirectoryProvider, useCharacterDirectory } from './CharacterDi
 import { CampaignNavigatorContext, useCampaignWorkspace } from './Shell';
 import { useAcceptedLocation, useWorkspace } from './Workspace';
 import { materialPath, useWorldMaterialList } from './World';
+import CreateCharacter from './CreateCharacter';
 import type { WorldKind, WorldMaterial } from './types';
 import { materialLabels } from './materialLabels';
 import styles from './Shell.module.css';
@@ -125,6 +127,8 @@ const CampaignNavigatorView: React.FC<{
   const [worldSearchDrafts, setWorldSearchDrafts] = useState<Partial<Record<WorldKind, string>>>({});
   const [worldSearches, setWorldSearches] = useState<Partial<Record<WorldKind, string>>>({});
   const [refreshKeys, setRefreshKeys] = useState<Partial<Record<WorldKind, string>>>({});
+  const [characterCreateOpen, setCharacterCreateOpen] = useState(false);
+  const previousAcceptedKey = useRef(accepted.key);
   const expansionScope = `${sessionKey}:${campaignId}:${mode}`;
   const expandedValues = expansions.scope === expansionScope
     ? expansions.values
@@ -132,6 +136,11 @@ const CampaignNavigatorView: React.FC<{
   const expandedIds = expandedValues[selectedSection] ?? [];
   const expandedSet = new Set(expandedIds);
   const returnedState = accepted.state as RouteState | null;
+  useEffect(() => {
+    if (previousAcceptedKey.current === accepted.key) return;
+    previousAcceptedKey.current = accepted.key;
+    setCharacterCreateOpen(false);
+  }, [accepted.key]);
   const acceptedWorldKind = worldKinds.find(kind => {
     const route = path(worldPath(campaignId, mode, kind));
     return accepted.pathname === route || accepted.pathname.startsWith(`${route}/`);
@@ -220,14 +229,16 @@ const CampaignNavigatorView: React.FC<{
     setActiveWorldKind(kind);
     if (!isWorldKindExpanded(kind)) onExpandedChange([...expandedIds, `world-kind:${kind}`]);
   };
-  const createAction = (kind: WorldKind) => canWrite && !permissionsLoading ? <DropdownMenu
-    buttonTitle={`Действия: ${materialLabels[kind].tabLabel.toLowerCase()}`}
-    items={[{
-      label: `Создать: ${materialLabels[kind].createLabel.toLowerCase()}`,
-      icon: <NavigationIcon name="document" />,
-      onClick: () => goTo(`${worldPath(campaignId, 'gm', kind)}/new`, { materialReturnSearch: worldSearches[kind] ?? '' }),
-    }]}
-  /> : undefined;
+  const createAction = (kind: WorldKind) => mode === 'gm' && canWrite && !permissionsLoading
+    ? <IconButton
+      icon="add"
+      title={`Создать: ${materialLabels[kind].createLabel.toLowerCase()}`}
+      ariaLabel={`Создать: ${materialLabels[kind].createLabel.toLowerCase()}`}
+      size="small"
+      variant="ghost"
+      onClick={() => goTo(`${worldPath(campaignId, 'gm', kind)}/new`, { materialReturnSearch: worldSearches[kind] ?? '' })}
+    />
+    : undefined;
   const worldChildren = (kind: WorldKind): NavigationTreeNode[] => {
     const resource = worldLists[kind];
     if (!isWorldKindExpanded(kind)) return [{ id: `world-load:${kind}`, label: 'Раскройте группу для загрузки записей', icon: <NavigationIcon name="document" />, disabled: true }];
@@ -416,6 +427,16 @@ const CampaignNavigatorView: React.FC<{
       <div className={[styles.desktopNavigator, isMobile && !mobileNavigatorOpen && styles.navigatorHiddenMobile].filter(Boolean).join(' ')}>
         <NavigatorPanel
           title={sections.find(section => section.id === selectedSection)?.label ?? 'Навигатор'}
+          actions={selectedSection === 'characters' && mode === 'gm' && canWrite && !permissionsLoading
+            ? <IconButton
+              icon="add"
+              title="Создать персонажа"
+              ariaLabel="Создать персонажа"
+              size="small"
+              variant="ghost"
+              onClick={() => setCharacterCreateOpen(true)}
+            />
+            : undefined}
           width={width}
           collapsed={isMobile ? mobileCollapsed : collapsed}
           onWidthChange={onWidthChange}
@@ -455,6 +476,13 @@ const CampaignNavigatorView: React.FC<{
         {children}
       </main>
     </div>
+    {characterCreateOpen && <CreateCharacter
+      campaignId={campaignId}
+      onClose={() => setCharacterCreateOpen(false)}
+      onCreated={() => {
+        if (directory?.scope === directoryScope) directory.retry();
+      }}
+    />}
   </CampaignNavigatorContext.Provider>;
 };
 
