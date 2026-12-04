@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { createContext, useContext, useEffect, useId, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import styles from './Tooltip.module.css';
 
@@ -7,9 +7,13 @@ export type TooltipProps = {
   children: (props: { 'aria-describedby'?: string }) => ReactNode;
   delayMs?: number;
   className?: string;
+  suppress?: boolean;
 };
 
-function Tooltip({ text, children, delayMs = 400, className }: TooltipProps) {
+export const TooltipSuppressionContext = createContext(false);
+
+function Tooltip({ text, children, delayMs = 400, className, suppress = false }: TooltipProps) {
+  const suppressed = useContext(TooltipSuppressionContext) || suppress;
   const id = useId();
   const timeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [hovering, setHovering] = useState(false);
@@ -28,6 +32,12 @@ function Tooltip({ text, children, delayMs = 400, className }: TooltipProps) {
   };
 
   useEffect(() => clearTimer, []);
+  useEffect(() => {
+    if (!suppressed) return;
+    clearTimer();
+    setVisible(false);
+    setDismissed(false);
+  }, [suppressed]);
 
   useEffect(() => {
     if (!visible) return;
@@ -58,7 +68,8 @@ function Tooltip({ text, children, delayMs = 400, className }: TooltipProps) {
 
   const handleMouseEnter = () => {
     setHovering(true);
-    if (dismissed || focused) return;
+    if (dismissed) setDismissed(false);
+    else if (focused) return;
     clearTimer();
     timeout.current = setTimeout(() => {
       timeout.current = null;
@@ -74,7 +85,8 @@ function Tooltip({ text, children, delayMs = 400, className }: TooltipProps) {
   const handleFocus = () => {
     setFocused(true);
     clearTimer();
-    if (!dismissed) setVisible(true);
+    if (dismissed) setDismissed(false);
+    setVisible(true);
   };
 
   const handleBlur = (event: React.FocusEvent<HTMLSpanElement>) => {
@@ -92,6 +104,16 @@ function Tooltip({ text, children, delayMs = 400, className }: TooltipProps) {
     event.stopPropagation();
   };
 
+  const handleActivation = () => {
+    clearTimer();
+    setVisible(false);
+    setDismissed(true);
+  };
+
+  if (suppressed) {
+    return <span ref={rootRef} className={`${styles.root}${className ? ` ${className}` : ''}`}>{children({})}</span>;
+  }
+
   return (
     <span
       ref={rootRef}
@@ -101,6 +123,7 @@ function Tooltip({ text, children, delayMs = 400, className }: TooltipProps) {
       onFocus={handleFocus}
       onBlur={handleBlur}
       onKeyDown={handleKeyDown}
+      onClickCapture={handleActivation}
     >
       {children(visible ? { 'aria-describedby': id } : {})}
       {visible && (

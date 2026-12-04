@@ -109,7 +109,6 @@ const GlobalSidebar: React.FC<GlobalSidebarProps> = ({
             <button
               className={`${styles.railItem} ${styles.railToggle}`}
               onClick={open}
-              title="Развернуть меню"
               aria-label="Развернуть меню"
               aria-describedby={tooltipProps['aria-describedby']}
             >

@@ -44,6 +44,21 @@
   min-width: 0;
   min-height: 0;
   overflow: auto;
+  scrollbar-color: var(--tdn-text-muted, var(--text-secondary, #888)) var(--tdn-surface-subtle, var(--bg-secondary, #f5f5f5));
+  scrollbar-width: thin;
+}
+
+.body::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.body::-webkit-scrollbar-track {
+  background: var(--tdn-surface-subtle, var(--bg-secondary, #f5f5f5));
+}
+
+.body::-webkit-scrollbar-thumb {
+  background: var(--tdn-text-muted, var(--text-secondary, #888));
 }
 
 .separator {

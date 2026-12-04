@@ -7,7 +7,8 @@ import styles from './NavigationTree.module.css';
 export type NavigationTreeNode = {
   id: string;
   label: string;
-  icon: ReactNode;
+  state?: 'loading' | 'empty' | 'info';
+  icon?: ReactNode;
   indicator?: ReactNode;
   actions?: ReactNode;
   disabled?: boolean;
@@ -22,6 +23,7 @@ export type NavigationTreeProps = {
   onExpandedChange: (ids: string[]) => void;
   onSelect: (id: string) => void;
   onOpen?: (id: string) => void;
+  hideTooltips?: boolean;
   className?: string;
 };
 
@@ -35,6 +37,7 @@ export function NavigationTree({
   onExpandedChange,
   onSelect,
   onOpen,
+  hideTooltips = false,
   className,
 }: NavigationTreeProps) {
   const instanceId = useId();
@@ -66,7 +69,7 @@ export function NavigationTree({
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>, node: NavigationTreeNode, parentId?: string) => {
-    const navigable = visibleNodes.filter(item => !item.node.disabled);
+    const navigable = visibleNodes.filter(item => !item.node.disabled && !item.node.state);
     const index = navigable.findIndex(item => item.node.id === node.id);
     let targetId: string | undefined;
 
@@ -109,7 +112,17 @@ export function NavigationTree({
         const contentId = `${instanceId}-${encodeURIComponent(node.id)}-children`;
         return (
           <li key={node.id} className={styles.item}>
-            <div className={styles.row} style={{ '--tree-depth': depth } as React.CSSProperties}>
+            {node.state ? (
+              <div
+                className={styles.status}
+                style={{ '--tree-depth': depth } as React.CSSProperties}
+                role="status"
+                aria-live={node.state === 'loading' ? 'polite' : undefined}
+                aria-atomic={node.state === 'loading' ? true : undefined}
+              >
+                {node.label}
+              </div>
+            ) : <div className={styles.row} style={{ '--tree-depth': depth } as React.CSSProperties}>
               {hasChildren ? (
                 <IconButton
                   icon={isExpanded ? 'chevron-down' : 'chevron-right'}
@@ -118,6 +131,7 @@ export function NavigationTree({
                   aria-expanded={isExpanded}
                   aria-controls={contentId}
                   size="small"
+                  hideTooltip={hideTooltips}
                   className={styles.expand}
                   onClick={() => toggleExpanded(node.id)}
                   disabled={node.disabled}
@@ -137,12 +151,12 @@ export function NavigationTree({
                 onClick={() => openNode(node)}
                 onKeyDown={event => handleKeyDown(event, node, parentId)}
               >
-                <span className={styles.icon} aria-hidden="true">{node.icon}</span>
-                <span className={styles.label} title={node.label}>{node.label}</span>
+                {node.icon != null && <span className={styles.icon} aria-hidden="true">{node.icon}</span>}
+                <span className={styles.label} title={hideTooltips ? undefined : node.label}>{node.label}</span>
                 {node.indicator != null && <span className={styles.indicator}>{node.indicator}</span>}
               </Button>
               {node.actions != null && <div className={styles.actions}>{node.actions}</div>}
-            </div>
+            </div>}
             {hasChildren && (
               <div id={contentId} hidden={!isExpanded}>
                 {isExpanded && renderNodes(node.children!, depth + 1, node.id)}

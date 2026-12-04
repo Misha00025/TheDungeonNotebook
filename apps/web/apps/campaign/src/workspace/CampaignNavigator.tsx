@@ -1,6 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Badge,
   BottomNavigation,
   Button,
   DropdownMenu,
@@ -17,7 +16,7 @@ import { CampaignNavigatorContext, useCampaignWorkspace } from './Shell';
 import { useAcceptedLocation, useWorkspace } from './Workspace';
 import { materialPath, useWorldMaterialList } from './World';
 import CreateCharacter from './CreateCharacter';
-import type { WorldKind, WorldMaterial } from './types';
+import type { CharacterMetadata, WorldKind, WorldMaterial } from './types';
 import { materialLabels } from './materialLabels';
 import { catalogEntryPath, CatalogDirectoryActivationContext, useCatalogDirectory } from './CatalogDirectory';
 import { buildCatalogBrowseModel } from './catalogBrowseModel';
@@ -26,14 +25,18 @@ import type { CatalogKind } from './catalogTypes';
 import { useCatalogCreateDialog } from './CatalogCreate';
 import CatalogDefinitionDialog from './CatalogDefinitionDialog';
 import { CampaignApiError } from './api';
+import { loadPlayerAssignedCharacterIds } from './playerCharacterAssignments';
+import { useResource } from './hooks';
 import styles from './Shell.module.css';
 
 export type CampaignSectionId = 'overview' | 'characters' | 'world' | 'catalog' | 'system' | 'management';
 export type CampaignSection = { id: CampaignSectionId; label: string; icon: NavigationIconName };
+type ExpansionMap = Partial<Record<CampaignSectionId, string[]>>;
+type ExpansionState = { scope: string; values: ExpansionMap };
 
 export const getCampaignSections = (mode: 'gm' | 'player', canWrite: boolean): CampaignSection[] => {
   if (mode === 'player') return [
-    { id: 'characters', label: 'Персонажи', icon: 'people' },
+    { id: 'characters', label: 'Мои персонажи', icon: 'people' },
     { id: 'world', label: 'Мир', icon: 'globe' },
     { id: 'catalog', label: 'Каталог', icon: 'archive' },
     { id: 'system', label: 'Система', icon: 'function' },
@@ -54,6 +57,42 @@ export const getCampaignSections = (mode: 'gm' | 'player', canWrite: boolean): C
 };
 
 const worldKinds: WorldKind[] = ['lore', 'locations', 'organizations'];
+const characterImportanceGroups = [
+  { importance: 'Key', label: 'Ключевые' },
+  { importance: 'Secondary', label: 'Второстепенные' },
+  { importance: 'Background', label: 'Фоновые' },
+] as const;
+const characterGroupId = (importance: CharacterMetadata['importance']) => `character-importance:${importance}`;
+const defaultExpandedValues = (): ExpansionMap => ({
+  world: ['world-kind:locations'],
+  characters: characterImportanceGroups.map(group => characterGroupId(group.importance)),
+});
+const filterNavigationNodes = (nodes: readonly NavigationTreeNode[], query: string) => {
+  const expandedIds = new Set<string>();
+  const visit = (node: NavigationTreeNode): NavigationTreeNode | undefined => {
+    if (node.state === 'loading') return node;
+    if (node.state === 'empty') return undefined;
+    if (node.state === 'info') return node.label.toLocaleLowerCase().includes(query) ? node : undefined;
+    if (node.disabled) return undefined;
+    if (node.children?.length) {
+      const children = node.children.flatMap(child => {
+        const result = visit(child);
+        return result ? [result] : [];
+      });
+      if (!children.length) return undefined;
+      expandedIds.add(node.id);
+      return { ...node, children };
+    }
+    return node.label.toLocaleLowerCase().includes(query) ? node : undefined;
+  };
+  return {
+    nodes: nodes.flatMap(node => {
+      const result = visit(node);
+      return result ? [result] : [];
+    }),
+    expandedIds: [...expandedIds],
+  };
+};
 const worldPath = (campaignId: number, mode: 'gm' | 'player', kind: WorldKind, materialId?: string) =>
   materialPath(campaignId, mode, 'world', kind, materialId);
 const catalogKinds: CatalogKind[] = ['Item', 'Skill'];
@@ -122,6 +161,8 @@ const CatalogCreationHost: React.FC<{ campaignId: number; mode: 'gm' | 'player';
 };
 
 type RouteState = { material?: WorldMaterial; materialReturnSearch?: string };
+type NavigatorSearchValue = { draft: string; query: string };
+type NavigatorSearchState = { scope: string; values: Partial<Record<CampaignSectionId, NavigatorSearchValue>> };
 
 const CampaignNavigatorView: React.FC<{
   campaignId: number;
@@ -146,32 +187,77 @@ const CampaignNavigatorView: React.FC<{
   isMobile, mobileNavigatorOpen, onShowWork, width, collapsed, mobileCollapsed, onWidthChange,
   onCollapsedChange, onMobileCollapsedChange, children,
 }) => {
-  const { path, navigate, sessionKey } = useWorkspace();
+  const { api, path, navigate, sessionKey } = useWorkspace();
   const directory = useCharacterDirectory();
+  const { permissions } = useCampaignWorkspace();
+  const directoryScope = `${sessionKey}:${campaignId}:characters`;
+  const assignmentCharactersReady = Boolean(directory?.records.length)
+    && directory!.records.every(record => record.access.status !== 'checking');
+  const assignableCharacterIds = directory?.records
+    .filter(record => record.access.status === 'allowed' && record.access.permissions.canManageAccess)
+    .map(record => record.character.id) ?? [];
+  const assignmentCharacterScope = assignableCharacterIds.slice().sort().join(',');
+  const assignmentResource = useResource<Set<string>>(
+    `${directoryScope}:gm:player-assignments:${assignmentCharacterScope}`,
+    () => loadPlayerAssignedCharacterIds(api, campaignId, assignableCharacterIds),
+    mode === 'gm'
+      && selectedSection === 'characters'
+      && !permissionsLoading
+      && permissions.canWrite
+      && permissions.canManageAccess
+      && Boolean(directory?.enabled)
+      && assignmentCharactersReady
+      && directory!.records.some(record => record.access.status === 'allowed' && record.access.permissions.canManageAccess),
+  );
   const catalogCreate = useCatalogCreateDialog();
   const activateCatalogKind = React.useContext(CatalogDirectoryActivationContext);
   const itemDirectory = useCatalogDirectory({ scope: `${sessionKey}:${campaignId}:${mode}:Item`, campaignId, kind: 'Item' });
   const skillDirectory = useCatalogDirectory({ scope: `${sessionKey}:${campaignId}:${mode}:Skill`, campaignId, kind: 'Skill' });
   const catalogDirectories: Record<CatalogKind, ReturnType<typeof useCatalogDirectory>> = { Item: itemDirectory, Skill: skillDirectory };
   const accepted = useAcceptedLocation();
-  const directoryScope = `${sessionKey}:${campaignId}:characters`;
   const worldScope = `${sessionKey}:${campaignId}:${mode}`;
-  const [expansions, setExpansions] = useState<{ scope: string; values: Partial<Record<CampaignSectionId, string[]>> }>({
-    scope: `${sessionKey}:${campaignId}:${mode}`,
-    values: { world: ['world-kind:locations'], characters: ['character-directory'] },
+  const expansionScope = `${sessionKey}:${campaignId}:${mode}`;
+  const [navigatorSearches, setNavigatorSearches] = useState<NavigatorSearchState>({
+    scope: expansionScope,
+    values: {},
+  });
+  const scopedSearchValues = navigatorSearches.scope === expansionScope ? navigatorSearches.values : {};
+  const activeSearch = scopedSearchValues[selectedSection] ?? { draft: '', query: '' };
+  const searchQuery = activeSearch.query.trim();
+  const normalizedSearchQuery = searchQuery.toLocaleLowerCase();
+  const worldSearchQuery = selectedSection === 'world' ? searchQuery : '';
+  const updateSearchDraft = useCallback((value: string) => setNavigatorSearches(current => {
+    const values = current.scope === expansionScope ? current.values : {};
+    const currentValue = values[selectedSection] ?? { draft: '', query: '' };
+    return {
+      scope: expansionScope,
+      values: {
+        ...values,
+        [selectedSection]: { draft: value, query: value.trim() === '' ? '' : currentValue.query },
+      },
+    };
+  }), [expansionScope, selectedSection]);
+  const applySearch = useCallback((value: string) => setNavigatorSearches(current => {
+    const values = current.scope === expansionScope ? current.values : {};
+    return {
+      scope: expansionScope,
+      values: { ...values, [selectedSection]: { draft: value, query: value.trim() } },
+    };
+  }), [expansionScope, selectedSection]);
+  const [expansions, setExpansions] = useState<ExpansionState>({
+    scope: expansionScope,
+    values: defaultExpandedValues(),
   });
   const [selectedNode, setSelectedNode] = useState('');
   const [activeWorldKind, setActiveWorldKind] = useState<WorldKind>('locations');
   const [activeCatalogKind, setActiveCatalogKind] = useState<CatalogKind>('Item');
-  const [worldSearchDrafts, setWorldSearchDrafts] = useState<Partial<Record<WorldKind, string>>>({});
-  const [worldSearches, setWorldSearches] = useState<Partial<Record<WorldKind, string>>>({});
   const [refreshKeys, setRefreshKeys] = useState<Partial<Record<WorldKind, string>>>({});
   const [characterCreateOpen, setCharacterCreateOpen] = useState(false);
   const previousAcceptedKey = useRef(accepted.key);
-  const expansionScope = `${sessionKey}:${campaignId}:${mode}`;
-  const expandedValues = expansions.scope === expansionScope
+  const autoExpandedCharacterRoute = useRef('');
+  const expandedValues: ExpansionMap = expansions.scope === expansionScope
     ? expansions.values
-    : { world: ['world-kind:locations'], characters: ['character-directory'] };
+    : defaultExpandedValues();
   const expandedIds = expandedValues[selectedSection] ?? [];
   const expandedSet = new Set(expandedIds);
   const returnedState = accepted.state as RouteState | null;
@@ -193,11 +279,9 @@ const CampaignNavigatorView: React.FC<{
 
   useEffect(() => {
     if (expansions.scope !== expansionScope) {
-      setExpansions({ scope: expansionScope, values: { world: ['world-kind:locations'], characters: ['character-directory'] } });
+      setExpansions({ scope: expansionScope, values: defaultExpandedValues() });
       setSelectedNode('');
       setActiveWorldKind('locations');
-      setWorldSearchDrafts({});
-      setWorldSearches({});
       setRefreshKeys({});
     }
   }, [expansions.scope, expansionScope]);
@@ -205,7 +289,7 @@ const CampaignNavigatorView: React.FC<{
     if (!acceptedWorldKind) return;
     setActiveWorldKind(acceptedWorldKind);
     setExpansions(current => {
-      const values = current.scope === expansionScope ? current.values : { world: ['world-kind:locations'], characters: ['character-directory'] };
+      const values: ExpansionMap = current.scope === expansionScope ? current.values : defaultExpandedValues();
       const worldExpanded = values.world ?? [];
       const nodeId = `world-kind:${acceptedWorldKind}`;
       return worldExpanded.includes(nodeId)
@@ -217,7 +301,7 @@ const CampaignNavigatorView: React.FC<{
     if (!acceptedCatalogKind) return;
     activateCatalogKind(acceptedCatalogKind);
     setExpansions(current => {
-      const values = current.scope === expansionScope ? current.values : { world: ['world-kind:locations'], characters: ['character-directory'] };
+      const values: ExpansionMap = current.scope === expansionScope ? current.values : defaultExpandedValues();
       const catalogExpanded = values.catalog ?? [];
       const category = catalogKindNode(acceptedCatalogKind);
       return {
@@ -229,6 +313,10 @@ const CampaignNavigatorView: React.FC<{
       };
     });
   }, [acceptedCatalogKind, activateCatalogKind, expansionScope]);
+  useEffect(() => {
+    if (selectedSection !== 'catalog' || !searchQuery) return;
+    catalogKinds.forEach(activateCatalogKind);
+  }, [selectedSection, searchQuery, activateCatalogKind]);
   useEffect(() => {
     setSelectedNode(routeNodeForPath(accepted.pathname, path, campaignId, mode) ?? '');
   }, [accepted.pathname, path, campaignId, mode]);
@@ -245,17 +333,23 @@ const CampaignNavigatorView: React.FC<{
     const materialReturnSearch = returnedState.materialReturnSearch;
     if (typeof materialReturnSearch === 'string') {
       if (!kind) return;
-      setWorldSearchDrafts(current => ({ ...current, [kind]: materialReturnSearch }));
-      setWorldSearches(current => ({ ...current, [kind]: materialReturnSearch.trim() }));
+      setNavigatorSearches(current => {
+        const values = current.scope === expansionScope ? current.values : {};
+        return {
+          scope: expansionScope,
+          values: { ...values, world: { draft: materialReturnSearch, query: materialReturnSearch.trim() } },
+        };
+      });
     }
-  }, [accepted.key, acceptedWorldKind, campaignId, returnedState?.material, returnedState?.materialReturnSearch]);
+  }, [accepted.key, acceptedWorldKind, campaignId, expansionScope, returnedState?.material, returnedState?.materialReturnSearch]);
 
   const isWorldKindExpanded = (kind: WorldKind) => expandedSet.has(`world-kind:${kind}`);
-  const loadWorldKind = (kind: WorldKind) => selectedSection === 'world' && isWorldKindExpanded(kind);
+  const loadWorldKind = (kind: WorldKind) => selectedSection === 'world'
+    && (worldSearchQuery !== '' || isWorldKindExpanded(kind));
   const worldLists = {
-    lore: useWorldMaterialList({ campaignId, kind: 'lore', mode, scope: `${worldScope}:lore`, search: worldSearches.lore ?? '', refreshKey: refreshKeys.lore ?? '', enabled: loadWorldKind('lore') }),
-    locations: useWorldMaterialList({ campaignId, kind: 'locations', mode, scope: `${worldScope}:locations`, search: worldSearches.locations ?? '', refreshKey: refreshKeys.locations ?? '', enabled: loadWorldKind('locations') }),
-    organizations: useWorldMaterialList({ campaignId, kind: 'organizations', mode, scope: `${worldScope}:organizations`, search: worldSearches.organizations ?? '', refreshKey: refreshKeys.organizations ?? '', enabled: loadWorldKind('organizations') }),
+    lore: useWorldMaterialList({ campaignId, kind: 'lore', mode, scope: `${worldScope}:lore`, search: worldSearchQuery, refreshKey: refreshKeys.lore ?? '', enabled: loadWorldKind('lore') }),
+    locations: useWorldMaterialList({ campaignId, kind: 'locations', mode, scope: `${worldScope}:locations`, search: worldSearchQuery, refreshKey: refreshKeys.locations ?? '', enabled: loadWorldKind('locations') }),
+    organizations: useWorldMaterialList({ campaignId, kind: 'organizations', mode, scope: `${worldScope}:organizations`, search: worldSearchQuery, refreshKey: refreshKeys.organizations ?? '', enabled: loadWorldKind('organizations') }),
   };
   const worldList = worldLists[activeWorldKind];
   const legacyCharacterListPath = path(`/${campaignId}/${mode}/world/characters`);
@@ -263,14 +357,114 @@ const CampaignNavigatorView: React.FC<{
   const permittedCharacters = directory?.scope === directoryScope
     ? directory.records.filter(record => record.access.status === 'allowed')
     : [];
-  const characterNodes: NavigationTreeNode[] = listingCharactersInWork
-    ? []
-    : permittedCharacters.map(({ character }) => ({
-      id: `character:${character.id}`,
-      label: character.name,
-      icon: <NavigationIcon name="people" />,
-      indicator: <Badge>{character.importance}</Badge>,
-    }));
+  const characterPermissionPending = Boolean(directory?.records.some(record => record.access.status === 'checking'));
+  const characterSectionEmpty = Boolean(directory?.characters
+    && directory.records.every(record => record.access.status !== 'checking')
+    && !directory.records.some(record => record.access.status === 'error')
+    && !permittedCharacters.length);
+  const characterRouteNode = routeNodeForPath(accepted.pathname, path, campaignId, mode);
+  const routedCharacterId = characterRouteNode?.startsWith('character:')
+    ? characterRouteNode.slice('character:'.length)
+    : undefined;
+  const routedCharacter = permittedCharacters.find(({ character }) => character.id === routedCharacterId)?.character;
+  useEffect(() => {
+    if (selectedSection !== 'characters' || !routedCharacter) return;
+    const routeKey = `${accepted.key}:${routedCharacter.id}`;
+    if (autoExpandedCharacterRoute.current === routeKey) return;
+    autoExpandedCharacterRoute.current = routeKey;
+    const groupId = characterGroupId(routedCharacter.importance);
+    setExpansions(current => {
+      const values: ExpansionMap = current.scope === expansionScope ? current.values : defaultExpandedValues();
+      const characterExpansion = values.characters ?? [];
+      if (characterExpansion.includes(groupId)) return current;
+      return {
+        scope: expansionScope,
+        values: { ...values, characters: [...characterExpansion, groupId] },
+      };
+    });
+  }, [selectedSection, accepted.key, routedCharacter?.id, routedCharacter?.importance, expansionScope]);
+  const classifiedCharacterIds = assignmentResource.data ? new Set(assignableCharacterIds) : new Set<string>();
+  const groupedCharacterNodes: NavigationTreeNode[] = characterImportanceGroups.map(({ importance, label }) => {
+    const characters = permittedCharacters
+      .filter(record => !assignmentResource.data || classifiedCharacterIds.has(record.character.id))
+      .filter(record => !assignmentResource.data?.has(record.character.id))
+      .filter(record => record.character.importance === importance)
+      .map(({ character }) => ({
+        id: `character:${character.id}`,
+        label: character.name,
+      }));
+    return {
+      id: characterGroupId(importance),
+      label,
+      children: characters.length
+        ? characters
+        : [{
+          id: `character-status:${importance}`,
+          label: listingCharactersInWork
+            ? 'Список открыт в рабочей области'
+            : characterPermissionPending
+              ? 'Загрузка...'
+              : directory?.error
+                ? 'Список недоступен'
+                : 'Пусто',
+          state: listingCharactersInWork || directory?.error
+            ? undefined
+            : characterPermissionPending ? 'loading' : 'empty',
+          disabled: true,
+        }],
+    };
+  });
+  const assignedPlayerCharacters = assignmentResource.data
+    ? permittedCharacters.filter(record => assignmentResource.data?.has(record.character.id))
+      .map(({ character }) => ({ id: `character:${character.id}`, label: character.name }))
+    : [];
+  const characterNodes: NavigationTreeNode[] = mode === 'player'
+    ? characterSectionEmpty
+      ? [{ id: 'characters-empty', label: 'Пусто', state: 'empty', disabled: true }]
+      : permittedCharacters.map(({ character }) => ({ id: `character:${character.id}`, label: character.name }))
+      : [
+      {
+        id: 'character-assigned-players',
+        label: 'Персонажи игроков',
+        children: assignedPlayerCharacters.length
+          ? assignedPlayerCharacters
+          : assignmentResource.loading && !assignmentResource.data
+            ? [{ id: 'character-assigned-players:loading', label: 'Загрузка...', state: 'loading', disabled: true }]
+            : [{ id: 'character-assigned-players:empty', label: assignmentResource.data
+              ? permittedCharacters.some(record => !classifiedCharacterIds.has(record.character.id))
+                ? 'Назначения части персонажей не проверены'
+                : 'Пусто'
+              : 'Назначения пока не подтверждены',
+            state: assignmentResource.data
+              ? permittedCharacters.some(record => !classifiedCharacterIds.has(record.character.id)) ? 'info' : 'empty'
+              : 'info',
+            disabled: true }],
+      },
+      ...groupedCharacterNodes,
+      ...(assignmentResource.data && permittedCharacters.some(record => !classifiedCharacterIds.has(record.character.id))
+        ? [{
+          id: 'character-assignment-unverified',
+          label: 'По важности — назначения не проверены',
+          children: characterImportanceGroups.map(({ importance, label }) => {
+            const characters = permittedCharacters
+              .filter(record => !classifiedCharacterIds.has(record.character.id) && record.character.importance === importance)
+              .map(({ character }) => ({ id: `character:${character.id}`, label: character.name }));
+            return {
+              id: `character-unverified:${importance}`,
+              label,
+              children: characters.length ? characters : [{ id: `character-unverified:${importance}:empty`, label: 'Пусто', state: 'empty', disabled: true }],
+            };
+          }),
+        }]
+        : []),
+    ];
+  const visibleCharacterNodes: NavigationTreeNode[] = selectedSection === 'characters'
+    && (!directory?.enabled || directory.loading && !directory.characters)
+    || characterPermissionPending && !permittedCharacters.length
+    ? [{ id: 'characters-loading', label: 'Загрузка...', state: 'loading', disabled: true }]
+    : mode === 'gm' && characterSectionEmpty
+      ? [{ id: 'characters-empty', label: 'Пусто', state: 'empty', disabled: true }]
+      : characterNodes;
 
   const goTo = (target: string, state?: unknown) => {
     const to = path(target);
@@ -280,10 +474,13 @@ const CampaignNavigatorView: React.FC<{
     }
     navigate(to, state === undefined ? undefined : { state });
   };
-  const onExpandedChange = (next: string[]) => setExpansions(current => ({
-    scope: expansionScope,
-    values: { ...(current.scope === expansionScope ? current.values : expandedValues), [selectedSection]: next },
-  }));
+  const onExpandedChange = (next: string[]) => setExpansions(current => {
+    const values: ExpansionMap = current.scope === expansionScope ? current.values : expandedValues;
+    return {
+      scope: expansionScope,
+      values: { ...values, [selectedSection]: next },
+    };
+  });
   const toggleKind = (kind: WorldKind) => {
     setActiveWorldKind(kind);
     if (!isWorldKindExpanded(kind)) onExpandedChange([...expandedIds, `world-kind:${kind}`]);
@@ -295,19 +492,23 @@ const CampaignNavigatorView: React.FC<{
       ariaLabel={`Создать: ${materialLabels[kind].createLabel.toLowerCase()}`}
       size="small"
       variant="ghost"
-      onClick={() => goTo(`${worldPath(campaignId, 'gm', kind)}/new`, { materialReturnSearch: worldSearches[kind] ?? '' })}
+      onClick={() => goTo(`${worldPath(campaignId, 'gm', kind)}/new`, { materialReturnSearch: worldSearchQuery })}
     />
     : undefined;
   const worldChildren = (kind: WorldKind): NavigationTreeNode[] => {
     const resource = worldLists[kind];
-    if (!isWorldKindExpanded(kind)) return [{ id: `world-load:${kind}`, label: 'Раскройте группу для загрузки записей', icon: <NavigationIcon name="document" />, disabled: true }];
-    if (resource.loading && !resource.data) return [{ id: `world-loading:${kind}`, label: 'Загрузка записей…', icon: <NavigationIcon name="document" />, disabled: true }];
-    if (resource.error && !resource.data) return [{ id: `world-error:${kind}`, label: 'Не удалось загрузить записи', icon: <NavigationIcon name="document" />, disabled: true }];
-    if (!resource.entries.length) return [{ id: `world-empty:${kind}`, label: worldSearches[kind] ? 'Совпадений нет' : materialLabels[kind].emptyLabel, icon: <NavigationIcon name="document" />, disabled: true }];
+    if (worldSearchQuery === '' && !isWorldKindExpanded(kind)) return [{ id: `world-load:${kind}`, label: 'Раскройте группу для загрузки записей', disabled: true }];
+    if (resource.loading && !resource.data) return [{ id: `world-loading:${kind}`, label: 'Загрузка...', state: 'loading', disabled: true }];
+    if (resource.error && !resource.data) return [{ id: `world-error:${kind}`, label: 'Не удалось загрузить записи', disabled: true }];
+    if (!resource.entries.length) return [{
+      id: `world-empty:${kind}`,
+      label: worldSearchQuery ? 'Совпадений нет' : 'Пусто',
+      state: 'empty',
+      disabled: true,
+    }];
     return resource.entries.map(item => ({
       id: `world-material:${kind}:${item.id}`,
       label: item.title,
-      icon: <NavigationIcon name="document" />,
       actions: mode === 'gm' && canWrite && !permissionsLoading ? <DropdownMenu
         buttonTitle={`Действия: ${item.title}`}
         items={[{
@@ -330,7 +531,7 @@ const CampaignNavigatorView: React.FC<{
         groups: groupsForbidden ? [] : source.groups.data?.groups ?? [],
         memberships: source.memberships.data ?? [],
         kind,
-        search: '',
+        search: selectedSection === 'catalog' ? searchQuery : '',
         summariesReady: Boolean(source.groups.data) && !source.groups.error,
         membershipsReady: Boolean(source.memberships.data) && !source.memberships.error && !source.groups.error,
       })
@@ -348,87 +549,73 @@ const CampaignNavigatorView: React.FC<{
     const entryNodes = section.ownEntries.map(entry => {
       const id = catalogEntryNode(kind, section.key, entry.id);
       catalogTargets.set(id, { kind, id: entry.id });
-      return { id, label: entry.name, icon: <NavigationIcon name={kind === 'Item' ? 'archive' : 'function'} /> };
+      return { id, label: entry.name };
     });
     const stateNodes = section.state === 'loading'
-      ? [{ id: `${groupNode}:loading`, label: 'Загрузка состава группы…', icon: <NavigationIcon name="document" />, disabled: true }]
+        ? [{ id: `${groupNode}:loading`, label: 'Загрузка...', state: 'loading', disabled: true }]
       : section.state === 'error'
-        ? [{ id: `${groupNode}:error`, label: 'Не удалось загрузить состав группы', icon: <NavigationIcon name="document" />, disabled: true }]
+        ? [{ id: `${groupNode}:error`, label: 'Не удалось загрузить состав группы', disabled: true }]
         : section.diagnostics.length
-          ? [{ id: `${groupNode}:diagnostics`, label: 'Есть проблемы с условиями группы', icon: <NavigationIcon name="document" />, disabled: true }]
+          ? [{ id: `${groupNode}:diagnostics`, label: 'Есть проблемы с условиями группы', disabled: true }]
           : [];
     return [{
       id: groupNode,
       label: section.title,
-      icon: <NavigationIcon name="archive" />,
       children: [...stateNodes, ...entryNodes, ...section.children.flatMap(child => catalogSectionNodes(kind, child))],
     }];
   };
   const catalogCategoryChildren = (kind: CatalogKind): NavigationTreeNode[] => {
     const { source, model, forbidden, groupsForbidden } = catalogModels[kind];
-    if (!expandedSet.has(catalogKindNode(kind))) {
-      return [{ id: `${catalogKindNode(kind)}:unloaded`, label: 'Раскройте категорию для загрузки записей', icon: <NavigationIcon name="document" />, disabled: true }];
+    if (!expandedSet.has(catalogKindNode(kind)) && !(selectedSection === 'catalog' && searchQuery)) {
+      return [{ id: `${catalogKindNode(kind)}:unloaded`, label: 'Раскройте категорию для загрузки записей', disabled: true }];
     }
     if (source.catalog.loading && !source.catalog.data) {
-      return [{ id: `${catalogKindNode(kind)}:loading`, label: 'Загрузка записей…', icon: <NavigationIcon name="document" />, disabled: true }];
+      return [{ id: `${catalogKindNode(kind)}:loading`, label: 'Загрузка...', state: 'loading', disabled: true }];
     }
     if (forbidden) {
-      return [{ id: `${catalogKindNode(kind)}:forbidden`, label: 'Категория недоступна', icon: <NavigationIcon name="document" />, disabled: true }];
+      return [{ id: `${catalogKindNode(kind)}:forbidden`, label: 'Категория недоступна', disabled: true }];
     }
     if (source.catalog.error && !source.catalog.data) {
-      return [{ id: `${catalogKindNode(kind)}:error`, label: 'Не удалось загрузить записи', icon: <NavigationIcon name="document" />, disabled: true }];
+      return [{ id: `${catalogKindNode(kind)}:error`, label: 'Не удалось загрузить записи', disabled: true }];
     }
-    if (!model) return [{ id: `${catalogKindNode(kind)}:empty`, label: 'Записей пока нет', icon: <NavigationIcon name="document" />, disabled: true }];
+    if (!model) return [{ id: `${catalogKindNode(kind)}:empty`, label: 'Пусто', state: 'empty', disabled: true }];
     if (source.groups.loading && !source.groups.data) {
-      return [{ id: `${catalogKindNode(kind)}:groups-loading`, label: 'Загрузка групп каталога…', icon: <NavigationIcon name="document" />, disabled: true }];
+      return [{ id: `${catalogKindNode(kind)}:groups-loading`, label: 'Загрузка...', state: 'loading', disabled: true }];
     }
     const groupUnavailable = groupsForbidden
       || Boolean(source.groups.error && !source.groups.data)
       || Boolean(source.memberships.error && !source.memberships.data);
-    const sections = groupUnavailable ? [] : model.sections.flatMap(section => section.key === 'ungrouped'
+    const sections: NavigationTreeNode[] = groupUnavailable ? [] : model.sections.flatMap(section => section.key === 'ungrouped'
       ? section.ownEntries.map(entry => {
         const id = catalogEntryNode(kind, 'ungrouped', entry.id);
         catalogTargets.set(id, { kind, id: entry.id });
-        return { id, label: entry.name, icon: <NavigationIcon name={kind === 'Item' ? 'archive' : 'function'} /> };
+        return { id, label: entry.name };
       })
       : catalogSectionNodes(kind, section));
-    if (model.ungroupedState === 'loading') sections.unshift({ id: `${catalogKindNode(kind)}:membership-loading`, label: 'Проверка групп…', icon: <NavigationIcon name="document" />, disabled: true });
+    if (model.ungroupedState === 'loading') sections.unshift({ id: `${catalogKindNode(kind)}:membership-loading`, label: 'Загрузка...', state: 'loading', disabled: true });
     if (model.ungroupedState === 'unavailable' || groupUnavailable) sections.unshift({
       id: `${catalogKindNode(kind)}:membership-error`,
       label: 'Состав групп недоступен',
-      icon: <NavigationIcon name="document" />,
       disabled: true,
     });
-    if (!sections.length && source.groups.data && model.ungroupedState === 'ready') {
-      sections.push({ id: `${catalogKindNode(kind)}:empty`, label: 'Записей пока нет', icon: <NavigationIcon name="document" />, disabled: true });
+    if (model.noMatches && !searchQuery) {
+      sections.unshift({ id: `${catalogKindNode(kind)}:empty`, label: 'Пусто', state: 'empty', disabled: true });
+    } else if (!sections.length && source.groups.data && model.ungroupedState === 'ready') {
+      sections.push({ id: `${catalogKindNode(kind)}:empty`, label: 'Пусто', state: 'empty', disabled: true });
     }
     return sections;
   };
 
-  const nodes = (() => {
+  const nodes: NavigationTreeNode[] = (() => {
     switch (selectedSection) {
       case 'overview':
-        return [{ id: 'overview', label: 'Обзор кампании', icon: <NavigationIcon name="home" /> }];
+        return [{ id: 'overview', label: 'Обзор кампании' }];
       case 'characters':
-        return [{
-          id: 'character-directory',
-          label: mode === 'gm' ? 'Персонажи кампании' : 'Доступные персонажи',
-          icon: <NavigationIcon name="people" />,
-          actions: <DropdownMenu
-            buttonTitle="Действия с персонажами"
-            items={[mode === 'gm'
-              ? { label: 'Открыть список персонажей', icon: <NavigationIcon name="people" />, to: legacyCharacterListPath }
-              : { label: 'Открыть выбор персонажа', icon: <NavigationIcon name="people" />, to: path(`/${campaignId}/player/characters`) }]}
-          />,
-          children: characterNodes.length
-            ? characterNodes
-            : [{ id: 'character-status', label: listingCharactersInWork ? 'Список открыт в рабочей области' : directory?.loading ? 'Загрузка списка персонажей…' : directory?.error ? 'Не удалось загрузить список персонажей' : 'Нет доступных персонажей', icon: <NavigationIcon name="people" />, disabled: true }],
-        }];
+        return visibleCharacterNodes;
       case 'world':
         return worldKinds.map(kind => ({
           id: `world-kind:${kind}`,
           label: materialLabels[kind].tabLabel,
-          icon: <NavigationIcon name="globe" />,
           actions: createAction(kind),
           children: worldChildren(kind),
         }));
@@ -436,7 +623,6 @@ const CampaignNavigatorView: React.FC<{
         return catalogKinds.map(kind => ({
           id: catalogKindNode(kind),
           label: catalogKindName(kind),
-          icon: <NavigationIcon name={kind === 'Item' ? 'archive' : 'function'} />,
           actions: <>
             {mode === 'gm' && canWrite && !permissionsLoading && catalogCreate && <IconButton
               icon="add"
@@ -462,38 +648,53 @@ const CampaignNavigatorView: React.FC<{
         }));
       case 'system':
         return [
-          { id: 'system-rules', label: 'Правила', icon: <NavigationIcon name="document" /> },
+          { id: 'system-rules', label: 'Правила' },
           ...(mode === 'gm' && canWrite ? [
-            { id: 'system-templates', label: 'Шаблон', icon: <NavigationIcon name="layout" /> },
-            { id: 'system-formulas', label: 'Формулы', icon: <NavigationIcon name="function" /> },
-            { id: 'system-views', label: 'Представления', icon: <NavigationIcon name="layout" /> },
+            { id: 'system-templates', label: 'Шаблон' },
+            { id: 'system-formulas', label: 'Формулы' },
+            { id: 'system-views', label: 'Представления' },
           ] : []),
         ];
       case 'management':
         return [
-          { id: 'management-general', label: 'Общее', icon: <NavigationIcon name="settings" /> },
-          { id: 'management-members', label: 'Участники', icon: <NavigationIcon name="people" /> },
-          { id: 'management-export', label: 'Экспорт', icon: <NavigationIcon name="archive" /> },
+          { id: 'management-general', label: 'Общее' },
+          { id: 'management-members', label: 'Участники' },
+          { id: 'management-export', label: 'Экспорт' },
         ];
     }
   })();
+  const searchResult = normalizedSearchQuery
+    ? filterNavigationNodes(nodes, normalizedSearchQuery)
+    : { nodes, expandedIds: [] as string[] };
+  const treeNodes = searchResult.nodes;
+  const queryExpandedSet = new Set(searchResult.expandedIds);
+  const treeExpandedIds = [...new Set([...expandedIds, ...searchResult.expandedIds])];
 
   const openNode = (nodeId: string) => {
     if (nodeId.startsWith('world-kind:')) {
       const kind = nodeId.slice('world-kind:'.length) as WorldKind;
+      if (normalizedSearchQuery && queryExpandedSet.has(nodeId)) {
+        setActiveWorldKind(kind);
+        setSelectedNode(nodeId);
+        return;
+      }
       toggleKind(kind);
       setSelectedNode(nodeId);
       return;
     }
-    if (nodeId === 'character-directory') {
+    if (nodeId.startsWith('character-importance:')) {
       setSelectedNode(nodeId);
-      if (!expandedSet.has(nodeId)) onExpandedChange([...expandedIds, nodeId]);
+      if (queryExpandedSet.has(nodeId)) return;
+      onExpandedChange(expandedSet.has(nodeId)
+        ? expandedIds.filter(id => id !== nodeId)
+        : [...expandedIds, nodeId]);
       return;
     }
     if (nodeId.startsWith('catalog-kind:')) {
       const kind = nodeId.slice('catalog-kind:'.length) as CatalogKind;
       const categoryId = catalogKindNode(kind);
       setActiveCatalogKind(kind);
+      if (normalizedSearchQuery && queryExpandedSet.has(categoryId)) return;
       if (expandedSet.has(categoryId)) onExpandedChange(expandedIds.filter(id => id !== categoryId));
       else {
         activateCatalogKind(kind);
@@ -502,6 +703,7 @@ const CampaignNavigatorView: React.FC<{
       return;
     }
     if (nodeId.startsWith('catalog-section:')) {
+      if (normalizedSearchQuery && queryExpandedSet.has(nodeId)) return;
       onExpandedChange(expandedSet.has(nodeId)
         ? expandedIds.filter(id => id !== nodeId)
         : [...expandedIds, nodeId]);
@@ -544,58 +746,64 @@ const CampaignNavigatorView: React.FC<{
     if (destination) goTo(destination);
   };
 
-  const worldSearchChange = (value: string) => {
-    setWorldSearchDrafts(current => ({ ...current, [activeWorldKind]: value }));
-    if (value === '') setWorldSearches(current => ({ ...current, [activeWorldKind]: '' }));
-  };
-  const applyWorldSearch = (value = worldSearchDrafts[activeWorldKind] ?? '') =>
-    setWorldSearches(current => ({ ...current, [activeWorldKind]: value.trim() }));
-  const navigatorFilter = selectedSection === 'world'
-    ? <SearchBar
-      searchTerm={worldSearchDrafts[activeWorldKind] ?? ''}
-      onSearchChange={worldSearchChange}
-      onSubmit={applyWorldSearch}
-      aria-label={`Поиск: ${materialLabels[activeWorldKind].tabLabel}`}
-      placeholder={`Поиск: ${materialLabels[activeWorldKind].tabLabel.toLowerCase()}…`}
-      loading={worldList.loading}
-    />
-    : undefined;
-  const activeCatalogStatusKind = acceptedCatalogKind
-    ?? (expandedSet.has(catalogKindNode(activeCatalogKind)) ? activeCatalogKind : undefined)
-    ?? catalogKinds.find(kind => expandedSet.has(catalogKindNode(kind)));
+  const worldSearchErrorKinds = worldKinds.filter(kind => Boolean(worldLists[kind].error));
+  const worldSearchLoading = worldKinds.some(kind => worldLists[kind].loading && !worldLists[kind].data);
+  const activeCatalogStatusKind = selectedSection === 'catalog' && searchQuery
+    ? catalogKinds.find(kind => {
+      const { source, model, forbidden, groupsForbidden } = catalogModels[kind];
+      return forbidden || Boolean(source.catalog.error) || Boolean(source.groups.error) || Boolean(source.memberships.error)
+        || !source.enabled || source.catalog.loading || source.groups.loading || source.memberships.loading
+        || !source.catalog.data || !source.groups.data || !source.memberships.data
+        || groupsForbidden || model?.ungroupedState !== 'ready';
+    })
+      ?? catalogKinds.find(kind => !catalogModels[kind].source.catalog.data)
+    : acceptedCatalogKind
+      ?? (expandedSet.has(catalogKindNode(activeCatalogKind)) ? activeCatalogKind : undefined)
+      ?? catalogKinds.find(kind => expandedSet.has(catalogKindNode(kind)));
   const catalogStatus = activeCatalogStatusKind ? catalogModels[activeCatalogStatusKind] : undefined;
-  const navigatorStatus = selectedSection === 'world'
-    ? worldList.loading && !worldList.data
-      ? <StatePanel kind="loading">Загрузка {materialLabels[activeWorldKind].listLabel}…</StatePanel>
+  const navigatorSearchLoading = selectedSection === 'world'
+    ? worldSearchQuery ? worldSearchLoading : worldList.loading
+    : selectedSection === 'characters'
+      ? Boolean(directory?.loading || directory?.records.some(record => record.access.status === 'checking') || assignmentResource.loading)
+      : selectedSection === 'catalog'
+        ? catalogKinds.some(kind => !catalogModels[kind].source.enabled || catalogModels[kind].source.catalog.loading || catalogModels[kind].source.groups.loading || catalogModels[kind].source.memberships.loading)
+        : false;
+  const navigatorFilter = selectedSection === 'overview'
+    ? undefined
+    : <SearchBar
+      searchTerm={activeSearch.draft}
+      onSearchChange={updateSearchDraft}
+      onSearch={applySearch}
+      onSubmit={applySearch}
+      aria-label={`Поиск: ${sections.find(section => section.id === selectedSection)?.label ?? 'кампания'}`}
+      placeholder={`Поиск по ${sections.find(section => section.id === selectedSection)?.label.toLowerCase() ?? 'кампании'}…`}
+      loading={navigatorSearchLoading}
+      compact
+    />;
+  const navigatorBaseStatus = selectedSection === 'world'
+    ? worldSearchQuery
+      ? worldSearchErrorKinds.length
+        ? <StatePanel kind="error" actions={<Button size="small" variant="secondary" onClick={() => worldSearchErrorKinds.forEach(kind => worldLists[kind].reload())}>Повторить</Button>}>Не удалось загрузить часть материалов мира.</StatePanel>
+        : undefined
       : worldList.error
         ? <StatePanel kind="error" actions={<Button size="small" variant="secondary" onClick={worldList.reload}>Повторить</Button>}>Не удалось загрузить {materialLabels[activeWorldKind].listLabel}.</StatePanel>
         : undefined
       : selectedSection === 'catalog' && catalogStatus
-        ? catalogStatus.source.catalog.loading && !catalogStatus.source.catalog.data
-          ? <StatePanel kind="loading">Загрузка {catalogKindName(activeCatalogStatusKind!).toLowerCase()}…</StatePanel>
-          : catalogStatus.forbidden
+        ? catalogStatus.forbidden
             ? <StatePanel kind="error">Категория недоступна.</StatePanel>
               : catalogStatus.source.catalog.error
               ? <StatePanel kind="error" actions={<Button size="small" variant="secondary" onClick={catalogStatus.source.catalog.reload}>Повторить</Button>}>Не удалось загрузить каталог.</StatePanel>
               : catalogStatus.groupsForbidden
                 ? <StatePanel kind="error">Группы каталога недоступны.</StatePanel>
-                : catalogStatus.source.groups.loading && !catalogStatus.source.groups.data
-                  ? <StatePanel kind="loading">Загрузка групп каталога…</StatePanel>
                 : catalogStatus.source.groups.error
                   ? <StatePanel kind="error" actions={<Button size="small" variant="secondary" onClick={catalogStatus.source.groups.reload}>Повторить</Button>}>Не удалось загрузить группы каталога.</StatePanel>
-                  : catalogStatus.model?.ungroupedState === 'loading'
-                    ? <StatePanel kind="loading">Проверка состава групп каталога…</StatePanel>
                 : catalogStatus.model?.ungroupedState === 'unavailable'
                       || catalogStatus.source.memberships.data?.some(result => Boolean(result.error))
                       ? <StatePanel kind="error" actions={<Button size="small" variant="secondary" onClick={catalogStatus.source.invalidateMemberships}>Повторить загрузку групп</Button>}>Не удалось определить состав групп каталога.</StatePanel>
-                      : catalogStatus.model?.noMatches
-                        ? <StatePanel kind="empty">В этой категории пока нет записей.</StatePanel>
-                        : undefined
+                      : undefined
       : selectedSection === 'characters' && directory?.enabled
-      ? directory.loading && !directory.characters
-        ? <StatePanel kind="loading">Загрузка доступных персонажей…</StatePanel>
-        : directory.error
-          ? <StatePanel kind="error" actions={<Button size="small" variant="secondary" onClick={directory.retry}>Повторить</Button>}>Не удалось загрузить список персонажей.</StatePanel>
+      ? directory.error
+        ? <StatePanel kind="error" actions={<Button size="small" variant="secondary" onClick={directory.retry}>Повторить</Button>}>Не удалось загрузить список персонажей.</StatePanel>
           : directory.records.some(record => record.access.status === 'error')
             ? <StatePanel
               kind="error"
@@ -607,10 +815,19 @@ const CampaignNavigatorView: React.FC<{
                 })}
               >Повторить проверку</Button>}
             >Не удалось проверить доступ к части персонажей. Их имена скрыты.</StatePanel>
-            : directory.records.some(record => record.access.status === 'checking')
-              ? <StatePanel kind="loading">Проверка доступа к персонажам…</StatePanel>
-              : undefined
+            : undefined
       : undefined;
+  const assignmentStatus = selectedSection === 'characters' && mode === 'gm' && assignmentResource.enabled
+    ? assignmentResource.error
+        ? <StatePanel kind="error" actions={<Button size="small" variant="secondary" onClick={assignmentResource.reload}>Повторить загрузку назначений</Button>}>Не удалось определить назначения. Пока отображаются группы по важности.</StatePanel>
+        : undefined
+    : undefined;
+  const navigatorStatus = navigatorBaseStatus || assignmentStatus
+    ? <>{navigatorBaseStatus}{assignmentStatus}</>
+    : undefined;
+  const searchEmptyState = normalizedSearchQuery && treeNodes.length === 0 && navigatorStatus === undefined
+    ? <StatePanel kind="empty">Совпадений нет.</StatePanel>
+    : undefined;
   const locationKey = `${accepted.key}:${accepted.pathname}${accepted.search}${accepted.hash}`;
   const previousAccepted = useRef(locationKey);
   useEffect(() => {
@@ -640,23 +857,31 @@ const CampaignNavigatorView: React.FC<{
     <div className={styles.workspace}>
       <div className={[styles.desktopNavigator, isMobile && !mobileNavigatorOpen && styles.navigatorHiddenMobile].filter(Boolean).join(' ')}>
         <NavigatorPanel
-          title={sections.find(section => section.id === selectedSection)?.label ?? 'Навигатор'}
-          actions={selectedSection === 'characters' && mode === 'gm' && canWrite && !permissionsLoading
-            ? <IconButton
+          title={selectedSection === 'characters' && mode === 'player' ? 'Мои персонажи' : sections.find(section => section.id === selectedSection)?.label ?? 'Навигатор'}
+          actions={selectedSection === 'characters' ? <>
+            <DropdownMenu
+              buttonTitle="Действия с персонажами"
+              items={[mode === 'gm'
+                ? { label: 'Открыть список персонажей', icon: <NavigationIcon name="people" />, to: legacyCharacterListPath }
+                : { label: 'Открыть выбор персонажа', icon: <NavigationIcon name="people" />, to: path(`/${campaignId}/player/characters`) }]}
+            />
+            {mode === 'gm' && canWrite && !permissionsLoading && <IconButton
               icon="add"
               title="Создать персонажа"
               ariaLabel="Создать персонажа"
               size="small"
               variant="ghost"
               onClick={() => setCharacterCreateOpen(true)}
-            />
-            : undefined}
+            />}
+          </> : undefined}
           width={width}
           collapsed={isMobile ? mobileCollapsed : collapsed}
           onWidthChange={onWidthChange}
           onCollapsedChange={isMobile ? onMobileCollapsedChange : onCollapsedChange}
           compact={isMobile}
           filter={navigatorFilter}
+          bodyClassName={styles.navigatorBody}
+          suppressTooltips
         >
           <>
             {isMobile && <nav aria-label="Разделы кампании" className={styles.mobileSections}>
@@ -672,15 +897,21 @@ const CampaignNavigatorView: React.FC<{
               </Button>)}
             </nav>}
             <NavigationTree
-              label={`Навигация: ${sections.find(section => section.id === selectedSection)?.label ?? 'кампания'}`}
-              nodes={nodes}
-              expandedIds={expandedIds}
+              label={`Навигация: ${selectedSection === 'characters' && mode === 'player' ? 'Мои персонажи' : sections.find(section => section.id === selectedSection)?.label ?? 'кампания'}`}
+              nodes={treeNodes}
+              hideTooltips
+              className={styles.navigatorTree}
+              expandedIds={treeExpandedIds}
               selectedId={treeSelectedId}
               onSelect={id => {
-                if (id === 'character-directory' || id.startsWith('world-kind:')) setSelectedNode(id);
+                if (id.startsWith('character-importance:') || id.startsWith('world-kind:')) setSelectedNode(id);
               }}
               onExpandedChange={next => {
-                next.forEach(id => {
+                const manualNext = next.filter(id => !queryExpandedSet.has(id));
+                queryExpandedSet.forEach(id => {
+                  if (expandedSet.has(id) && !manualNext.includes(id)) manualNext.push(id);
+                });
+                manualNext.forEach(id => {
                   if (expandedSet.has(id) || !id.startsWith('catalog-kind:')) return;
                   const kind = id.slice('catalog-kind:'.length) as CatalogKind;
                   if (catalogKinds.includes(kind)) {
@@ -688,11 +919,11 @@ const CampaignNavigatorView: React.FC<{
                     activateCatalogKind(kind);
                   }
                 });
-                onExpandedChange(next);
+                onExpandedChange(manualNext);
               }}
               onOpen={openNode}
             />
-            {navigatorStatus}
+            {navigatorStatus ?? searchEmptyState}
           </>
         </NavigatorPanel>
       </div>

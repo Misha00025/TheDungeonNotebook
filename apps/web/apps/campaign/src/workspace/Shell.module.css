@@ -42,10 +42,36 @@
   min-height: 0;
   overflow: auto;
   container-type: inline-size;
+  scrollbar-color: var(--tdn-text-muted, var(--text-secondary, #888)) var(--tdn-surface-subtle, var(--bg-secondary, #f5f5f5));
+  scrollbar-width: thin;
+}
+
+.workArea::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.workArea::-webkit-scrollbar-track {
+  background: var(--tdn-surface-subtle, var(--bg-secondary, #f5f5f5));
+}
+
+.workArea::-webkit-scrollbar-thumb {
+  background: var(--tdn-text-muted, var(--text-secondary, #888));
 }
 
 .navigatorItem {
   min-height: 32px;
+}
+
+.navigatorTree {
+  flex: 1 0 auto;
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+
+.navigatorBody {
+  display: flex;
+  flex-direction: column;
 }
 
 .mobileSections {

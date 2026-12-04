@@ -78,7 +78,6 @@ export default function SectionNav({ items, className, hideOnMobile = false, den
                     aria-current={item.active ? 'page' : undefined}
                     aria-label={railLabel}
                     aria-describedby={tooltipProps['aria-describedby']}
-                    title={railLabel}
                     className={[styles.link, styles.railItem, selectedClass].filter(Boolean).join(' ')}
                   >
                     {content}
@@ -112,7 +111,6 @@ export default function SectionNav({ items, className, hideOnMobile = false, den
                   aria-label={item.label}
                   aria-describedby={tooltipProps['aria-describedby']}
                   aria-pressed={item.active || undefined}
-                  title={item.label}
                   className={[styles.link, styles.railItem, styles.action, selectedClass].filter(Boolean).join(' ')}
                 >
                   {content}

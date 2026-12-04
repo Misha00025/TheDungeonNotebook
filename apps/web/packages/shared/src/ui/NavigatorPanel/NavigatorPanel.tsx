@@ -2,12 +2,15 @@ import React from 'react';
 import type { ReactNode } from 'react';
 import IconButton from '../Buttons/IconButton/IconButton';
 import { Splitter } from '../Composition/Splitter';
+import { TooltipSuppressionContext } from '../Tooltip/Tooltip';
 import styles from './NavigatorPanel.module.css';
 
 export type NavigatorPanelProps = {
   title: string;
   actions?: ReactNode;
   filter?: ReactNode;
+  bodyClassName?: string;
+  suppressTooltips?: boolean;
   children: ReactNode;
   collapsed: boolean;
   width: number;
@@ -24,6 +27,8 @@ export default function NavigatorPanel({
   title,
   actions,
   filter,
+  bodyClassName,
+  suppressTooltips = false,
   children,
   collapsed,
   width,
@@ -33,7 +38,7 @@ export default function NavigatorPanel({
 }: NavigatorPanelProps) {
   const panelWidth = Number.isFinite(width) ? Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, width)) : DEFAULT_WIDTH;
 
-  return (
+  const panel = (
     <aside
       className={[styles.panel, compact && styles.compact, collapsed && styles.collapsed].filter(Boolean).join(' ')}
       style={compact ? undefined : { width: collapsed ? undefined : panelWidth }}
@@ -47,13 +52,14 @@ export default function NavigatorPanel({
           title={collapsed ? `Развернуть: ${title}` : `Свернуть: ${title}`}
           ariaLabel={collapsed ? `Развернуть: ${title}` : `Свернуть: ${title}`}
           variant="ghost"
+          hideTooltip={suppressTooltips}
           onClick={() => onCollapsedChange(!collapsed)}
         />
       </header>
       {!collapsed && (
         <>
           {filter != null && <div className={styles.filter}>{filter}</div>}
-          <div className={styles.body}>{children}</div>
+          <div className={[styles.body, bodyClassName].filter(Boolean).join(' ')}>{children}</div>
         </>
       )}
       {!compact && !collapsed && (
@@ -70,4 +76,7 @@ export default function NavigatorPanel({
       )}
     </aside>
   );
+  return suppressTooltips
+    ? <TooltipSuppressionContext.Provider value>{panel}</TooltipSuppressionContext.Provider>
+    : panel;
 }

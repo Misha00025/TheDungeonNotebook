@@ -18,6 +18,7 @@ type IconButtonVisualProps = {
   busy?: boolean;
   className?: string;
   selected?: boolean;
+  hideTooltip?: boolean;
   buttonRef?: React.Ref<HTMLButtonElement>;
   'aria-expanded'?: boolean;
   'aria-controls'?: string;
@@ -70,7 +71,8 @@ const IconButton: React.FC<IconButtonProps> = (props) => {
     disabled = false,
     busy = false,
     className,
-    selected = false
+    selected = false,
+    hideTooltip = false
   } = props;
   const classes = `${buttonStyles.control} ${buttonStyles[variant]} ${styles.iconButton} ${styles[size]}${selected ? ` ${styles.selected}` : ''}${className ? ` ${className}` : ''}`;
   const iconContent = <span className={styles.iconContent} data-busy={busy || undefined}><UiIcon icon={icon} /></span>;
@@ -105,7 +107,7 @@ const IconButton: React.FC<IconButtonProps> = (props) => {
     );
   };
 
-  return <Tooltip text={title}>{renderControl}</Tooltip>;
+  return <Tooltip text={title} suppress={hideTooltip}>{renderControl}</Tooltip>;
 };
 
 export default IconButton;
