@@ -23,6 +23,7 @@ export type NavigationTreeProps = {
   onExpandedChange: (ids: string[]) => void;
   onSelect: (id: string) => void;
   onOpen?: (id: string) => void;
+  toggleBranchesOnLabel?: boolean;
   hideTooltips?: boolean;
   className?: string;
 };
@@ -37,6 +38,7 @@ export function NavigationTree({
   onExpandedChange,
   onSelect,
   onOpen,
+  toggleBranchesOnLabel = false,
   hideTooltips = false,
   className,
 }: NavigationTreeProps) {
@@ -62,8 +64,16 @@ export function NavigationTree({
     onExpandedChange([...next]);
   };
 
+  const isBranch = (node: NavigationTreeNode) => toggleBranchesOnLabel
+    ? node.children !== undefined
+    : Boolean(node.children?.length);
+
   const openNode = (node: NavigationTreeNode) => {
     if (node.disabled) return;
+    if (toggleBranchesOnLabel && isBranch(node)) {
+      toggleExpanded(node.id);
+      return;
+    }
     onSelect(node.id);
     onOpen?.(node.id);
   };
@@ -87,13 +97,13 @@ export function NavigationTree({
         targetId = navigable[navigable.length - 1]?.node.id;
         break;
       case 'ArrowRight':
-        if (node.children?.length) {
+        if (isBranch(node)) {
           if (!expanded.has(node.id)) toggleExpanded(node.id);
-          else targetId = node.children.find(child => !child.disabled)?.id;
+          else targetId = node.children?.find(child => !child.disabled)?.id;
         }
         break;
       case 'ArrowLeft':
-        if (node.children?.length && expanded.has(node.id)) toggleExpanded(node.id);
+        if (isBranch(node) && expanded.has(node.id)) toggleExpanded(node.id);
         else targetId = parentId;
         break;
       default:
@@ -107,7 +117,7 @@ export function NavigationTree({
   const renderNodes = (items: readonly NavigationTreeNode[], depth: number, parentId?: string): ReactNode => (
     <ul className={styles.list}>
       {items.map(node => {
-        const hasChildren = Boolean(node.children?.length);
+        const hasChildren = isBranch(node);
         const isExpanded = expanded.has(node.id);
         const contentId = `${instanceId}-${encodeURIComponent(node.id)}-children`;
         return (
@@ -146,6 +156,7 @@ export function NavigationTree({
                 size="small"
                 className={[styles.mainAction, selectedId === node.id && styles.selected].filter(Boolean).join(' ')}
                 aria-current={selectedId === node.id ? 'page' : undefined}
+                aria-expanded={toggleBranchesOnLabel && hasChildren ? isExpanded : undefined}
                 aria-controls={hasChildren ? contentId : undefined}
                 disabled={node.disabled}
                 onClick={() => openNode(node)}

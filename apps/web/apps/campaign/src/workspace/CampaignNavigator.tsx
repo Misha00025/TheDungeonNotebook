@@ -63,10 +63,30 @@ const characterImportanceGroups = [
   { importance: 'Background', label: 'Фоновые' },
 ] as const;
 const characterGroupId = (importance: CharacterMetadata['importance']) => `character-importance:${importance}`;
-const defaultExpandedValues = (): ExpansionMap => ({
-  world: ['world-kind:locations'],
-  characters: characterImportanceGroups.map(group => characterGroupId(group.importance)),
-});
+const defaultExpandedValues = (): ExpansionMap => ({});
+const findNavigationPath = (
+  nodes: readonly NavigationTreeNode[],
+  targetId: string | undefined,
+  fallbackId?: string,
+) => {
+  let fallback: NavigationTreeNode[] | undefined;
+  const visit = (
+    candidates: readonly NavigationTreeNode[],
+    ancestors: readonly NavigationTreeNode[],
+  ): NavigationTreeNode[] | undefined => {
+    for (const node of candidates) {
+      const currentPath = [...ancestors, node];
+      if (node.id === targetId) return currentPath;
+      if (node.id === fallbackId) fallback = currentPath;
+      if (node.children) {
+        const found = visit(node.children, currentPath);
+        if (found) return found;
+      }
+    }
+    return undefined;
+  };
+  return visit(nodes, []) ?? fallback;
+};
 const filterNavigationNodes = (nodes: readonly NavigationTreeNode[], query: string) => {
   const expandedIds = new Set<string>();
   const visit = (node: NavigationTreeNode): NavigationTreeNode | undefined => {
@@ -250,11 +270,14 @@ const CampaignNavigatorView: React.FC<{
   });
   const [selectedNode, setSelectedNode] = useState('');
   const [activeWorldKind, setActiveWorldKind] = useState<WorldKind>('locations');
-  const [activeCatalogKind, setActiveCatalogKind] = useState<CatalogKind>('Item');
   const [refreshKeys, setRefreshKeys] = useState<Partial<Record<WorldKind, string>>>({});
   const [characterCreateOpen, setCharacterCreateOpen] = useState(false);
   const previousAcceptedKey = useRef(accepted.key);
-  const autoExpandedCharacterRoute = useRef('');
+  const routeExpansionProgress = useRef<{ key: string; applied: Set<string>; dismissed: boolean }>({
+    key: '',
+    applied: new Set(),
+    dismissed: false,
+  });
   const expandedValues: ExpansionMap = expansions.scope === expansionScope
     ? expansions.values
     : defaultExpandedValues();
@@ -276,6 +299,7 @@ const CampaignNavigatorView: React.FC<{
     const root = path(`/${campaignId}/${mode}/catalog/${kind === 'Item' ? 'items' : 'skills'}`);
     return accepted.pathname === root || accepted.pathname.startsWith(`${root}/`);
   });
+  const activeRouteNode = routeNodeForPath(accepted.pathname, path, campaignId, mode);
 
   useEffect(() => {
     if (expansions.scope !== expansionScope) {
@@ -288,31 +312,11 @@ const CampaignNavigatorView: React.FC<{
   useEffect(() => {
     if (!acceptedWorldKind) return;
     setActiveWorldKind(acceptedWorldKind);
-    setExpansions(current => {
-      const values: ExpansionMap = current.scope === expansionScope ? current.values : defaultExpandedValues();
-      const worldExpanded = values.world ?? [];
-      const nodeId = `world-kind:${acceptedWorldKind}`;
-      return worldExpanded.includes(nodeId)
-        ? { scope: expansionScope, values }
-        : { scope: expansionScope, values: { ...values, world: [...worldExpanded, nodeId] } };
-    });
   }, [acceptedWorldKind, expansionScope]);
   useEffect(() => {
     if (!acceptedCatalogKind) return;
     activateCatalogKind(acceptedCatalogKind);
-    setExpansions(current => {
-      const values: ExpansionMap = current.scope === expansionScope ? current.values : defaultExpandedValues();
-      const catalogExpanded = values.catalog ?? [];
-      const category = catalogKindNode(acceptedCatalogKind);
-      return {
-        scope: expansionScope,
-        values: {
-          ...values,
-          catalog: [...new Set([...catalogExpanded, category])],
-        },
-      };
-    });
-  }, [acceptedCatalogKind, activateCatalogKind, expansionScope]);
+  }, [acceptedCatalogKind, activateCatalogKind]);
   useEffect(() => {
     if (selectedSection !== 'catalog' || !searchQuery) return;
     catalogKinds.forEach(activateCatalogKind);
@@ -362,27 +366,6 @@ const CampaignNavigatorView: React.FC<{
     && directory.records.every(record => record.access.status !== 'checking')
     && !directory.records.some(record => record.access.status === 'error')
     && !permittedCharacters.length);
-  const characterRouteNode = routeNodeForPath(accepted.pathname, path, campaignId, mode);
-  const routedCharacterId = characterRouteNode?.startsWith('character:')
-    ? characterRouteNode.slice('character:'.length)
-    : undefined;
-  const routedCharacter = permittedCharacters.find(({ character }) => character.id === routedCharacterId)?.character;
-  useEffect(() => {
-    if (selectedSection !== 'characters' || !routedCharacter) return;
-    const routeKey = `${accepted.key}:${routedCharacter.id}`;
-    if (autoExpandedCharacterRoute.current === routeKey) return;
-    autoExpandedCharacterRoute.current = routeKey;
-    const groupId = characterGroupId(routedCharacter.importance);
-    setExpansions(current => {
-      const values: ExpansionMap = current.scope === expansionScope ? current.values : defaultExpandedValues();
-      const characterExpansion = values.characters ?? [];
-      if (characterExpansion.includes(groupId)) return current;
-      return {
-        scope: expansionScope,
-        values: { ...values, characters: [...characterExpansion, groupId] },
-      };
-    });
-  }, [selectedSection, accepted.key, routedCharacter?.id, routedCharacter?.importance, expansionScope]);
   const classifiedCharacterIds = assignmentResource.data ? new Set(assignableCharacterIds) : new Set<string>();
   const groupedCharacterNodes: NavigationTreeNode[] = characterImportanceGroups.map(({ importance, label }) => {
     const characters = permittedCharacters
@@ -473,17 +456,6 @@ const CampaignNavigatorView: React.FC<{
       return;
     }
     navigate(to, state === undefined ? undefined : { state });
-  };
-  const onExpandedChange = (next: string[]) => setExpansions(current => {
-    const values: ExpansionMap = current.scope === expansionScope ? current.values : expandedValues;
-    return {
-      scope: expansionScope,
-      values: { ...values, [selectedSection]: next },
-    };
-  });
-  const toggleKind = (kind: WorldKind) => {
-    setActiveWorldKind(kind);
-    if (!isWorldKindExpanded(kind)) onExpandedChange([...expandedIds, `world-kind:${kind}`]);
   };
   const createAction = (kind: WorldKind) => mode === 'gm' && canWrite && !permissionsLoading
     ? <IconButton
@@ -669,46 +641,79 @@ const CampaignNavigatorView: React.FC<{
   const treeNodes = searchResult.nodes;
   const queryExpandedSet = new Set(searchResult.expandedIds);
   const treeExpandedIds = [...new Set([...expandedIds, ...searchResult.expandedIds])];
+  const catalogRouteTargetId = activeRouteNode?.startsWith('catalog-route:')
+    ? [...catalogTargets].find(([, target]) => `${target.kind}:${target.id}` === activeRouteNode.slice('catalog-route:'.length))?.[0]
+    : undefined;
+  const routeTargetId = catalogRouteTargetId
+    ?? (activeRouteNode === 'catalog-items'
+      ? catalogKindNode('Item')
+      : activeRouteNode === 'catalog-skills'
+        ? catalogKindNode('Skill')
+        : activeRouteNode);
+  const routeFallbackId = acceptedWorldKind && activeRouteNode?.startsWith('world-material:')
+    ? `world-kind:${acceptedWorldKind}`
+    : acceptedCatalogKind && activeRouteNode?.startsWith('catalog-route:')
+      ? catalogKindNode(acceptedCatalogKind)
+      : undefined;
+  const routePathNodes = findNavigationPath(nodes, routeTargetId, routeFallbackId);
+  const routeExpansionIds = routePathNodes
+    ?.filter(node => node.children !== undefined)
+    .map(node => node.id) ?? [];
+  const routeExpansionKey = `${expansionScope}:${accepted.key}:${accepted.pathname}:${activeRouteNode ?? ''}`;
+  const routeExpansionSignature = routeExpansionIds.join('\u0000');
+  useEffect(() => {
+    let progress = routeExpansionProgress.current;
+    if (progress.key !== routeExpansionKey) {
+      progress = { key: routeExpansionKey, applied: new Set(), dismissed: false };
+      routeExpansionProgress.current = progress;
+    }
+    if (progress.dismissed) return;
+    const requestedIds = routeExpansionSignature ? routeExpansionSignature.split('\u0000') : [];
+    const pendingIds = requestedIds.filter(id => !progress.applied.has(id));
+    if (!pendingIds.length) return;
+    pendingIds.forEach(id => progress.applied.add(id));
+    setExpansions(current => {
+      const values: ExpansionMap = current.scope === expansionScope ? current.values : defaultExpandedValues();
+      const currentIds = values[selectedSection] ?? [];
+      const nextIds = [...currentIds, ...pendingIds.filter(id => !currentIds.includes(id))];
+      if (nextIds.length === currentIds.length) return current;
+      return {
+        scope: expansionScope,
+        values: { ...values, [selectedSection]: nextIds },
+      };
+    });
+  }, [routeExpansionKey, routeExpansionSignature, expansionScope, selectedSection]);
+  const onExpandedChange = (next: string[]) => {
+    const manualNext = next.filter(id => !queryExpandedSet.has(id));
+    queryExpandedSet.forEach(id => {
+      if (expandedSet.has(id) && !manualNext.includes(id)) manualNext.push(id);
+    });
+    const changedIds = [
+      ...expandedIds.filter(id => !manualNext.includes(id)),
+      ...manualNext.filter(id => !expandedSet.has(id)),
+    ];
+    changedIds.forEach(id => {
+      if (id.startsWith('catalog-kind:')) {
+        const kind = id.slice('catalog-kind:'.length) as CatalogKind;
+        if (catalogKinds.includes(kind)) {
+          if (manualNext.includes(id)) activateCatalogKind(kind);
+        }
+      }
+    });
+    if (changedIds.some(id => routeExpansionIds.includes(id) && expandedSet.has(id) && !manualNext.includes(id))) {
+      const progress = routeExpansionProgress.current;
+      if (progress.key === routeExpansionKey) progress.dismissed = true;
+    }
+    setExpansions(current => {
+      const values: ExpansionMap = current.scope === expansionScope ? current.values : expandedValues;
+      return {
+        scope: expansionScope,
+        values: { ...values, [selectedSection]: manualNext },
+      };
+    });
+  };
 
   const openNode = (nodeId: string) => {
-    if (nodeId.startsWith('world-kind:')) {
-      const kind = nodeId.slice('world-kind:'.length) as WorldKind;
-      if (normalizedSearchQuery && queryExpandedSet.has(nodeId)) {
-        setActiveWorldKind(kind);
-        setSelectedNode(nodeId);
-        return;
-      }
-      toggleKind(kind);
-      setSelectedNode(nodeId);
-      return;
-    }
-    if (nodeId.startsWith('character-importance:')) {
-      setSelectedNode(nodeId);
-      if (queryExpandedSet.has(nodeId)) return;
-      onExpandedChange(expandedSet.has(nodeId)
-        ? expandedIds.filter(id => id !== nodeId)
-        : [...expandedIds, nodeId]);
-      return;
-    }
-    if (nodeId.startsWith('catalog-kind:')) {
-      const kind = nodeId.slice('catalog-kind:'.length) as CatalogKind;
-      const categoryId = catalogKindNode(kind);
-      setActiveCatalogKind(kind);
-      if (normalizedSearchQuery && queryExpandedSet.has(categoryId)) return;
-      if (expandedSet.has(categoryId)) onExpandedChange(expandedIds.filter(id => id !== categoryId));
-      else {
-        activateCatalogKind(kind);
-        onExpandedChange([...expandedIds, categoryId]);
-      }
-      return;
-    }
-    if (nodeId.startsWith('catalog-section:')) {
-      if (normalizedSearchQuery && queryExpandedSet.has(nodeId)) return;
-      onExpandedChange(expandedSet.has(nodeId)
-        ? expandedIds.filter(id => id !== nodeId)
-        : [...expandedIds, nodeId]);
-      return;
-    }
     const catalogTarget = catalogTargets.get(nodeId);
     if (catalogTarget) {
       const target = path(catalogEntryPath(campaignId, mode, catalogTarget.kind, catalogTarget.id));
@@ -758,7 +763,6 @@ const CampaignNavigatorView: React.FC<{
     })
       ?? catalogKinds.find(kind => !catalogModels[kind].source.catalog.data)
     : acceptedCatalogKind
-      ?? (expandedSet.has(catalogKindNode(activeCatalogKind)) ? activeCatalogKind : undefined)
       ?? catalogKinds.find(kind => expandedSet.has(catalogKindNode(kind)));
   const catalogStatus = activeCatalogStatusKind ? catalogModels[activeCatalogStatusKind] : undefined;
   const navigatorSearchLoading = selectedSection === 'world'
@@ -844,14 +848,10 @@ const CampaignNavigatorView: React.FC<{
     onShowWork();
   }, [locationKey, acceptedWorldListPath, onSelectSection, onShowWork, selectedSection, returnedState?.material, acceptedWorldKind, accepted.pathname, path, campaignId, mode]);
 
-  const activeRouteNode = routeNodeForPath(accepted.pathname, path, campaignId, mode);
-  const selectedCatalogEntryNode = activeRouteNode?.startsWith('catalog-route:')
-    ? [...catalogTargets].find(([, target]) => `${target.kind}:${target.id}` === activeRouteNode.slice('catalog-route:'.length))?.[0]
-    : undefined;
   const selectedCatalogCategory = activeRouteNode === 'catalog-items'
     ? catalogKindNode('Item')
     : activeRouteNode === 'catalog-skills' ? catalogKindNode('Skill') : undefined;
-  const treeSelectedId = selectedCatalogEntryNode ?? selectedCatalogCategory ?? (selectedNode || activeRouteNode);
+  const treeSelectedId = catalogRouteTargetId ?? selectedCatalogCategory ?? (selectedNode || activeRouteNode);
 
   return <CampaignNavigatorContext.Provider value={true}>
     <div className={styles.workspace}>
@@ -899,28 +899,13 @@ const CampaignNavigatorView: React.FC<{
             <NavigationTree
               label={`Навигация: ${selectedSection === 'characters' && mode === 'player' ? 'Мои персонажи' : sections.find(section => section.id === selectedSection)?.label ?? 'кампания'}`}
               nodes={treeNodes}
+              toggleBranchesOnLabel
               hideTooltips
               className={styles.navigatorTree}
               expandedIds={treeExpandedIds}
               selectedId={treeSelectedId}
-              onSelect={id => {
-                if (id.startsWith('character-importance:') || id.startsWith('world-kind:')) setSelectedNode(id);
-              }}
-              onExpandedChange={next => {
-                const manualNext = next.filter(id => !queryExpandedSet.has(id));
-                queryExpandedSet.forEach(id => {
-                  if (expandedSet.has(id) && !manualNext.includes(id)) manualNext.push(id);
-                });
-                manualNext.forEach(id => {
-                  if (expandedSet.has(id) || !id.startsWith('catalog-kind:')) return;
-                  const kind = id.slice('catalog-kind:'.length) as CatalogKind;
-                  if (catalogKinds.includes(kind)) {
-                    setActiveCatalogKind(kind);
-                    activateCatalogKind(kind);
-                  }
-                });
-                onExpandedChange(manualNext);
-              }}
+              onSelect={setSelectedNode}
+              onExpandedChange={onExpandedChange}
               onOpen={openNode}
             />
             {navigatorStatus ?? searchEmptyState}
