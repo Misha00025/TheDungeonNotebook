@@ -1,8 +1,15 @@
-import React from 'react';
+import React, { useId } from 'react';
 import styles from './List.module.css';
 
-export interface ListProps extends React.HTMLAttributes<HTMLDivElement> {
+export interface ListGroup {
+  id: string;
+  heading: React.ReactNode;
   children: React.ReactNode;
+}
+
+export interface ListProps extends React.HTMLAttributes<HTMLDivElement> {
+  children?: React.ReactNode;
+  groups?: readonly ListGroup[];
   layout?: 'vertical' | 'horizontal' | 'grid' | 'start-grid';
   className?: string;
   gap?: 'small' | 'medium' | 'large';
@@ -15,6 +22,7 @@ export interface ListProps extends React.HTMLAttributes<HTMLDivElement> {
 
 const List: React.FC<ListProps> = ({
   children,
+  groups,
   layout = 'vertical',
   className = '',
   gap = 'medium',
@@ -26,6 +34,7 @@ const List: React.FC<ListProps> = ({
   style,
   ...props
 }) => {
+  const instanceId = useId();
   const layoutClass = styles[`layout-${layout}`];
   const gapClass = styles[`gap-${gap}`];
   const gridClass = styles[`grid-${gridSize}`];
@@ -37,12 +46,26 @@ const List: React.FC<ListProps> = ({
     ...style,
   } as React.CSSProperties;
   const isGrid = layout === 'grid' || layout === 'start-grid';
-  
-  return (
-    <div {...props} style={listStyle} className={`${styles.list} ${variantClass} ${layoutClass} ${gapClass} ${className} ${isGrid ? columnsClass || gridClass : ''} ${layout === 'vertical' && stretch ? styles.stretch : ''}`}>
-      {children}
-    </div>
+  const listClassName = `${styles.list} ${variantClass} ${layoutClass} ${gapClass} ${isGrid ? columnsClass || gridClass : ''} ${layout === 'vertical' && stretch ? styles.stretch : ''}`;
+  const renderList = (content: React.ReactNode) => (
+    <div style={listStyle} className={listClassName}>{content}</div>
   );
+  const { id, ...containerProps } = props;
+
+  if (groups) {
+    return (
+      <div {...containerProps} id={id} style={listStyle} className={`${styles.groups} ${className}`}>
+        {groups.map((group) => (
+          <section key={group.id} aria-labelledby={`${instanceId}-${group.id}-heading`} className={styles.group}>
+            <h3 id={`${instanceId}-${group.id}-heading`} className={styles.groupHeading}>{group.heading}</h3>
+            {renderList(group.children)}
+          </section>
+        ))}
+      </div>
+    );
+  }
+
+  return <div {...containerProps} id={id} style={listStyle} className={`${listClassName} ${className}`}>{children}</div>;
 };
 
 export default List;

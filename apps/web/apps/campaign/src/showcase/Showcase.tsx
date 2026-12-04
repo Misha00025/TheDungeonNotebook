@@ -301,6 +301,7 @@ function Showcase() {
   const [value, setValue] = useState('Орден Серебряного Ключа');
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState('human');
+  const [selectedListEntry, setSelectedListEntry] = useState('second');
   const [choice, setChoice] = useState('A');
   const [checked, setChecked] = useState(true);
   const [toggle, setToggle] = useState(true);
@@ -377,6 +378,18 @@ function Showcase() {
         </DemoCard>
         <DemoCard id="collections" title="Списки, карточки и таблица">
           <List columns={2} minItemWidth="14rem"><ListItem meta="Мета-информация">Обычный элемент</ListItem><ListItem density="compact" secondary="Необязательное описание" actions={<Button size="small">Открыть</Button>}>Длинное имя объекта</ListItem></List>
+          <h3>Selectable (controlled)</h3>
+          <List variant="selectable" gap="small">
+            {[['first', 'Первая строка'], ['second', 'Выбранная строка'], ['third', 'Третья строка']].map(([id, label]) => (
+              <ListItem key={id} clickable selected={selectedListEntry === id} onClick={() => setSelectedListEntry(id)}>{label}</ListItem>
+            ))}
+          </List>
+          <p aria-live="polite">Выбрана строка: {selectedListEntry}. Используйте клик, Enter или Space.</p>
+          <h3>Grouped</h3>
+          <List variant="grouped" gap="small" groups={[
+            { id: 'list-people', heading: 'Персонажи', children: <ListItem>Элара Винтерборн</ListItem> },
+            { id: 'list-places', heading: 'Локации', children: <ListItem>Северные Пределы</ListItem> },
+          ]} />
           <EntityListItem title="Элара Винтерборн" category="Персонаж" description="Длинная подпись" />
           <EntityReference available={false} unavailableLabel="Персонаж Элара Винтерборн недоступен" />
           <EntityCard title="Серебряный Ключ" description="Длинное описание образца кампании" />
@@ -433,7 +446,7 @@ function Showcase() {
           <EvaluatedInput initialValue="2 + 3" onCommit={() => undefined} />
         </DemoCard>
         <section id="registry" className={styles.registry}><h2>Реестр UI-001–074</h2><p>Имя после ID — точный компонент/вариант, интерактивный пример находится в указанной группе. Наличие записи само по себе не означает полной реализации спецификации; ограничения указаны отдельно.</p><div className={styles.registryList}>{registry.map(([id,name,example]) => <article key={id}><strong>{id}</strong><span>{name}</span><a href={`#${sectionForExample(example)}`}>{example}</a></article>)}</div>
-          <h3>Явные ограничения соответствия</h3><ul><li>UI-050 (OverflowMenu), UI-071 (EmptyState) и UI-072 (ErrorState) не имеют отдельной реализации: показываются канонические DropdownMenu default и StatePanel variants без визуальных дублей.</li><li>UI-022/048 используют GlobalSidebar variants отдельно; API auth остаётся anonymous stub, запросов нет. Sidebar demo preferences принадлежат только localStorage этого origin.</li><li>Не все роутер-зависимые/viewport-зависимые состояния можно гарантировать на каждом размере экрана: BottomNavigation отображается только при media query SDK.</li><li>Контраст пользовательских тем автоматически не валидируется; выбранные цвета являются пробой, не подтверждением WCAG.</li><li>Анимации/порталы, нативные диалоги, клавиатура и адаптация требуют browser-only проверки; она в этой задаче не запускалась.</li><li>CatalogShowcase использует только локальные записи и не подключён к API; browser behavior примера не проверено.</li></ul>
+          <h3>Явные ограничения соответствия</h3><ul><li>UI-050 (OverflowMenu), UI-071 (EmptyState) и UI-072 (ErrorState) не имеют отдельной реализации: показываются канонические DropdownMenu default и StatePanel variants без визуальных дублей.</li><li>UI-022/048 используют GlobalSidebar variants отдельно; API auth остаётся anonymous stub, запросов нет. Sidebar demo preferences принадлежат только localStorage этого origin.</li><li>Не все роутер-зависимые/viewport-зависимые состояния можно гарантировать на каждом размере экрана: BottomNavigation отображается только при media query SDK.</li><li>Контраст пользовательских тем автоматически не валидируется; выбранные цвета являются пробой, не подтверждением WCAG.</li><li>Анимации/порталы, нативные диалоги, клавиатура, список и адаптация требуют browser-only проверки; она в этой задаче не запускалась.</li><li>CatalogShowcase использует только локальные записи и не подключён к API; browser behavior примера не проверено.</li></ul>
         </section>
       </main>
     </div>

@@ -136,7 +136,7 @@ export { default as ContextMenu } from './ui/DropdownMenu/ContextMenu';
 export type { ContextMenuProps } from './ui/DropdownMenu/ContextMenu';
 export { default as EvaluatedInput } from './ui/EvaluatedInput/EvaluatedInput';
 export { default as List } from './ui/List/List';
-export type { ListProps } from './ui/List/List';
+export type { ListProps, ListGroup } from './ui/List/List';
 export { default as ListItem } from './ui/List/ListItem';
 export type { ListItemProps } from './ui/List/ListItem';
 export { default as DisclosureListItem } from './ui/List/DisclosureListItem';
