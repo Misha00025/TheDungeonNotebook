@@ -1,31 +1,22 @@
 import React from 'react';
-import { useParams } from 'react-router-dom';
-import { PageHeader } from '@tdn/shared';
-import { useWorkspace } from './Workspace';
+import { Outlet, Route } from 'react-router-dom';
 import CampaignSettings from './CampaignSettings';
 import Members from './Members';
 import LegacyExportDiscovery from './LegacyExportDiscovery';
-import { CampaignTabbedScreen, tabRoutes } from './TabbedScreen';
-import type { CampaignTab } from './TabbedScreen';
 
-export const campaignManagementTabs: CampaignTab[] = [
-  { id: 'general', label: 'Общее', path: '', element: <CampaignSettings /> },
-  { id: 'members', label: 'Участники', path: 'members', element: <Members /> },
-  { id: 'export', label: 'Экспорт', path: 'export', element: <LegacyExportDiscovery /> },
-];
+export const campaignManagementEntries = [
+  { id: 'management-general', label: 'Общее', path: 'general' },
+  { id: 'management-members', label: 'Участники', path: 'members' },
+  { id: 'management-export', label: 'Экспорт', path: 'export' },
+] as const;
 
-export const campaignManagementRouteElements = () => tabRoutes(campaignManagementTabs);
+export const campaignManagementRouteElements = () => <>
+  <Route index element={null} />
+  <Route path="general" element={<CampaignSettings />} />
+  <Route path="members" element={<Members />} />
+  <Route path="export" element={<LegacyExportDiscovery />} />
+</>;
 
-const CampaignManagement: React.FC = () => {
-  const { groupId = '' } = useParams();
-  const { path } = useWorkspace();
-
-  return <CampaignTabbedScreen
-    renderHeader={actions => <PageHeader title="Управление" actions={actions} />}
-    basePath={path(`/${groupId}/gm/settings`)}
-    ariaLabel="Управление кампанией"
-    tabs={campaignManagementTabs}
-  />;
-};
+const CampaignManagement: React.FC = () => <Outlet />;
 
 export default CampaignManagement;

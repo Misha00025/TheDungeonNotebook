@@ -186,7 +186,7 @@ export const WorldCreatePage: React.FC<{
     />;
 };
 
-const WorldCreateRoute: React.FC<{ kind: MaterialKind; section: MaterialSection }> = ({ kind, section }) => {
+export const WorldCreateRoute: React.FC<{ kind: MaterialKind; section: MaterialSection }> = ({ kind, section }) => {
   const { groupId = '' } = useParams();
   const { path, navigate, sessionKey } = useWorkspace();
   const { mode, permissions, permissionsLoading = false } = useCampaignWorkspace();

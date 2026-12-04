@@ -68,11 +68,9 @@ const GuardedRoutes: React.FC<{ campaignHeaderTarget?: HubRemoteProps['campaignH
         <Route path="player/workspace" element={<EmptyCampaignWorkspace />} />
         <Route path="gm/overview" element={<CampaignOverview />} />
       <Route path="gm/system" element={<SystemSections />}>
-        <Route index element={<Navigate to="rules" replace />} />
         {systemSectionRouteElements('gm')}
       </Route>
       <Route path="player/system" element={<SystemSections />}>
-        <Route index element={<Navigate to="rules" replace />} />
         {systemSectionRouteElements('player')}
       </Route>
       <Route path="gm/catalog">

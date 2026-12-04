@@ -20,6 +20,8 @@ import type { CharacterDeletionRef } from './CharacterDeletion';
 import { MaterialMetadataChangesProvider } from './MaterialMetadataChanges';
 import { campaignWorkspacePath, materialPath, sameWorldMaterialRef } from './WorldMaterialRef';
 import type { WorldMaterialRef, WorldMaterialSection } from './WorldMaterialRef';
+import { ViewDirectoryProvider, viewAssignmentsPath, viewCollectionPath } from './ViewDirectory';
+import { ViewDeletionProvider, ViewDeletionRouteAdapter } from './ViewDeletion';
 import styles from './Shell.module.css';
 
 export type CampaignWorkspaceValue = { campaign: Campaign; permissions: Permissions; lastKnownPermissions: Permissions; permissionsLoading?: boolean; mode: 'gm' | 'player'; reloadCampaign: () => void; reloadPermissions: () => void; updateCampaign: (campaign: Campaign) => void };
@@ -166,6 +168,12 @@ const CampaignShell: React.FC<{ campaignHeaderTarget?: HTMLElement | null }> = (
   const permission = useResource(`${sessionKey}:${id}:permissions`, () => valid ? api.campaignPermissions(id) : Promise.reject(new Error('Invalid campaign id')));
   const campaigns = useResource(`${sessionKey}:campaign-list`, () => api.listCampaigns());
   const mode: 'gm' | 'player' = accepted.pathname.includes('/gm/') ? 'gm' : 'player';
+  const viewsPath = path(viewCollectionPath(id));
+  const acceptedPathname = accepted.pathname.replace(/\/+$/, '') || '/';
+  const viewDirectoryRouteEnabled = mode === 'gm' && (
+    acceptedPathname.startsWith(`${viewsPath}/`)
+    || acceptedPathname === path(viewAssignmentsPath(id))
+  );
   const acceptedWorldListPath = ['lore', 'locations', 'organizations'].some(kind =>
     accepted.pathname === path(`/${id}/${mode}/world/${kind}`),
   );
@@ -347,24 +355,29 @@ const CampaignShell: React.FC<{ campaignHeaderTarget?: HTMLElement | null }> = (
         } mobileNavigationLayout="row" mobileNavigationVisible={mobileNavigatorOpen} mobileNavigation={<CampaignMobileNavigation mobileNavigatorOpen={mobileNavigatorOpen} onShowSections={() => setMobileNavigatorOpen(true)} onShowWork={showWork} />}>
        <CampaignLocationNavigatorContext.Provider value={selectedSection === 'world'}>
           {campaignHeaderTarget && campaignSelectorsInHeader && <div className={styles.campaignSelectors}>{campaignSelectorsInHeader}</div>}
-          <CampaignNavigator
-            campaignId={id}
-            mode={mode}
-            sections={sections}
-            selectedSection={selectedSection}
-            onSelectSection={selectSection}
-            isMobile={isMobile}
-            mobileNavigatorOpen={mobileNavigatorOpen}
-            onShowWork={showWork}
-            width={navigatorWidth}
-            collapsed={navigatorCollapsed}
-            onWidthChange={setNavigatorWidth}
-            onCollapsedChange={setNavigatorCollapsed}
-          >
-            {Boolean(permission.error) && <ApiError error={permission.error} onRetry={permission.reload} />}
-            {Boolean(switchError) && <ApiError error={switchError} />}
-            <Outlet />
-          </CampaignNavigator>
+          <ViewDirectoryProvider key={navigationScope} campaignId={id} scope={`${sessionKey}:${id}:gm`} routeEnabled={viewDirectoryRouteEnabled}>
+             <ViewDeletionProvider campaignId={id}>
+               <ViewDeletionRouteAdapter campaignId={id} />
+              <CampaignNavigator
+                campaignId={id}
+                mode={mode}
+                sections={sections}
+                selectedSection={selectedSection}
+                onSelectSection={selectSection}
+                isMobile={isMobile}
+                mobileNavigatorOpen={mobileNavigatorOpen}
+                onShowWork={showWork}
+                width={navigatorWidth}
+                collapsed={navigatorCollapsed}
+                onWidthChange={setNavigatorWidth}
+                onCollapsedChange={setNavigatorCollapsed}
+              >
+                {Boolean(permission.error) && <ApiError error={permission.error} onRetry={permission.reload} />}
+                {Boolean(switchError) && <ApiError error={switchError} />}
+                <Outlet />
+              </CampaignNavigator>
+            </ViewDeletionProvider>
+          </ViewDirectoryProvider>
        </CampaignLocationNavigatorContext.Provider>
       </WorkspaceLayout>
     </CatalogDirectoryProvider>

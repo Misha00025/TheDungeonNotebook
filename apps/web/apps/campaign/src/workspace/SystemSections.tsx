@@ -1,36 +1,46 @@
 import React from 'react';
-import { useParams } from 'react-router-dom';
-import { PageHeader } from '@tdn/shared';
-import { useCampaignWorkspace } from './Shell';
-import { useWorkspace } from './Workspace';
-import { CampaignTabbedScreen, tabRoutes } from './TabbedScreen';
-import type { CampaignTab } from './TabbedScreen';
-import { materialTab } from './World';
+import { Outlet, Route } from 'react-router-dom';
+import { CampaignMaterialRoute, WorldCreateRoute } from './World';
 import Templates from './Templates';
 import Formulas from './Formulas';
-import Views from './Views';
+import { ViewAssignmentsPage, ViewCreatePage, ViewEditorPage } from './Views';
+import { viewAssignmentsSegment, viewCollectionSegment, viewCreateSegment } from './ViewDirectory';
 
-export const systemSectionTabs = (mode: 'gm' | 'player'): CampaignTab[] => [
-  materialTab('rules', 'system', mode),
+type SystemRouteEntry = { id: string; label: string; path: string };
+
+export const systemSectionEntries = (mode: 'gm' | 'player'): SystemRouteEntry[] => [
+  { id: 'system-rules', label: 'Правила', path: 'rules' },
   ...(mode === 'gm' ? [
-    { id: 'templates', label: 'Шаблон', path: 'templates', element: <Templates /> },
-    { id: 'formulas', label: 'Формулы', path: 'formulas', element: <Formulas /> },
-    { id: 'views', label: 'Представления', path: 'views', element: <Views /> },
+    { id: 'system-templates', label: 'Шаблон', path: 'templates' },
+    { id: 'system-formulas', label: 'Формулы', path: 'formulas' },
+    { id: 'system-views', label: 'Представления', path: viewCollectionSegment },
   ] : []),
 ];
 
-export const systemSectionRouteElements = (mode: 'gm' | 'player') => tabRoutes(systemSectionTabs(mode));
+export const systemSectionRouteElements = (mode: 'gm' | 'player') => <>
+  <Route index element={null} />
+  {mode === 'gm' && <>
+    <Route path={viewCreateSegment} element={<ViewCreatePage />} />
+    <Route path={viewAssignmentsSegment} element={<ViewAssignmentsPage />} />
+  </>}
+  {systemSectionEntries(mode).map(entry => entry.id === 'system-rules'
+    ? <Route key={entry.id} path={entry.path}>
+      <Route index element={null} />
+      <Route path=":materialId" element={<CampaignMaterialRoute kind="rules" section="system" />} />
+      {mode === 'gm' && <Route path="new" element={<WorldCreateRoute kind="rules" section="system" />} />}
+    </Route>
+    : entry.id === 'system-views'
+      ? <Route key={entry.id} path={entry.path}>
+        <Route index element={null} />
+        <Route path=":viewId" element={<ViewEditorPage />} />
+      </Route>
+      : <Route key={entry.id} path={entry.path} element={
+        entry.id === 'system-templates' ? <Templates />
+          : entry.id === 'system-formulas' ? <Formulas />
+            : null
+      } />)}
+</>;
 
-const SystemSections: React.FC = () => {
-  const { groupId = '' } = useParams();
-  const { mode } = useCampaignWorkspace();
-  const { path } = useWorkspace();
-  return <CampaignTabbedScreen
-    renderHeader={actions => <PageHeader title="Система" actions={actions} />}
-    basePath={path(`/${groupId}/${mode}/system`)}
-    ariaLabel="Разделы системы"
-    tabs={systemSectionTabs(mode)}
-  />;
-};
+const SystemSections: React.FC = () => <Outlet />;
 
 export default SystemSections;

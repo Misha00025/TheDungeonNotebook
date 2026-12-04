@@ -4,15 +4,16 @@ import type { NotificationKind } from '@tdn/shared';
 import type { ComputedSheet, JsonValue, PresentationEnvelope, Revision, TemplateContentEnvelope, ViewContentEnvelope, ViewMetadata, VirtualFieldsEnvelope } from './types';
 import { useWorkspace, useDirtyDraft, useDirtyState } from './Workspace';
 import { CampaignApiError } from './api';
-import { useCampaignWorkspace } from './Shell';
 import { normalizeRoots, readLocalDraft, readPages, readSurfaceAssignment, readViewSurface, removeLocalDraft, writeLocalDraft, writeViewSurface } from './presentationModel';
 import type { LocalDraft, LocalDraftScope, PresentationNode, PresentationSurface } from './presentationModel';
 import PresentationEditor from './PresentationEditor';
 import { stringifyJson } from './json';
 import { ApiError } from './Feedback';
 import { PresentationCatalogProvider } from './PresentationCatalog';
-import ConfirmationDialog from './ConfirmationDialog';
 import { useConfirmation } from './useConfirmation';
+import { useOptionalViewDeletion, useViewDeletion, ViewDeletionFallbackProvider, ViewDeletionFeedback } from './ViewDeletion';
+import type { ViewDeletionRef } from './ViewDeletion';
+import { useCampaignWorkspace } from './Shell';
 import styles from './ViewEditor.module.css';
 
 type ViewSnapshot = { metadata: ViewMetadata; content: ViewContentEnvelope; roots: PresentationNode[]; legacy: boolean };
@@ -45,10 +46,22 @@ function SectionLoading({ loading, children }: React.PropsWithChildren<{ loading
   </div>;
 }
 
-const ViewEditor: React.FC<{ campaignId: number; viewId: string; canWrite: boolean; permissionsLoading: boolean; sessionKey: string; initialSurface?: PresentationSurface; focusSurface?: Exclude<PresentationSurface, 'page'>; onMetadataChange?: (metadata: ViewMetadata) => void; onDeleted?: (viewId: string) => void; onRefreshList?: () => void }> = ({ campaignId, viewId, canWrite, permissionsLoading, sessionKey, initialSurface, focusSurface, onMetadataChange, onDeleted, onRefreshList }) => {
+type ViewEditorProps = {
+  campaignId: number;
+  viewId: string;
+  canWrite: boolean;
+  permissionsLoading: boolean;
+  sessionKey: string;
+  initialSurface?: PresentationSurface;
+  focusSurface?: Exclude<PresentationSurface, 'page'>;
+  onMetadataChange?: (metadata: ViewMetadata) => void;
+  onDeleted?: (deletedViewId: string) => void;
+};
+
+const ViewEditorContent: React.FC<ViewEditorProps> = ({ campaignId, viewId, canWrite, permissionsLoading, sessionKey, initialSurface, focusSurface, onMetadataChange, onDeleted }) => {
   const confirmation = useConfirmation();
+  const deletion = useViewDeletion();
   const { api } = useWorkspace();
-  const { reloadPermissions } = useCampaignWorkspace();
   const globalDirty = useDirtyState();
   const nameInputId = useId();
   const previewSelectId = useId();
@@ -94,13 +107,6 @@ const ViewEditor: React.FC<{ campaignId: number; viewId: string; canWrite: boole
   const [surfaceSaved, setSurfaceSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const [checking, setChecking] = useState(false);
-  const [deleteBusy, setDeleteBusy] = useState(false);
-  const [deleteBlocked, setDeleteBlocked] = useState(false);
-  const [deleteRecoveryError, setDeleteRecoveryError] = useState<unknown>();
-  const [deleteMessage, setDeleteMessage] = useState('');
-  const [deleteAbsent, setDeleteAbsent] = useState(false);
-  const deleteLock = useRef(false);
-  const [pendingDelete, setPendingDelete] = useState<{ scope: string; viewId: string; revision: Revision; name: string; warning: string }>();
   const [forbidden, setForbidden] = useState(false);
   const [characters, setCharacters] = useState<{ id: string; name: string }[]>([]);
   const [charactersError, setCharactersError] = useState<unknown>();
@@ -127,7 +133,14 @@ const ViewEditor: React.FC<{ campaignId: number; viewId: string; canWrite: boole
   scopeRef.current = activeScope;
   campaignIdRef.current = campaignId;
   const scope = useMemo<LocalDraftScope>(() => ({ account: sessionKey, campaign: String(campaignId), view: viewId, schemaVersion: 1 }), [sessionKey, campaignId, viewId]);
-  const writable = canWrite && !forbidden && !deleteBusy && !deleteBlocked;
+  const deletionRef: ViewDeletionRef | undefined = snapshot
+    ? { campaignId, viewId, metadataRevision: snapshot.metadata.metadataRevision, name: snapshot.metadata.name }
+    : undefined;
+  const deleteOperation = deletionRef ? deletion.operation(deletionRef) : undefined;
+  const deleteBusy = Boolean(deletionRef && deletion.isBusy(deletionRef));
+  const deleteBlocked = Boolean(deleteOperation?.blocked);
+  const deleteForbidden = Boolean(deleteOperation?.forbidden);
+  const writable = canWrite && !forbidden && !deleteForbidden && !deleteBusy && !deleteBlocked;
   const writableRef = useRef(writable);
   const savingRef = useRef(saving);
   const checkingRef = useRef(checking);
@@ -144,11 +157,37 @@ const ViewEditor: React.FC<{ campaignId: number; viewId: string; canWrite: boole
   const hasSaveableChanges = canSaveMetadata || canSaveContent || canSaveSurface;
   const dirty = metadataDirty || contentDirty || surfaceDirty;
   const clearEditorDirty = useDirtyDraft(`view-editor-${activeScope}`, dirty);
+  const canDeleteView = Boolean(
+    deletionRef
+    && writable
+    && !permissionsLoading
+    && !globalDirty
+    && !loading
+    && !saving
+    && !checking
+    && !deleteBusy
+    && !deleteBlocked
+    && !metadataBlocked
+    && !contentBlocked
+    && !surfaceBlocked
+    && sameRevision(metadataRevision, deletionRef.metadataRevision),
+  );
+  if (deletionRef) deletion.reportEditor({
+    ref: deletionRef,
+    canDelete: canDeleteView,
+    onConfirmed: clearEditorDirty,
+    onDeleted,
+    onRevisionRead: metadata => {
+      setMetadataRevision(metadata.metadataRevision);
+      setSnapshot(current => current ? { ...current, metadata } : current);
+    },
+  });
 
   const isCurrent = (scopeAtRequest: string, generation: number) => mounted.current && scopeRef.current === scopeAtRequest && loadGeneration.current === generation;
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; loadGeneration.current += 1; previewGeneration.current += 1; characterListGeneration.current += 1; }; }, []);
   useEffect(() => { setSurfaceFocus(focusSurface); }, [focusSurface]);
-  useEffect(() => { setPendingDelete(undefined); confirmation.cancel(); }, [activeScope]);
+  useEffect(() => { confirmation.cancel(); }, [activeScope]);
+  useEffect(() => () => deletion.unregisterEditor(campaignId, viewId), [campaignId, deletion.unregisterEditor, viewId]);
 
   useEffect(() => {
     let active = true;
@@ -443,111 +482,10 @@ const ViewEditor: React.FC<{ campaignId: number; viewId: string; canWrite: boole
     const generation = ++characterListGeneration.current; const requestScope = activeScope;
     api.listCharacters(campaignId).then(items => { if (mounted.current && characterListGeneration.current === generation && scopeRef.current === requestScope) setCharacters(items.map(item => ({ id: item.id, name: item.name }))); }, failure => { if (mounted.current && characterListGeneration.current === generation && scopeRef.current === requestScope) setCharactersError(failure); }).finally(() => { if (characterListGeneration.current === generation && scopeRef.current === requestScope) characterListLock.current = false; });
   };
-  const reconcileDelete = async () => {
-    if (!deleteBlocked || deleteBusy) return;
-    setDeleteBusy(true); setDeleteRecoveryError(undefined);
-    try {
-      const latest = await api.getView(campaignId, viewId);
-      setMetadataRevision(latest.metadataRevision);
-      setSnapshot(current => current ? { ...current, metadata: latest } : current);
-      onMetadataChange?.(latest);
-      setDeleteBlocked(false);
-      setDeleteAbsent(false);
-      setDeleteMessage('Отображение найдено. Черновики сохранены; для удаления подтвердите действие заново.');
-    } catch (failure) {
-      setDeleteRecoveryError(failure);
-      if (failure instanceof CampaignApiError && failure.status === 403) reloadPermissions();
-      if (failure instanceof CampaignApiError && failure.status === 404) {
-        setDeleteBlocked(true);
-        setDeleteAbsent(true);
-        setDeleteMessage('Отображение сейчас отсутствует или недоступно. Результат исходного запроса не подтверждён; обновите список.');
-      }
-    } finally { setDeleteBusy(false); }
-  };
-  const openDeleteViewConfirmation = () => {
-    if (!snapshot || !writable || permissionsLoading || globalDirty || loading || saving || checking || deleteLock.current || deleteBlocked || metadataBlocked || contentBlocked || surfaceBlocked || !snapshot.metadata.metadataRevision) return;
-    const warning = `Удалить сохранённое отображение «${snapshot.metadata.name}» вместе с его содержимым и сведениями? Назначения не изменяются. Если отображение выбрано назначением по умолчанию, сервер откажет в удалении. ${draftOffer?.status === 'available' ? 'Найденный локальный черновик останется в браузере.' : ''}`;
-    setPendingDelete({ scope: activeScope, viewId, revision: snapshot.metadata.metadataRevision, name: snapshot.metadata.name, warning });
-  };
-  const deleteView = async (target: NonNullable<typeof pendingDelete>) => {
-    if (
-      !mounted.current
-      || target.scope !== activeScope
-      || target.viewId !== viewId
-      || !snapshot
-      || snapshot.metadata.id !== target.viewId
-      || !sameRevision(snapshot.metadata.metadataRevision, target.revision)
-      || !sameRevision(metadataRevision, target.revision)
-      || !writable
-      || permissionsLoading
-      || globalDirty
-      || loading
-      || saving
-      || checking
-      || deleteLock.current
-      || deleteBlocked
-      || metadataBlocked
-      || contentBlocked
-      || surfaceBlocked
-    ) return;
-    deleteLock.current = true; setDeleteBusy(true); setDeleteMessage(''); setDeleteRecoveryError(undefined);
-    try {
-      await api.deleteView(campaignId, viewId, snapshot.metadata.metadataRevision);
-      clearEditorDirty();
-      onDeleted?.(viewId);
-    } catch (failure) {
-      if (failure instanceof CampaignApiError && failure.status === 403) {
-        setForbidden(true);
-        reloadPermissions();
-        setDeleteMessage('Удаление не выполнено: доступ изменился.');
-      } else if (failure instanceof CampaignApiError && failure.problem.code === 'view_in_use') {
-        setDeleteMessage('Отображение выбрано назначением по умолчанию. Удаление отклонено; назначение не изменено. Измените назначение отдельно.');
-      } else {
-        const apiError = failure instanceof CampaignApiError ? failure : undefined;
-        const needsReconcile = !apiError || apiError.status === 0 || apiError.status === 404 || apiError.status === 409 || apiError.unknownOutcome || apiError.status === 502 || apiError.status === 504 || apiError.problem.code === 'deletion_outcome_unknown';
-        setDeleteBlocked(needsReconcile);
-        if (apiError?.status === 404) {
-          setDeleteAbsent(true);
-          setDeleteMessage('Отображение сейчас отсутствует или недоступно. Нельзя подтвердить, связано ли это с текущим запросом. Перечитайте состояние; повторное удаление заблокировано.');
-        } else if (apiError?.unknownOutcome || apiError?.status === 0 || apiError?.status === 502 || apiError?.status === 504 || apiError?.problem.code === 'deletion_outcome_unknown') {
-          setDeleteMessage('Результат удаления неизвестен. Перечитайте отображение; повторное удаление заблокировано.');
-        } else if (apiError?.status === 409 && apiError.problem.code === 'revision_conflict') {
-          setDeleteMessage('Отображение изменилось после загрузки. Перечитайте его перед новым подтверждением; повторное удаление заблокировано.');
-        } else if (apiError?.status === 409) {
-          setDeleteMessage('Удаление отклонено из-за конфликта. Перечитайте отображение; повторное удаление заблокировано.');
-        } else {
-          setDeleteMessage('Удаление не выполнено. Отображение и его назначения не изменены.');
-        }
-      }
-    } finally { deleteLock.current = false; setDeleteBusy(false); }
-  };
-  const confirmDeleteView = () => {
-    const target = pendingDelete;
-    if (
-      !target
-      || target.scope !== activeScope
-      || target.viewId !== viewId
-      || !snapshot
-      || snapshot.metadata.id !== target.viewId
-      || !sameRevision(snapshot.metadata.metadataRevision, target.revision)
-      || !sameRevision(metadataRevision, target.revision)
-      || !writable
-      || permissionsLoading
-      || globalDirty
-      || loading
-      || saving
-      || checking
-      || deleteLock.current
-      || deleteBlocked
-      || metadataBlocked
-      || contentBlocked
-      || surfaceBlocked
-    ) {
-      setPendingDelete(undefined);
-      return;
-    }
-    setPendingDelete(undefined);
-    void deleteView(target);
+  const requestDelete = () => {
+    if (!deletionRef || !canDeleteView || !deletion.canRequest(deletionRef)) return;
+    const warning = `Удалить сохранённое отображение «${deletionRef.name}» вместе с его содержимым и сведениями? Назначения не изменяются. Если отображение выбрано назначением по умолчанию, сервер откажет в удалении. ${draftOffer?.status === 'available' ? 'Найденный локальный черновик останется в браузере.' : ''}`;
+    deletion.request(deletionRef, 'editor', warning);
   };
   const effectiveSheet = characterId ? characterSheet : templateSheet;
   const previewName = characterId ? characters.find(character => character.id === characterId)?.name ?? 'Имя персонажа' : 'Имя персонажа';
@@ -592,12 +530,7 @@ const ViewEditor: React.FC<{ campaignId: number; viewId: string; canWrite: boole
             {contentServer ? <div className={styles.serverChoice}><p>Серверное дерево содержит {contentServer.roots.length} корневых компонентов.</p><ActionRow><Button type="button" disabled={!writable || saving || checking} onClick={loadServerContent}>Загрузить серверную версию</Button><Button variant="secondary" type="button" disabled={!writable || saving || checking} onClick={useContentAsBase}>Использовать актуальную версию как основу</Button></ActionRow></div> : null}
             {surfaceServer ? <div className={styles.serverChoice}><p>Серверный формат: {readViewSurface(surfaceServer, snapshot.metadata.key) === 'page' ? 'Страница персонажа' : readViewSurface(surfaceServer, snapshot.metadata.key) === 'header' ? 'Шапка персонажа' : 'Карточка персонажа'}.</p><ActionRow><Button type="button" disabled={!writable || saving || checking} onClick={loadServerSurface}>Загрузить серверную версию</Button><Button variant="secondary" type="button" disabled={!writable || saving || checking} onClick={useSurfaceAsBase}>Использовать актуальную версию как основу</Button></ActionRow></div> : null}
          </div>}
-         {deleteMessage && <Notification kind={deleteBlocked ? 'warning' : 'info'} eventKey={deleteMessage}>{deleteMessage}</Notification>}
-          {deleteBlocked && <div className={styles.recovery}>
-            {Boolean(deleteRecoveryError) && <ApiError error={deleteRecoveryError} />}
-            {deleteAbsent && <Button type="button" variant="secondary" disabled={deleteBusy} onClick={onRefreshList}>Обновить список отображений</Button>}
-            <Button type="button" variant="secondary" disabled={deleteBusy} busy={deleteBusy} onClick={() => void reconcileDelete()}>Перечитать отображение</Button>
-         </div>}
+          {deletionRef && <ViewDeletionFeedback target={deletionRef} origin="editor" />}
          <ActionRow>
           <Button type="button" busy={saving} disabled={!writable || saving || checking || !hasSaveableChanges} onClick={() => void save()}>Сохранить</Button>
             <Button variant="secondary" type="button" disabled={!writable || saving || checking || !dirty} onClick={() => confirmation.confirm({
@@ -610,25 +543,29 @@ const ViewEditor: React.FC<{ campaignId: number; viewId: string; canWrite: boole
               },
             })}>Отменить изменения</Button>
            <Button variant="secondary" type="button" disabled={!writable || saving} onClick={saveLocal}>Сохранить локальный черновик</Button>
-              <Button type="button" variant="danger" disabled={!writable || permissionsLoading || globalDirty || loading || saving || checking || deleteBusy || deleteBlocked || metadataBlocked || contentBlocked || surfaceBlocked} busy={deleteBusy} aria-label={`Удалить отображение ${snapshot.metadata.name}`} onClick={openDeleteViewConfirmation}>{deleteBusy ? 'Удаление…' : 'Удалить отображение'}</Button>
+               <Button type="button" variant="danger" disabled={!canDeleteView} busy={deleteBusy} aria-label={`Удалить отображение ${snapshot.metadata.name}`} onClick={requestDelete}>{deleteBusy ? 'Удаление…' : 'Удалить отображение'}</Button>
         </ActionRow>
          {metadataSaved && <Notification kind="success" eventKey={`meta:${String(metadataRevision)}`}>Название сохранено отдельно.</Notification>}
          {contentSaved && <Notification kind="success" eventKey={`content:${String(contentRevision)}`}>Содержимое сохранено отдельно.</Notification>}
          {surfaceSaved && <Notification kind="success" eventKey={`surface:${surface}`}>Формат рабочего макета сохранён отдельно.</Notification>}
       </> : null}
     </SectionLoading>
-    <ConfirmationDialog
-      isOpen={Boolean(pendingDelete && pendingDelete.scope === activeScope)}
-      title={`Удалить сохранённое отображение «${pendingDelete?.name ?? ''}»?`}
-      confirmLabel="Удалить отображение"
-      disabled={deleteBusy}
-      onConfirm={confirmDeleteView}
-      onCancel={() => setPendingDelete(undefined)}
-    >
-      {pendingDelete?.warning ?? ''}
-    </ConfirmationDialog>
     {confirmation.dialog}
   </section>;
+};
+
+const ViewEditor: React.FC<ViewEditorProps> = props => {
+  const deletion = useOptionalViewDeletion();
+  const { reloadPermissions } = useCampaignWorkspace();
+  if (deletion) return <ViewEditorContent {...props} />;
+  return <ViewDeletionFallbackProvider
+    campaignId={props.campaignId}
+    canWrite={props.canWrite}
+    permissionsLoading={props.permissionsLoading}
+    reloadPermissions={reloadPermissions}
+  >
+    <ViewEditorContent {...props} />
+  </ViewDeletionFallbackProvider>;
 };
 
 export default ViewEditor;

@@ -1,23 +1,30 @@
-import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import React, { useEffect, useId, useRef, useState } from 'react';
+import { Outlet, useLocation, useParams } from 'react-router-dom';
 import { ActionRow, Button, Field, Input, ModalPortal, Select, StatePanel } from '@tdn/shared';
-import type { DefinitionCreate, ViewMetadata } from './types';
-import { useWorkspace, useDirtyDraft, useDirtyState } from './Workspace';
-import { CampaignApiError } from './api';
+import type { DefinitionCreate } from './types';
+import { useDirtyDraft, useWorkspace } from './Workspace';
 import { useCampaignWorkspace } from './Shell';
+import { CampaignApiError } from './api';
 import type { PresentationSurface } from './presentationModel';
-import { useResource, useMutation } from './hooks';
+import { useMutation } from './hooks';
 import { ApiError } from './Feedback';
 import ViewEditor from './ViewEditor';
 import CampaignPagesEditor from './CampaignPagesEditor';
 import { useConfirmation } from './useConfirmation';
+import { viewCollectionPath, viewPath } from './ViewDirectory';
+import { useViewDirectory } from './ViewDirectory';
 import commonStyles from '@tdn/shared/styles/common.module.css';
 import sectionStyles from './ViewEditor.module.css';
 import styles from './Workspace.module.css';
 
 const uncertain = (error: unknown) => error instanceof CampaignApiError && (error.conflict || error.unknownOutcome);
 
-const CreateView: React.FC<{ campaignId: number; canWrite: boolean; onCancel: () => void; onCreated: (view: DefinitionCreate, surface: PresentationSurface) => void }> = ({ campaignId, canWrite, onCancel, onCreated }) => {
+const CreateView: React.FC<{
+  campaignId: number;
+  canWrite: boolean;
+  onCancel: () => void;
+  onCreated: (view: DefinitionCreate, surface: PresentationSurface) => void;
+}> = ({ campaignId, canWrite, onCancel, onCreated }) => {
   const { api } = useWorkspace();
   const confirmation = useConfirmation();
   const [name, setName] = useState('');
@@ -45,8 +52,7 @@ const CreateView: React.FC<{ campaignId: number; canWrite: boolean; onCancel: ()
     }
   };
   const finishCancel = () => {
-    if (mutation.busy) return;
-    if (blocked) return;
+    if (mutation.busy || blocked) return;
     clearDirty();
     onCancel();
   };
@@ -70,15 +76,14 @@ const CreateView: React.FC<{ campaignId: number; canWrite: boolean; onCancel: ()
   };
   return <ModalPortal isOpen title="Создать отображение" onClose={cancel} dismissDisabled={mutation.busy || confirmation.pending}><form className={commonStyles.form} onSubmit={event => {
     event.preventDefault(); if (!canWrite || forbidden || !name.trim() || blocked || mutation.busy) return;
-      const payload = retryPayload.current ?? { requestId, name: name.trim(), roots: [] };
-      void mutation.run(payload).then(result => { if (result && mounted.current) { clearDirty(); onCreated(result, surface); } }).catch(failure => {
-        if (mounted.current) {
-          setError(failure);
-          const isBlocked = uncertain(failure);
-          if (isBlocked) { retryPayload.current ??= payload; setBlocked(true); }
-          if (failure instanceof CampaignApiError && failure.status === 403) setForbidden(true);
-        }
-      });
+    const payload = retryPayload.current ?? { requestId, name: name.trim(), roots: [] };
+    void mutation.run(payload).then(result => { if (result && mounted.current) { clearDirty(); onCreated(result, surface); } }).catch(failure => {
+      if (mounted.current) {
+        setError(failure);
+        if (uncertain(failure)) { retryPayload.current ??= payload; setBlocked(true); }
+        if (failure instanceof CampaignApiError && failure.status === 403) setForbidden(true);
+      }
+    });
   }}>
     <Field label="Название" htmlFor={nameId}><Input variant="single-line" id={nameId} autoFocus value={name} disabled={!canWrite || forbidden || blocked || mutation.busy} onChange={event => setName(event.target.value)} /></Field>
     <Field label="Назначение" htmlFor={surfaceId}><Select variant="single-line" id={surfaceId} value={surface} disabled={!canWrite || forbidden || blocked || mutation.busy} onChange={event => setSurface(event.target.value as PresentationSurface)}><option value="page">Страница персонажа</option><option value="header">Шапка персонажа</option><option value="card">Карточка персонажа</option></Select></Field>
@@ -88,120 +93,91 @@ const CreateView: React.FC<{ campaignId: number; canWrite: boolean; onCancel: ()
   </form>{confirmation.dialog}</ModalPortal>;
 };
 
-const Views: React.FC = () => {
-  const confirmation = useConfirmation();
+export const ViewCreatePage: React.FC = () => {
   const { groupId = '' } = useParams();
-  const viewSelectId = useId();
   const campaignId = Number(groupId);
-  const { api, sessionKey } = useWorkspace();
+  const { path, navigate } = useWorkspace();
   const { permissions, permissionsLoading } = useCampaignWorkspace();
-  const canWrite = Boolean(permissions.canWrite && !permissionsLoading);
-  const scope = `${sessionKey}:${campaignId}`;
-  useEffect(() => { confirmation.cancel(); }, [scope]);
-  const viewsResource = useResource<ViewMetadata[]>(`${scope}:views`, () => api.listViews(campaignId));
-  const [confirmedViews, setConfirmedViews] = useState<{ scope: string; items: ViewMetadata[] }>({ scope, items: [] });
-  const [removedViews, setRemovedViews] = useState<{ scope: string; ids: string[] }>({ scope, ids: [] });
-  const onMetadataChange = useCallback((metadata: ViewMetadata) => {
-    if (metadata.campaignId !== campaignId) return;
-    setConfirmedViews(current => {
-      const items = current.scope === scope ? current.items : [];
-      const index = items.findIndex(item => item.id === metadata.id);
-      if (index < 0) return { scope, items: [...items, metadata] };
-      const next = [...items];
-      next[index] = metadata;
-      return { scope, items: next };
-    });
-  }, [campaignId, scope]);
-  const onViewDeleted = useCallback((viewId: string) => {
-    setRemovedViews(current => ({ scope, ids: [...(current.scope === scope ? current.ids : []), viewId] }));
-    setConfirmedViews(current => ({ scope, items: (current.scope === scope ? current.items : []).filter(view => view.id !== viewId) }));
-    setSelectedId(current => current === viewId ? '' : current);
-    void viewsResource.reload();
-  }, [scope, viewsResource.reload]);
-  const refreshListAfterUncertainDelete = useCallback(() => {
-    setSelectedId('');
-    void viewsResource.reload();
-  }, [viewsResource.reload]);
-  const views = useMemo(() => {
-    const merged = new Map((viewsResource.data ?? []).map(view => [view.id, view]));
-    if (confirmedViews.scope === scope) for (const view of confirmedViews.items) merged.set(view.id, view);
-    if (removedViews.scope === scope) for (const viewId of removedViews.ids) merged.delete(viewId);
-    return [...merged.values()];
-  }, [viewsResource.data, confirmedViews, removedViews, scope]);
-  const [selectedId, setSelectedId] = useState('');
-  const [editorInitialSurface, setEditorInitialSurface] = useState<PresentationSurface>();
-  const [editorFocusSurface, setEditorFocusSurface] = useState<Exclude<PresentationSurface, 'page'>>();
-  const [creating, setCreating] = useState(false);
-  const [showPages, setShowPages] = useState(false);
-  const [pageState, setPageState] = useState({ dirty: false, busy: false, confirmationPending: false });
-  const dirty = useDirtyState();
-  const pagesStateRef = useRef(pageState);
-  pagesStateRef.current = pageState;
-  const onPagesStateChange = useCallback((state: { dirty: boolean; busy: boolean; confirmationPending: boolean }) => setPageState(current => current.dirty === state.dirty && current.busy === state.busy && current.confirmationPending === state.confirmationPending ? current : state), []);
-  const applySelection = (id: string, focusSurface?: Exclude<PresentationSurface, 'page'>, discardCurrent = false) => {
-    if (dirty && !discardCurrent) return;
-    if (id === selectedId) { setEditorFocusSurface(focusSurface); return; }
-    setSelectedId(id); setCreating(false); setEditorInitialSurface(undefined); setEditorFocusSurface(focusSurface);
-  };
-  const changeSelection = (id: string, focusSurface?: Exclude<PresentationSurface, 'page'>) => {
-    if (id === selectedId) { setEditorFocusSurface(focusSurface); return; }
-    if (!dirty) { applySelection(id, focusSurface); return; }
-    confirmation.confirm({ title: 'Переключить отображение?', message: 'Есть несохранённые изменения. Переключить раздел?', confirmLabel: 'Переключить', confirmVariant: 'primary', onConfirm: () => applySelection(id, focusSurface, true) });
-  };
-  const finishOpenPages = () => {
-    if (!canWrite || permissionsLoading || initialLoading) return;
-    setPageState({ dirty: false, busy: false, confirmationPending: false });
-    setSelectedId('');
-    setCreating(false);
-    setEditorInitialSurface(undefined);
-    setEditorFocusSurface(undefined);
-    setShowPages(true);
-  };
-  const openPages = () => {
-    if (!canWrite || permissionsLoading || initialLoading) return;
-    if (!dirty) { finishOpenPages(); return; }
-    confirmation.confirm({ title: 'Открыть назначения?', message: 'Есть несохранённые изменения. Открыть назначения?', confirmLabel: 'Открыть назначения', confirmVariant: 'primary', onConfirm: finishOpenPages });
-  };
-  const closePages = (continuation?: () => void) => {
-    if (pagesStateRef.current.busy) return;
-    const finish = () => {
-      if (!showPages || pagesStateRef.current.busy) return;
-      setShowPages(false);
-      continuation?.();
-    };
-    if (!pagesStateRef.current.dirty) { finish(); return; }
-    confirmation.confirm({ title: 'Отменить назначения?', message: 'Отменить несохранённые назначения?', confirmLabel: 'Отменить назначения', onConfirm: finish });
-  };
-  const finishOpenCreate = () => {
-    if (creating || !canWrite || permissionsLoading || initialLoading) return;
-    setCreating(true); setSelectedId(''); setEditorInitialSurface(undefined); setEditorFocusSurface(undefined); setShowPages(false);
-  };
-  const openCreate = () => {
-    if (creating) return;
-    if (!dirty) { finishOpenCreate(); return; }
-    confirmation.confirm({ title: 'Открыть создание отображения?', message: 'Есть несохранённые изменения. Открыть создание отображения?', confirmLabel: 'Открыть создание', confirmVariant: 'primary', onConfirm: finishOpenCreate });
-  };
-  const initialLoading = !viewsResource.data && viewsResource.loading;
+  const directory = useViewDirectory();
+  const target = path(viewCollectionPath(campaignId));
+  return <CreateView
+    campaignId={campaignId}
+    canWrite={permissions.canWrite && !permissionsLoading}
+    onCancel={() => navigate(target, { replace: true })}
+    onCreated={(created, surface) => {
+      directory.accept(created);
+      navigate(path(viewPath(campaignId, created.id)), { state: { viewEditorInitialSurface: surface } });
+    }}
+  />;
+};
+
+export const ViewEditorPage: React.FC = () => {
+  const { groupId = '', viewId = '' } = useParams();
+  const location = useLocation();
+  const campaignId = Number(groupId);
+  const { path, navigate, sessionKey } = useWorkspace();
+  const { permissions, permissionsLoading } = useCampaignWorkspace();
+  const directory = useViewDirectory();
+  const routeState = location.state && typeof location.state === 'object'
+    ? location.state as Record<string, unknown>
+    : {};
+  const initialSurface = ['page', 'header', 'card'].includes(String(routeState.viewEditorInitialSurface))
+    ? routeState.viewEditorInitialSurface as PresentationSurface
+    : undefined;
+  const focusSurface = routeState.viewEditorFocusSurface === 'header' || routeState.viewEditorFocusSurface === 'card'
+    ? routeState.viewEditorFocusSurface
+    : undefined;
   return <main className={styles.page}>
-    <h1>Отображения</h1>
-    <div className={sectionStyles.sectionBody} aria-busy={initialLoading || permissionsLoading || undefined}>
-    {Boolean(viewsResource.error) && <ApiError error={viewsResource.error} onRetry={viewsResource.reload} />}
-    {initialLoading && <StatePanel kind="loading">Загрузка отображений кампании…</StatePanel>}
-    <div className={styles.actions}>
-      <Button type="button" disabled={!canWrite || creating || initialLoading} onClick={openCreate}>Создать отображение</Button>
-       <Button variant="secondary" type="button" disabled={!canWrite || permissionsLoading || initialLoading} onClick={openPages}>Назначение</Button>
-    </div>
-    <Field label="Сохранённое отображение" htmlFor={viewSelectId}><Select variant="single-line" id={viewSelectId} value={selectedId} disabled={!viewsResource.data} onChange={event => changeSelection(event.target.value)}><option value="">Выберите отображение</option>{views.map(view => <option key={view.id} value={view.id}>{view.name}</option>)}</Select></Field>
-    {viewsResource.data && views.length === 0 && <StatePanel kind="empty">Сохранённых отображений пока нет.</StatePanel>}
-    {creating && <CreateView key={`${sessionKey}:${campaignId}:create`} campaignId={campaignId} canWrite={canWrite} onCancel={() => setCreating(false)} onCreated={(created, surface) => { onMetadataChange(created); setSelectedId(created.id); setEditorInitialSurface(surface); setEditorFocusSurface(undefined); setCreating(false); }} />}
-    {selectedId && !creating && <ViewEditor key={`${sessionKey}:${campaignId}:${selectedId}`} sessionKey={sessionKey} campaignId={campaignId} viewId={selectedId} initialSurface={editorInitialSurface} focusSurface={editorFocusSurface} canWrite={canWrite} permissionsLoading={Boolean(permissionsLoading)} onMetadataChange={onMetadataChange} onDeleted={onViewDeleted} onRefreshList={refreshListAfterUncertainDelete} />}
-    <ModalPortal isOpen={showPages} title="Назначение" size="wide" onClose={() => closePages()} dismissDisabled={pageState.busy || pageState.confirmationPending || confirmation.pending}>
-      <CampaignPagesEditor key={`${sessionKey}:${campaignId}:pages`} campaignId={campaignId} sessionKey={sessionKey} canWrite={canWrite} permissionsLoading={Boolean(permissionsLoading)} views={views} onStateChange={onPagesStateChange} onEditView={(viewId, surface) => { const view = views.find(item => item.key === viewId); if (view) closePages(() => applySelection(view.id, surface, true)); }} embedded />
-    </ModalPortal>
-    {confirmation.dialog}
+    <ViewEditor
+      key={`${sessionKey}:${campaignId}:${viewId}`}
+      sessionKey={sessionKey}
+      campaignId={campaignId}
+      viewId={viewId}
+      initialSurface={initialSurface}
+      focusSurface={focusSurface}
+      canWrite={permissions.canWrite && !permissionsLoading}
+      permissionsLoading={Boolean(permissionsLoading)}
+      onMetadataChange={directory.accept}
+    />
+  </main>;
+};
+
+export const ViewAssignmentsPage: React.FC = () => {
+  const { groupId = '' } = useParams();
+  const campaignId = Number(groupId);
+  const { path, navigate, sessionKey } = useWorkspace();
+  const { permissions, permissionsLoading } = useCampaignWorkspace();
+  const directory = useViewDirectory();
+  const pageState = useRef({ dirty: false, busy: false, confirmationPending: false });
+  const onStateChange = (state: { dirty: boolean; busy: boolean; confirmationPending: boolean }) => { pageState.current = state; };
+  const editView = (viewKey: string, surface: 'header' | 'card') => {
+    const view = directory.views.find(item => item.key === viewKey);
+    const state = pageState.current;
+    if (!view || state.busy || state.confirmationPending) return;
+    navigate(path(viewPath(campaignId, view.id)), { state: { viewEditorFocusSurface: surface } });
+  };
+  return <main className={styles.page}>
+    <h1>Назначения отображений</h1>
+    <div className={sectionStyles.sectionBody} aria-busy={directory.loading || permissionsLoading || undefined}>
+      <>
+        {directory.loading && !directory.data && <StatePanel kind="loading">Загрузка отображений…</StatePanel>}
+        {directory.error && <ApiError error={directory.error} onRetry={directory.reload} />}
+        {directory.data && <CampaignPagesEditor
+          key={`${sessionKey}:${campaignId}:pages`}
+          campaignId={campaignId}
+          sessionKey={sessionKey}
+          canWrite={permissions.canWrite && !permissionsLoading}
+          permissionsLoading={Boolean(permissionsLoading)}
+          views={directory.views}
+          onStateChange={onStateChange}
+          onEditView={editView}
+        />}
+      </>
     </div>
   </main>;
 };
+
+const Views: React.FC = () => <Outlet />;
 
 export const ViewsPage = Views;
 export { Views };

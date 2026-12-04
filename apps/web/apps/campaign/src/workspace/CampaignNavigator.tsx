@@ -36,6 +36,10 @@ import { useCatalogDeletion } from './CatalogDeletion';
 import { useCharacterDeletion } from './CharacterDeletion';
 import CatalogAttributesDialog from './CatalogAttributesDialog';
 import CatalogGroupsDialog from './CatalogGroupsDialog';
+import { systemSectionEntries } from './SystemSections';
+import { campaignManagementEntries } from './CampaignManagement';
+import { useActivateViewDirectory, useViewDirectory, viewAssignmentsPath, viewCollectionPath, viewCreatePath, viewPath } from './ViewDirectory';
+import { useViewDeletion, ViewDeletionFeedback } from './ViewDeletion';
 import styles from './Shell.module.css';
 
 export type CampaignSectionId = 'overview' | 'characters' | 'world' | 'catalog' | 'system' | 'management';
@@ -142,34 +146,37 @@ const sectionForPath = (pathname: string, path: (relative?: string) => string, c
 };
 
 const routeNodeForPath = (pathname: string, path: (relative?: string) => string, campaignId: number, mode: 'gm' | 'player') => {
+  const currentPath = pathname.replace(/\/+$/, '') || '/';
+  const viewsRoot = path(viewCollectionPath(campaignId));
+  if (currentPath === viewsRoot) return undefined;
   const routes: [string, string][] = [
     ['overview', path(`/${campaignId}/gm/overview`)],
     ['characters-entry', path(`/${campaignId}/${mode}/characters`)],
     ['world-characters', path(`/${campaignId}/${mode}/world/characters`)],
     ['catalog-items', path(`/${campaignId}/${mode}/catalog/items`)],
     ['catalog-skills', path(`/${campaignId}/${mode}/catalog/skills`)],
-    ['system-rules', path(`/${campaignId}/${mode}/system/rules`)],
-    ['system-templates', path(`/${campaignId}/gm/system/templates`)],
-    ['system-formulas', path(`/${campaignId}/gm/system/formulas`)],
-    ['system-views', path(`/${campaignId}/gm/system/views`)],
-    ['management-general', path(`/${campaignId}/gm/settings`)],
-    ['management-members', path(`/${campaignId}/gm/settings/members`)],
-    ['management-export', path(`/${campaignId}/gm/settings/export`)],
+    ...systemSectionEntries(mode).map(entry => [entry.id, path(`/${campaignId}/${mode}/system/${entry.path}`)] as [string, string]),
+    ...campaignManagementEntries.map(entry => [entry.id, path(`/${campaignId}/gm/settings/${entry.path}`)] as [string, string]),
+    ...(mode === 'gm' ? [
+      ['system-views', path(viewCreatePath(campaignId))] as [string, string],
+      ['system-view-assignments', path(viewAssignmentsPath(campaignId))] as [string, string],
+    ] : []),
   ];
-  const match = routes.find(([, route]) => pathname === route);
+  const match = routes.find(([, route]) => currentPath === route);
   if (match) return match[0];
   const rulesRoot = path(`/${campaignId}/${mode}/system/rules`);
-  if (pathname.startsWith(`${rulesRoot}/`)) return `world-material:rules:${decodeURIComponent(pathname.slice(rulesRoot.length + 1))}`;
+  if (currentPath.startsWith(`${rulesRoot}/`)) return `world-material:rules:${decodeURIComponent(currentPath.slice(rulesRoot.length + 1))}`;
+  if (currentPath.startsWith(`${viewsRoot}/`)) return `view:${decodeURIComponent(currentPath.slice(viewsRoot.length + 1))}`;
   for (const kind of catalogKinds) {
     const root = path(`/${campaignId}/${mode}/catalog/${kind === 'Item' ? 'items' : 'skills'}`);
-    if (pathname.startsWith(`${root}/`)) return `catalog-route:${kind}:${decodeURIComponent(pathname.slice(root.length + 1))}`;
+    if (currentPath.startsWith(`${root}/`)) return `catalog-route:${kind}:${decodeURIComponent(currentPath.slice(root.length + 1))}`;
   }
   for (const kind of worldKinds) {
     const root = path(worldPath(campaignId, mode, kind));
-    if (pathname === root) return `world-kind:${kind}`;
-    if (pathname.startsWith(`${root}/`)) return `world-material:${kind}:${decodeURIComponent(pathname.slice(root.length + 1))}`;
+    if (currentPath === root) return `world-kind:${kind}`;
+    if (currentPath.startsWith(`${root}/`)) return `world-material:${kind}:${decodeURIComponent(currentPath.slice(root.length + 1))}`;
   }
-  const sheet = pathname.match(new RegExp(`/${mode}/characters/([^/]+)`));
+  const sheet = currentPath.match(new RegExp(`/${mode}/characters/([^/]+)`));
   return sheet ? `character:${decodeURIComponent(sheet[1])}` : undefined;
 };
 
@@ -219,6 +226,9 @@ const CampaignNavigatorView: React.FC<{
   const { api, path, navigate, sessionKey } = useWorkspace();
   const auth = useAuth();
   const directory = useCharacterDirectory();
+  const viewDirectory = useViewDirectory();
+  const viewDeletion = useViewDeletion();
+  const activateViewDirectory = useActivateViewDirectory();
   const { permissions, reloadPermissions } = useCampaignWorkspace();
   const directoryScope = `${sessionKey}:${campaignId}:characters`;
   const assignmentCharactersReady = Boolean(directory?.records.length)
@@ -317,6 +327,10 @@ const CampaignNavigatorView: React.FC<{
     : defaultExpandedValues();
   const expandedIds = expandedValues[selectedSection] ?? [];
   const expandedSet = new Set(expandedIds);
+  const viewBranchRequested = mode === 'gm' && selectedSection === 'system' && (Boolean(searchQuery) || expandedSet.has('system-views'));
+  useEffect(() => {
+    if (viewBranchRequested) activateViewDirectory();
+  }, [activateViewDirectory, viewBranchRequested]);
   const returnedState = accepted.state as RouteState | null;
   useEffect(() => {
     if (previousAcceptedKey.current === accepted.key) return;
@@ -774,24 +788,77 @@ const CampaignNavigatorView: React.FC<{
           children: catalogCategoryChildren(kind),
         }));
       case 'system':
-        return [
-          {
-            id: 'system-rules',
-            label: 'Правила',
+        return systemSectionEntries(mode).filter(entry => entry.id === 'system-rules' || canWrite).map(entry => {
+          if (entry.id === 'system-rules') return {
+            id: entry.id,
+            label: entry.label,
+            actions: mode === 'gm' && canWrite && !permissionsLoading
+              ? <IconButton
+                icon="add"
+                title="Создать: правило"
+                ariaLabel="Создать: правило"
+                size="small"
+                variant="ghost"
+                onClick={() => goTo(`/${campaignId}/gm/system/rules/new`, { materialReturnSearch: searchQuery })}
+              />
+              : undefined,
             children: materialChildren('rules', 'system'),
-          },
-          ...(mode === 'gm' && canWrite ? [
-            { id: 'system-templates', label: 'Шаблон' },
-            { id: 'system-formulas', label: 'Формулы' },
-            { id: 'system-views', label: 'Представления' },
-          ] : []),
-        ];
+          };
+          if (entry.id === 'system-views') {
+            const viewEntries: NavigationTreeNode[] = viewDirectory.loading && !viewDirectory.data && !viewDirectory.views.length
+              ? [{ id: 'system-views:loading', label: 'Загрузка отображений…', state: 'loading', disabled: true }]
+              : viewDirectory.error && !viewDirectory.data && !viewDirectory.views.length
+                ? [{ id: 'system-views:error', label: 'Не удалось загрузить отображения', disabled: true }]
+                : viewDirectory.views.length
+                  ? viewDirectory.views.map(view => {
+                    const ref = { campaignId, viewId: view.id, metadataRevision: view.metadataRevision, name: view.name };
+                    const canDelete = canWrite && !permissionsLoading && viewDeletion.canRequest(ref);
+                    return {
+                      id: `view:${view.id}`,
+                      label: view.name,
+                      actions: mode === 'gm' && canWrite && !permissionsLoading
+                        ? <NavigatorEntryActions
+                          name={view.name}
+                          edit={{
+                            label: `Редактировать отображение ${view.name}`,
+                            onClick: () => goTo(viewPath(campaignId, view.id)),
+                          }}
+                          remove={canDelete ? {
+                            label: `Удалить отображение ${view.name}`,
+                            onClick: () => viewDeletion.request(
+                              ref,
+                              'navigator',
+                              `Удалить сохранённое отображение «${view.name}» вместе с его содержимым и сведениями? Назначения не изменяются. Если отображение выбрано назначением по умолчанию, сервер откажет в удалении. Локальный черновик редактора, если он есть, останется в браузере.`,
+                            ),
+                          } : undefined}
+                        />
+                        : undefined,
+                    };
+                  })
+                  : [{ id: 'system-views:empty', label: 'Пусто', state: 'empty', disabled: true }];
+            return {
+              id: entry.id,
+              label: entry.label,
+              actions: canWrite && !permissionsLoading
+                ? <IconButton
+                  icon="add"
+                  title="Создать отображение"
+                  ariaLabel="Создать отображение"
+                  size="small"
+                  variant="ghost"
+                  onClick={() => goTo(viewCreatePath(campaignId))}
+                />
+                : undefined,
+              children: [
+                ...viewEntries,
+                { id: 'system-view-assignments', label: 'Назначения отображений' },
+              ],
+            };
+          }
+          return { id: entry.id, label: entry.label };
+        });
       case 'management':
-        return [
-          { id: 'management-general', label: 'Общее' },
-          { id: 'management-members', label: 'Участники' },
-          { id: 'management-export', label: 'Экспорт' },
-        ];
+        return campaignManagementEntries.map(entry => ({ id: entry.id, label: entry.label }));
     }
   })();
   const searchResult = normalizedSearchQuery
@@ -811,6 +878,10 @@ const CampaignNavigatorView: React.FC<{
         : activeRouteNode);
   const routeFallbackId = acceptedWorldKind && activeRouteNode?.startsWith('world-material:')
     ? `world-kind:${acceptedWorldKind}`
+    : activeRouteNode?.startsWith('world-material:rules:')
+      ? 'system-rules'
+      : activeRouteNode?.startsWith('view:') || activeRouteNode === 'system-view-assignments'
+        ? 'system-views'
     : acceptedCatalogKind && activeRouteNode?.startsWith('catalog-route:')
       ? catalogKindNode(acceptedCatalogKind)
       : undefined;
@@ -897,20 +968,24 @@ const CampaignNavigatorView: React.FC<{
       goTo(`/${campaignId}/${mode}/characters/${encodeURIComponent(nodeId.slice('character:'.length))}`);
       return;
     }
+    if (nodeId.startsWith('view:')) {
+      goTo(viewPath(campaignId, nodeId.slice('view:'.length)));
+      return;
+    }
     const destinations: Record<string, string> = {
       overview: `/${campaignId}/gm/overview`,
       'characters-entry': `/${campaignId}/${mode}/characters`,
       'world-characters': `/${campaignId}/${mode}/world/characters`,
       'catalog-items': `/${campaignId}/${mode}/catalog/items`,
       'catalog-skills': `/${campaignId}/${mode}/catalog/skills`,
-      'system-rules': `/${campaignId}/${mode}/system/rules`,
-      'system-templates': `/${campaignId}/gm/system/templates`,
-      'system-formulas': `/${campaignId}/gm/system/formulas`,
-      'system-views': `/${campaignId}/gm/system/views`,
-      'management-general': `/${campaignId}/gm/settings`,
-      'management-members': `/${campaignId}/gm/settings/members`,
-      'management-export': `/${campaignId}/gm/settings/export`,
     };
+    systemSectionEntries(mode).forEach(entry => {
+      destinations[entry.id] = `/${campaignId}/${mode}/system/${entry.path}`;
+    });
+    destinations['system-view-assignments'] = viewAssignmentsPath(campaignId);
+    campaignManagementEntries.forEach(entry => {
+      destinations[entry.id] = `/${campaignId}/gm/settings/${entry.path}`;
+    });
     const destination = destinations[nodeId];
     if (destination) goTo(destination);
   };
@@ -936,7 +1011,9 @@ const CampaignNavigatorView: React.FC<{
       : selectedSection === 'catalog'
         ? catalogKinds.some(kind => !catalogModels[kind].source.enabled || catalogModels[kind].source.catalog.loading || catalogModels[kind].source.groups.loading || catalogModels[kind].source.memberships.loading)
         : selectedSection === 'system' && searchQuery
-          ? rulesList.loading
+          ? rulesList.loading || viewDirectory.loading
+          : selectedSection === 'system' && expandedSet.has('system-views')
+            ? viewDirectory.loading
           : false;
   const navigatorFilter = selectedSection === 'overview'
     ? undefined
@@ -986,8 +1063,11 @@ const CampaignNavigatorView: React.FC<{
               >Повторить проверку</Button>}
             >Не удалось проверить доступ к части персонажей. Их имена скрыты.</StatePanel>
             : undefined
-      : selectedSection === 'system' && rulesList.error
-        ? <StatePanel kind="error" actions={<Button size="small" variant="secondary" onClick={rulesList.reload}>Повторить</Button>}>Не удалось загрузить правила.</StatePanel>
+      : selectedSection === 'system' && (viewDirectory.error && !viewDirectory.data || rulesList.error)
+        ? <>
+          {viewDirectory.error && !viewDirectory.data && <StatePanel kind="error" actions={<Button size="small" variant="secondary" onClick={viewDirectory.reload}>Повторить</Button>}>Не удалось загрузить отображения.</StatePanel>}
+          {rulesList.error && <StatePanel kind="error" actions={<Button size="small" variant="secondary" onClick={rulesList.reload}>Повторить</Button>}>Не удалось загрузить правила.</StatePanel>}
+        </>
         : undefined;
   const assignmentStatus = selectedSection === 'characters' && mode === 'gm' && assignmentResource.enabled
     ? assignmentResource.error
@@ -1082,7 +1162,7 @@ const CampaignNavigatorView: React.FC<{
           suppressTooltips
         >
           <>
-            <NavigationTree
+              <NavigationTree
               label={`Навигация: ${selectedSection === 'characters' && mode === 'player' ? 'Мои персонажи' : sections.find(section => section.id === selectedSection)?.label ?? 'кампания'}`}
               nodes={treeNodes}
               toggleBranchesOnLabel
@@ -1094,6 +1174,7 @@ const CampaignNavigatorView: React.FC<{
               onExpandedChange={onExpandedChange}
               onOpen={openNode}
             />
+            <ViewDeletionFeedback origin="navigator" />
             {navigatorStatus ?? searchEmptyState}
           </>
         </NavigatorPanel>
