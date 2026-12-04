@@ -26,7 +26,7 @@ type MaterialRouteState = {
 
 const worldKinds: WorldKind[] = ['lore', 'locations', 'organizations'];
 type MaterialSection = 'world' | 'system';
-const materialPath = (campaignId: number, mode: 'gm' | 'player', section: MaterialSection, kind: MaterialKind, materialId?: string) =>
+export const materialPath = (campaignId: number, mode: 'gm' | 'player', section: MaterialSection, kind: MaterialKind, materialId?: string) =>
   `/${campaignId}/${mode}/${section}/${kind}${materialId === undefined ? '' : `/${encodeURIComponent(materialId)}`}`;
 
 export const useWorldMaterialList = ({

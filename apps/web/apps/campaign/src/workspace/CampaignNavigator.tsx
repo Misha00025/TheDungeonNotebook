@@ -14,8 +14,8 @@ import type { BottomNavigationItem, NavigationIconName, NavigationTreeNode } fro
 import { CharacterDirectoryProvider, useCharacterDirectory } from './CharacterDirectory';
 import { CampaignNavigatorContext, useCampaignWorkspace } from './Shell';
 import { useAcceptedLocation, useWorkspace } from './Workspace';
-import { useWorldMaterialList } from './World';
-import type { MaterialKind, WorldKind, WorldMaterial } from './types';
+import { materialPath, useWorldMaterialList } from './World';
+import type { WorldKind, WorldMaterial } from './types';
 import { materialLabels } from './materialLabels';
 import styles from './Shell.module.css';
 
@@ -45,8 +45,8 @@ export const getCampaignSections = (mode: 'gm' | 'player', canWrite: boolean): C
 };
 
 const worldKinds: WorldKind[] = ['lore', 'locations', 'organizations'];
-const worldPath = (campaignId: number, mode: 'gm' | 'player', kind: MaterialKind, materialId?: string) =>
-  `/${campaignId}/${mode}/world/${kind}${materialId === undefined ? '' : `/${encodeURIComponent(materialId)}`}`;
+const worldPath = (campaignId: number, mode: 'gm' | 'player', kind: WorldKind, materialId?: string) =>
+  materialPath(campaignId, mode, 'world', kind, materialId);
 
 const sectionForPath = (pathname: string, path: (relative?: string) => string, campaignId: number, mode: 'gm' | 'player'): CampaignSectionId | undefined => {
   const roots: [CampaignSectionId, string][] = [
@@ -323,10 +323,13 @@ const CampaignNavigatorView: React.FC<{
         : [...expandedIds, nodeId]);
       return;
     }
-    if (nodeId.startsWith('world-material:')) {
-      const [, , kind, id] = nodeId.split(':');
-      goTo(worldPath(campaignId, mode, kind as MaterialKind, id));
-      return;
+    for (const kind of worldKinds) {
+      const prefix = `world-material:${kind}:`;
+      if (nodeId.startsWith(prefix)) {
+        const materialId = nodeId.slice(prefix.length);
+        if (materialId) goTo(worldPath(campaignId, mode, kind, materialId));
+        return;
+      }
     }
     if (nodeId.startsWith('character:')) {
       goTo(`/${campaignId}/${mode}/characters/${encodeURIComponent(nodeId.slice('character:'.length))}`);
