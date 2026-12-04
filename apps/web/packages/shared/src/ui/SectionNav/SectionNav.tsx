@@ -37,6 +37,7 @@ export type SectionNavItem = SectionNavLinkItem | SectionNavRailLinkItem | Secti
 type SectionNavBaseProps = Omit<HTMLAttributes<HTMLElement>, 'children'> & {
   'aria-label': string;
   hideOnMobile?: boolean;
+  rowOnMobile?: boolean;
   density?: 'default' | 'compact';
 };
 
@@ -48,11 +49,11 @@ export type SectionNavProps = SectionNavBaseProps & ({
   items: Array<SectionNavRailLinkItem | SectionNavRailActionItem>;
 });
 
-export default function SectionNav({ items, className, hideOnMobile = false, density = 'default', variant = 'list', ...props }: SectionNavProps) {
+export default function SectionNav({ items, className, hideOnMobile = false, rowOnMobile = false, density = 'default', variant = 'list', ...props }: SectionNavProps) {
   const isMobile = useMediaQuery('(max-width: 768px)');
   if (hideOnMobile && isMobile) return null;
   return (
-    <nav {...props} className={[styles.navigation, variant === 'rail' && styles.rail, variant === 'list' && density === 'compact' && styles.compact, hideOnMobile && styles.hideOnMobile, className].filter(Boolean).join(' ')}>
+      <nav {...props} className={[styles.navigation, variant === 'rail' && styles.rail, variant === 'list' && density === 'compact' && styles.compact, hideOnMobile && styles.hideOnMobile, rowOnMobile && styles.rowOnMobile, className].filter(Boolean).join(' ')}>
       {items.map((item, index) => {
         const rail = variant === 'rail';
         const railLabel = typeof item.label === 'string' ? item.label : undefined;
@@ -70,9 +71,10 @@ export default function SectionNav({ items, className, hideOnMobile = false, den
         if ('to' in item && item.to !== undefined) {
           if (rail) {
             return (
-              <Tooltip key={index} text={railLabel ?? ''}>
+              <Tooltip key={index} text={railLabel ?? ''} placement={rowOnMobile && isMobile ? 'bottom' : 'right'}>
                 {tooltipProps => (
                   <Link
+                    ref={tooltipProps.ref}
                     to={item.to}
                     onClick={item.onClick}
                     aria-current={item.active ? 'page' : undefined}
@@ -103,9 +105,10 @@ export default function SectionNav({ items, className, hideOnMobile = false, den
         }
         if (rail) {
           return (
-            <Tooltip key={index} text={item.label}>
+            <Tooltip key={index} text={item.label} placement={rowOnMobile && isMobile ? 'bottom' : 'right'}>
               {tooltipProps => (
                 <button
+                  ref={tooltipProps.ref}
                   type="button"
                   onClick={item.onClick}
                   aria-label={item.label}

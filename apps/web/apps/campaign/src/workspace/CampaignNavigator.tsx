@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   BottomNavigation,
   Button,
@@ -14,7 +14,7 @@ import {
 import type { BottomNavigationItem, NavigationIconName, NavigationTreeNode } from '@tdn/shared';
 import { CharacterDirectoryProvider, useCharacterDirectory } from './CharacterDirectory';
 import type { CharacterDirectoryRecord } from './CharacterDirectory';
-import { CampaignNavigatorContext, useCampaignWorkspace } from './Shell';
+import { CampaignMobileNavigatorContext, CampaignNavigatorContext, useCampaignWorkspace } from './Shell';
 import { useAcceptedLocation, useWorkspace } from './Workspace';
 import { materialPath, useWorldMaterialList } from './World';
 import CreateCharacter from './CreateCharacter';
@@ -208,15 +208,13 @@ const CampaignNavigatorView: React.FC<{
   onShowWork: () => void;
   width: number;
   collapsed: boolean;
-  mobileCollapsed: boolean;
   onWidthChange: (value: number) => void;
   onCollapsedChange: (value: boolean) => void;
-  onMobileCollapsedChange: (value: boolean) => void;
   children: React.ReactNode;
 }> = ({
   campaignId, mode, canWrite, permissionsLoading, sections, selectedSection, onSelectSection,
-  isMobile, mobileNavigatorOpen, onShowWork, width, collapsed, mobileCollapsed, onWidthChange,
-  onCollapsedChange, onMobileCollapsedChange, children,
+  isMobile, mobileNavigatorOpen, onShowWork, width, collapsed, onWidthChange,
+  onCollapsedChange, children,
 }) => {
   const { api, path, navigate, sessionKey } = useWorkspace();
   const auth = useAuth();
@@ -574,7 +572,7 @@ const CampaignNavigatorView: React.FC<{
 
   const goTo = (target: string, state?: unknown) => {
     const to = path(target);
-    if (`${accepted.pathname}${accepted.search}${accepted.hash}` === to && state === undefined) {
+    if (accepted.pathname === to && state === undefined) {
       onShowWork();
       return;
     }
@@ -878,7 +876,7 @@ const CampaignNavigatorView: React.FC<{
     const catalogTarget = catalogTargets.get(nodeId);
     if (catalogTarget) {
       const target = path(catalogEntryPath(campaignId, mode, catalogTarget.kind, catalogTarget.id));
-      if (`${accepted.pathname}${accepted.search}${accepted.hash}` === target) onShowWork();
+      if (accepted.pathname === target) onShowWork();
       else navigate(target);
       return;
     }
@@ -1003,6 +1001,33 @@ const CampaignNavigatorView: React.FC<{
     ? <StatePanel kind="empty">Совпадений нет.</StatePanel>
     : undefined;
   const locationKey = `${accepted.key}:${accepted.pathname}${accepted.search}${accepted.hash}`;
+  const navigatorBodyRef = useRef<HTMLDivElement>(null);
+  const workAreaRef = useRef<HTMLElement>(null);
+  const scrollPositions = useRef({ navigator: 0, work: 0 });
+  const previousMobileMode = useRef(mobileNavigatorOpen);
+  const scrollScope = useRef(expansionScope);
+  useEffect(() => {
+    const body = navigatorBodyRef.current;
+    if (!body) return;
+    const record = () => { scrollPositions.current.navigator = body.scrollTop; };
+    body.addEventListener('scroll', record, { passive: true });
+    return () => body.removeEventListener('scroll', record);
+  }, []);
+  useLayoutEffect(() => {
+    if (scrollScope.current !== expansionScope) {
+      scrollScope.current = expansionScope;
+      scrollPositions.current = { navigator: 0, work: 0 };
+    }
+    if (previousMobileMode.current === mobileNavigatorOpen) return;
+    if (previousMobileMode.current) scrollPositions.current.navigator = navigatorBodyRef.current?.scrollTop ?? scrollPositions.current.navigator;
+    else scrollPositions.current.work = workAreaRef.current?.scrollTop ?? scrollPositions.current.work;
+    previousMobileMode.current = mobileNavigatorOpen;
+    if (mobileNavigatorOpen) {
+      if (navigatorBodyRef.current) navigatorBodyRef.current.scrollTop = scrollPositions.current.navigator;
+    } else if (workAreaRef.current) {
+      workAreaRef.current.scrollTop = scrollPositions.current.work;
+    }
+  }, [expansionScope, mobileNavigatorOpen]);
   const previousAccepted = useRef(locationKey);
   useEffect(() => {
     if (previousAccepted.current === locationKey) return;
@@ -1024,8 +1049,9 @@ const CampaignNavigatorView: React.FC<{
   const treeSelectedId = catalogRouteTargetId ?? selectedCatalogCategory ?? (selectedNode || activeRouteNode);
 
   return <CampaignNavigatorContext.Provider value={true}>
+   <CampaignMobileNavigatorContext.Provider value={isMobile}>
     <div className={styles.workspace}>
-      <div className={[styles.desktopNavigator, isMobile && !mobileNavigatorOpen && styles.navigatorHiddenMobile].filter(Boolean).join(' ')}>
+          <div className={[styles.desktopNavigator, isMobile && !mobileNavigatorOpen && styles.navigatorHiddenMobile].filter(Boolean).join(' ')}>
         <NavigatorPanel
           title={selectedSection === 'characters' && mode === 'player' ? 'Мои персонажи' : sections.find(section => section.id === selectedSection)?.label ?? 'Навигатор'}
           actions={selectedSection === 'characters' ? <>
@@ -1045,27 +1071,17 @@ const CampaignNavigatorView: React.FC<{
             />}
           </> : undefined}
           width={width}
-          collapsed={isMobile ? mobileCollapsed : collapsed}
+          collapsed={isMobile ? false : collapsed}
           onWidthChange={onWidthChange}
-          onCollapsedChange={isMobile ? onMobileCollapsedChange : onCollapsedChange}
+          onCollapsedChange={onCollapsedChange}
           compact={isMobile}
+          collapsibleCompact={false}
+          bodyRef={navigatorBodyRef}
           filter={navigatorFilter}
           bodyClassName={styles.navigatorBody}
           suppressTooltips
         >
           <>
-            {isMobile && <nav aria-label="Разделы кампании" className={styles.mobileSections}>
-              {sections.map(section => <Button
-                key={section.id}
-                variant="ghost"
-                className={styles.mobileSectionButton}
-                aria-pressed={selectedSection === section.id}
-                onClick={() => onSelectSection(section.id)}
-              >
-                <NavigationIcon name={section.icon} />
-                <span>{section.label}</span>
-              </Button>)}
-            </nav>}
             <NavigationTree
               label={`Навигация: ${selectedSection === 'characters' && mode === 'player' ? 'Мои персонажи' : sections.find(section => section.id === selectedSection)?.label ?? 'кампания'}`}
               nodes={treeNodes}
@@ -1082,7 +1098,7 @@ const CampaignNavigatorView: React.FC<{
           </>
         </NavigatorPanel>
       </div>
-      <main className={[styles.workArea, isMobile && mobileNavigatorOpen && styles.hiddenOnMobile].filter(Boolean).join(' ')}>
+      <main ref={workAreaRef} onScroll={event => { scrollPositions.current.work = event.currentTarget.scrollTop; }} className={[styles.workArea, isMobile && mobileNavigatorOpen && styles.hiddenOnMobile].filter(Boolean).join(' ')}>
         {children}
       </main>
     </div>
@@ -1115,6 +1131,7 @@ const CampaignNavigatorView: React.FC<{
       onSaved={result => catalogDirectories[catalogTool.kind].updateGroups(result.data.groups.map(({ id, title, parentId }) => ({ id, title, parentId })), result.contentRevision)}
       onForbidden={reloadPermissions}
     />}
+   </CampaignMobileNavigatorContext.Provider>
   </CampaignNavigatorContext.Provider>;
 };
 
@@ -1141,10 +1158,8 @@ const CampaignNavigator: React.FC<{
   onShowWork: () => void;
   width: number;
   collapsed: boolean;
-  mobileCollapsed: boolean;
   onWidthChange: (value: number) => void;
   onCollapsedChange: (value: boolean) => void;
-  onMobileCollapsedChange: (value: boolean) => void;
   children: React.ReactNode;
 }> = props => {
   const { sessionKey, path } = useWorkspace();

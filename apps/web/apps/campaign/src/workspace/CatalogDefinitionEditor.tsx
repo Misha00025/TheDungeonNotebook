@@ -30,6 +30,7 @@ export type CatalogDefinitionEditorProps = {
   onSaved?: (metadata: CatalogMetadata, content?: CatalogContentEnvelope) => void;
   onForbidden: () => void;
   presentation?: 'modal' | 'page';
+  hidePageBack?: boolean;
 };
 
 function draftFromServer(metadata: CatalogMetadata, content: CatalogContentEnvelope): CatalogDefinitionDraft {
@@ -92,6 +93,7 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
   onSaved,
   onForbidden,
   presentation = 'modal',
+  hidePageBack = false,
 }) => {
   const { api, sessionKey } = useWorkspace();
   const { publishMetadataChanged } = useMaterialMetadataChanges();
@@ -565,9 +567,10 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
     ? `${entryKind === 'Item' ? 'Предмет' : 'Навык'} · Каталог кампании`
     : entryKind === 'Item' ? 'Предмет' : 'Навык';
   const closeLabel = presentation === 'page' ? 'К списку' : 'Закрыть';
+  const showPageBack = presentation !== 'page' || !hidePageBack;
   const footer = <ActionRow justify="end">
     {!loading && !loadingError && schema && (!entryId || Boolean(metadataBaseline && contentBaseline)) && (entryId && !initialEditResolved
-      ? <Button type="button" variant="secondary" disabled={busy || recovering} onClick={close}>{closeLabel}</Button>
+      ? showPageBack && <Button type="button" variant="secondary" disabled={busy || recovering} onClick={close}>{closeLabel}</Button>
       : entryId
       ? editing
         ? <>
@@ -575,14 +578,14 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
           {canEdit && <Button type="button" disabled={busy || recovering || invalid || !metadataDirty && !contentDirty || blockedDomains.size > 0} onClick={save}>{busy ? 'Сохранение…' : 'Сохранить'}</Button>}
         </>
         : <>
-          <Button type="button" variant="secondary" disabled={busy || recovering} onClick={close}>{closeLabel}</Button>
+          {showPageBack && <Button type="button" variant="secondary" disabled={busy || recovering} onClick={close}>{closeLabel}</Button>}
           {canEdit && <Button type="button" onClick={() => { setAutoFocusName(true); setEditing(true); }}>Редактировать</Button>}
         </>
       : <>
         <Button type="button" variant="secondary" disabled={busy || recovering} onClick={close}>Отмена</Button>
         {canPublish && <Button type="button" disabled={busy || recovering || invalid || !draft.name.trim() || creationBlocked} onClick={save}>{busy ? 'Создание…' : `Создать ${kindName}`}</Button>}
       </>)}
-    {(loading || loadingError || !schema) && <Button type="button" variant="secondary" disabled={busy || recovering} onClick={close}>{closeLabel}</Button>}
+    {(loading || loadingError || !schema) && showPageBack && <Button type="button" variant="secondary" disabled={busy || recovering} onClick={close}>{closeLabel}</Button>}
   </ActionRow>;
 
   const body = <>

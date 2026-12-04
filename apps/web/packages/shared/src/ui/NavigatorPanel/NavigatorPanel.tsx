@@ -1,5 +1,5 @@
 import React from 'react';
-import type { ReactNode } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import IconButton from '../Buttons/IconButton/IconButton';
 import { Splitter } from '../Composition/Splitter';
 import { TooltipSuppressionContext } from '../Tooltip/Tooltip';
@@ -17,6 +17,8 @@ export type NavigatorPanelProps = {
   onCollapsedChange: (value: boolean) => void;
   onWidthChange: (width: number) => void;
   compact?: boolean;
+  collapsibleCompact?: boolean;
+  bodyRef?: RefObject<HTMLDivElement | null>;
 };
 
 const MIN_WIDTH = 180;
@@ -35,6 +37,8 @@ export default function NavigatorPanel({
   onCollapsedChange,
   onWidthChange,
   compact = false,
+  collapsibleCompact = true,
+  bodyRef,
 }: NavigatorPanelProps) {
   const panelWidth = Number.isFinite(width) ? Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, width)) : DEFAULT_WIDTH;
 
@@ -47,19 +51,19 @@ export default function NavigatorPanel({
       <header className={styles.header}>
         {!collapsed && <h2 className={styles.title}>{title}</h2>}
         {!collapsed && actions != null && <div className={styles.actions}>{actions}</div>}
-        <IconButton
+        {(!compact || collapsibleCompact) && <IconButton
           icon={collapsed ? 'chevron-right' : 'chevron-left'}
           title={collapsed ? `Развернуть: ${title}` : `Свернуть: ${title}`}
           ariaLabel={collapsed ? `Развернуть: ${title}` : `Свернуть: ${title}`}
           variant="ghost"
           hideTooltip={suppressTooltips}
           onClick={() => onCollapsedChange(!collapsed)}
-        />
+        />}
       </header>
       {!collapsed && (
         <>
           {filter != null && <div className={styles.filter}>{filter}</div>}
-          <div className={[styles.body, bodyClassName].filter(Boolean).join(' ')}>{children}</div>
+          <div ref={bodyRef} className={[styles.body, bodyClassName].filter(Boolean).join(' ')}>{children}</div>
         </>
       )}
       {!compact && !collapsed && (

@@ -1,7 +1,7 @@
 import React, { useContext, useEffect, useId, useRef, useState } from 'react';
 import { ActionRow, Badge, Button, Checkbox, Field, FieldSet, IconButton, Input, List, MarkdownEditor, MarkdownViewer, Notification, PageHeader, Panel, StatePanel, Textarea, Toolbar } from '@tdn/shared';
 import { useDirtyDraft, useWorkspace } from './Workspace';
-import { CampaignNavigatorContext, useCampaignWorkspace } from './Shell';
+import { CampaignMobileNavigatorContext, CampaignNavigatorContext, useCampaignWorkspace } from './Shell';
 import { useResource } from './hooks';
 import { CampaignApiError } from './api';
 import type { MaterialKind, WorldMaterial, WorldMaterialBody, WorldMaterialCreateRequest, WorldMaterialCreateResult } from './types';
@@ -342,6 +342,7 @@ export const WorldMaterialDetail: React.FC<{
 }> = ({ material, mode, scope, canWrite, permissionsLoading, onBack, initialMaterial, initialBody, initialEditRequested = false }) => {
   const { campaignId, kind, materialId } = material;
   const campaignNavigatorActive = useContext(CampaignNavigatorContext);
+  const mobileCampaignNavigatorActive = useContext(CampaignMobileNavigatorContext);
   const confirmation = useConfirmation();
   const deletion = useWorldMaterialDeletion();
   const { publishMetadataChanged } = useMaterialMetadataChanges();
@@ -624,7 +625,7 @@ export const WorldMaterialDetail: React.FC<{
   };
   useEffect(() => deletion.registerOpenRequest(material, openDeleteConfirmation), [campaignId, kind, materialId, deletion.registerOpenRequest, openDeleteConfirmation]);
 
-  const backAction = campaignNavigatorActive && kind !== 'rules' ? null : <Button type="button" size="small" variant="secondary" onClick={onBack}>К списку</Button>;
+  const backAction = campaignNavigatorActive && (kind !== 'rules' || mobileCampaignNavigatorActive) ? null : <Button type="button" size="small" variant="secondary" onClick={onBack}>К списку</Button>;
   if (metadata.loading && !item) return <StatePanel kind="loading" actions={<ActionRow>{backAction}</ActionRow>}>Загрузка {materialLabels[kind].entityLabel}…</StatePanel>;
   if (metadata.error && !item) return <WorldErrorPanel error={metadata.error} onRetry={metadata.reload} />;
   if (!item || unavailableToPlayer) return <StatePanel kind="empty" actions={<ActionRow>{backAction}</ActionRow>}>{materialLabels[kind].createLabel} недоступно или не найдено</StatePanel>;

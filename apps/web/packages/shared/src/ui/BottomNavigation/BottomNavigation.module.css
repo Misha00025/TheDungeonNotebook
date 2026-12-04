@@ -7,7 +7,7 @@
   width: 100%;
   min-width: 0;
   box-sizing: border-box;
-  height: calc(var(--tdn-mobile-bottom-navigation-height) + env(safe-area-inset-bottom, 0px));
+   height: calc(var(--tdn-mobile-bottom-navigation-height, 60px) + env(safe-area-inset-bottom, 0px));
   min-height: 0;
   max-height: none;
   padding: 0 0.25rem env(safe-area-inset-bottom, 0px);

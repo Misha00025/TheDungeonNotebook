@@ -1,8 +1,10 @@
 .workspace {
   display: flex;
+  flex: 1 1 0;
   min-width: 0;
   width: 100%;
   min-height: 0;
+  min-block-size: 0;
 }
 
 .rail {
@@ -14,6 +16,7 @@
   min-width: 0;
   height: 100%;
   min-height: 0;
+  min-block-size: 0;
 }
 
 .desktopNavigator > * {
@@ -74,19 +77,6 @@
   flex-direction: column;
 }
 
-.mobileSections {
-  display: none;
-}
-
-.mobileSectionButton {
-  display: flex;
-  justify-content: flex-start;
-  gap: 8px;
-  width: 100%;
-  min-height: 44px;
-  text-align: start;
-}
-
 @media (max-width: 768px) {
   .workspace {
     display: flex;
@@ -96,16 +86,13 @@
     min-width: 0;
   }
 
-  .rail {
-    display: none;
-  }
-
   .desktopNavigator {
     display: flex;
     flex-direction: column;
     width: 100%;
     flex: 1 1 0;
     min-height: 0;
+    min-block-size: 0;
   }
 
   .navigatorHiddenMobile {
@@ -120,6 +107,7 @@
   .workArea {
     flex: 1 1 0;
     min-height: 0;
+    min-block-size: 0;
   }
 
   .hiddenOnMobile {

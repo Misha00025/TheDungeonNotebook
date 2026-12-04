@@ -1,7 +1,7 @@
 import React from 'react';
 import { Outlet, Route, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useWorkspace } from './Workspace';
-import { useCampaignWorkspace } from './Shell';
+import { CampaignMobileNavigatorContext, useCampaignWorkspace } from './Shell';
 import CatalogBrowser, { CatalogAttributeValuesEditor } from './CatalogBrowser';
 import type { CatalogKind } from './catalogTypes';
 import { PageHeader } from '@tdn/shared';
@@ -54,6 +54,7 @@ const CatalogEntryPage: React.FC<{ kind: CatalogKind; mode: 'gm' | 'player' }> =
   const location = useLocation();
   const { path, navigate, sessionKey } = useWorkspace();
   const { permissions, permissionsLoading, reloadPermissions } = useCampaignWorkspace();
+  const hidePageBack = React.useContext(CampaignMobileNavigatorContext);
   const campaignId = Number(groupId);
   const directory = useCatalogDirectory({ scope: `${sessionKey}:${campaignId}:${mode}:${kind}`, campaignId, kind });
   const canAdmin = mode === 'gm' && !permissionsLoading && permissions.canWrite;
@@ -68,6 +69,7 @@ const CatalogEntryPage: React.FC<{ kind: CatalogKind; mode: 'gm' | 'player' }> =
     audience={mode}
     permissionsPending={permissionsLoading}
     presentation="page"
+    hidePageBack={hidePageBack}
     onClose={() => navigate(listPath)}
     onSaved={directory.acceptMetadata}
     onForbidden={reloadPermissions}

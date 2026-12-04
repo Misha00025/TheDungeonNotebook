@@ -26,6 +26,7 @@ export type CampaignWorkspaceValue = { campaign: Campaign; permissions: Permissi
 const CampaignContext = createContext<CampaignWorkspaceValue | null>(null);
 export const CampaignLocationNavigatorContext = createContext(false);
 export const CampaignNavigatorContext = createContext(false);
+export const CampaignMobileNavigatorContext = createContext(false);
 export const useCampaignWorkspace = () => { const value = useContext(CampaignContext); if (!value) throw new Error('useCampaignWorkspace requires campaign route'); return value; };
 export const useOptionalCampaignWorkspace = () => useContext(CampaignContext);
 
@@ -147,9 +148,8 @@ const CampaignShell: React.FC<{ campaignHeaderTarget?: HTMLElement | null }> = (
   const [mobileNavigatorOpen, setMobileNavigatorOpen] = useState(false);
   const [navigatorWidth, setNavigatorWidth] = useState(240);
   const [navigatorCollapsed, setNavigatorCollapsed] = useState(false);
-  const [mobileNavigatorCollapsed, setMobileNavigatorCollapsed] = useState(false);
   const [loadedStorageKey, setLoadedStorageKey] = useState('');
-  const [isMobile, setIsMobile] = useState(false);
+  const [isMobile, setIsMobile] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 768px)').matches);
   const campaignSelectId = React.useId();
   const modeSelectId = React.useId();
   const [switchBusy, setSwitchBusy] = useState(false);
@@ -338,13 +338,13 @@ const CampaignShell: React.FC<{ campaignHeaderTarget?: HTMLElement | null }> = (
     <CatalogDirectoryProvider scope={`${sessionKey}:${id}:${mode}:Item`} campaignId={id} kind="Item" enabled={activeCatalogKinds.has('Item')}>
     <CatalogDirectoryProvider scope={`${sessionKey}:${id}:${mode}:Skill`} campaignId={id} kind="Skill" enabled={activeCatalogKinds.has('Skill')}>
       <WorkspaceLayout fluid bounded className={`${styles.layout} ${campaignHeaderTarget === undefined ? styles.standalone : ''}`} navigation={
-        <SectionNav aria-label="Разделы кампании" variant="rail" hideOnMobile className={styles.rail} items={sections.map(section => ({
+         <SectionNav aria-label="Разделы кампании" variant="rail" rowOnMobile className={styles.rail} items={sections.map(section => ({
           label: section.label,
           icon: <NavigationIcon name={section.icon} />,
           active: selectedSection === section.id,
           onClick: () => selectSection(section.id),
         }))} />
-       } mobileNavigation={<CampaignMobileNavigation mobileNavigatorOpen={mobileNavigatorOpen} onShowSections={() => setMobileNavigatorOpen(true)} onShowWork={showWork} />}>
+        } mobileNavigationLayout="row" mobileNavigationVisible={mobileNavigatorOpen} mobileNavigation={<CampaignMobileNavigation mobileNavigatorOpen={mobileNavigatorOpen} onShowSections={() => setMobileNavigatorOpen(true)} onShowWork={showWork} />}>
        <CampaignLocationNavigatorContext.Provider value={selectedSection === 'world'}>
           {campaignHeaderTarget && campaignSelectorsInHeader && <div className={styles.campaignSelectors}>{campaignSelectorsInHeader}</div>}
           <CampaignNavigator
@@ -358,10 +358,8 @@ const CampaignShell: React.FC<{ campaignHeaderTarget?: HTMLElement | null }> = (
             onShowWork={showWork}
             width={navigatorWidth}
             collapsed={navigatorCollapsed}
-            mobileCollapsed={mobileNavigatorCollapsed}
             onWidthChange={setNavigatorWidth}
             onCollapsedChange={setNavigatorCollapsed}
-            onMobileCollapsedChange={setMobileNavigatorCollapsed}
           >
             {Boolean(permission.error) && <ApiError error={permission.error} onRetry={permission.reload} />}
             {Boolean(switchError) && <ApiError error={switchError} />}
