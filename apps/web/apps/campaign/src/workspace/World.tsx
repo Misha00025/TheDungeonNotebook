@@ -14,6 +14,9 @@ import { CampaignTabbedScreen, tabRoutes } from './TabbedScreen';
 import type { CampaignTab } from './TabbedScreen';
 import styles from './World.module.css';
 import shellStyles from './Shell.module.css';
+import { materialPath } from './WorldMaterialRef';
+import type { WorldMaterialRef, WorldMaterialSection } from './WorldMaterialRef';
+export { campaignWorkspacePath, materialPath } from './WorldMaterialRef';
 
 type MaterialRouteState = {
   material?: WorldMaterial;
@@ -25,9 +28,7 @@ type MaterialRouteState = {
 };
 
 const worldKinds: WorldKind[] = ['lore', 'locations', 'organizations'];
-type MaterialSection = 'world' | 'system';
-export const materialPath = (campaignId: number, mode: 'gm' | 'player', section: MaterialSection, kind: MaterialKind, materialId?: string) =>
-  `/${campaignId}/${mode}/${section}/${kind}${materialId === undefined ? '' : `/${encodeURIComponent(materialId)}`}`;
+type MaterialSection = WorldMaterialSection;
 
 export const useWorldMaterialList = ({
   campaignId,
@@ -99,10 +100,8 @@ const WorldContent: React.FC<{ kind: MaterialKind; section: MaterialSection; mat
         ? null
         : <WorldList key={`${scope}:list`} campaignId={campaignId} kind={kind} section={section} mode={mode} scope={scope} canWrite={canWrite} permissionsLoading={permissionsLoading} initialSearch={routeState?.materialReturnSearch ?? ''} createdMaterial={returnedMaterial && returnedMaterial.campaignId === campaignId && returnedMaterial.kind === kind ? returnedMaterial : undefined} />
       : <WorldMaterialDetail
-          campaignId={campaignId}
-          kind={kind}
+          material={{ campaignId, kind, materialId }}
           mode={mode}
-          materialId={materialId}
           scope={scope}
           canWrite={canWrite}
           permissionsLoading={permissionsLoading}

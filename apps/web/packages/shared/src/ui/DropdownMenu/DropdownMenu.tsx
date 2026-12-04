@@ -26,6 +26,7 @@ export interface DropdownMenuProps {
   className?: string;
   disabled?: boolean;
   buttonClassName?: string;
+  hideTooltip?: boolean;
 }
 
 export interface MenuSurfaceProps {
@@ -119,7 +120,8 @@ const DropdownMenu: React.FC<DropdownMenuProps> = ({
   position = 'bottom',
   className = '',
   disabled = false,
-  buttonClassName = ''
+  buttonClassName = '',
+  hideTooltip = false
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -130,8 +132,6 @@ const DropdownMenu: React.FC<DropdownMenuProps> = ({
   };
 
   const triggerProps = {
-    buttonRef,
-    title: buttonTitle,
     disabled,
     'aria-expanded': isOpen,
     'aria-controls': menuId
@@ -142,6 +142,8 @@ const DropdownMenu: React.FC<DropdownMenuProps> = ({
       {buttonContent !== undefined ? (
         <button
           {...triggerProps}
+          ref={buttonRef}
+          title={hideTooltip ? undefined : buttonTitle}
           type="button"
           onClick={handleButtonClick}
           className={`${styles.menuButton} ${buttonClassName}`}
@@ -152,10 +154,13 @@ const DropdownMenu: React.FC<DropdownMenuProps> = ({
       ) : (
         <IconButton
           {...triggerProps}
+          buttonRef={buttonRef}
+          title={buttonTitle}
           icon="more"
           onClick={handleButtonClick}
           variant="ghost"
           className={buttonClassName}
+          hideTooltip={hideTooltip}
         />
       )}
       <MenuSurface

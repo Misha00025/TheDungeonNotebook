@@ -2,7 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useLayoutEffe
 import { createPortal } from 'react-dom';
 import { Navigate, Outlet, useLocation, useParams } from 'react-router-dom';
 import { Field, NavigationIcon, Notification, SectionNav, Select, StatePanel, WorkspaceLayout } from '@tdn/shared';
-import type { Campaign, Permissions } from './types';
+import type { Campaign, MaterialKind, Permissions } from './types';
 import type { CatalogKind } from './catalogTypes';
 import { CatalogDirectoryActivationContext, CatalogDirectoryProvider } from './CatalogDirectory';
 import { CatalogCreateProvider } from './CatalogCreate';
@@ -12,6 +12,14 @@ import { useResource } from './hooks';
 import { ApiError } from './Feedback';
 import CampaignNavigator, { CampaignMobileNavigation, getCampaignSections } from './CampaignNavigator';
 import type { CampaignSectionId } from './CampaignNavigator';
+import { WorldMaterialDeletionProvider, useWorldMaterialDeletion } from './WorldMaterialDeletion';
+import { CatalogDeletionProvider, useCatalogDeletion } from './CatalogDeletion';
+import type { CatalogDeletionRef } from './CatalogDeletion';
+import { CharacterDeletionProvider, useCharacterDeletion } from './CharacterDeletion';
+import type { CharacterDeletionRef } from './CharacterDeletion';
+import { MaterialMetadataChangesProvider } from './MaterialMetadataChanges';
+import { campaignWorkspacePath, materialPath, sameWorldMaterialRef } from './WorldMaterialRef';
+import type { WorldMaterialRef, WorldMaterialSection } from './WorldMaterialRef';
 import styles from './Shell.module.css';
 
 export type CampaignWorkspaceValue = { campaign: Campaign; permissions: Permissions; lastKnownPermissions: Permissions; permissionsLoading?: boolean; mode: 'gm' | 'player'; reloadCampaign: () => void; reloadPermissions: () => void; updateCampaign: (campaign: Campaign) => void };
@@ -20,6 +28,115 @@ export const CampaignLocationNavigatorContext = createContext(false);
 export const CampaignNavigatorContext = createContext(false);
 export const useCampaignWorkspace = () => { const value = useContext(CampaignContext); if (!value) throw new Error('useCampaignWorkspace requires campaign route'); return value; };
 export const useOptionalCampaignWorkspace = () => useContext(CampaignContext);
+
+const WorldMaterialDeletionRouteAdapter: React.FC<{ campaignId: number }> = ({ campaignId }) => {
+  const { mode } = useCampaignWorkspace();
+  const { path, navigate, sessionKey } = useWorkspace();
+  const accepted = useAcceptedLocation();
+  const deletion = useWorldMaterialDeletion();
+  const handledEvent = useRef<number | undefined>(undefined);
+  const findAcceptedMaterial = useCallback((): WorldMaterialRef | undefined => {
+    const kinds: { kind: MaterialKind; section: WorldMaterialSection }[] = [
+      { kind: 'lore', section: 'world' },
+      { kind: 'locations', section: 'world' },
+      { kind: 'organizations', section: 'world' },
+      { kind: 'rules', section: 'system' },
+    ];
+    for (const { kind, section } of kinds) {
+      const prefix = `${path(materialPath(campaignId, mode, section, kind))}/`;
+      if (!accepted.pathname.startsWith(prefix)) continue;
+      const encodedId = accepted.pathname.slice(prefix.length);
+      if (!encodedId || encodedId.includes('/')) return undefined;
+      try {
+        return { campaignId, kind, materialId: decodeURIComponent(encodedId) };
+      } catch {
+        return undefined;
+      }
+    }
+    return undefined;
+  }, [accepted.pathname, campaignId, mode, path]);
+
+  useEffect(() => {
+    const event = deletion.confirmed;
+    if (!event || handledEvent.current === event.id) return;
+    handledEvent.current = event.id;
+    if (event.scope !== `${sessionKey}:${campaignId}`) return;
+    const activeMaterial = findAcceptedMaterial();
+    if (activeMaterial && sameWorldMaterialRef(activeMaterial, event.ref)) {
+      navigate(path(campaignWorkspacePath(event.ref.campaignId, mode)), { replace: true });
+    }
+  }, [campaignId, deletion.confirmed, findAcceptedMaterial, mode, navigate, path, sessionKey]);
+
+  return null;
+};
+
+const CatalogDeletionRouteAdapter: React.FC<{ campaignId: number }> = ({ campaignId }) => {
+  const { mode } = useCampaignWorkspace();
+  const { path, navigate, sessionKey } = useWorkspace();
+  const accepted = useAcceptedLocation();
+  const deletion = useCatalogDeletion();
+  const handledEvent = useRef<number | undefined>(undefined);
+  const activeEntry = useCallback((): CatalogDeletionRef | undefined => {
+    for (const [kind, segment] of [['Item', 'items'], ['Skill', 'skills']] as const) {
+      const prefix = path(`/${campaignId}/${mode}/catalog/${segment}/`);
+      if (!accepted.pathname.startsWith(prefix)) continue;
+      const encodedId = accepted.pathname.slice(prefix.length);
+      if (!encodedId || encodedId.includes('/')) return undefined;
+      try {
+        return { campaignId, kind, entryId: decodeURIComponent(encodedId) };
+      } catch {
+        return undefined;
+      }
+    }
+    return undefined;
+  }, [accepted.pathname, campaignId, mode, path]);
+
+  useEffect(() => {
+    const event = deletion.confirmed;
+    if (!event || handledEvent.current === event.id) return;
+    handledEvent.current = event.id;
+    if (event.scope !== `${sessionKey}:${campaignId}:${mode}`) return;
+    const current = activeEntry();
+    if (current && current.campaignId === event.ref.campaignId && current.kind === event.ref.kind && current.entryId === event.ref.entryId) {
+      navigate(path(campaignWorkspacePath(campaignId, mode)), { replace: true });
+    }
+  }, [activeEntry, campaignId, deletion.confirmed, mode, navigate, path, sessionKey]);
+
+  return null;
+};
+
+const CharacterDeletionRouteAdapter: React.FC<{ campaignId: number }> = ({ campaignId }) => {
+  const { mode } = useCampaignWorkspace();
+  const { path, navigate, sessionKey } = useWorkspace();
+  const accepted = useAcceptedLocation();
+  const deletion = useCharacterDeletion();
+  const handledEvent = useRef<number | undefined>(undefined);
+  const activeCharacter = useCallback((): CharacterDeletionRef | undefined => {
+    const prefix = path(`/${campaignId}/${mode}/characters/`);
+    if (!accepted.pathname.startsWith(prefix)) return undefined;
+    const encodedId = accepted.pathname.slice(prefix.length).split('/')[0];
+    if (!encodedId) return undefined;
+    try {
+      return { campaignId, characterId: decodeURIComponent(encodedId) };
+    } catch {
+      return undefined;
+    }
+  }, [accepted.pathname, campaignId, mode, path]);
+
+  useEffect(() => {
+    const event = deletion.confirmed;
+    if (!event || handledEvent.current === event.id) return;
+    handledEvent.current = event.id;
+    if (event.scope !== `${sessionKey}:${campaignId}:${mode}`) return;
+    const current = activeCharacter();
+    if (current && current.campaignId === event.ref.campaignId && current.characterId === event.ref.characterId) {
+      navigate(path(campaignWorkspacePath(campaignId, mode)), { replace: true });
+    }
+  }, [activeCharacter, campaignId, deletion.confirmed, mode, navigate, path, sessionKey]);
+
+  return null;
+};
+
 const CampaignShell: React.FC<{ campaignHeaderTarget?: HTMLElement | null }> = ({ campaignHeaderTarget }) => {
   const { groupId = '' } = useParams();
   const id = Number(groupId);
@@ -209,6 +326,13 @@ const CampaignShell: React.FC<{ campaignHeaderTarget?: HTMLElement | null }> = (
   };
   const showWork = () => setMobileNavigatorOpen(false);
   return <CampaignContext.Provider value={{ campaign: campaign.data, permissions: effective, lastKnownPermissions: permission.data, permissionsLoading: permission.loading || Boolean(permission.error), mode, reloadCampaign: campaign.reload, reloadPermissions: permission.reload, updateCampaign }}>
+    <MaterialMetadataChangesProvider key={`${sessionKey}:${id}:${mode}`} scope={`${sessionKey}:${id}:${mode}`}>
+    <WorldMaterialDeletionProvider key={`${sessionKey}:${id}`} campaignId={id} scope={`${sessionKey}:${id}`} reloadPermissions={permission.reload}>
+    <WorldMaterialDeletionRouteAdapter campaignId={id} />
+    <CatalogDeletionProvider key={`${sessionKey}:${id}:${mode}:catalog-delete`} campaignId={id} scope={`${sessionKey}:${id}:${mode}`} reloadPermissions={permission.reload}>
+    <CatalogDeletionRouteAdapter campaignId={id} />
+    <CharacterDeletionProvider key={`${sessionKey}:${id}:${mode}:character-delete`} campaignId={id} scope={`${sessionKey}:${id}:${mode}`} reloadPermissions={permission.reload}>
+    <CharacterDeletionRouteAdapter campaignId={id} />
     <CatalogDirectoryActivationContext.Provider value={activateCatalogKind}>
     <CatalogCreateProvider key={navigationScope}>
     <CatalogDirectoryProvider scope={`${sessionKey}:${id}:${mode}:Item`} campaignId={id} kind="Item" enabled={activeCatalogKinds.has('Item')}>
@@ -249,6 +373,10 @@ const CampaignShell: React.FC<{ campaignHeaderTarget?: HTMLElement | null }> = (
     </CatalogDirectoryProvider>
     </CatalogCreateProvider>
     </CatalogDirectoryActivationContext.Provider>
+    </CharacterDeletionProvider>
+    </CatalogDeletionProvider>
+    </WorldMaterialDeletionProvider>
+    </MaterialMetadataChangesProvider>
   </CampaignContext.Provider>;
 };
 const Shell: React.FC<{ campaignHeaderTarget?: HTMLElement | null }> = ({ campaignHeaderTarget }) => { const { groupId = '' } = useParams(); return <CampaignShell key={groupId} campaignHeaderTarget={campaignHeaderTarget} />; };

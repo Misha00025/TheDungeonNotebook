@@ -1,5 +1,5 @@
 import React from 'react';
-import { Route, useNavigate, useParams } from 'react-router-dom';
+import { Outlet, Route, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useWorkspace } from './Workspace';
 import { useCampaignWorkspace } from './Shell';
 import CatalogBrowser, { CatalogAttributeValuesEditor } from './CatalogBrowser';
@@ -39,14 +39,19 @@ const CatalogScreen: React.FC<{ content?: React.ReactNode }> = ({ content }) => 
   />;
 };
 
-export const CatalogRoute: React.FC = () => <CatalogScreen />;
+const LegacyCatalogCategory: React.FC = () => null;
+export const CatalogRoute: React.FC = () => <Outlet />;
 
-export const catalogRouteElements = () => tabRoutes(catalogTabs);
+export const catalogRouteElements = () => [
+  <Route key="catalog-items-compat" path="items" element={<LegacyCatalogCategory />} />,
+  <Route key="catalog-skills-compat" path="skills" element={<LegacyCatalogCategory />} />,
+];
 
 export { catalogEntryPath };
 
 const CatalogEntryPage: React.FC<{ kind: CatalogKind; mode: 'gm' | 'player' }> = ({ kind, mode }) => {
   const { groupId = '', entryId = '' } = useParams();
+  const location = useLocation();
   const { path, navigate, sessionKey } = useWorkspace();
   const { permissions, permissionsLoading, reloadPermissions } = useCampaignWorkspace();
   const campaignId = Number(groupId);
@@ -58,6 +63,7 @@ const CatalogEntryPage: React.FC<{ kind: CatalogKind; mode: 'gm' | 'player' }> =
     campaignId={campaignId}
     entryId={entryId}
     initialKind={kind}
+    initialMode={new URLSearchParams(location.search).get('edit') === '1' ? 'edit' : 'view'}
     canAdmin={canAdmin}
     audience={mode}
     permissionsPending={permissionsLoading}

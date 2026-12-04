@@ -1,5 +1,5 @@
 import React from 'react';
-import { Link, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
+import { Link, Navigate, Outlet, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { useAuth, RemoteAuthProvider, StatePanel } from '@tdn/shared';
 import type { HubRemoteProps } from '@tdn/shared';
 import { WorkspaceProvider, DirtyProvider, useAcceptedLocation, useWorkspace } from './workspace/Workspace';
@@ -57,13 +57,16 @@ const LegacyMembersEntry: React.FC = () => {
   const { path } = useWorkspace();
   return <Navigate to={path(`/${groupId}/gm/settings/members`)} replace />;
 };
+const EmptyCampaignWorkspace: React.FC = () => <Outlet />;
 const GuardedRoutes: React.FC<{ campaignHeaderTarget?: HubRemoteProps['campaignHeaderTarget'] }> = ({ campaignHeaderTarget }) => {
   const accepted = useAcceptedLocation();
   return <Routes location={accepted}>
     <Route index element={<Campaigns />} />
-    <Route path=":groupId" element={<Shell campaignHeaderTarget={campaignHeaderTarget} />}>
-      <Route index element={<ModeEntry />} />
-      <Route path="gm/overview" element={<CampaignOverview />} />
+      <Route path=":groupId" element={<Shell campaignHeaderTarget={campaignHeaderTarget} />}>
+        <Route index element={<ModeEntry />} />
+        <Route path="gm/workspace" element={<EmptyCampaignWorkspace />} />
+        <Route path="player/workspace" element={<EmptyCampaignWorkspace />} />
+        <Route path="gm/overview" element={<CampaignOverview />} />
       <Route path="gm/system" element={<SystemSections />}>
         <Route index element={<Navigate to="rules" replace />} />
         {systemSectionRouteElements('gm')}
@@ -116,18 +119,49 @@ const GuardedRoutes: React.FC<{ campaignHeaderTarget?: HubRemoteProps['campaignH
 const CharacterSheetRoute: React.FC = () => {
   const { groupId = '', characterId = '', pageKey } = useParams();
   const { sessionKey, path } = useWorkspace();
-  const mode = useLocation().pathname.includes('/gm/') ? 'gm' : 'player';
+  const { pathname, search, hash, state } = useLocation();
+  const { navigate } = useWorkspace();
+  const mode = pathname.includes('/gm/') ? 'gm' : 'player';
+  const routeState = state && typeof state === 'object' && !Array.isArray(state)
+    ? state as Record<string, unknown>
+    : {};
+  const rawIntent = routeState.characterEditIntent;
+  const editIntent = rawIntent && typeof rawIntent === 'object'
+    ? rawIntent as { campaignId?: unknown; characterId?: unknown; token?: unknown }
+    : undefined;
+  const validEditIntent = editIntent
+    && editIntent.campaignId === Number(groupId)
+    && editIntent.characterId === characterId
+    && typeof editIntent.token === 'string'
+    ? { token: editIntent.token }
+    : undefined;
+  const consumeEditIntent = () => {
+    if (!validEditIntent || routeState.characterEditIntent !== rawIntent) return;
+    const { characterEditIntent: _intent, ...nextState } = routeState;
+    navigate({ pathname, search, hash }, {
+      replace: true,
+      state: Object.keys(nextState).length ? nextState : null,
+    });
+  };
+  const renderSheet = (resolvedPageKey = pageKey) => <CharacterSheet
+    key={`${sessionKey}:${groupId}:${characterId}`}
+    campaignId={Number(groupId)}
+    characterId={characterId}
+    pageKey={resolvedPageKey}
+    initialEditIntent={validEditIntent}
+    onEditIntentConsumed={validEditIntent ? consumeEditIntent : undefined}
+  />;
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(characterId)) return <NotFound />;
   if (pageKey === 'all-stats' && mode !== 'gm') return <NotFound />;
-  if (pageKey === 'all-stats') return <CharacterSheet key={`${sessionKey}:${groupId}:${characterId}`} campaignId={Number(groupId)} characterId={characterId} pageKey={pageKey} />;
-  if (pageKey === 'content') return <CharacterSheet key={`${sessionKey}:${groupId}:${characterId}`} campaignId={Number(groupId)} characterId={characterId} pageKey={pageKey} />;
+  if (pageKey === 'all-stats') return renderSheet(pageKey);
+  if (pageKey === 'content') return renderSheet(pageKey);
   if (['inventory', 'skills'].includes(pageKey ?? '')) {
     if (mode !== 'gm') return <NotFound />;
-    return <CharacterSheet key={`${sessionKey}:${groupId}:${characterId}`} campaignId={Number(groupId)} characterId={characterId} pageKey={pageKey} />;
+    return renderSheet(pageKey);
   }
   if (pageKey && ['overview', 'stats'].includes(pageKey)) return <Navigate to={path(`/${groupId}/${mode}/characters/${encodeURIComponent(characterId)}`)} replace />;
   if (pageKey && !/^page_[1-9]\d*$/.test(pageKey)) return <NotFound />;
-  return <CharacterSheet key={`${sessionKey}:${groupId}:${characterId}`} campaignId={Number(groupId)} characterId={characterId} pageKey={pageKey} />;
+  return renderSheet(pageKey);
 };
 const LegacyCharacterRoute: React.FC = () => {
   const { groupId = '', characterId = '', legacyTab } = useParams();

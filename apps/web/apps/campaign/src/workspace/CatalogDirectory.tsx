@@ -5,6 +5,8 @@ import { useResource } from './hooks';
 import type { CatalogMembershipResult } from './catalogBrowseModel';
 import type { CatalogAttributeSchemaEnvelope, CatalogContentEnvelope, CatalogGroupSummary, CatalogGroupsEnvelope, CatalogKind, CatalogMetadata } from './catalogTypes';
 import { CampaignApiError } from './api';
+import { useMaterialMetadataChanges } from './MaterialMetadataChanges';
+import { useOptionalCatalogDeletion } from './CatalogDeletion';
 
 type Resource<T> = {
   key: string;
@@ -54,6 +56,10 @@ function useCatalogDirectorySource({
   const catalog = useResource<CatalogMetadata[]>(`${scope}:catalog-browse`, () => api.listCatalog(campaignId, kind), enabled);
   const groups = useResource<CatalogGroupsEnvelope>(`${scope}:catalog-groups`, () => api.getCatalogGroups(campaignId, kind), enabled);
   const schema = useResource<CatalogAttributeSchemaEnvelope>(`${scope}:catalog-attributes`, () => api.getCatalogAttributes(campaignId, kind), enabled);
+  const metadataChanges = useMaterialMetadataChanges();
+  const deletions = useOptionalCatalogDeletion();
+  const processedMetadataChange = useRef('');
+  const processedDeletion = useRef('');
   const groupsForbidden = groups.error instanceof CampaignApiError
     && (groups.error.status === 403 || groups.error.status === 404);
   const groupSummaries = groupsForbidden ? [] : groups.data?.groups ?? [];
@@ -105,6 +111,8 @@ function useCatalogDirectorySource({
     if (content) contentCache.set(cacheKey, Promise.resolve(content));
     else contentCache.delete(cacheKey);
     const current = catalog.data;
+    const existing = current?.find(item => item.id === saved.id);
+    if (existing && String(existing.metadataRevision) === String(saved.metadataRevision)) return;
     if (!current) {
       catalog.reload();
     } else {
@@ -123,6 +131,51 @@ function useCatalogDirectorySource({
       }
     }
   }, [catalog.data, catalog.reload, catalog.setData, contentCache, groups.data, memberships.loading, memberships.reload, schemaRevision]);
+  useEffect(() => {
+    const change = metadataChanges.change;
+    if (!change || change.scope !== metadataChanges.scope) return;
+    const token = `${change.scope}:${change.id}`;
+    if (processedMetadataChange.current === token) return;
+    if (change.entity !== 'catalog' || change.ref.campaignId !== campaignId || change.ref.kind !== kind || !enabled) {
+      processedMetadataChange.current = token;
+      return;
+    }
+    if (!catalog.data) return;
+    processedMetadataChange.current = token;
+    const existing = catalog.data.find(entry => entry.id === change.ref.entryId);
+    if (
+      !existing
+      || String(existing.metadataRevision) === String(change.metadata.metadataRevision)
+      || String(existing.metadataRevision) !== String(change.previousRevision)
+    ) return;
+    acceptMetadata(change.metadata);
+  }, [acceptMetadata, campaignId, catalog.data, enabled, kind, metadataChanges.change, metadataChanges.scope]);
+  useEffect(() => {
+    const event = deletions?.confirmed;
+    if (!event || event.scope !== deletions?.scope || event.ref.campaignId !== campaignId || event.ref.kind !== kind || !enabled) return;
+    const token = `${event.scope}:${event.id}`;
+    if (processedDeletion.current === token) return;
+    processedDeletion.current = token;
+    contentCache.delete(`${schemaRevision}:${event.ref.entryId}`);
+    if (catalog.data) catalog.setData(catalog.data.filter(entry => entry.id !== event.ref.entryId));
+    else catalog.reload();
+    if (groups.data) {
+      if (memberships.loading) {
+        pendingMembershipRefresh.current = true;
+        setMembershipRefreshVersion(version => version + 1);
+      } else {
+        memberships.reload();
+      }
+    }
+  }, [campaignId, catalog.data, catalog.reload, catalog.setData, contentCache, deletions?.confirmed, deletions?.scope, enabled, groups.data, kind, memberships.loading, memberships.reload, schemaRevision]);
+  useEffect(() => {
+    const event = deletions?.reconciled;
+    if (!event || event.scope !== deletions?.scope || event.kind !== kind || !enabled) return;
+    const token = `${event.scope}:${event.id}`;
+    if (processedDeletion.current === token) return;
+    processedDeletion.current = token;
+    acceptSnapshot(event.entries, event.groups);
+  }, [acceptSnapshot, deletions?.reconciled, deletions?.scope, enabled, kind]);
   const acceptSchema = useCallback((result: CatalogAttributeSchemaEnvelope) => {
     schema.setData(result);
     clearContentCache();

@@ -3,6 +3,8 @@ import type { ReactNode } from 'react';
 import { useWorkspace } from './Workspace';
 import { useResource } from './hooks';
 import type { CharacterMetadata, Permissions } from './types';
+import { useMaterialMetadataChanges } from './MaterialMetadataChanges';
+import { useOptionalCharacterDeletion } from './CharacterDeletion';
 
 export type CharacterDirectoryAccess =
   | { status: 'checking' }
@@ -60,6 +62,10 @@ export const CharacterDirectoryProvider: React.FC<{
 }> = ({ scope, campaignId, mode, enabled = true, children }) => {
   const { api } = useWorkspace();
   const resource = useResource<CharacterMetadata[]>(scope, () => api.listCharacters(campaignId), enabled);
+  const metadataChanges = useMaterialMetadataChanges();
+  const deletions = useOptionalCharacterDeletion();
+  const processedMetadataChange = useRef('');
+  const processedDeletion = useRef('');
   const [permissionState, setPermissionState] = useState<PermissionState>({ scope, values: {} });
   const currentScope = useRef(scope);
   currentScope.current = scope;
@@ -72,6 +78,38 @@ export const CharacterDirectoryProvider: React.FC<{
   }, []);
   const values = permissionState.scope === scope ? permissionState.values : {};
   const characters = resource.data;
+  useEffect(() => {
+    const change = metadataChanges.change;
+    if (!change || change.scope !== metadataChanges.scope) return;
+    const token = `${change.scope}:${change.id}`;
+    if (processedMetadataChange.current === token) return;
+    if (change.entity !== 'character' || change.ref.campaignId !== campaignId) {
+      processedMetadataChange.current = token;
+      return;
+    }
+    if (!enabled) {
+      processedMetadataChange.current = token;
+      return;
+    }
+    if (!resource.data) return;
+    processedMetadataChange.current = token;
+    const index = resource.data.findIndex(character => character.id === change.ref.characterId);
+    if (index < 0) return;
+    const currentRevision = String(resource.data[index].metadataRevision);
+    if (currentRevision === String(change.metadata.metadataRevision)) return;
+    if (currentRevision !== String(change.previousRevision)) return;
+    const next = [...resource.data];
+    next[index] = change.metadata;
+    resource.setData(next);
+  }, [campaignId, enabled, metadataChanges.change, metadataChanges.scope, resource.data, resource.reload, resource.setData]);
+  useEffect(() => {
+    const event = deletions?.confirmed;
+    if (!event || event.scope !== deletions?.scope || event.ref.campaignId !== campaignId || !enabled) return;
+    const token = `${event.scope}:${event.id}`;
+    if (processedDeletion.current === token) return;
+    processedDeletion.current = token;
+    resource.reload();
+  }, [campaignId, deletions?.confirmed, deletions?.scope, enabled, resource.reload]);
   const records = useMemo(() => (characters ?? []).map(character => ({
     character,
     access: values[character.id] ?? { status: 'checking' as const },

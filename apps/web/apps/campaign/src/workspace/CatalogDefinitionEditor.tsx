@@ -3,6 +3,8 @@ import { ActionRow, Button, ModalPortal, Notification, PageHeader, Panel, StateP
 import type { CatalogAttributeSchemaEnvelope, CatalogContentEnvelope, CatalogCreateRequest, CatalogCreateResult, CatalogKind, CatalogMetadata } from './catalogTypes';
 import type { Revision } from './types';
 import { CampaignApiError } from './api';
+import { useMaterialMetadataChanges } from './MaterialMetadataChanges';
+import { useOptionalCatalogDeletion } from './CatalogDeletion';
 import { useDirtyDraft, useWorkspace } from './Workspace';
 import { ApiError } from './Feedback';
 import { stringifyJson } from './json';
@@ -92,6 +94,8 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
   presentation = 'modal',
 }) => {
   const { api, sessionKey } = useWorkspace();
+  const { publishMetadataChanged } = useMaterialMetadataChanges();
+  const catalogDeletion = useOptionalCatalogDeletion();
   const confirmation = useConfirmation();
   useEffect(() => { confirmation.cancel(); }, [sessionKey, campaignId, entryId, initialKind]);
   const auth = useAuth();
@@ -150,6 +154,19 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
   const dirty = entryId
     ? metadataDirty || contentDirty || invalid
     : creationDirty || (invalid && draft.attributes.length > 0) || creationBlocked;
+  const deletionSafeRef = useRef(false);
+  deletionSafeRef.current = !dirty
+    && blockedDomains.size === 0
+    && !busyRef.current
+    && !recoveryBusyRef.current
+    && !recovering
+    && !creationBlocked
+    && !confirmation.pending;
+  const deletionGuard = useCallback(() => deletionSafeRef.current, []);
+  useEffect(() => {
+    if (!entryId || presentation !== 'page') return;
+    return catalogDeletion?.registerOpenGuard({ campaignId, kind: initialKind, entryId }, deletionGuard);
+  }, [campaignId, catalogDeletion, deletionGuard, entryId, initialKind, presentation]);
   const ownerKey = `catalog-definition-${sessionKey}-${campaignId}-${initialKind}-${entryId ?? `new-${requestId}`}`;
   const clearDirty = useDirtyDraft(ownerKey, dirty || blockedDomains.size > 0);
 
@@ -323,6 +340,12 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
           quantityUnit: result.quantityUnit,
           allowNegative: result.allowNegative,
         }));
+        publishMetadataChanged({
+          entity: 'catalog',
+          ref: { campaignId, kind: initialKind, entryId },
+          previousRevision: metadataBaseline.metadataRevision,
+          metadata: result,
+        });
         onSavedRef.current?.(result);
         setStatus('Название и настройки сохранены.');
       }

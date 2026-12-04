@@ -4,12 +4,14 @@ import { useDirtyDraft, useWorkspace } from './Workspace';
 import { CampaignNavigatorContext, useCampaignWorkspace } from './Shell';
 import { useResource } from './hooks';
 import { CampaignApiError } from './api';
-import type { MaterialKind, Revision, WorldMaterial, WorldMaterialBody, WorldMaterialCreateRequest, WorldMaterialCreateResult } from './types';
+import type { MaterialKind, WorldMaterial, WorldMaterialBody, WorldMaterialCreateRequest, WorldMaterialCreateResult } from './types';
+import type { WorldMaterialRef } from './WorldMaterialRef';
 import { materialLabels } from './materialLabels';
 import { WorldErrorPanel } from './WorldErrorPanel';
 import WorldMaterialSecrets from './WorldMaterialSecrets';
-import ConfirmationDialog from './ConfirmationDialog';
 import { useConfirmation } from './useConfirmation';
+import { isRecoverableWorldMaterialWrite, isWorldMaterialNotFound, useWorldMaterialDeletion } from './WorldMaterialDeletion';
+import { useMaterialMetadataChanges } from './MaterialMetadataChanges';
 import styles from './World.module.css';
 
 export { WorldErrorPanel };
@@ -27,9 +29,6 @@ const metadataDraftMatches = (draft: WorldMetadataDraft, material: WorldMaterial
   && draft.description === material.description
   && sameTags(draft.tags, material.tags)
   && draft.isPublished === material.isPublished;
-const recoverableWrite = (error: unknown) => error instanceof CampaignApiError
-  && (error.conflict || error.unknownOutcome || error.status === 0);
-const isNotFound = (error: unknown) => error instanceof CampaignApiError && error.status === 404;
 
 const WorldTagsEditor: React.FC<{
   idPrefix: string;
@@ -280,7 +279,7 @@ export const CreateWorldMaterialPage: React.FC<{
     } catch (error) {
       if (mountedRef.current) {
         setFailure(error);
-        if (recoverableWrite(error)) setBlocked(true);
+        if (isRecoverableWorldMaterialWrite(error)) setBlocked(true);
         else retryRequestRef.current = undefined;
         if (error instanceof CampaignApiError && error.status === 403) {
           setForbidden(true);
@@ -331,10 +330,8 @@ export const CreateWorldMaterialPage: React.FC<{
 };
 
 export const WorldMaterialDetail: React.FC<{
-  campaignId: number;
-  kind: MaterialKind;
+  material: WorldMaterialRef;
   mode: 'gm' | 'player';
-  materialId: string;
   scope: string;
   canWrite: boolean;
   permissionsLoading: boolean;
@@ -342,13 +339,18 @@ export const WorldMaterialDetail: React.FC<{
   initialMaterial?: WorldMaterial;
   initialBody?: WorldMaterialBody;
   initialEditRequested?: boolean;
-}> = ({ campaignId, kind, mode, materialId, scope, canWrite, permissionsLoading, onBack, initialMaterial, initialBody, initialEditRequested = false }) => {
+}> = ({ material, mode, scope, canWrite, permissionsLoading, onBack, initialMaterial, initialBody, initialEditRequested = false }) => {
+  const { campaignId, kind, materialId } = material;
   const campaignNavigatorActive = useContext(CampaignNavigatorContext);
   const confirmation = useConfirmation();
-  useEffect(() => { confirmation.cancel(); }, [scope, campaignId, kind, materialId]);
+  const deletion = useWorldMaterialDeletion();
+  const { publishMetadataChanged } = useMaterialMetadataChanges();
   const { api } = useWorkspace();
   const { reloadPermissions } = useCampaignWorkspace();
   const metadata = useResource(`${scope}:material:${materialId}`, () => api.getMaterial(campaignId, kind, materialId));
+  useEffect(() => { confirmation.cancel(); }, [scope, campaignId, kind, materialId]);
+  useEffect(() => deletion.observe(material, metadata.setData), [campaignId, kind, materialId, metadata.setData, deletion.observe]);
+  useEffect(() => () => deletion.cancel({ campaignId, kind, materialId }), [campaignId, kind, materialId, deletion.cancel]);
   const bodyCard = metadata.data ?? initialMaterial;
   const bodyEnabled = Boolean(bodyCard && (mode === 'gm' || bodyCard.isPublished));
   const body = useResource(`${scope}:body:${materialId}`, () => api.getMaterialBody(campaignId, kind, materialId), bodyEnabled);
@@ -368,23 +370,12 @@ export const WorldMaterialDetail: React.FC<{
   const [bodyChecking, setBodyChecking] = useState(false);
   const [metadataSaving, setMetadataSaving] = useState(false);
   const [bodySaving, setBodySaving] = useState(false);
-  const [deleteBusy, setDeleteBusy] = useState(false);
-  const [pendingDelete, setPendingDelete] = useState<{ id: string; title: string; metadataRevision: Revision }>();
-  const pendingDeleteScopeRef = useRef(`${scope}:${materialId}`);
-  const [deleteBlocked, setDeleteBlocked] = useState(false);
-  const [deleteFailure, setDeleteFailure] = useState<unknown>();
-  const [deleteCheckFailure, setDeleteCheckFailure] = useState<unknown>();
-  const [deleteVerified, setDeleteVerified] = useState(false);
-  const [deleteChecking, setDeleteChecking] = useState(false);
-  const [deleteMissing, setDeleteMissing] = useState(false);
   const [forbidden, setForbidden] = useState(false);
   const [metadataTitleError, setMetadataTitleError] = useState('');
   const metadataBusyRef = useRef(false);
   const bodyBusyRef = useRef(false);
   const metadataCheckBusyRef = useRef(false);
   const bodyCheckBusyRef = useRef(false);
-  const deleteBusyRef = useRef(false);
-  const deleteCheckBusyRef = useRef(false);
   const titleId = useId();
   const descriptionId = useId();
   const tagsId = useId();
@@ -395,9 +386,23 @@ export const WorldMaterialDetail: React.FC<{
   const metadataDirty = Boolean(item && metadataDraft && !metadataDraftMatches(metadataDraft, item));
   const bodyDirty = Boolean(bodyData && bodyDraft !== undefined && bodyDraft !== bodyData.body);
   const hasEmptyMetadataTag = Boolean(metadataDraft?.tags.some(tag => tag.length === 0));
-  const clearDirty = useDirtyDraft(`campaign-material-${scope}-${kind}-${materialId}`, editing && (metadataDirty || bodyDirty || metadataBlocked || bodyBlocked || metadataSaving || bodySaving) || deleteBlocked || deleteBusy);
   const writeAllowed = mode === 'gm' && canWrite && !permissionsLoading && !forbidden;
   const unavailableToPlayer = mode === 'player' && item && !item.isPublished;
+  const deletionStatus = deletion.statusFor(material);
+  const deleteBusy = deletionStatus?.busy ?? false;
+  const deleteBlocked = deletionStatus?.blocked ?? false;
+  const deleteFailure = deletionStatus?.failure;
+  const deleteCheckFailure = deletionStatus?.checkFailure;
+  const deleteVerified = deletionStatus?.verified ?? false;
+  const deleteChecking = deletionStatus?.checking ?? false;
+  const deleteMissing = deletionStatus?.missing ?? false;
+  const deleteGuardsRef = useRef<{ item?: WorldMaterial; writeAllowed: boolean; blocked: boolean }>({
+    item,
+    writeAllowed,
+    blocked: deleteBlocked,
+  });
+  deleteGuardsRef.current = { item, writeAllowed, blocked: deleteBlocked };
+  const clearDirty = useDirtyDraft(`campaign-material-${scope}-${kind}-${materialId}`, editing && (metadataDirty || bodyDirty || metadataBlocked || bodyBlocked || metadataSaving || bodySaving) || deleteBlocked || deleteBusy);
 
   useEffect(() => {
     if (initialMaterial && !metadata.data) metadata.setData(initialMaterial);
@@ -408,10 +413,6 @@ export const WorldMaterialDetail: React.FC<{
   useEffect(() => {
     if (!permissionsLoading && canWrite) setForbidden(false);
   }, [canWrite, permissionsLoading]);
-  useEffect(() => {
-    pendingDeleteScopeRef.current = `${scope}:${materialId}`;
-    setPendingDelete(undefined);
-  }, [scope, materialId]);
   useEffect(() => {
     if (metadata.error instanceof CampaignApiError && metadata.error.status === 403) {
       setForbidden(true);
@@ -431,6 +432,14 @@ export const WorldMaterialDetail: React.FC<{
       reloadPermissions();
     }
   };
+  useEffect(() => {
+    if (
+      deletionStatus?.failure instanceof CampaignApiError && deletionStatus.failure.status === 403
+      || deletionStatus?.checkFailure instanceof CampaignApiError && deletionStatus.checkFailure.status === 403
+    ) {
+      setForbidden(true);
+    }
+  }, [deletionStatus?.checkFailure, deletionStatus?.failure]);
 
   const startEditing = () => {
     if (!writeAllowed || !item || !bodyData) return;
@@ -492,13 +501,14 @@ export const WorldMaterialDetail: React.FC<{
         expectedRevision: item.metadataRevision,
       });
       metadata.setData(saved);
+      publishMetadataChanged({ entity: 'world', ref: material, previousRevision: item.metadataRevision, metadata: saved });
       setMetadataDraft(makeMetadataDraft(saved));
       setMetadataBlocked(false);
       setMetadataVerified(false);
       setMetadataCheckFailure(undefined);
     } catch (error) {
       setMetadataFailure(error);
-      if (recoverableWrite(error)) {
+      if (isRecoverableWorldMaterialWrite(error)) {
         setMetadataBlocked(true);
         setMetadataVerified(false);
       }
@@ -523,7 +533,7 @@ export const WorldMaterialDetail: React.FC<{
       setBodyCheckFailure(undefined);
     } catch (error) {
       setBodyFailure(error);
-      if (recoverableWrite(error)) {
+      if (isRecoverableWorldMaterialWrite(error)) {
         setBodyBlocked(true);
         setBodyVerified(false);
       }
@@ -589,91 +599,30 @@ export const WorldMaterialDetail: React.FC<{
   };
 
   const openDeleteConfirmation = () => {
-    if (!writeAllowed || !item || deleteBlocked || deleteBusyRef.current || metadataBusyRef.current || bodyBusyRef.current) return;
-    pendingDeleteScopeRef.current = `${scope}:${materialId}`;
-    setPendingDelete({ id: materialId, title: item.title, metadataRevision: item.metadataRevision });
+    if (!item) return;
+    const revision = item.metadataRevision;
+    const canDelete = () => {
+      const current = deleteGuardsRef.current;
+      return current.writeAllowed
+        && !current.blocked
+        && Boolean(current.item)
+        && current.item!.id === materialId
+        && String(current.item!.metadataRevision) === String(revision)
+        && !metadataBusyRef.current
+        && !bodyBusyRef.current;
+    };
+    if (!canDelete()) return;
+    deletion.request({
+      ref: material,
+      title: item.title,
+      label: materialLabels[kind].entityLabel,
+      revision,
+      canDelete,
+      onConfirmed: clearDirty,
+      onLatest: metadata.setData,
+    });
   };
-
-  const deleteMaterial = async (target: { id: string; title: string; metadataRevision: Revision }) => {
-    if (
-      !writeAllowed
-      || !item
-      || target.id !== materialId
-      || item.id !== target.id
-      || String(item.metadataRevision) !== String(target.metadataRevision)
-      || deleteBlocked
-      || deleteBusyRef.current
-      || metadataBusyRef.current
-      || bodyBusyRef.current
-    ) return;
-    deleteBusyRef.current = true;
-    setDeleteBusy(true);
-    setDeleteFailure(undefined);
-    setDeleteMissing(false);
-    setDeleteVerified(false);
-    try {
-      await api.deleteMaterial(campaignId, kind, materialId, item.metadataRevision);
-      clearDirty();
-      onBack();
-    } catch (error) {
-      setDeleteFailure(error);
-      if (recoverableWrite(error) || isNotFound(error)) setDeleteBlocked(true);
-      if (isNotFound(error)) setDeleteMissing(true);
-      handleForbidden(error);
-    } finally {
-      deleteBusyRef.current = false;
-      setDeleteBusy(false);
-    }
-  };
-
-  const confirmDeleteMaterial = () => {
-    const target = pendingDelete;
-    const latest = metadata.data;
-    if (
-      !target
-      || pendingDeleteScopeRef.current !== `${scope}:${materialId}`
-      || target.id !== materialId
-      || !latest
-      || latest.id !== target.id
-      || String(latest.metadataRevision) !== String(target.metadataRevision)
-      || !writeAllowed
-      || deleteBlocked
-      || deleteBusyRef.current
-      || metadataBusyRef.current
-      || bodyBusyRef.current
-    ) {
-      setPendingDelete(undefined);
-      return;
-    }
-    setPendingDelete(undefined);
-    void deleteMaterial(target);
-  };
-
-  const checkDelete = async () => {
-    if (!deleteBlocked || deleteCheckBusyRef.current) return;
-    deleteCheckBusyRef.current = true;
-    setDeleteChecking(true);
-    setDeleteCheckFailure(undefined);
-    setDeleteMissing(false);
-    setDeleteVerified(false);
-    try {
-      const latest = await api.getMaterial(campaignId, kind, materialId);
-      metadata.setData(latest);
-      setDeleteBlocked(false);
-      setDeleteFailure(undefined);
-      setDeleteVerified(true);
-    } catch (error) {
-      setDeleteCheckFailure(error);
-      if (isNotFound(error)) {
-        setDeleteMissing(true);
-        setDeleteFailure(undefined);
-      }
-      handleForbidden(error);
-    } finally {
-      deleteCheckBusyRef.current = false;
-      setDeleteChecking(false);
-    }
-  };
+  useEffect(() => deletion.registerOpenRequest(material, openDeleteConfirmation), [campaignId, kind, materialId, deletion.registerOpenRequest, openDeleteConfirmation]);
 
   const backAction = campaignNavigatorActive && kind !== 'rules' ? null : <Button type="button" size="small" variant="secondary" onClick={onBack}>К списку</Button>;
   if (metadata.loading && !item) return <StatePanel kind="loading" actions={<ActionRow>{backAction}</ActionRow>}>Загрузка {materialLabels[kind].entityLabel}…</StatePanel>;
@@ -757,15 +706,15 @@ export const WorldMaterialDetail: React.FC<{
           </>
         </Panel>
       </>}
-      {deleteBlocked && <StatePanel kind="info" actions={<ActionRow><Button type="button" size="small" disabled={deleteChecking} onClick={() => void checkDelete()}>Проверить данные</Button></ActionRow>}>
+      {deleteBlocked && <StatePanel kind="info" actions={<ActionRow><Button type="button" size="small" disabled={deleteChecking} onClick={() => deletion.check(material)}>Проверить данные</Button></ActionRow>}>
         <>
           Результат удаления не подтверждён. {materialLabels[kind].createLabel} не считается удалённым; повторное удаление заблокировано до проверки.
           {deleteMissing && <StatePanel kind="empty">{materialLabels[kind].createLabel} недоступно или не найдено</StatePanel>}
-          {deleteCheckFailure && !isNotFound(deleteCheckFailure) && <WorldErrorPanel error={deleteCheckFailure} />}
+          {deleteCheckFailure && !isWorldMaterialNotFound(deleteCheckFailure) && <WorldErrorPanel error={deleteCheckFailure} />}
         </>
       </StatePanel>}
       {deleteVerified && <Notification kind="info" eventKey={`${scope}:${String(item.metadataRevision)}:delete-checked`}>Карточка перечитана. Проверьте её перед отдельным запросом на удаление.</Notification>}
-      {deleteFailure && !isNotFound(deleteFailure) && <WorldErrorPanel error={deleteFailure} />}
+      {deleteFailure && !isWorldMaterialNotFound(deleteFailure) && <WorldErrorPanel error={deleteFailure} />}
     </>
     </Panel>
     {mode === 'gm' && <WorldMaterialSecrets
@@ -779,15 +728,5 @@ export const WorldMaterialDetail: React.FC<{
     />}
     </List></article>
     {confirmation.dialog}
-    <ConfirmationDialog
-      isOpen={Boolean(pendingDelete && pendingDeleteScopeRef.current === `${scope}:${materialId}`)}
-      title={`Подтверждение удаления: ${materialLabels[kind].entityLabel}`}
-      confirmLabel="Удалить"
-      disabled={deleteBusy}
-      onConfirm={confirmDeleteMaterial}
-      onCancel={() => setPendingDelete(undefined)}
-    >
-      Удалить {materialLabels[kind].entityLabel} «{pendingDelete?.title ?? ''}»?
-    </ConfirmationDialog>
   </>;
 };

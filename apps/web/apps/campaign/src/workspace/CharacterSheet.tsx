@@ -6,6 +6,9 @@ import { useConfirmation } from './useConfirmation';
 import type { NotificationKind } from '@tdn/shared';
 import { useWorkspace, useDirtyDraft } from './Workspace';
 import { CampaignNavigatorContext, useOptionalCampaignWorkspace } from './Shell';
+import { useMaterialMetadataChanges } from './MaterialMetadataChanges';
+import { useOptionalCharacterDeletion } from './CharacterDeletion';
+import type { CharacterDeletionRef } from './CharacterDeletion';
 import { useVisitHistory } from './VisitHistory';
 import { useMutation, useResource } from './hooks';
 import { CampaignApiError } from './api';
@@ -35,7 +38,6 @@ type FieldFingerprint = { valueType: ValueType; typeRevision: Revision; options:
 type PendingFieldWrite = { value: JsonValue; raw?: string; fingerprint: FieldFingerprint };
 type ContentWriter = <T extends { contentRevision: Revision }>(operation: (revision: Revision) => Promise<T>, confirmed: (result: T) => void, refreshComputed?: boolean) => Promise<boolean>;
 type PendingCharacterDelete =
-  | { kind: 'delete-character'; scope: string; id: string; revision: Revision; warning: string }
   | { kind: 'delete-description'; scope: string; id: string; revision: Revision; warning: string };
 const sheetSchemaFingerprint = (value: ComputedSheet) => stringifyJson({ templateContentRevision: value.templateContentRevision, baseFields: value.baseFields.map(field => ({ id: field.id, key: field.key, title: field.title, description: field.description, valueType: field.valueType, typeRevision: field.typeRevision, options: field.options })) });
 const fieldFingerprint = (field: ComputedSheet['baseFields'][number]): FieldFingerprint => ({ valueType: field.valueType, typeRevision: field.typeRevision, options: field.options.map(option => ({ optionKey: option.optionKey, title: option.title })), baselineValue: field.effectiveValue });
@@ -51,11 +53,15 @@ type CharacterSheetProps = {
   presentationConfig?: PresentationEnvelope;
   initialMetadata?: CharacterMetadata;
   onCardStateChange?: (characterId: string, state: { dirty: boolean; busy: boolean }) => void;
+  initialEditIntent?: { token: string };
+  onEditIntentConsumed?: () => void;
 };
 
-const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId, pageKey, variant = 'sheet', cardPresentation, presentationConfig, initialMetadata, onCardStateChange }) => {
+const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId, pageKey, variant = 'sheet', cardPresentation, presentationConfig, initialMetadata, onCardStateChange, initialEditIntent, onEditIntentConsumed }) => {
   const campaignNavigatorActive = React.useContext(CampaignNavigatorContext);
   const confirmation = useConfirmation();
+  const { publishMetadataChanged } = useMaterialMetadataChanges();
+  const characterDeletion = useOptionalCharacterDeletion();
   const { api, path, sessionKey, navigate } = useWorkspace();
   const campaignWorkspace = useOptionalCampaignWorkspace();
   const { visitCharacter } = useVisitHistory();
@@ -132,15 +138,8 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
   const [writeStatus, setWriteStatus] = useState('');
   const [writeStatusKind, setWriteStatusKind] = useState<NotificationKind>('success');
   const [writeStatusEvent, setWriteStatusEvent] = useState(0);
-  const [deleteBusy, setDeleteBusy] = useState(false);
-  const deleteBusyRef = useRef(false);
   const [pendingDeletion, setPendingDeletion] = useState<PendingCharacterDelete>();
-  const [deleteBlocked, setDeleteBlocked] = useState(false);
-  const [deleteForbidden, setDeleteForbidden] = useState(false);
-  const [deleteStatus, setDeleteStatus] = useState('');
-  const [deleteStatusKind, setDeleteStatusKind] = useState<NotificationKind>('warning');
-  const [deleteReconcileBusy, setDeleteReconcileBusy] = useState(false);
-  const [deleteMissing, setDeleteMissing] = useState(false);
+  const consumedEditIntent = useRef('');
   const [contentBusy, setContentBusy] = useState(false);
   const fieldDraftsRef = useRef(fieldDrafts);
   const rawDraftsRef = useRef(rawDrafts);
@@ -284,6 +283,8 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
   const permissionPending = !currentPermissions || permissionResource.loading || snapshotBusy || Boolean(permissionError) || Boolean(snapshotError);
   const canWrite = Boolean(currentPermissions?.canWrite && !permissionPending);
   const readAllowed = Boolean(currentPermissions && !permissionError && !snapshotError && !sheetInaccessible && (currentPermissions.canRead || currentPermissions.canWrite));
+  const metadataReadAllowed = contentPage ? contentReadAllowed : gmCatalogPage ? catalogCanRead : readAllowed;
+  const editorCanWrite = contentPage ? contentCanWrite : canWrite;
   const editorAllowed = Boolean(lastPermissionRef.current?.canWrite && !permissionError && !snapshotError && !sheetInaccessible);
   const pages = useMemo(() => variant === 'sheet' && presentation && !presentationError ? readPages(presentation) : [], [variant, presentation, presentationError]);
   const headerViewKey = variant === 'sheet' && presentation && !presentationError ? presentation.defaults.character_header : undefined;
@@ -374,112 +375,59 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
     if (characterContentResource.error instanceof CampaignApiError && characterContentResource.error.status === 403) refreshPermissions();
   }, [characterContentResource.error]);
   const deletePermissionAllowed = Boolean(mode === 'gm' && variant === 'sheet' && campaignWorkspace?.mode === 'gm' && !campaignWorkspace.permissionsLoading && campaignWorkspace.permissions.canWrite && campaignWorkspace.permissions.canManageAccess);
-  const deleteOperationBusy = deleteBusy || contentBusy || contentBusyRef.current || metadataBusyRef.current || snapshotBusy || snapshotBusyRef.current || computedReadBusy || computedReadBusyRef.current || processorBusyRef.current || pendingFieldWritesRef.current.size > 0;
-  const reconcileDeletion = async () => {
-    if (deleteReconcileBusy || deleteBusyRef.current || !deleteBlocked) return;
-    setDeleteReconcileBusy(true);
-    setDeleteStatus('Проверяем актуальное состояние персонажа…');
-    try {
-      const fresh = await api.getCharacter(campaignId, characterId);
-      if (!activeRef.current) return;
-      setMetadata(fresh);
-      metadataResource.setData(fresh);
-      setServerMetadataSnapshot(undefined);
-      setDeleteBlocked(false);
-      setDeleteMissing(false);
-      setDeleteStatus('Персонаж найден. Данные обновлены; для удаления потребуется новое подтверждение.');
-      setDeleteStatusKind('info');
-    } catch (error) {
-      if (!activeRef.current) return;
-      const status = error instanceof CampaignApiError ? error.status : undefined;
-      setDeleteBlocked(true);
-      setDeleteMissing(status === 404);
-      setDeleteStatus(status === 404
-        ? 'Персонаж отсутствует. Результат предыдущего действия не подтверждён; можно открыть свежий список.'
-        : 'Не удалось проверить персонажа. Удаление остаётся заблокированным; повторите только проверку.');
-      setDeleteStatusKind(status === 404 ? 'info' : 'error');
-    } finally {
-      if (activeRef.current) setDeleteReconcileBusy(false);
-    }
+  const characterDeletionRef: CharacterDeletionRef = { campaignId, characterId };
+  const deletionBlockedForCharacter = Boolean(characterDeletion?.blockedRef
+    && characterDeletion.blockedRef.campaignId === campaignId
+    && characterDeletion.blockedRef.characterId === characterId);
+  const deletionBusyForCharacter = Boolean(characterDeletion?.busyFor(characterDeletionRef));
+  const deleteOperationBusy = contentBusy || contentBusyRef.current || contentCheckBusyRef.current || metadataBusyRef.current
+    || snapshotBusy || snapshotBusyRef.current || computedReadBusy || computedReadBusyRef.current
+    || processorBusyRef.current || pendingFieldWritesRef.current.size > 0;
+  const deletePermissionRef = useRef(false);
+  deletePermissionRef.current = deletePermissionAllowed && !deleteOperationBusy && !permissionPending && metadataConfirmed;
+  const canDeleteCharacter = useCallback(() => deletePermissionRef.current, []);
+  const activeCharacterDeleteState = useRef({ busy: false, hasDrafts: false });
+  activeCharacterDeleteState.current = {
+    busy: deleteOperationBusy || permissionPending || !metadataConfirmed || !currentPermissions
+      || characterEditorBusyRef.current,
+    hasDrafts: routeDirty || hasUnconfirmedDrafts(),
   };
-  const openCharacterDeleteConfirmation = () => {
-    const current = metadataRef.current;
-    if (!deletePermissionAllowed || deleteBlocked || deleteOperationBusy || !current || !metadataConfirmed || !currentPermissions || permissionPending || deleteBusyRef.current || characterEditorBusyRef.current) return;
-    const hasDrafts = routeDirty || hasUnconfirmedDrafts();
-    const warning = `Удалить персонажа «${current.name}»? Будут удалены его лист, личные данные, назначения, экземпляры предметов и навыков и локальные данные. Общие определения и другие персонажи сохранятся.${hasDrafts ? ' Текущие локальные несохранённые изменения и черновики будут потеряны.' : ''}`;
-    setPendingDeletion({ kind: 'delete-character', scope, id: characterId, revision: current.metadataRevision, warning });
+  const readActiveCharacterDeleteState = useCallback(() => activeCharacterDeleteState.current, []);
+  const clearDirtyAfterCharacterDeletion = useCallback(() => clearCharacterDirty(), [clearCharacterDirty]);
+  useEffect(() => {
+    if (variant !== 'sheet' || !characterDeletion) return;
+    return characterDeletion.registerOpenGuard(characterDeletionRef, readActiveCharacterDeleteState, clearDirtyAfterCharacterDeletion);
+  }, [campaignId, characterDeletion?.registerOpenGuard, characterId, clearDirtyAfterCharacterDeletion, readActiveCharacterDeleteState, variant]);
+  const requestCharacterDeletion = () => {
+    if (!deletePermissionAllowed || !metadataConfirmed || !currentPermissions || permissionPending || deleteOperationBusy) return;
+    characterDeletion?.request(characterDeletionRef, canDeleteCharacter);
   };
-  const deleteCharacter = async (target: Extract<PendingCharacterDelete, { kind: 'delete-character' }>) => {
-    const current = metadataRef.current;
+  const openCharacterEditor = () => {
+    if (characterEditorOpen || characterEditorBusyRef.current || !metadataReadAllowed || !editorCanWrite || !metadata || contentBusyRef.current || computedReadBusyRef.current || snapshotBusyRef.current || processorBusyRef.current || pendingFieldWritesRef.current.size > 0) return;
+    setMetadataDraft({ name: metadata.name, importance: metadata.importance });
+    setDescriptionDraft(editorSheetReady ? sheet?.description : undefined);
+    setCharacterEditorStatus('');
+    setCharacterEditorOpen(true);
+  };
+  useEffect(() => {
+    const intent = initialEditIntent;
+    if (!intent || variant !== 'sheet' || consumedEditIntent.current === intent.token) return;
+    if (permissionResource.loading || playerScreenResource.loading || snapshotBusy || metadataResource.loading) return;
+    if (!metadata && !metadataResource.error && !playerScreenResource.error) return;
+    if (!currentPermissions && !permissionError) return;
     if (
-      !activeRef.current
-      || target.scope !== scope
-      || target.id !== characterId
-      || !current
-      || current.id !== target.id
-      || String(current.metadataRevision) !== String(target.revision)
-      || !deletePermissionAllowed
-      || deleteBlocked
-      || deleteOperationBusy
-      || !metadataConfirmed
-      || !currentPermissions
-      || permissionPending
-      || characterEditorBusyRef.current
-      || deleteBusyRef.current
+      !permissionError
+      && !snapshotError
+      && metadataConfirmed
+      && metadataReadAllowed
+      && editorCanWrite
+      && metadata
+      && (contentBusyRef.current || computedReadBusyRef.current || snapshotBusyRef.current || processorBusyRef.current || pendingFieldWritesRef.current.size > 0)
     ) return;
-    deleteBusyRef.current = true;
-    setDeleteBusy(true);
-    setDeleteStatus('');
-    try {
-      await api.deleteCharacter(campaignId, characterId, target.revision);
-      if (!activeRef.current) return;
-      clearCharacterDirty();
-      navigate(path(`/${campaignId}/gm/characters`), { replace: true });
-    } catch (error) {
-      if (!activeRef.current) return;
-      const status = error instanceof CampaignApiError ? error.status : undefined;
-      setDeleteBlocked(true);
-      if (status === 403) {
-        setDeleteForbidden(true);
-        campaignWorkspace?.reloadPermissions();
-        setDeleteStatus('Недостаточно прав для удаления. Права кампании обновляются; действие заблокировано.');
-      } else {
-        setDeleteStatus(status === 409 || status === 404 || Boolean(error instanceof CampaignApiError && error.unknownOutcome) || status === 502 || status === 504
-          ? 'Результат удаления не подтверждён. Проверьте актуальное состояние персонажа перед новым действием.'
-          : 'Не удалось подтвердить удаление. Проверьте актуальное состояние персонажа перед новым действием.');
-      }
-      setDeleteStatusKind('error');
-    } finally {
-      deleteBusyRef.current = false;
-      if (activeRef.current) setDeleteBusy(false);
-    }
-  };
-  const confirmDeleteCharacter = () => {
-    const target = pendingDeletion;
-    const current = metadataRef.current;
-    if (
-      !target
-      || target.kind !== 'delete-character'
-      || target.scope !== scope
-      || target.id !== characterId
-      || !current
-      || current.id !== target.id
-      || String(current.metadataRevision) !== String(target.revision)
-      || !deletePermissionAllowed
-      || deleteBlocked
-      || deleteOperationBusy
-      || !metadataConfirmed
-      || !currentPermissions
-      || permissionPending
-      || characterEditorBusyRef.current
-      || deleteBusyRef.current
-    ) {
-      setPendingDeletion(undefined);
-      return;
-    }
-    setPendingDeletion(undefined);
-    void deleteCharacter(target);
-  };
+    consumedEditIntent.current = intent.token;
+    if (!permissionError && !snapshotError && metadataConfirmed && metadataReadAllowed && editorCanWrite && metadata) openCharacterEditor();
+    onEditIntentConsumed?.();
+  }, [currentPermissions, editorCanWrite, initialEditIntent?.token, metadata, metadataConfirmed, metadataReadAllowed, metadataResource.error, metadataResource.loading, onEditIntentConsumed, permissionError, permissionResource.loading, playerScreenResource.error, playerScreenResource.loading, snapshotBusy, snapshotError, variant]);
   const refreshComputedSheet = useCallback(async (duringContentWrite = false) => {
     if (!activeRef.current || computedReadBusyRef.current || (!duringContentWrite && contentBusyRef.current) || snapshotBusyRef.current) return;
     computedReadBusyRef.current = true;
@@ -601,9 +549,16 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
     metadataBusyRef.current = true;
     setMetadataError(undefined);
     try {
+      const previousRevision = metadataRef.current.metadataRevision;
       const result = await api.putCharacter(campaignId, characterId, {
         ...draft,
-        expectedRevision: metadataRef.current.metadataRevision
+        expectedRevision: previousRevision
+      });
+      publishMetadataChanged({
+        entity: 'character',
+        ref: { campaignId, characterId },
+        previousRevision,
+        metadata: result,
       });
       if (activeRef.current) {
         setMetadata(result);
@@ -1189,24 +1144,15 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
       {(playerScreenResource.error || metadataResource.error || sheetResource.error) ? <ApiError error={playerScreenResource.error ?? metadataResource.error ?? sheetResource.error} onRetry={retryInitialLoad} /> : <StatePanel kind="loading">Загрузка листа персонажа…</StatePanel>}
     </section>;
   }
-  const metadataReadAllowed = contentPage ? contentReadAllowed : gmCatalogPage ? catalogCanRead : readAllowed;
-  const editorCanWrite = contentPage ? contentCanWrite : canWrite;
   const descriptionFormDirty = Boolean(descriptionDraft !== undefined && sheet && descriptionDraft !== sheet.description);
   const characterEditorDirty = metadataDirty || descriptionFormDirty;
-  const editorBusy = characterEditorBusy || metadataMutation.busy || contentBusy || contentChecking || computedReadBusy || snapshotBusy || metadataResource.loading || permissionResource.loading || deleteBusy || deleteReconcileBusy || processorBusyRef.current || pendingFieldWritesRef.current.size > 0;
+  const editorBusy = characterEditorBusy || metadataMutation.busy || contentBusy || contentChecking || computedReadBusy || snapshotBusy || metadataResource.loading || permissionResource.loading || Boolean(characterDeletion?.busyFor(characterDeletionRef)) || processorBusyRef.current || pendingFieldWritesRef.current.size > 0;
   const editorWriteDisabled = !editorCanWrite || permissionPending || !metadataConfirmed || !editorSheetReady || editorBusy || metadataBlocked || sheetBlocked || snapshotError !== undefined || !metadataDraft || descriptionDraft === undefined;
-  const openCharacterEditor = () => {
-    if (!metadataReadAllowed || !editorCanWrite || !metadata || contentBusyRef.current || computedReadBusyRef.current || snapshotBusyRef.current || processorBusyRef.current || pendingFieldWritesRef.current.size > 0) return;
-    setMetadataDraft({ name: metadata.name, importance: metadata.importance });
-    setDescriptionDraft(editorSheetReady ? sheet?.description : undefined);
-    setCharacterEditorStatus('');
-    setCharacterEditorOpen(true);
-  };
   const closeCharacterEditor = () => {
-    if (characterEditorBusyRef.current || metadataBusyRef.current || contentBusyRef.current || contentCheckBusyRef.current || computedReadBusyRef.current || snapshotBusyRef.current || processorBusyRef.current || pendingFieldWritesRef.current.size > 0 || deleteBusyRef.current || deleteReconcileBusy) return;
+    if (characterEditorBusyRef.current || metadataBusyRef.current || contentBusyRef.current || contentCheckBusyRef.current || computedReadBusyRef.current || snapshotBusyRef.current || processorBusyRef.current || pendingFieldWritesRef.current.size > 0 || characterDeletion?.busyFor(characterDeletionRef)) return;
     if (characterEditorDirty) {
       confirmation.confirm({ title: 'Отменить изменения персонажа?', message: 'Отменить несохранённые изменения персонажа?', confirmLabel: 'Отменить изменения', onConfirm: () => {
-        if (characterEditorBusyRef.current || metadataBusyRef.current || contentBusyRef.current || contentCheckBusyRef.current || computedReadBusyRef.current || snapshotBusyRef.current || processorBusyRef.current || pendingFieldWritesRef.current.size > 0 || deleteBusyRef.current || deleteReconcileBusy) return;
+        if (characterEditorBusyRef.current || metadataBusyRef.current || contentBusyRef.current || contentCheckBusyRef.current || computedReadBusyRef.current || snapshotBusyRef.current || processorBusyRef.current || pendingFieldWritesRef.current.size > 0 || characterDeletion?.busyFor(characterDeletionRef)) return;
         finishCloseCharacterEditor();
       } });
       return;
@@ -1214,7 +1160,7 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
     finishCloseCharacterEditor();
   };
   const finishCloseCharacterEditor = () => {
-    if (characterEditorBusyRef.current || metadataBusyRef.current || contentBusyRef.current || contentCheckBusyRef.current || computedReadBusyRef.current || snapshotBusyRef.current || processorBusyRef.current || pendingFieldWritesRef.current.size > 0 || deleteBusyRef.current || deleteReconcileBusy) return;
+    if (characterEditorBusyRef.current || metadataBusyRef.current || contentBusyRef.current || contentCheckBusyRef.current || computedReadBusyRef.current || snapshotBusyRef.current || processorBusyRef.current || pendingFieldWritesRef.current.size > 0 || characterDeletion?.busyFor(characterDeletionRef)) return;
     setCharacterEditorOpen(false);
     setMetadataDraft(undefined);
     setDescriptionDraft(undefined);
@@ -1223,7 +1169,7 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
   const saveCharacterEditor = async () => {
     const submittedMetadata = metadataDraft && { ...metadataDraft };
     const submittedDescription = descriptionDraft;
-    if (!submittedMetadata || submittedDescription === undefined || editorWriteDisabled || characterEditorBusyRef.current || metadataBusyRef.current || contentBusyRef.current || contentCheckBusyRef.current || computedReadBusyRef.current || snapshotBusyRef.current || processorBusyRef.current || pendingFieldWritesRef.current.size > 0 || deleteBusyRef.current || deleteReconcileBusy) return;
+    if (!submittedMetadata || submittedDescription === undefined || editorWriteDisabled || characterEditorBusyRef.current || metadataBusyRef.current || contentBusyRef.current || contentCheckBusyRef.current || computedReadBusyRef.current || snapshotBusyRef.current || processorBusyRef.current || pendingFieldWritesRef.current.size > 0 || characterDeletion?.busyFor(characterDeletionRef)) return;
     const saveMetadataDomain = Boolean(metadata && (submittedMetadata.name !== metadata.name || submittedMetadata.importance !== metadata.importance));
     const saveDescriptionDomain = Boolean(sheet && submittedDescription !== sheet.description);
     if (!saveMetadataDomain && !saveDescriptionDomain) { closeCharacterEditor(); return; }
@@ -1376,19 +1322,15 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
       {serverMetadataSnapshot && <div className={characterStyles.pageConflict}><Notification kind="warning" eventKey={String(serverMetadataSnapshot.metadataRevision)}>Метаданные персонажа изменились на сервере.</Notification><ActionRow><Button type="button" disabled={editorBusy} onClick={useServerMetadataAsBase}>Использовать актуальную ревизию</Button><Button variant="secondary" type="button" disabled={editorBusy} onClick={loadServerMetadata}>Загрузить серверную версию</Button></ActionRow></div>}
       {(sheetBlocked || metadataBlocked) && !serverSheetSnapshot && !serverMetadataSnapshot && <div className={characterStyles.pageConflict}><Notification kind="warning" eventKey={`${sheetBlocked}:${metadataBlocked}`}>Проверяем результат сохранения. Повторная запись автоматически не выполняется.</Notification><Button variant="secondary" type="button" disabled={editorBusy || snapshotBusy} onClick={retrySnapshot}>Проверить данные и права</Button></div>}
       {characterEditorStatus && <p role="status">{characterEditorStatus}</p>}
-      {deleteStatus && <div role="status"><Notification kind={deleteStatusKind} eventKey={`${scope}:${deleteStatus}`}>{deleteStatus}</Notification>{deleteBlocked && !deleteForbidden && <ActionRow><Button variant="secondary" type="button" disabled={deleteReconcileBusy || deleteBusy} aria-busy={deleteReconcileBusy || undefined} onClick={() => void reconcileDeletion()}>{deleteReconcileBusy ? 'Проверка…' : 'Проверить состояние'}</Button>{deleteMissing && <Button type="button" disabled={deleteReconcileBusy || deleteBusy} onClick={() => navigate(path(`/${campaignId}/gm/characters`), { replace: true })}>Открыть список персонажей</Button>}</ActionRow>}</div>}
-      {deletePermissionAllowed && <ActionRow justify="start"><Button variant="danger" type="button" disabled={deleteBlocked || deleteOperationBusy || editorBusy || permissionPending || !metadataConfirmed} busy={deleteBusy} onClick={openCharacterDeleteConfirmation}>{deleteBusy ? 'Удаление…' : 'Удалить персонажа'}</Button></ActionRow>}
+       {deletePermissionAllowed && <ActionRow justify="start"><Button variant="danger" type="button" disabled={deletionBlockedForCharacter || deleteOperationBusy || editorBusy || permissionPending || !metadataConfirmed || deletionBusyForCharacter} busy={deletionBusyForCharacter} onClick={requestCharacterDeletion}>{deletionBusyForCharacter ? 'Проверка или удаление…' : 'Удалить персонажа'}</Button></ActionRow>}
       </>
     </ModalPortal>}
     <ConfirmationDialog
       isOpen={Boolean(pendingDeletion && pendingDeletion.scope === scope)}
-      title={pendingDeletion?.kind === 'delete-character' ? 'Удалить персонажа?' : 'Удалить текст о персонаже?'}
-      confirmLabel={pendingDeletion?.kind === 'delete-character' ? 'Удалить персонажа' : 'Удалить текст'}
-      disabled={pendingDeletion?.kind === 'delete-character' ? deleteBusy : contentBusy}
-      onConfirm={() => {
-        if (pendingDeletion?.kind === 'delete-character') void confirmDeleteCharacter();
-        else void confirmDeleteCharacterContent();
-      }}
+       title="Удалить текст о персонаже?"
+       confirmLabel="Удалить текст"
+       disabled={contentBusy}
+       onConfirm={() => void confirmDeleteCharacterContent()}
       onCancel={() => setPendingDeletion(undefined)}
     >
       {pendingDeletion?.warning ?? ''}
