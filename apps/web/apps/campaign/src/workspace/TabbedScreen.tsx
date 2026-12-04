@@ -20,6 +20,14 @@ export type CampaignTabGroup = {
   showLabel?: boolean;
 };
 
+export type LocalCampaignTabItem = Pick<CampaignTabItem, 'id' | 'label' | 'actions'>;
+export type LocalCampaignTabGroup = {
+  ariaLabel: string;
+  tabs: LocalCampaignTabItem[];
+  wrapperClassName?: string;
+  showLabel?: boolean;
+};
+
 export type CampaignRoute = {
   path?: string;
   index?: boolean;
@@ -75,6 +83,36 @@ export const tabRoutes = (tabs: CampaignTab[]) => tabs.map(tab => {
     : <Route key={tab.id} id={tab.id} path={tab.path} element={tab.element}>{children}</Route>;
 });
 
+type TabGroupPresentation = Pick<CampaignTabGroup, 'ariaLabel' | 'wrapperClassName' | 'showLabel'>;
+
+const CampaignScreenComposition: React.FC<{
+  renderHeader: (actions: ReactNode, routeMeta?: { headerSubtitle?: ReactNode }) => ReactNode;
+  actions?: ReactNode;
+  routeMeta?: { headerSubtitle?: ReactNode };
+  groups: TabGroupPresentation[];
+  tabBars: ReactNode[];
+  content: ReactNode;
+  containerClassName?: string;
+  scope?: ComponentType<PropsWithChildren>;
+  scopeKey?: string;
+}> = ({ renderHeader, actions, routeMeta, groups, tabBars, content, containerClassName, scope: Scope, scopeKey }) => {
+  const groupedBars = groups.map((group, index) => {
+    const bar = tabBars[index];
+    if (group.showLabel && bar) {
+      return <div key={`group:${group.ariaLabel}`} className={[styles.tabGroup, group.wrapperClassName].filter(Boolean).join(' ')}>
+        <div className={styles.tabGroupLabel}>{group.ariaLabel}</div>
+        {bar}
+      </div>;
+    }
+    return group.wrapperClassName
+      ? <div key={`wrapper:${group.ariaLabel}`} className={group.wrapperClassName}>{bar}</div>
+      : bar;
+  });
+  const navigation = containerClassName ? <div className={containerClassName}>{groupedBars}</div> : <>{groupedBars}</>;
+  const screen = <>{renderHeader(actions, routeMeta)}{navigation}{content}</>;
+  return Scope && scopeKey ? <Scope key={scopeKey}>{screen}</Scope> : screen;
+};
+
 export const CampaignTabbedScreen: React.FC<{
   renderHeader: (actions: ReactNode, routeMeta?: { headerSubtitle?: ReactNode }) => ReactNode;
   ariaLabel?: string;
@@ -117,27 +155,34 @@ export const CampaignTabbedScreen: React.FC<{
   }
   const tabBars = groups.map((group, index) => {
     const activeGroupTab = activeGroupTabs[index];
-    const bar = <TabBar key={group.ariaLabel} aria-label={group.ariaLabel} basePath={basePath} tabs={group.tabs} activeTabId={activeGroupTab?.id ?? null} />;
-    if (group.showLabel && group.tabs.length > 0) {
-      return <div key={`group:${group.ariaLabel}`} className={[styles.tabGroup, group.wrapperClassName].filter(Boolean).join(' ')}>
-        <div className={styles.tabGroupLabel}>{group.ariaLabel}</div>
-        {bar}
-      </div>;
-    }
-    return group.wrapperClassName
-      ? <div key={`wrapper:${group.ariaLabel}`} className={group.wrapperClassName}>{bar}</div>
-      : bar;
+    return <TabBar key={group.ariaLabel} aria-label={group.ariaLabel} basePath={basePath} tabs={group.tabs} activeTabId={activeGroupTab?.id ?? null} />;
   });
-  const groupedTabBars = containerClassName
-    ? <div className={containerClassName}>{tabBars}</div>
-    : <>{tabBars}</>;
-  const screen = <>
-    {renderHeader(activeTab?.actions, routeMeta)}
-    {groupedTabBars}
-    {content}
-  </>;
   const Scope = activeTab?.scope;
-  return Scope && activeTab
-    ? <Scope key={activeTab.id}>{screen}</Scope>
-    : screen;
+  return <CampaignScreenComposition renderHeader={renderHeader} actions={activeTab?.actions} routeMeta={routeMeta} groups={groups} tabBars={tabBars} content={content} containerClassName={containerClassName} scope={Scope} scopeKey={activeTab?.id} />;
+};
+
+export const LocalCampaignTabbedScreen: React.FC<{
+  renderHeader: (actions: ReactNode) => ReactNode;
+  tabGroups: LocalCampaignTabGroup[];
+  activeTabId: string | null;
+  onSelect: (id: string) => void;
+  content: ReactNode;
+  containerClassName?: string;
+}> = ({ renderHeader, tabGroups, activeTabId, onSelect, content, containerClassName }) => {
+  const activeTab = tabGroups.flatMap(group => group.tabs).find(tab => tab.id === activeTabId);
+  const tabBars = tabGroups.map(group => <TabBar
+    key={group.ariaLabel}
+    aria-label={group.ariaLabel}
+    tabs={group.tabs}
+    activeTabId={group.tabs.some(tab => tab.id === activeTabId) ? activeTabId : null}
+    onSelect={onSelect}
+  />);
+  return <CampaignScreenComposition
+    renderHeader={renderHeader}
+    actions={activeTab?.actions}
+    groups={tabGroups}
+    tabBars={tabBars}
+    content={content}
+    containerClassName={containerClassName}
+  />;
 };

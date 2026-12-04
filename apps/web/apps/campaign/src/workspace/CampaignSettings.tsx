@@ -12,10 +12,8 @@ import { useConfirmation } from './useConfirmation';
 import commonStyles from '@tdn/shared/styles/common.module.css';
 import styles from './Workspace.module.css';
 
-const CampaignSettings: React.FC = () => {
-  const { groupId = '' } = useParams();
-  const id = Number(groupId);
-  const { api, sessionKey, path, navigate } = useWorkspace();
+export const CampaignSettingsPage: React.FC<{ campaignId: number; onDeleted: () => void }> = ({ campaignId: id, onDeleted }) => {
+  const { api, sessionKey } = useWorkspace();
   const confirmation = useConfirmation();
   useEffect(() => { confirmation.cancel(); }, [sessionKey, id]);
   const { campaign, permissions, permissionsLoading = false, mode, reloadPermissions, updateCampaign } = useCampaignWorkspace();
@@ -148,7 +146,7 @@ const CampaignSettings: React.FC = () => {
       await api.deleteCampaign(target.campaignId, target.metadataRevision);
       if (!activeRef.current) return;
       clearDirty();
-      navigate(path('/'), { replace: true });
+       onDeleted();
     } catch (error) {
       if (!activeRef.current) return;
       setDeleteBlocked(true);
@@ -206,7 +204,7 @@ const CampaignSettings: React.FC = () => {
       {deleteBusy && <p role="status">Удаление кампании…</p>}
       {deleteStatus && <Notification kind={deleteStatusKind} eventKey={deleteStatus}>{deleteStatus}</Notification>}
       {deleteBlocked && !deleteForbidden && !deleteMissing && <Button type="button" disabled={deleteReconcileBusy} aria-busy={deleteReconcileBusy || undefined} onClick={reconcileDeletion}>{deleteReconcileBusy ? 'Проверка…' : 'Проверить состояние кампании'}</Button>}
-     {deleteBlocked && !deleteForbidden && deleteMissing && <Button type="button" onClick={() => navigate(path('/'), { replace: true })}>К списку кампаний</Button>}
+      {deleteBlocked && !deleteForbidden && deleteMissing && <Button type="button" onClick={onDeleted}>К списку кампаний</Button>}
      </section>}
     <ConfirmationDialog
       isOpen={Boolean(pendingDelete && pendingDelete.campaignId === id && pendingDelete.sessionKey === sessionKey)}
@@ -219,6 +217,12 @@ const CampaignSettings: React.FC = () => {
       {pendingDelete?.warning ?? ''}
     </ConfirmationDialog>
   </section>;
+};
+
+const CampaignSettings: React.FC = () => {
+  const { groupId = '' } = useParams();
+  const { path, navigate } = useWorkspace();
+  return <CampaignSettingsPage campaignId={Number(groupId)} onDeleted={() => navigate(path('/'), { replace: true })} />;
 };
 
 export default CampaignSettings;

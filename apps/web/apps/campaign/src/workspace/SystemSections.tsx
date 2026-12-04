@@ -3,7 +3,7 @@ import { Outlet, Route } from 'react-router-dom';
 import { CampaignMaterialRoute, WorldCreateRoute } from './World';
 import Templates from './Templates';
 import Formulas from './Formulas';
-import { ViewAssignmentsPage, ViewCreatePage, ViewEditorPage } from './Views';
+import { ViewAssignmentsRoute, ViewCreateRoute, ViewEditorRoute } from './Views';
 import { viewAssignmentsSegment, viewCollectionSegment, viewCreateSegment } from './ViewDirectory';
 
 type SystemRouteEntry = { id: string; label: string; path: string };
@@ -20,8 +20,8 @@ export const systemSectionEntries = (mode: 'gm' | 'player'): SystemRouteEntry[] 
 export const systemSectionRouteElements = (mode: 'gm' | 'player') => <>
   <Route index element={null} />
   {mode === 'gm' && <>
-    <Route path={viewCreateSegment} element={<ViewCreatePage />} />
-    <Route path={viewAssignmentsSegment} element={<ViewAssignmentsPage />} />
+    <Route path={viewCreateSegment} element={<ViewCreateRoute />} />
+    <Route path={viewAssignmentsSegment} element={<ViewAssignmentsRoute />} />
   </>}
   {systemSectionEntries(mode).map(entry => entry.id === 'system-rules'
     ? <Route key={entry.id} path={entry.path}>
@@ -32,7 +32,7 @@ export const systemSectionRouteElements = (mode: 'gm' | 'player') => <>
     : entry.id === 'system-views'
       ? <Route key={entry.id} path={entry.path}>
         <Route index element={null} />
-        <Route path=":viewId" element={<ViewEditorPage />} />
+        <Route path=":viewId" element={<ViewEditorRoute />} />
       </Route>
       : <Route key={entry.id} path={entry.path} element={
         entry.id === 'system-templates' ? <Templates />

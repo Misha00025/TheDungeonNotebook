@@ -345,7 +345,10 @@ const MembersPage: React.FC<{ campaignId: number }> = ({ campaignId }) => {
 
 const Members: React.FC = () => {
   const { groupId = '' } = useParams();
-  const campaignId = Number(groupId);
+  return <MembersPageRoute campaignId={Number(groupId)} />;
+};
+
+export const MembersPageRoute: React.FC<{ campaignId: number }> = ({ campaignId }) => {
   const { sessionKey } = useWorkspace();
   return <MembersPage key={`${sessionKey}:${campaignId}`} campaignId={campaignId} />;
 };

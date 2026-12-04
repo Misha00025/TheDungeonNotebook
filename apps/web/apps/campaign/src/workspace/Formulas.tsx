@@ -198,8 +198,12 @@ const FormulaTableEditor: React.FC<{ campaignId: number }> = ({ campaignId }) =>
   </main>;
 };
 
-export const Formulas: React.FC = () => {
-  const { groupId = '' } = useParams(); const campaignId = Number(groupId); const { sessionKey } = useWorkspace();
+export const FormulasPage: React.FC<{ campaignId: number }> = ({ campaignId }) => {
+  const { sessionKey } = useWorkspace();
   return <FormulaTableEditor key={`${sessionKey}:${campaignId}`} campaignId={campaignId} />;
+};
+export const Formulas: React.FC = () => {
+  const { groupId = '' } = useParams();
+  return <FormulasPage campaignId={Number(groupId)} />;
 };
 export default Formulas;

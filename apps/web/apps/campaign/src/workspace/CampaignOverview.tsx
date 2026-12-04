@@ -3,7 +3,7 @@ import { List, PageHeader, Panel, StatePanel, Statistic } from '@tdn/shared';
 import { useWorkspace } from './Workspace';
 import { useResource } from './hooks';
 import { useCampaignWorkspace } from './Shell';
-import Characters from './Characters';
+import { CharactersPage } from './Characters';
 import GMOverviewRoster from './GMOverviewRoster';
 import { ApiError } from './Feedback';
 
@@ -29,7 +29,7 @@ const CampaignOverview: React.FC = () => {
     <Panel title="Персонажи кампании" headingLevel={3}>
       {mode === 'gm'
         ? characters.data !== undefined && <GMOverviewRoster campaignId={campaign.id} characters={characters.data} resourceKey={`${sessionKey}:${campaign.id}:overview-roster`} />
-        : <Characters compact />}
+        : <CharactersPage campaignId={campaign.id} compact />}
     </Panel>
   </List></section>;
 };

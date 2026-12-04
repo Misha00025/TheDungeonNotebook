@@ -230,11 +230,14 @@ export const TemplateEditor: React.FC<{ campaignId: number }> = ({ campaignId })
   </div>;
 };
 
-const Templates: React.FC = () => {
-  const { groupId = '' } = useParams();
-  const campaignId = Number(groupId);
+export const TemplatesPage: React.FC<{ campaignId: number }> = ({ campaignId }) => {
   const { sessionKey } = useWorkspace();
   return <main className={styles.page}><TemplateEditor key={`${sessionKey}:${campaignId}`} campaignId={campaignId} /></main>;
+};
+
+const Templates: React.FC = () => {
+  const { groupId = '' } = useParams();
+  return <TemplatesPage campaignId={Number(groupId)} />;
 };
 
 export default Templates;

@@ -127,12 +127,16 @@ const patchNavigator = (navigator: object, guard: NavigationGuard) => {
 type DirtyValue = {
   setDirty: (owner: string, dirty: boolean) => void;
   unregister: (owner: string) => void;
+  setScopedDirty: (scope: string, owner: string, dirty: boolean) => void;
+  unregisterScoped: (scope: string, owner: string) => void;
+  isScopeDirty: (scope: string) => boolean;
   isDirty: boolean;
   confirmedPath: React.MutableRefObject<string | null>;
   bypassPath: React.MutableRefObject<string | null>;
   accepted: Location;
 };
 const DirtyContext = createContext<DirtyValue | null>(null);
+const DirtyScopeContext = createContext<string | undefined>(undefined);
 export const DirtyProvider: React.FC<React.PropsWithChildren<{ onNavigationGuardChange?: (guard: HubNavigationGuard | null) => void }>> = ({ children, onNavigationGuardChange }) => {
   const { navigator } = useContext(UNSAFE_NavigationContext);
   const location = useLocation();
@@ -142,6 +146,9 @@ export const DirtyProvider: React.FC<React.PropsWithChildren<{ onNavigationGuard
   const [owners, setOwners] = useState<Record<string, boolean>>({});
   const ownersRef = useRef(owners);
   ownersRef.current = owners;
+  const [scopedOwners, setScopedOwners] = useState<Record<string, Record<string, boolean>>>({});
+  const scopedOwnersRef = useRef(scopedOwners);
+  scopedOwnersRef.current = scopedOwners;
   const dirtyRef = useRef(false);
   dirtyRef.current = Object.values(owners).some(Boolean);
   const confirmedPath = useRef<string | null>(null);
@@ -175,6 +182,28 @@ export const DirtyProvider: React.FC<React.PropsWithChildren<{ onNavigationGuard
     dirtyRef.current = Object.values(next).some(Boolean);
     setOwners(next);
   }, []);
+  const scopedOwnerKey = (scope: string, owner: string) => `@scope:${scope}:${owner}`;
+  const setScopedDirty = useCallback((scope: string, owner: string, dirty: boolean) => {
+    const current = scopedOwnersRef.current;
+    if (current[scope]?.[owner] === dirty) return;
+    const nextScope = { ...(current[scope] ?? {}), [owner]: dirty };
+    const next = { ...current, [scope]: nextScope };
+    scopedOwnersRef.current = next;
+    setScopedOwners(next);
+    setDirty(scopedOwnerKey(scope, owner), dirty);
+  }, [setDirty]);
+  const unregisterScoped = useCallback((scope: string, owner: string) => {
+    unregister(scopedOwnerKey(scope, owner));
+    const current = scopedOwnersRef.current;
+    if (!current[scope] || !Object.prototype.hasOwnProperty.call(current[scope], owner)) return;
+    const nextScope = Object.fromEntries(Object.entries(current[scope]).filter(([key]) => key !== owner));
+    const next = { ...current };
+    if (Object.keys(nextScope).length) next[scope] = nextScope;
+    else delete next[scope];
+    scopedOwnersRef.current = next;
+    setScopedOwners(next);
+  }, [unregister]);
+  const isScopeDirty = useCallback((scope: string) => Object.values(scopedOwnersRef.current[scope] ?? {}).some(Boolean), []);
   const isDirty = Object.values(owners).some(Boolean);
   const request = useCallback((resume: () => void, cancel: () => void, replacePending = false) => {
     if (pendingRequestRef.current) {
@@ -294,7 +323,7 @@ export const DirtyProvider: React.FC<React.PropsWithChildren<{ onNavigationGuard
     window.addEventListener('beforeunload', handler);
     return () => window.removeEventListener('beforeunload', handler);
   }, []);
-  const value = useMemo(() => ({ setDirty, unregister, isDirty, confirmedPath, bypassPath, accepted }), [setDirty, unregister, isDirty, accepted]);
+  const value = useMemo(() => ({ setDirty, unregister, setScopedDirty, unregisterScoped, isScopeDirty, isDirty, confirmedPath, bypassPath, accepted }), [setDirty, unregister, setScopedDirty, unregisterScoped, isScopeDirty, isDirty, accepted]);
   return <DirtyContext.Provider value={value}>{children}{confirmation.dialog}</DirtyContext.Provider>;
 };
 export const useDirtyState = () => useContext(DirtyContext)?.isDirty ?? false;
@@ -305,9 +334,27 @@ export const useAcceptedLocation = () => {
 };
 export const useDirtyDraft = (owner: string, dirty: boolean) => {
   const context = useContext(DirtyContext);
+  const scope = useContext(DirtyScopeContext);
   const setDirty = context?.setDirty;
   const unregister = context?.unregister;
-  useEffect(() => { setDirty?.(owner, dirty); }, [setDirty, owner, dirty]);
-  useEffect(() => () => unregister?.(owner), [unregister, owner]);
-  return useCallback(() => setDirty?.(owner, false), [setDirty, owner]);
+  const setScopedDirty = context?.setScopedDirty;
+  const unregisterScoped = context?.unregisterScoped;
+  useEffect(() => {
+    if (scope) setScopedDirty?.(scope, owner, dirty);
+    else setDirty?.(owner, dirty);
+  }, [scope, setScopedDirty, setDirty, owner, dirty]);
+  useEffect(() => () => {
+    if (scope) unregisterScoped?.(scope, owner);
+    else unregister?.(owner);
+  }, [scope, unregisterScoped, unregister, owner]);
+  return useCallback(() => {
+    if (scope) setScopedDirty?.(scope, owner, false);
+    else setDirty?.(owner, false);
+  }, [scope, setScopedDirty, setDirty, owner]);
+};
+
+export const DirtyScopeProvider: React.FC<React.PropsWithChildren<{ scope: string }>> = ({ scope, children }) => <DirtyScopeContext.Provider value={scope}>{children}</DirtyScopeContext.Provider>;
+export const useDirtyScope = (scope: string) => {
+  const context = useContext(DirtyContext);
+  return useCallback(() => context?.isScopeDirty(scope) ?? false, [context?.isScopeDirty, scope]);
 };

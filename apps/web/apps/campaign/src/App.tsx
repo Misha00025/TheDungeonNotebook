@@ -14,6 +14,7 @@ import SystemSections, { systemSectionRouteElements } from './workspace/SystemSe
 import { CatalogRoute, catalogEntryRouteElements, catalogRouteElements } from './workspace/Catalog';
 import { WorldCharactersPage, worldMaterialRouteElements } from './workspace/World';
 import CharacterSheet from './workspace/CharacterSheet';
+import { playerSelectionKey, useConfirmedPlayerCharacterSelection } from './workspace/PlayerCharacterChooser';
 import '@tdn/shared/styles/globals.css';
 
 const NotFound: React.FC = () => { const { path } = useWorkspace(); return <section><h2>Страница не найдена</h2><Link to={path('/')}>К кампаниям</Link></section>; };
@@ -116,10 +117,15 @@ const GuardedRoutes: React.FC<{ campaignHeaderTarget?: HubRemoteProps['campaignH
 };
 const CharacterSheetRoute: React.FC = () => {
   const { groupId = '', characterId = '', pageKey } = useParams();
-  const { sessionKey, path } = useWorkspace();
+  const { sessionKey, path, navigate } = useWorkspace();
   const { pathname, search, hash, state } = useLocation();
-  const { navigate } = useWorkspace();
   const mode = pathname.includes('/gm/') ? 'gm' : 'player';
+  const campaignId = Number(groupId);
+  const onChoosePlayerCharacter = useConfirmedPlayerCharacterSelection(
+    campaignId,
+    playerSelectionKey(sessionKey, campaignId),
+    React.useCallback(id => navigate(path(`/${campaignId}/player/characters/${encodeURIComponent(id)}`)), [campaignId, navigate, path]),
+  );
   const routeState = state && typeof state === 'object' && !Array.isArray(state)
     ? state as Record<string, unknown>
     : {};
@@ -145,7 +151,9 @@ const CharacterSheetRoute: React.FC = () => {
     key={`${sessionKey}:${groupId}:${characterId}`}
     campaignId={Number(groupId)}
     characterId={characterId}
+    mode={mode}
     pageKey={resolvedPageKey}
+    onChoosePlayerCharacter={onChoosePlayerCharacter}
     initialEditIntent={validEditIntent}
     onEditIntentConsumed={validEditIntent ? consumeEditIntent : undefined}
   />;

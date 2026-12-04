@@ -96,9 +96,7 @@ const GMCharacterEntry: React.FC<{ character: CharacterMetadata; href: string; c
   </div>;
 };
 
-const Characters: React.FC<{ compact?: boolean; worldTab?: boolean }> = ({ compact = false, worldTab = false }) => {
-  const { groupId = '' } = useParams();
-  const campaignId = Number(groupId);
+export const CharactersPage: React.FC<{ campaignId: number; compact?: boolean; worldTab?: boolean }> = ({ campaignId, compact = false, worldTab = false }) => {
   const { path, sessionKey } = useWorkspace();
   const { campaign, mode, permissions, permissionsLoading } = useCampaignWorkspace();
   const key = `${sessionKey}:${campaign.id}:characters`;
@@ -109,6 +107,11 @@ const Characters: React.FC<{ compact?: boolean; worldTab?: boolean }> = ({ compa
     </CharacterDirectoryProvider>;
   }
   return <CharactersContent compact={compact} worldTab={worldTab} campaignId={campaignId} directoryScope={key} />;
+};
+
+const Characters: React.FC<{ compact?: boolean; worldTab?: boolean }> = ({ compact = false, worldTab = false }) => {
+  const { groupId = '' } = useParams();
+  return <CharactersPage campaignId={Number(groupId)} compact={compact} worldTab={worldTab} />;
 };
 
 const CharactersContent: React.FC<{ compact: boolean; worldTab: boolean; campaignId: number; directoryScope: string }> = ({ compact, worldTab, campaignId, directoryScope }) => {
@@ -170,6 +173,7 @@ const CharactersContent: React.FC<{ compact: boolean; worldTab: boolean; campaig
     key={`${sessionKey}:${campaignId}:${character.id}`}
     campaignId={campaignId}
     characterId={character.id}
+    mode={mode}
     variant="card"
     cardPresentation={cardPresentationResource.error ? undefined : cardPresentationResource.data}
     presentationConfig={presentationResource.error ? undefined : presentationConfig}

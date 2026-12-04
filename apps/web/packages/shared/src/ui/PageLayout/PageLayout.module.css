@@ -231,6 +231,18 @@
   transition: color 0.15s, border-color 0.15s;
 }
 
+.tabItemButton {
+  appearance: none;
+  border-top: 0;
+  border-left: 0;
+  border-right: 0;
+  border-radius: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 0.9rem;
+  text-align: left;
+}
+
 .tabItem:focus-visible {
   outline: 2px solid var(--accent-color, #1976d2);
   outline-offset: -2px;

@@ -4,7 +4,7 @@ import { IconButton, List, NavigationListItem, PageHeader, StatePanel } from '@t
 import CampaignSearchToolbar from './CampaignSearchToolbar';
 import { CampaignLocationNavigatorContext, CampaignNavigatorContext, useCampaignWorkspace } from './Shell';
 import { useWorkspace } from './Workspace';
-import Characters from './Characters';
+import { CharactersPage } from './Characters';
 import { useResource } from './hooks';
 import { CampaignApiError } from './api';
 import type { MaterialKind, WorldKind, WorldMaterial, WorldMaterialBody } from './types';
@@ -62,53 +62,29 @@ const WorldNotFound: React.FC = () => {
   return <section><h2>Страница не найдена</h2><Link to={path('/')}>К кампаниям</Link></section>;
 };
 
-const WorldContent: React.FC<{ kind: MaterialKind; section: MaterialSection; materialId?: string; initialMaterial?: WorldMaterial; initialBody?: WorldMaterialBody }> = ({ kind, section, materialId, initialMaterial, initialBody }) => {
-  const { groupId = '' } = useParams();
-  const location = useLocation();
-  const campaignId = Number(groupId);
+const WorldContent: React.FC<{ campaignId: number; mode: 'gm' | 'player'; kind: MaterialKind; section: MaterialSection; materialId?: string; initialMaterial?: WorldMaterial; initialBody?: WorldMaterialBody; initialSearch?: string; createdMaterial?: WorldMaterial; initialEditRequested?: boolean; onEditIntentConsumed?: () => void; onBack: () => void; onCreate: (search: string) => void }> = ({ campaignId, mode, kind, section, materialId, initialMaterial, initialBody, initialSearch = '', createdMaterial, initialEditRequested = false, onEditIntentConsumed, onBack, onCreate }) => {
   const { path, sessionKey, navigate } = useWorkspace();
-  const { mode, permissions, permissionsLoading = false } = useCampaignWorkspace();
+  const { permissions, permissionsLoading = false } = useCampaignWorkspace();
   const locationsNavigatorActive = useContext(CampaignLocationNavigatorContext);
   const campaignNavigatorActive = useContext(CampaignNavigatorContext);
   const scope = `${sessionKey}:${campaignId}:${mode}:${kind}`;
   const canWrite = mode === 'gm' && permissions.canWrite && !permissionsLoading;
-  const routeState = location.state as MaterialRouteState | null;
-  const hasEditIntent = Boolean(
-    materialId
-    && mode === 'gm'
-    && routeState?.materialEditRequested
-    && routeState.materialId === materialId
-    && routeState.materialKind === kind,
-  );
-  const initialEditRequested = hasEditIntent && canWrite;
-  const returnedMaterial = routeState?.material;
-
-  useEffect(() => {
-    if (!hasEditIntent || !materialId) return;
-    const remainingState = { ...routeState };
-    delete remainingState.materialEditRequested;
-    delete remainingState.materialId;
-    delete remainingState.materialKind;
-    navigate(path(materialPath(campaignId, mode, section, kind, materialId)), {
-      replace: true,
-      state: Object.keys(remainingState).length > 0 ? remainingState : null,
-    });
-  }, [campaignId, hasEditIntent, kind, materialId, mode, navigate, path, routeState]);
+  useEffect(() => { if (initialEditRequested) onEditIntentConsumed?.(); }, [initialEditRequested, onEditIntentConsumed]);
 
   return materialId === undefined
       ? section === 'world' && (campaignNavigatorActive || kind === 'locations' && locationsNavigatorActive)
         ? null
-        : <WorldList key={`${scope}:list`} campaignId={campaignId} kind={kind} section={section} mode={mode} scope={scope} canWrite={canWrite} permissionsLoading={permissionsLoading} initialSearch={routeState?.materialReturnSearch ?? ''} createdMaterial={returnedMaterial && returnedMaterial.campaignId === campaignId && returnedMaterial.kind === kind ? returnedMaterial : undefined} />
+        : <WorldList key={`${scope}:list`} campaignId={campaignId} kind={kind} section={section} mode={mode} scope={scope} canWrite={canWrite} permissionsLoading={permissionsLoading} initialSearch={initialSearch} createdMaterial={createdMaterial} onCreate={onCreate} activeMaterialId={materialId} itemPath={id => path(materialPath(campaignId, mode, section, kind, id))} editMaterial={id => navigate(path(materialPath(campaignId, 'gm', section, kind, id)), { state: { materialEditRequested: true, materialId: id, materialKind: kind } })} />
       : <WorldMaterialDetail
           material={{ campaignId, kind, materialId }}
           mode={mode}
           scope={scope}
           canWrite={canWrite}
           permissionsLoading={permissionsLoading}
-          onBack={() => navigate(path(materialPath(campaignId, mode, section, kind)))}
+          onBack={onBack}
           initialMaterial={initialMaterial}
           initialBody={initialBody}
-          initialEditRequested={initialEditRequested}
+          initialEditRequested={initialEditRequested && canWrite}
         />;
 };
 
@@ -128,16 +104,34 @@ export const CampaignMaterialRoute: React.FC<{ kind: MaterialKind; section: Mate
     ? candidate
     : undefined;
   const initialBody = initialMaterial && state?.materialBody ? state.materialBody : undefined;
-  return <WorldContent key={`${sessionKey}:${groupId}:${mode}:${kind}:${materialId ?? ''}`} kind={kind} section={section} materialId={materialId} initialMaterial={initialMaterial} initialBody={initialBody} />;
+  const campaignId = Number(groupId);
+  const returnSearch = typeof state?.materialReturnSearch === 'string' ? state.materialReturnSearch : '';
+  const returned = state?.material;
+  const returnedMaterial = returned && returned.campaignId === campaignId && returned.kind === kind ? returned : undefined;
+  const hasEditIntent = Boolean(materialId && mode === 'gm' && state?.materialEditRequested && state.materialId === materialId && state.materialKind === kind);
+  const { path, navigate } = useWorkspace();
+  const detailPath = path(materialPath(campaignId, mode, section, kind, materialId ?? ''));
+  const onEditIntentConsumed = () => {
+    if (!hasEditIntent || !materialId) return;
+    const remainingState = { ...(state ?? {}) };
+    delete remainingState.materialEditRequested; delete remainingState.materialId; delete remainingState.materialKind;
+    navigate(detailPath, { replace: true, state: Object.keys(remainingState).length ? remainingState : null });
+  };
+  return <WorldContent key={`${sessionKey}:${groupId}:${mode}:${kind}:${materialId ?? ''}`} campaignId={campaignId} mode={mode} kind={kind} section={section} materialId={materialId} initialMaterial={initialMaterial} initialBody={initialBody} initialSearch={returnSearch} createdMaterial={returnedMaterial} initialEditRequested={hasEditIntent} onEditIntentConsumed={onEditIntentConsumed} onBack={() => navigate(path(materialPath(campaignId, mode, section, kind)))} onCreate={search => navigate(path(`${materialPath(campaignId, 'gm', section, kind)}/new`), { state: { materialReturnSearch: search } })} />;
 };
 
-export const WorldCharactersPage: React.FC = () => <Characters worldTab />;
+export const WorldCharactersPage: React.FC = () => {
+  const { groupId = '' } = useParams();
+  return <WorldCharactersContent campaignId={Number(groupId)} />;
+};
+
+const WorldCharactersContent: React.FC<{ campaignId: number }> = ({ campaignId }) => <CharactersPage campaignId={campaignId} worldTab />;
 
 export const WorldLocationNavigator: React.FC = () => {
   const { groupId = '' } = useParams();
   const location = useLocation();
   const campaignId = Number(groupId);
-  const { path, sessionKey } = useWorkspace();
+  const { path, sessionKey, navigate } = useWorkspace();
   const { mode, permissions, permissionsLoading = false } = useCampaignWorkspace();
   const scope = `${sessionKey}:${campaignId}:${mode}:locations`;
   const routeState = location.state as MaterialRouteState | null;
@@ -158,6 +152,11 @@ export const WorldLocationNavigator: React.FC = () => {
     permissionsLoading={permissionsLoading}
     initialSearch={routeState?.materialReturnSearch ?? ''}
     createdMaterial={returnedMaterial && returnedMaterial.campaignId === campaignId && returnedMaterial.kind === 'locations' ? returnedMaterial : undefined}
+    onCreate={search => navigate(path(`${materialPath(campaignId, 'gm', 'world', 'locations')}/new`), { state: { materialReturnSearch: search } })}
+    activePath={location.pathname}
+    activeMaterialId={undefined}
+    itemPath={id => path(materialPath(campaignId, mode, 'world', 'locations', id))}
+    editMaterial={id => navigate(path(materialPath(campaignId, 'gm', 'world', 'locations', id)), { state: { materialEditRequested: true, materialId: id, materialKind: 'locations' } })}
     compact
     refreshKey={createdMaterialId}
   />;
@@ -222,12 +221,12 @@ export const materialTab = (kind: MaterialKind, section: MaterialSection, mode: 
     ],
 });
 
-export const getWorldTabs = (mode: 'gm' | 'player'): CampaignTab[] => [
+export const getWorldTabs = (mode: 'gm' | 'player', campaignId: number): CampaignTab[] => [
   ...worldKinds.map(kind => materialTab(kind, 'world', mode)),
-  { id: 'characters', label: 'Персонажи', path: 'characters', element: <WorldCharactersPage /> },
+  { id: 'characters', label: 'Персонажи', path: 'characters', element: <WorldCharactersContent campaignId={campaignId} /> },
 ];
 
-export const worldTabRouteElements = (mode: 'gm' | 'player') => tabRoutes(getWorldTabs(mode));
+export const worldTabRouteElements = (mode: 'gm' | 'player', campaignId: number) => tabRoutes(getWorldTabs(mode, campaignId));
 
 export const worldMaterialRouteElements = (mode: 'gm' | 'player') => worldKinds.map(kind => <Route key={kind} path={kind}>
   <Route index element={<CampaignMaterialRoute kind={kind} section="world" />} />
@@ -243,20 +242,21 @@ export const WorldTabbedScreen: React.FC = () => {
     renderHeader={(_actions, routeMeta) => <PageHeader title="Мир" subtitle={routeMeta?.headerSubtitle} />}
     basePath={path(`/${groupId}/${mode}/world`)}
     ariaLabel="Разделы мира"
-    tabs={getWorldTabs(mode)}
+    tabs={getWorldTabs(mode, Number(groupId))}
   />;
 };
 
 const World: React.FC<{ kind: WorldKind; materialId?: string; initialMaterial?: WorldMaterial; initialBody?: WorldMaterialBody }> = props => {
   const { groupId = '' } = useParams();
   const { mode } = useCampaignWorkspace();
-  const { path } = useWorkspace();
+  const { path, navigate } = useWorkspace();
+  const campaignId = Number(groupId);
   return <CampaignTabbedScreen
     renderHeader={(_actions, routeMeta) => <PageHeader title="Мир" subtitle={routeMeta?.headerSubtitle} />}
     basePath={path(`/${groupId}/${mode}/world`)}
     ariaLabel="Разделы мира"
-    tabs={getWorldTabs(mode)}
-    content={<WorldContent {...props} section="world" />}
+    tabs={getWorldTabs(mode, campaignId)}
+    content={<WorldContent {...props} campaignId={campaignId} mode={mode} section="world" onBack={() => navigate(path(materialPath(campaignId, mode, 'world', props.kind)))} onCreate={search => navigate(path(`${materialPath(campaignId, 'gm', 'world', props.kind)}/new`), { state: { materialReturnSearch: search } })} />}
   />;
 };
 
@@ -269,11 +269,16 @@ const WorldList: React.FC<{
   canWrite: boolean;
   permissionsLoading: boolean;
   initialSearch: string;
+  onCreate: (search: string) => void;
+  activeMaterialId?: string;
+  activePath?: string;
+  itemPath: (id: string) => string;
+  editMaterial: (id: string) => void;
   createdMaterial?: WorldMaterial;
   compact?: boolean;
   refreshKey?: string;
-}> = ({ campaignId, kind, section, mode, scope, canWrite, permissionsLoading, initialSearch, createdMaterial, compact = false, refreshKey = '' }) => {
-  const { api, path, navigate } = useWorkspace();
+}> = ({ campaignId, kind, section, mode, scope, canWrite, permissionsLoading, initialSearch, createdMaterial, onCreate, activeMaterialId, activePath, itemPath, editMaterial, compact = false, refreshKey = '' }) => {
+  const { api } = useWorkspace();
   const [searchDraft, setSearchDraft] = useState(initialSearch);
   const [search, setSearch] = useState(initialSearch.trim());
   const resource = useWorldMaterialList({ campaignId, kind, mode, scope, search, refreshKey });
@@ -302,7 +307,7 @@ const WorldList: React.FC<{
         search={{ searchTerm: searchDraft, onSearchChange: changeSearchDraft, 'aria-label': `Поиск: ${materialLabels[kind].tabLabel}`, placeholder: `Поиск: ${materialLabels[kind].tabLabel.toLowerCase()}…` }}
         actions={<>
           <IconButton icon="search" title={`Искать: ${materialLabels[kind].tabLabel}`} ariaLabel={`Искать: ${materialLabels[kind].tabLabel}`} size="small" variant="secondary" onClick={applySearch} />
-          {mode === 'gm' && <IconButton icon="add" title={`Создать: ${materialLabels[kind].createLabel}`} ariaLabel={`Создать: ${materialLabels[kind].createLabel}`} size="small" variant="primary" disabled={!canWrite} onClick={() => navigate(path(`${materialPath(campaignId, 'gm', section, kind)}/new`), { state: { materialReturnSearch: search } })} />}
+          {mode === 'gm' && <IconButton icon="add" title={`Создать: ${materialLabels[kind].createLabel}`} ariaLabel={`Создать: ${materialLabels[kind].createLabel}`} size="small" variant="primary" disabled={!canWrite} onClick={() => onCreate(search)} />}
         </>}
       />
     </form>
@@ -314,31 +319,23 @@ const WorldList: React.FC<{
     {resource.error && <WorldErrorPanel error={resource.error} onRetry={resource.reload} />}
     {resource.data && entries.length === 0 && <StatePanel kind="empty">{search ? `${materialLabels[kind].tabLabel} не найдены` : materialLabels[kind].emptyLabel}</StatePanel>}
     {resource.data && entries.length > 0 && <List aria-label={materialLabels[kind].tabLabel} layout="vertical" gap="small" stretch>
-      {entries.map(item => <WorldListItem key={item.id} item={item} campaignId={campaignId} kind={kind} section={section} mode={mode} canWrite={canWrite} compact={compact} />)}
+      {entries.map(item => <WorldListItem key={item.id} item={item} mode={mode} canWrite={canWrite} compact={compact} active={activePath ? activePath === itemPath(item.id) : activeMaterialId === item.id} to={itemPath(item.id)} onEdit={() => editMaterial(item.id)} />)}
     </List>}
   </>;
 };
 
 const WorldListItem: React.FC<{
   item: WorldMaterial;
-  campaignId: number;
-  kind: MaterialKind;
-  section: MaterialSection;
   mode: 'gm' | 'player';
   canWrite: boolean;
   compact?: boolean;
-}> = ({ item, campaignId, kind, section, mode, canWrite, compact = false }) => {
-  const { path, navigate } = useWorkspace();
-  const location = useLocation();
-
-  const openEditor = () => navigate(path(materialPath(campaignId, 'gm', section, kind, item.id)), {
-    state: { materialEditRequested: true, materialId: item.id, materialKind: kind },
-  });
+  active: boolean;
+  to: string;
+  onEdit: () => void;
+}> = ({ item, mode, canWrite, compact = false, active, to, onEdit }) => {
   const actions = mode === 'gm' && canWrite
-    ? <IconButton icon="edit" title="Редактировать" ariaLabel={`Редактировать: ${item.title}`} size="small" variant="ghost" onClick={openEditor} />
+    ? <IconButton icon="edit" title="Редактировать" ariaLabel={`Редактировать: ${item.title}`} size="small" variant="ghost" onClick={onEdit} />
     : undefined;
-  const detailPath = path(materialPath(campaignId, mode, section, kind, item.id));
-  const active = compact && location.pathname === detailPath;
   const tags = item.tags.map((label, index) => ({ key: `${index}:${label}`, label }));
 
   return <NavigationListItem
@@ -346,7 +343,7 @@ const WorldListItem: React.FC<{
     title={item.title}
     description={compact ? undefined : item.description}
     tags={compact ? undefined : tags}
-    to={detailPath}
+    to={to}
     active={active}
     className={compact ? shellStyles.navigatorItem : undefined}
     actions={actions}

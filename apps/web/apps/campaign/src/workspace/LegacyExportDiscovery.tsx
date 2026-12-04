@@ -57,7 +57,7 @@ const Report: React.FC<{ report: LegacyDiscovery; attempted?: boolean }> = ({ re
   {report.diagnostics.length > 0 && <Panel title="Замечания к файлу"><ul>{report.diagnostics.map((diagnostic, index) => <li key={index}>{diagnostic}</li>)}</ul></Panel>}
 </>;
 
-const ScopedLegacyExportDiscovery: React.FC<{ canAnalyze: boolean; campaignId: number }> = ({ canAnalyze, campaignId }) => {
+export const LegacyExportDiscoveryPage: React.FC<{ canAnalyze: boolean; campaignId: number }> = ({ canAnalyze, campaignId }) => {
   const [report, setReport] = useState<LegacyDiscovery>();
   const [error, setError] = useState<string>();
   const [fileName, setFileName] = useState('');
@@ -158,7 +158,7 @@ const LegacyExportDiscovery: React.FC = () => {
   const { sessionKey } = useWorkspace();
   const { mode, permissions, permissionsLoading } = useCampaignWorkspace();
   const canAnalyze = mode === 'gm' && permissions.canWrite && !permissionsLoading;
-  return <ScopedLegacyExportDiscovery key={`${sessionKey}:${groupId}`} canAnalyze={canAnalyze} campaignId={Number(groupId)} />;
+  return <LegacyExportDiscoveryPage key={`${sessionKey}:${groupId}`} canAnalyze={canAnalyze} campaignId={Number(groupId)} />;
 };
 
 export default LegacyExportDiscovery;

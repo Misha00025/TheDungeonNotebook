@@ -57,7 +57,7 @@ export type { SkeletonProps } from './ui/Skeleton/Skeleton';
 export { default as Breadcrumbs } from './ui/PageLayout/Breadcrumbs';
 export type { BreadcrumbItem } from './ui/PageLayout/Breadcrumbs';
 export { default as TabBar } from './ui/PageLayout/TabBar';
-export type { TabItem, TabBarProps } from './ui/PageLayout/TabBar';
+export type { TabItem, TabBarProps, ControlledTabItem, ControlledTabBarProps } from './ui/PageLayout/TabBar';
 export { default as AdaptiveLayout } from './ui/AdaptiveLayout/AdaptiveLayout';
 export type { AdaptiveLayoutProps } from './ui/AdaptiveLayout/AdaptiveLayout';
 export { default as GlobalSidebar } from './ui/GlobalSidebar/GlobalSidebar';

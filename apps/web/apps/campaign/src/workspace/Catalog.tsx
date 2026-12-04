@@ -49,36 +49,40 @@ export const catalogRouteElements = () => [
 
 export { catalogEntryPath };
 
-const CatalogEntryPage: React.FC<{ kind: CatalogKind; mode: 'gm' | 'player' }> = ({ kind, mode }) => {
-  const { groupId = '', entryId = '' } = useParams();
-  const location = useLocation();
-  const { path, navigate, sessionKey } = useWorkspace();
+export const CatalogEntryPage: React.FC<{ campaignId: number; entryId: string; kind: CatalogKind; mode: 'gm' | 'player'; initialMode: 'view' | 'edit'; onClose: () => void }> = ({ campaignId, entryId, kind, mode, initialMode, onClose }) => {
+  const { sessionKey } = useWorkspace();
   const { permissions, permissionsLoading, reloadPermissions } = useCampaignWorkspace();
   const hidePageBack = React.useContext(CampaignMobileNavigatorContext);
-  const campaignId = Number(groupId);
   const directory = useCatalogDirectory({ scope: `${sessionKey}:${campaignId}:${mode}:${kind}`, campaignId, kind });
   const canAdmin = mode === 'gm' && !permissionsLoading && permissions.canWrite;
-  const listPath = path(`/${groupId}/${mode}/catalog/${kind === 'Item' ? 'items' : 'skills'}`);
   return <CatalogDefinitionEditor
     key={`${sessionKey}:${campaignId}:${mode}:${kind}:${entryId}`}
     campaignId={campaignId}
     entryId={entryId}
     initialKind={kind}
-    initialMode={new URLSearchParams(location.search).get('edit') === '1' ? 'edit' : 'view'}
+    initialMode={initialMode}
     canAdmin={canAdmin}
     audience={mode}
     permissionsPending={permissionsLoading}
     presentation="page"
     hidePageBack={hidePageBack}
-    onClose={() => navigate(listPath)}
+    onClose={onClose}
     onSaved={directory.acceptMetadata}
     onForbidden={reloadPermissions}
   />;
 };
 
+const CatalogEntryRoute: React.FC<{ kind: CatalogKind; mode: 'gm' | 'player' }> = ({ kind, mode }) => {
+  const { groupId = '', entryId = '' } = useParams();
+  const location = useLocation();
+  const { path, navigate } = useWorkspace();
+  const listPath = path(`/${groupId}/${mode}/catalog/${kind === 'Item' ? 'items' : 'skills'}`);
+  return <CatalogEntryPage campaignId={Number(groupId)} entryId={entryId} kind={kind} mode={mode} initialMode={new URLSearchParams(location.search).get('edit') === '1' ? 'edit' : 'view'} onClose={() => navigate(listPath)} />;
+};
+
 export const catalogEntryRouteElements = (mode: 'gm' | 'player') => [
-  <Route key={`${mode}-catalog-item-entry`} path="items/:entryId" element={<CatalogEntryPage kind="Item" mode={mode} />} />,
-  <Route key={`${mode}-catalog-skill-entry`} path="skills/:entryId" element={<CatalogEntryPage kind="Skill" mode={mode} />} />,
+  <Route key={`${mode}-catalog-item-entry`} path="items/:entryId" element={<CatalogEntryRoute kind="Item" mode={mode} />} />,
+  <Route key={`${mode}-catalog-skill-entry`} path="skills/:entryId" element={<CatalogEntryRoute kind="Skill" mode={mode} />} />,
 ];
 
 const CatalogStandalone: React.FC<{ kind?: CatalogKind }> = ({ kind = 'Item' }) => {

@@ -18,42 +18,68 @@ export interface TabBarProps {
   hideOnMobile?: boolean;
 }
 
-const TabBar: React.FC<TabBarProps> = ({ tabs, basePath, activeTabId, orientation = 'top', 'aria-label': ariaLabel = 'Разделы', hideOnMobile = false }) => {
+export interface ControlledTabItem {
+  id: string;
+  label: string;
+}
+
+export interface ControlledTabBarProps {
+  tabs: ControlledTabItem[];
+  activeTabId: string | null;
+  onSelect: (id: string) => void;
+  orientation?: 'top' | 'bottom';
+  'aria-label'?: string;
+  hideOnMobile?: boolean;
+}
+
+const TabBarShell: React.FC<{
+  orientation: 'top' | 'bottom';
+  ariaLabel: string;
+  hideOnMobile: boolean;
+  children: React.ReactNode;
+}> = ({ orientation, ariaLabel, hideOnMobile, children }) => {
   const isMobile = useMediaQuery('(max-width: 768px)');
+  if (hideOnMobile && isMobile) return null;
+  return (
+    <nav
+      className={`${styles.tabBar}${orientation === 'bottom' ? ` ${styles.tabBarBottom}` : ''}${hideOnMobile ? ` ${styles.tabBarHiddenOnMobile}` : ''}`}
+      aria-label={ariaLabel}
+    >
+      {children}
+    </nav>
+  );
+};
+
+const RouteTabBar: React.FC<TabBarProps> = ({ tabs, basePath, activeTabId, orientation = 'top', 'aria-label': ariaLabel = 'Разделы', hideOnMobile = false }) => {
   const location = useLocation();
   const route = (tabPath: string) => {
     const base = basePath.replace(/\/+$/, '');
     const relative = tabPath.replace(/^\/+/, '');
     return relative ? `${base}/${relative}` || '/' : base || '/';
   };
-
   const isActive = (tab: TabItem) => {
     if (activeTabId !== undefined) return tab.id === activeTabId;
-    const tabPath = tab.path;
-    const fullPath = route(tabPath).replace(/\/$/, '');
-    if (!tabPath) return location.pathname.replace(/\/+$/, '') === fullPath;
-    return location.pathname === fullPath || location.pathname.endsWith(`/${tabPath}`);
+    const fullPath = route(tab.path).replace(/\/$/, '');
+    if (!tab.path) return location.pathname.replace(/\/+$/, '') === fullPath;
+    return location.pathname === fullPath || location.pathname.endsWith(`/${tab.path}`);
   };
-
-  if (hideOnMobile && isMobile) return null;
-
-  return (
-    <nav
-      className={`${styles.tabBar}${orientation === 'bottom' ? ` ${styles.tabBarBottom}` : ''}${hideOnMobile ? ` ${styles.tabBarHiddenOnMobile}` : ''}`}
-      aria-label={ariaLabel}
-    >
-      {tabs.map((tab) => (
-        <Link
-          key={tab.id}
-          to={route(tab.path)}
-          aria-current={isActive(tab) ? 'page' : undefined}
-          className={`${styles.tabItem}${isActive(tab) ? ` ${styles.tabItemActive}` : ''}${orientation === 'bottom' ? ` ${styles.tabItemBottom}` : ''}`}
-        >
-          {tab.label}
-        </Link>
-      ))}
-    </nav>
-  );
+  return <TabBarShell orientation={orientation} ariaLabel={ariaLabel} hideOnMobile={hideOnMobile}>
+    {tabs.map(tab => {
+      const active = isActive(tab);
+      return <Link key={tab.id} to={route(tab.path)} aria-current={active ? 'page' : undefined} className={`${styles.tabItem}${active ? ` ${styles.tabItemActive}` : ''}${orientation === 'bottom' ? ` ${styles.tabItemBottom}` : ''}`}>{tab.label}</Link>;
+    })}
+  </TabBarShell>;
 };
+
+const ControlledTabBar: React.FC<ControlledTabBarProps> = ({ tabs, activeTabId, onSelect, orientation = 'top', 'aria-label': ariaLabel = 'Разделы', hideOnMobile = false }) => (
+  <TabBarShell orientation={orientation} ariaLabel={ariaLabel} hideOnMobile={hideOnMobile}>
+    {tabs.map(tab => {
+      const active = tab.id === activeTabId;
+      return <button key={tab.id} type="button" aria-current={active ? 'page' : undefined} className={`${styles.tabItem} ${styles.tabItemButton}${active ? ` ${styles.tabItemActive}` : ''}${orientation === 'bottom' ? ` ${styles.tabItemBottom}` : ''}`} onClick={() => onSelect(tab.id)}>{tab.label}</button>;
+    })}
+  </TabBarShell>
+);
+
+const TabBar: React.FC<TabBarProps | ControlledTabBarProps> = props => 'onSelect' in props ? <ControlledTabBar {...props} /> : <RouteTabBar {...props} />;
 
 export default TabBar;

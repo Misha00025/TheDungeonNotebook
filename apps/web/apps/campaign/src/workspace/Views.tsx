@@ -93,40 +93,24 @@ const CreateView: React.FC<{
   </form>{confirmation.dialog}</ModalPortal>;
 };
 
-export const ViewCreatePage: React.FC = () => {
-  const { groupId = '' } = useParams();
-  const campaignId = Number(groupId);
-  const { path, navigate } = useWorkspace();
+export const ViewCreatePage: React.FC<{ campaignId: number; onCancel: () => void; onCreated: (created: DefinitionCreate, surface: PresentationSurface) => void }> = ({ campaignId, onCancel, onCreated }) => {
   const { permissions, permissionsLoading } = useCampaignWorkspace();
   const directory = useViewDirectory();
-  const target = path(viewCollectionPath(campaignId));
   return <CreateView
     campaignId={campaignId}
     canWrite={permissions.canWrite && !permissionsLoading}
-    onCancel={() => navigate(target, { replace: true })}
+    onCancel={onCancel}
     onCreated={(created, surface) => {
       directory.accept(created);
-      navigate(path(viewPath(campaignId, created.id)), { state: { viewEditorInitialSurface: surface } });
+      onCreated(created, surface);
     }}
   />;
 };
 
-export const ViewEditorPage: React.FC = () => {
-  const { groupId = '', viewId = '' } = useParams();
-  const location = useLocation();
-  const campaignId = Number(groupId);
-  const { path, navigate, sessionKey } = useWorkspace();
+export const ViewEditorPage: React.FC<{ campaignId: number; viewId: string; initialSurface?: PresentationSurface; focusSurface?: 'header' | 'card' }> = ({ campaignId, viewId, initialSurface, focusSurface }) => {
+  const { sessionKey } = useWorkspace();
   const { permissions, permissionsLoading } = useCampaignWorkspace();
   const directory = useViewDirectory();
-  const routeState = location.state && typeof location.state === 'object'
-    ? location.state as Record<string, unknown>
-    : {};
-  const initialSurface = ['page', 'header', 'card'].includes(String(routeState.viewEditorInitialSurface))
-    ? routeState.viewEditorInitialSurface as PresentationSurface
-    : undefined;
-  const focusSurface = routeState.viewEditorFocusSurface === 'header' || routeState.viewEditorFocusSurface === 'card'
-    ? routeState.viewEditorFocusSurface
-    : undefined;
   return <main className={styles.page}>
     <ViewEditor
       key={`${sessionKey}:${campaignId}:${viewId}`}
@@ -142,10 +126,8 @@ export const ViewEditorPage: React.FC = () => {
   </main>;
 };
 
-export const ViewAssignmentsPage: React.FC = () => {
-  const { groupId = '' } = useParams();
-  const campaignId = Number(groupId);
-  const { path, navigate, sessionKey } = useWorkspace();
+export const ViewAssignmentsPage: React.FC<{ campaignId: number; onEditView: (viewId: string, surface: 'header' | 'card') => void }> = ({ campaignId, onEditView }) => {
+  const { sessionKey } = useWorkspace();
   const { permissions, permissionsLoading } = useCampaignWorkspace();
   const directory = useViewDirectory();
   const pageState = useRef({ dirty: false, busy: false, confirmationPending: false });
@@ -154,7 +136,7 @@ export const ViewAssignmentsPage: React.FC = () => {
     const view = directory.views.find(item => item.key === viewKey);
     const state = pageState.current;
     if (!view || state.busy || state.confirmationPending) return;
-    navigate(path(viewPath(campaignId, view.id)), { state: { viewEditorFocusSurface: surface } });
+    onEditView(view.id, surface);
   };
   return <main className={styles.page}>
     <h1>Назначения отображений</h1>
@@ -175,6 +157,30 @@ export const ViewAssignmentsPage: React.FC = () => {
       </>
     </div>
   </main>;
+};
+
+export const ViewCreateRoute: React.FC = () => {
+  const { groupId = '' } = useParams();
+  const campaignId = Number(groupId);
+  const { path, navigate } = useWorkspace();
+  const target = path(viewCollectionPath(campaignId));
+  return <ViewCreatePage campaignId={campaignId} onCancel={() => navigate(target, { replace: true })} onCreated={(created, surface) => navigate(path(viewPath(campaignId, created.id)), { state: { viewEditorInitialSurface: surface } })} />;
+};
+
+export const ViewEditorRoute: React.FC = () => {
+  const { groupId = '', viewId = '' } = useParams();
+  const location = useLocation();
+  const state = location.state && typeof location.state === 'object' && !Array.isArray(location.state) ? location.state as Record<string, unknown> : {};
+  const initialSurface = ['page', 'header', 'card'].includes(String(state.viewEditorInitialSurface)) ? state.viewEditorInitialSurface as PresentationSurface : undefined;
+  const focusSurface = state.viewEditorFocusSurface === 'header' || state.viewEditorFocusSurface === 'card' ? state.viewEditorFocusSurface : undefined;
+  return <ViewEditorPage campaignId={Number(groupId)} viewId={viewId} initialSurface={initialSurface} focusSurface={focusSurface} />;
+};
+
+export const ViewAssignmentsRoute: React.FC = () => {
+  const { groupId = '' } = useParams();
+  const campaignId = Number(groupId);
+  const { path, navigate } = useWorkspace();
+  return <ViewAssignmentsPage campaignId={campaignId} onEditView={(viewId, surface) => navigate(path(viewPath(campaignId, viewId)), { state: { viewEditorFocusSurface: surface } })} />;
 };
 
 const Views: React.FC = () => <Outlet />;

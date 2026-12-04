@@ -7,26 +7,13 @@ import type { PlayerCharacterOption } from './types';
 export const playerSelectionKey = (sessionKey: string, campaignId: number) => `tdn.player.character.${encodeURIComponent(sessionKey)}.${campaignId}`;
 
 type Props = {
-  campaignId: number;
   characterId?: string;
   onChoose: (characterId: string) => void;
-  entry?: boolean;
   availableCharacters: PlayerCharacterOption[];
 };
 
-export const PlayerCharacterChooser: React.FC<Props> = ({ campaignId, characterId = '', onChoose, entry = false, availableCharacters }) => {
-  const { sessionKey, navigate, path } = useWorkspace();
+export const PlayerCharacterChooser: React.FC<Props> = ({ characterId = '', onChoose, availableCharacters }) => {
   const eligible = availableCharacters;
-  const selectionKey = playerSelectionKey(sessionKey, campaignId);
-  const saved = window.localStorage.getItem(selectionKey);
-  const initial = eligible.find(character => character.id === saved);
-  useEffect(() => {
-    if (entry && eligible.length === 1) {
-      navigate(path(`/${campaignId}/player/characters/${encodeURIComponent(eligible[0].id)}`), { replace: true });
-    } else if (entry && eligible.length > 1 && initial) {
-      navigate(path(`/${campaignId}/player/characters/${encodeURIComponent(initial.id)}`), { replace: true });
-    }
-  }, [entry, eligible, initial, navigate, path, campaignId]);
   const choose = (id: string) => {
     if (!eligible.some(character => character.id === id)) return;
     onChoose(id);
@@ -34,7 +21,6 @@ export const PlayerCharacterChooser: React.FC<Props> = ({ campaignId, characterI
   if (eligible.length < 2) return null;
   const selectedId = eligible.some(character => character.id === characterId) ? characterId : '';
   return <Field label="Персонаж" htmlFor="player-character-chooser"><Select variant="single-line" id="player-character-chooser" value={selectedId} onChange={event => choose(event.target.value)}>
-    {entry && <option value="">Выберите персонажа</option>}
     {eligible.map(character => <option key={character.id} value={character.id}>{character.name}</option>)}
   </Select></Field>;
 };
