@@ -28,12 +28,12 @@ const LastCampaignCard: React.FC<{ campaignId: number | null }> = ({ campaignId 
   if (resource.loading) return <section>{header}<p className={styles.loading}>Загрузка группы…</p></section>;
   if (resource.error) return <section>{header}{inaccessible(resource.error) && <p>Последняя группа недоступна.</p>}<ApiError error={resource.error} onRetry={resource.reload} /></section>;
   if (!resource.data || !allowed(resource.data.permissions)) return <section>{header}<div className={styles.emptyCard}><p className={styles.emptyText}>Последняя группа недоступна.</p></div></section>;
-  const destination = resource.data.permissions.canWrite ? 'gm/overview' : 'player/characters';
-  return <section>{header}<div className={styles.list}><Link aria-label="Продолжить кампанию" className={styles.card} to={path(`/${campaignId}/${destination}`)}><span className={styles.avatarPlaceholder}>G</span><div className={styles.info}><h3 className={styles.title}>{resource.data.campaign.name}</h3></div><span className={`${buttonStyles.button} ${styles.action}`}>→</span></Link></div></section>;
+  const destination = resource.data.permissions.canWrite ? 'gm' : 'player';
+  return <section>{header}<div className={styles.list}><Link aria-label="Продолжить кампанию" className={styles.card} to={path(`/${campaignId}/${destination}/workspace`)}><span className={styles.avatarPlaceholder}>G</span><div className={styles.info}><h3 className={styles.title}>{resource.data.campaign.name}</h3></div><span className={`${buttonStyles.button} ${styles.action}`}>→</span></Link></div></section>;
 };
 
 const RecentCharacter: React.FC<{ visit: CharacterVisit }> = ({ visit }) => {
-  const { api, path, sessionKey } = useWorkspace();
+  const { api, sessionKey } = useWorkspace();
   const resource = useResource<CharacterAccess>(`${sessionKey}:home-character:${visit.groupId}:${visit.characterId.toLowerCase()}`, async () => {
     const [character, characterPermissions, campaign, campaignPermissions] = await Promise.all([
       api.getCharacter(visit.groupId, visit.characterId),
@@ -47,9 +47,7 @@ const RecentCharacter: React.FC<{ visit: CharacterVisit }> = ({ visit }) => {
   if (resource.loading) return <div key={cardKey}><p className={styles.loading}>Загрузка персонажа…</p></div>;
   if (resource.error) return <div key={cardKey}>{inaccessible(resource.error) && <p>Персонаж или кампания недоступны.</p>}<ApiError error={resource.error} onRetry={resource.reload} /></div>;
   if (!resource.data || !allowed(resource.data.characterPermissions) || !allowed(resource.data.campaignPermissions)) return <div key={cardKey}><p>Персонаж или кампания недоступны.</p></div>;
-  const mode = resource.data.campaignPermissions.canWrite ? 'gm' : 'player';
-  const href = path(`/${visit.groupId}/${mode}/characters/${encodeURIComponent(visit.characterId)}`);
-  return <Link key={cardKey} aria-label={`Открыть персонажа ${resource.data.character.name}`} className={styles.card} to={href}><span className={styles.avatarPlaceholder}>C</span><div className={styles.info}><h3 className={styles.title}>{resource.data.character.name}</h3><p className={styles.subtitle}>{resource.data.campaign.name}</p></div><span className={`${buttonStyles.button} ${styles.action}`}>→</span></Link>;
+  return <article key={cardKey} className={styles.card}><span className={styles.avatarPlaceholder}>C</span><div className={styles.info}><h3 className={styles.title}>{resource.data.character.name}</h3><p className={styles.subtitle}>{resource.data.campaign.name}</p></div></article>;
 };
 
 const Dashboard: React.FC = () => {

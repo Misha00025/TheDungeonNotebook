@@ -1,0 +1,163 @@
+import React from 'react';
+import { CharactersPage, PlayerCharactersPage } from './Characters';
+import CampaignOverview from './CampaignOverview';
+import CharacterSheet from './CharacterSheet';
+import { CatalogEntryPage } from './Catalog';
+import { CampaignSettingsPage } from './CampaignSettings';
+import { LegacyExportDiscoveryPage } from './LegacyExportDiscovery';
+import { MembersPageRoute } from './Members';
+import { FormulasPage } from './Formulas';
+import { TemplatesPage } from './Templates';
+import { ViewAssignmentsPage, ViewCreatePage, ViewEditorPage } from './Views';
+import { WorldCreatePage } from './World';
+import { WorldMaterialDetail } from './WorldManagement';
+import { useWorkspace } from './Workspace';
+import { useCampaignWorkspace } from './Shell';
+import { hasWorkspaceEditIntent, workspacePageKey, workspacePageTitle } from './WorkspacePageRequest';
+import { isWorkspacePageRequestAllowed } from './WorkspacePageRequest';
+import type { WorkspaceMode, WorkspacePageOpen, WorkspacePageRequest } from './WorkspacePageRequest';
+import type { WorldMaterialRef } from './WorldMaterialRef';
+import { playerSelectionKey } from './PlayerCharacterChooser';
+import { useMaterialMetadataChanges } from './MaterialMetadataChanges';
+import type { WorkspaceEditIntentRequest } from './WorkspacePageRequest';
+
+export type { WorkspacePageRequest } from './WorkspacePageRequest';
+export { workspacePageKey, workspacePageTitle };
+
+export type WorkspacePageProps = {
+  campaignId: number;
+  mode: WorkspaceMode;
+  request: WorkspacePageRequest;
+  openPage: WorkspacePageOpen;
+  closePage: () => void;
+  leaveCampaign: () => void;
+  onEditIntentConsumed?: (request: WorkspaceEditIntentRequest) => void;
+};
+
+export function WorkspacePage({
+  campaignId,
+  mode,
+  request,
+  openPage,
+  closePage,
+  leaveCampaign,
+  onEditIntentConsumed,
+}: WorkspacePageProps) {
+  const { sessionKey } = useWorkspace();
+  const campaign = useCampaignWorkspace();
+  const { publishMaterialCreated } = useMaterialMetadataChanges();
+  const canWrite = mode === 'gm' && campaign.permissions.canWrite && !campaign.permissionsLoading;
+  const consumeEditIntent = (target: WorkspacePageRequest) =>
+    hasWorkspaceEditIntent(target) ? () => onEditIntentConsumed?.(target) : undefined;
+
+  if (!isWorkspacePageRequestAllowed(request, mode)) return null;
+
+  const page = (() => {
+    switch (request.type) {
+      case 'overview':
+        return <CampaignOverview openPage={openPage} />;
+      case 'characters':
+        return <CharactersPage
+          campaignId={campaignId}
+          compact={request.compact}
+          worldTab={request.list === 'world'}
+          onOpenCharacter={(characterId, title) => openPage({ type: 'character', characterId, title })}
+        />;
+      case 'player-character-entry':
+        return <PlayerCharactersPage campaignId={campaignId} onSelectCharacter={(characterId, title) => {
+          window.localStorage.setItem(playerSelectionKey(sessionKey, campaignId), characterId);
+          openPage({ type: 'character', characterId, title });
+        }} />;
+      case 'character':
+        return <CharacterSheet
+          campaignId={campaignId}
+          mode={mode}
+          characterId={request.characterId}
+          onChoosePlayerCharacter={(characterId, title) => {
+            window.localStorage.setItem(playerSelectionKey(sessionKey, campaignId), characterId);
+            openPage({ type: 'character', characterId, title });
+          }}
+          openPage={openPage}
+          onClosePage={closePage}
+          initialEditIntent={request.editIntent}
+          onEditIntentConsumed={consumeEditIntent(request)}
+        />;
+      case 'material': {
+        const material: WorldMaterialRef = { campaignId, kind: request.kind, materialId: request.materialId };
+        const seedCandidate = request.seedMaterial;
+        const seedMaterial = mode === 'gm'
+          && seedCandidate
+          && seedCandidate.campaignId === campaignId
+          && seedCandidate.kind === request.kind
+          && seedCandidate.id === request.materialId
+          ? seedCandidate
+          : undefined;
+        return <WorldMaterialDetail
+          material={material}
+          mode={mode}
+          scope={`${sessionKey}:${campaignId}:${mode}:${request.kind}`}
+          canWrite={canWrite}
+          permissionsLoading={Boolean(campaign.permissionsLoading)}
+          onBack={closePage}
+          initialMaterial={seedMaterial}
+          initialBody={seedMaterial ? request.seedBody : undefined}
+          editIntent={mode === 'gm' && hasWorkspaceEditIntent(request) ? request.editIntent : undefined}
+          onEditIntentConsumed={consumeEditIntent(request)}
+        />;
+      }
+      case 'material-create':
+        return <WorldCreatePage
+          campaignId={campaignId}
+          kind={request.kind}
+          sessionKey={sessionKey}
+          canWrite={canWrite}
+          permissionsLoading={Boolean(campaign.permissionsLoading)}
+          onCancel={closePage}
+          onCreated={(material, body) => {
+            publishMaterialCreated({ ref: { campaignId: material.campaignId, kind: material.kind, materialId: material.id } });
+            openPage({ type: 'material', kind: request.kind, materialId: material.id, title: material.title, seedMaterial: material, seedBody: body });
+            closePage();
+          }}
+        />;
+      case 'catalog-entry':
+        return <CatalogEntryPage
+          campaignId={campaignId}
+          entryId={request.entryId}
+          kind={request.kind}
+          mode={mode}
+          initialMode="view"
+          editIntent={hasWorkspaceEditIntent(request) ? request.editIntent : undefined}
+          onEditIntentConsumed={consumeEditIntent(request)}
+          onClose={closePage}
+        />;
+      case 'templates':
+        return <TemplatesPage campaignId={campaignId} />;
+      case 'formulas':
+        return <FormulasPage campaignId={campaignId} />;
+      case 'view-create':
+        return <ViewCreatePage
+          campaignId={campaignId}
+          onCancel={closePage}
+          onCreated={(created, surface) => {
+            openPage({ type: 'view', viewId: created.id, title: created.name, initialSurface: surface });
+            closePage();
+          }}
+        />;
+      case 'view':
+        return <ViewEditorPage campaignId={campaignId} viewId={request.viewId} initialSurface={request.initialSurface} focusSurface={request.focusSurface} />;
+      case 'view-assignments':
+        return <ViewAssignmentsPage
+          campaignId={campaignId}
+          onEditView={(viewId, surface) => openPage({ type: 'view', viewId, focusSurface: surface })}
+        />;
+      case 'settings':
+        return <CampaignSettingsPage campaignId={campaignId} onDeleted={leaveCampaign} />;
+      case 'members':
+        return <MembersPageRoute campaignId={campaignId} />;
+      case 'export':
+         return <LegacyExportDiscoveryPage canAnalyze={canWrite} campaignId={campaignId} openPage={openPage} />;
+    }
+  })();
+
+  return <section aria-label={workspacePageTitle(request)}>{page}</section>;
+}

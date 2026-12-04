@@ -10,11 +10,11 @@ import { useConfirmation } from './useConfirmation';
 
 const isUncertain = (error: unknown) => error instanceof CampaignApiError && (error.unknownOutcome || ['already_published', 'content_already_prepared', 'publication_outcome_unknown'].includes(error.problem.code));
 
-const CreateCharacter: React.FC<{ campaignId: number; onClose: () => void; onCreated?: () => void }> = ({ campaignId, onClose, onCreated }) => {
-  const { api, path, navigate, sessionKey } = useWorkspace();
+const CreateCharacter: React.FC<{ campaignId: number; onClose: () => void; onCreated?: (characterId: string, title: string) => void }> = ({ campaignId, onClose, onCreated }) => {
+  const { api, sessionKey } = useWorkspace();
   useEffect(() => { confirmation.cancel(); }, [sessionKey, campaignId]);
   const confirmation = useConfirmation();
-  const { campaign, permissions, lastKnownPermissions, permissionsLoading, mode } = useCampaignWorkspace();
+  const { permissions, lastKnownPermissions, permissionsLoading, mode } = useCampaignWorkspace();
   const writable = permissions.canWrite && !permissionsLoading;
   const [requestId] = useState(() => crypto.randomUUID());
   const [name, setName] = useState('');
@@ -31,9 +31,8 @@ const CreateCharacter: React.FC<{ campaignId: number; onClose: () => void; onCre
   const finish = (characterId: string) => {
     if (!active.current) return;
     clearDirty();
-    onCreated?.();
+    onCreated?.(characterId, name.trim());
     onClose();
-    navigate(path(`/${campaign.id}/gm/characters/${encodeURIComponent(characterId)}`));
   };
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();

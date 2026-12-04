@@ -9,6 +9,7 @@ import { CampaignTabbedScreen, tabRoutes } from './TabbedScreen';
 import type { CampaignTab } from './TabbedScreen';
 import { CatalogDefinitionEditor } from './CatalogDefinitionEditor';
 import { catalogEntryPath, useCatalogDirectory } from './CatalogDirectory';
+import type { WorkspaceEditIntent } from './WorkspacePageRequest';
 
 export { CatalogAttributeValuesEditor };
 
@@ -49,7 +50,16 @@ export const catalogRouteElements = () => [
 
 export { catalogEntryPath };
 
-export const CatalogEntryPage: React.FC<{ campaignId: number; entryId: string; kind: CatalogKind; mode: 'gm' | 'player'; initialMode: 'view' | 'edit'; onClose: () => void }> = ({ campaignId, entryId, kind, mode, initialMode, onClose }) => {
+export const CatalogEntryPage: React.FC<{
+  campaignId: number;
+  entryId: string;
+  kind: CatalogKind;
+  mode: 'gm' | 'player';
+  initialMode: 'view' | 'edit';
+  editIntent?: WorkspaceEditIntent;
+  onEditIntentConsumed?: (intent: WorkspaceEditIntent) => void;
+  onClose: () => void;
+}> = ({ campaignId, entryId, kind, mode, initialMode, editIntent, onEditIntentConsumed, onClose }) => {
   const { sessionKey } = useWorkspace();
   const { permissions, permissionsLoading, reloadPermissions } = useCampaignWorkspace();
   const hidePageBack = React.useContext(CampaignMobileNavigatorContext);
@@ -61,6 +71,8 @@ export const CatalogEntryPage: React.FC<{ campaignId: number; entryId: string; k
     entryId={entryId}
     initialKind={kind}
     initialMode={initialMode}
+    editIntent={editIntent}
+    onEditIntentConsumed={onEditIntentConsumed}
     canAdmin={canAdmin}
     audience={mode}
     permissionsPending={permissionsLoading}

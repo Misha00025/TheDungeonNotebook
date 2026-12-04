@@ -10,6 +10,7 @@ import { useCampaignWorkspace } from './Shell';
 import styles from './Workspace.module.css';
 import HeroImportWizard, { HeroImportSummary } from './HeroImportWizard';
 import type { HeroImportPlan, HeroImportRun } from './heroImport';
+import type { WorkspacePageOpen } from './WorkspacePageRequest';
 import LegacyTemplateFieldImportWizard from './LegacyTemplateFieldImportWizard';
 import LegacyCatalogImportWizard from './LegacyCatalogImportWizard';
 
@@ -57,7 +58,7 @@ const Report: React.FC<{ report: LegacyDiscovery; attempted?: boolean }> = ({ re
   {report.diagnostics.length > 0 && <Panel title="Замечания к файлу"><ul>{report.diagnostics.map((diagnostic, index) => <li key={index}>{diagnostic}</li>)}</ul></Panel>}
 </>;
 
-export const LegacyExportDiscoveryPage: React.FC<{ canAnalyze: boolean; campaignId: number }> = ({ canAnalyze, campaignId }) => {
+export const LegacyExportDiscoveryPage: React.FC<{ canAnalyze: boolean; campaignId: number; openPage?: WorkspacePageOpen }> = ({ canAnalyze, campaignId, openPage }) => {
   const [report, setReport] = useState<LegacyDiscovery>();
   const [error, setError] = useState<string>();
   const [fileName, setFileName] = useState('');
@@ -138,7 +139,7 @@ export const LegacyExportDiscoveryPage: React.FC<{ canAnalyze: boolean; campaign
     {report && (report.sections.find(section => section.key === 'characters')?.objects.length ?? 0) > 0 && <Button type="button" disabled={!canAnalyze || importBusy} onClick={() => { setTemplateImportOpen(false); setImportOpen(true); }}>Импортировать персонажа</Button>}
     {report && (report.sections.find(section => section.key === 'charlists')?.objects.length ?? 0) > 0 && <Button type="button" disabled={!canAnalyze || importBusy} onClick={() => { setImportOpen(false); setTemplateImportOpen(true); }}>Импортировать базовые поля шаблона</Button>}
     {report && ((report.sections.find(section => section.key === 'items')?.objects.length ?? 0) > 0 || (report.sections.find(section => section.key === 'skills')?.objects.length ?? 0) > 0) && <Button type="button" disabled={!canAnalyze || importBusy} onClick={() => { setImportOpen(false); setTemplateImportOpen(false); setCatalogImportOpen(true); }}>Импортировать определения предметов и навыков</Button>}
-    {lastImport && !importOpen && <Panel title="Последний импорт"><HeroImportSummary plan={lastImport.plan} run={lastImport.run} campaignId={campaignId} /></Panel>}
+    {lastImport && !importOpen && <Panel title="Последний импорт"><HeroImportSummary plan={lastImport.plan} run={lastImport.run} openPage={openPage} /></Panel>}
     {importOpen && report && canAnalyze && <HeroImportWizard
       sources={report.sections.find(section => section.key === 'characters')?.objects ?? []}
       characters={report.sections.find(section => section.key === 'characters')?.objects ?? []}
@@ -146,7 +147,7 @@ export const LegacyExportDiscoveryPage: React.FC<{ canAnalyze: boolean; campaign
       skills={report.sections.find(section => section.key === 'skills')?.objects ?? []}
       characterItems={report.sections.find(section => section.key === 'characterItems')?.objects ?? []}
       characterSkills={report.sections.find(section => section.key === 'characterSkills')?.objects ?? []}
-      campaignId={campaignId} onClose={() => setImportOpen(false)} onResult={(plan, run) => setLastImport({ plan, run })}
+      campaignId={campaignId} onClose={() => setImportOpen(false)} onResult={(plan, run) => setLastImport({ plan, run })} openPage={openPage}
     />}
     {templateImportOpen && report && canAnalyze && <LegacyTemplateFieldImportWizard sources={report.sections.find(section => section.key === 'charlists')?.objects ?? []} campaignId={campaignId} onClose={() => setTemplateImportOpen(false)} />}
     {catalogImportOpen && report && canAnalyze && <LegacyCatalogImportWizard items={report.sections.find(section => section.key === 'items')?.objects ?? []} skills={report.sections.find(section => section.key === 'skills')?.objects ?? []} skillAttributes={report.sections.find(section => section.key === 'skillAttributes')?.objects ?? []} campaignId={campaignId} onClose={() => setCatalogImportOpen(false)} />}

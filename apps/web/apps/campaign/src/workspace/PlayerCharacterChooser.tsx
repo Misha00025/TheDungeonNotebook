@@ -1,7 +1,5 @@
-import React, { useEffect, useRef } from 'react';
-import { useLocation } from 'react-router-dom';
+import React from 'react';
 import { Field, Select } from '@tdn/shared';
-import { useAcceptedLocation, useWorkspace } from './Workspace';
 import type { PlayerCharacterOption } from './types';
 
 export const playerSelectionKey = (sessionKey: string, campaignId: number) => `tdn.player.character.${encodeURIComponent(sessionKey)}.${campaignId}`;
@@ -24,27 +22,3 @@ export const PlayerCharacterChooser: React.FC<Props> = ({ characterId = '', onCh
     {eligible.map(character => <option key={character.id} value={character.id}>{character.name}</option>)}
   </Select></Field>;
 };
-
-export function useConfirmedPlayerCharacterSelection(campaignId: number, selectionKey: string, onChoose: (id: string) => void) {
-  const location = useAcceptedLocation();
-  const actualLocation = useLocation();
-  const pending = useRef<{ path: string; id: string } | null>(null);
-  const { path } = useWorkspace();
-  const acceptedPath = `${location.pathname}${location.search}${location.hash}`;
-  const actualPath = `${actualLocation.pathname}${actualLocation.search}${actualLocation.hash}`;
-  useEffect(() => {
-    const target = pending.current;
-    if (!target) return;
-    if (acceptedPath === target.path) {
-      pending.current = null;
-      window.localStorage.setItem(selectionKey, target.id);
-    } else if (actualPath === acceptedPath) {
-      pending.current = null;
-    }
-  }, [acceptedPath, actualPath, selectionKey]);
-  return (id: string) => {
-    const target = path(`/${campaignId}/player/characters/${encodeURIComponent(id)}`);
-    pending.current = { path: target, id };
-    onChoose(id);
-  };
-}

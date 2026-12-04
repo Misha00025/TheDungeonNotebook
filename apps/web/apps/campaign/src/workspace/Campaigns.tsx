@@ -19,7 +19,7 @@ const CampaignCard: React.FC<{ campaign: Campaign }> = ({ campaign }) => {
   const resource = useResource<Permissions>(`${sessionKey}:${campaign.id}:permissions`, () => api.campaignPermissions(campaign.id));
   const canWrite = Boolean(resource.data?.canWrite);
   const canRead = Boolean(resource.data?.canRead);
-  return <Panel as="article" className={cardStyles.card} aria-busy={resource.loading || undefined} actions={(canWrite || canRead) ? <Button className={cardStyles.entryButton} size="small" type="button" onClick={() => navigate(path(`/${campaign.id}/${canWrite ? 'gm/overview' : 'player/characters'}`))}>{canWrite ? 'Вести' : 'Играть'}</Button> : undefined}>
+  return <Panel as="article" className={cardStyles.card} aria-busy={resource.loading || undefined} actions={(canWrite || canRead) ? <Button className={cardStyles.entryButton} size="small" type="button" onClick={() => navigate(path(`/${campaign.id}/${canWrite ? 'gm' : 'player'}/workspace`))}>{canWrite ? 'Вести' : 'Играть'}</Button> : undefined}>
     <div className={cardStyles.identity}><h2 className={cardStyles.title}>{campaign.name}</h2>{resource.data && (canWrite || canRead) && <Badge>{canWrite ? 'ГМ' : 'Игрок'}</Badge>}</div>
     {Boolean(resource.error) && <ApiError error={resource.error} onRetry={resource.reload} />}
     {resource.data && !canRead && !canWrite && <p>Нет доступных действий.</p>}
@@ -52,7 +52,7 @@ const CampaignCreateForm: React.FC<{ onClose: () => void; requestId: string; onN
     setUncertain(false);
     onClose();
     onNewRequest();
-    navigate(path(`/${campaign.id}/gm/overview`));
+    navigate(path(`/${campaign.id}/gm/workspace`));
   };
 
   const submit = async (event: React.FormEvent) => {

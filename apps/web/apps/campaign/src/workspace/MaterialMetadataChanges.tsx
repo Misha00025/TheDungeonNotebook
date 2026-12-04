@@ -25,15 +25,27 @@ export type MaterialMetadataChange = MaterialMetadataChangeInput & {
   id: number;
 };
 
+export type MaterialCreatedInput = {
+  ref: WorldMaterialRef;
+};
+
+export type MaterialCreated = MaterialCreatedInput & {
+  scope: string;
+  id: number;
+};
+
 type MaterialMetadataChangesValue = {
   scope: string;
   change?: MaterialMetadataChange;
+  created?: MaterialCreated;
   publishMetadataChanged: (change: MaterialMetadataChangeInput) => void;
+  publishMaterialCreated: (created: MaterialCreatedInput) => void;
 };
 
 const MaterialMetadataChangesContext = createContext<MaterialMetadataChangesValue>({
   scope: '',
   publishMetadataChanged: () => undefined,
+  publishMaterialCreated: () => undefined,
 });
 
 export const MaterialMetadataChangesProvider: React.FC<{
@@ -42,10 +54,14 @@ export const MaterialMetadataChangesProvider: React.FC<{
 }> = ({ scope, children }) => {
   const sequence = useRef(0);
   const [change, setChange] = useState<MaterialMetadataChange>();
+  const [created, setCreated] = useState<MaterialCreated>();
   const publishMetadataChanged = useCallback((input: MaterialMetadataChangeInput) => {
     setChange({ ...input, scope, id: ++sequence.current });
   }, [scope]);
-  const value = React.useMemo(() => ({ scope, change, publishMetadataChanged }), [scope, change, publishMetadataChanged]);
+  const publishMaterialCreated = useCallback((input: MaterialCreatedInput) => {
+    setCreated({ ...input, scope, id: ++sequence.current });
+  }, [scope]);
+  const value = React.useMemo(() => ({ scope, change, created, publishMetadataChanged, publishMaterialCreated }), [scope, change, created, publishMetadataChanged, publishMaterialCreated]);
 
   return <MaterialMetadataChangesContext.Provider value={value}>{children}</MaterialMetadataChangesContext.Provider>;
 };

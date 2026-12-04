@@ -6,8 +6,9 @@ import { useCampaignWorkspace } from './Shell';
 import { CharactersPage } from './Characters';
 import GMOverviewRoster from './GMOverviewRoster';
 import { ApiError } from './Feedback';
+import type { WorkspacePageOpen } from './WorkspacePageRequest';
 
-const CampaignOverview: React.FC = () => {
+const CampaignOverview: React.FC<{ openPage?: WorkspacePageOpen }> = ({ openPage }) => {
   const { api, sessionKey } = useWorkspace();
   const { campaign, mode } = useCampaignWorkspace();
   const characters = useResource(`${sessionKey}:${campaign.id}:overview-characters`, () => api.listCharacters(campaign.id));
@@ -28,8 +29,8 @@ const CampaignOverview: React.FC = () => {
     </List>
     <Panel title="Персонажи кампании" headingLevel={3}>
       {mode === 'gm'
-        ? characters.data !== undefined && <GMOverviewRoster campaignId={campaign.id} characters={characters.data} resourceKey={`${sessionKey}:${campaign.id}:overview-roster`} />
-        : <CharactersPage campaignId={campaign.id} compact />}
+         ? characters.data !== undefined && <GMOverviewRoster campaignId={campaign.id} characters={characters.data} resourceKey={`${sessionKey}:${campaign.id}:overview-roster`} openPage={openPage} />
+         : <CharactersPage campaignId={campaign.id} compact onOpenCharacter={(characterId, title) => openPage?.({ type: 'character', characterId, title })} />}
     </Panel>
   </List></section>;
 };

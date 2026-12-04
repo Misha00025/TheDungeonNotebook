@@ -1,0 +1,276 @@
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import type { PropsWithChildren } from 'react';
+import { WorkTabs } from './WorkTabs';
+import type { WorkTabsCommand, WorkTabsState } from './WorkTabs';
+import { reduceWorkTabs } from './WorkTabs';
+import { DirtyScopeProvider, useDirtyScopeLookup, useWorkspace } from './Workspace';
+import { useConfirmation } from './useConfirmation';
+import { WorkspacePage } from './WorkspacePage';
+import { hasWorkspaceEditIntent, isWorkspaceEditablePageRequest, workspacePageKey, workspacePageTitle, isWorkspacePageRequestAllowed } from './WorkspacePageRequest';
+import type { WorkspaceEditIntentRequest, WorkspaceMode, WorkspacePageRequest } from './WorkspacePageRequest';
+import { WorkspaceShowProvider } from './WorkspaceShowContext';
+import { useWorldMaterialDeletion } from './WorldMaterialDeletion';
+import { useCatalogDeletion } from './CatalogDeletion';
+import { useCharacterDeletion } from './CharacterDeletion';
+import { useViewDeletion } from './ViewDeletion';
+import { useMaterialMetadataChanges } from './MaterialMetadataChanges';
+import { useViewDirectory } from './ViewDirectory';
+
+type DisplayState = WorkTabsState<WorkspacePageRequest>;
+
+type WorkspaceDisplayContextValue = {
+  campaignId: number;
+  mode: WorkspaceMode;
+  sessionKey: string;
+  leaveCampaign: () => void;
+  state: DisplayState;
+  show: (request: WorkspacePageRequest) => void;
+  activate: (key: string) => void;
+  requestClose: (key: string) => void;
+  isDirty: (key: string) => boolean;
+  consumeWorkspaceEditIntent: (request: WorkspaceEditIntentRequest) => void;
+};
+
+const WorkspaceDisplayContext = createContext<WorkspaceDisplayContextValue | null>(null);
+
+export type WorkspaceDisplayProviderProps = PropsWithChildren<{
+  campaignId: number;
+  mode: WorkspaceMode;
+  leaveCampaign: () => void;
+  onShowWork?: () => void;
+  sessionKey?: string;
+}>;
+
+const emptyState: DisplayState = { tabs: [], activeKey: undefined };
+
+const tabDirtyScope = (sessionKey: string, campaignId: number, mode: WorkspaceMode, key: string) =>
+  ['campaign-workspace', sessionKey, String(campaignId), mode, 'tab', key] as const;
+
+const WorkspaceDisplayController: React.FC<WorkspaceDisplayProviderProps & { resolvedSessionKey: string }> = ({
+  campaignId,
+  mode,
+  leaveCampaign,
+  onShowWork,
+  children,
+  resolvedSessionKey,
+}) => {
+  const [state, setState] = useState<DisplayState>(emptyState);
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const apply = useCallback((command: WorkTabsCommand<WorkspacePageRequest>) => {
+    const next = reduceWorkTabs(stateRef.current, command);
+    stateRef.current = next;
+    setState(next);
+  }, []);
+  const closeKey = useCallback((key: string) => apply({ type: 'close', key }), [apply]);
+  const confirmation = useConfirmation();
+  const worldDeletion = useWorldMaterialDeletion();
+  const catalogDeletion = useCatalogDeletion();
+  const characterDeletion = useCharacterDeletion();
+  const viewDeletion = useViewDeletion();
+  const metadataChanges = useMaterialMetadataChanges();
+  const viewDirectory = useViewDirectory();
+  const seenWorldDeletion = useRef(worldDeletion.confirmed);
+  const seenCatalogDeletion = useRef(catalogDeletion.confirmed);
+  const seenCharacterDeletion = useRef(characterDeletion.confirmed);
+  const seenViewDeletion = useRef(viewDeletion.confirmed);
+  const seenMetadataChange = useRef(metadataChanges.change);
+
+  const closeConfirmedRef = useCallback((key: string) => {
+    if (stateRef.current.tabs.some(tab => tab.key === key)) closeKey(key);
+  }, [closeKey]);
+
+  useEffect(() => {
+    const event = worldDeletion.confirmed;
+    if (!event || event === seenWorldDeletion.current) return;
+    seenWorldDeletion.current = event;
+    if (event.scope !== `${resolvedSessionKey}:${campaignId}` || event.ref.campaignId !== campaignId) return;
+    closeConfirmedRef(workspacePageKey(campaignId, {
+      type: 'material',
+      kind: event.ref.kind,
+      materialId: event.ref.materialId,
+    }));
+  }, [campaignId, closeConfirmedRef, resolvedSessionKey, worldDeletion.confirmed]);
+
+  useEffect(() => {
+    const event = catalogDeletion.confirmed;
+    if (!event || event === seenCatalogDeletion.current) return;
+    seenCatalogDeletion.current = event;
+    if (event.scope !== `${resolvedSessionKey}:${campaignId}:${mode}` || event.ref.campaignId !== campaignId) return;
+    closeConfirmedRef(workspacePageKey(campaignId, {
+      type: 'catalog-entry',
+      kind: event.ref.kind,
+      entryId: event.ref.entryId,
+    }));
+  }, [campaignId, catalogDeletion.confirmed, closeConfirmedRef, mode, resolvedSessionKey]);
+
+  useEffect(() => {
+    const event = characterDeletion.confirmed;
+    if (!event || event === seenCharacterDeletion.current) return;
+    seenCharacterDeletion.current = event;
+    if (event.scope !== `${resolvedSessionKey}:${campaignId}:${mode}` || event.ref.campaignId !== campaignId) return;
+    closeConfirmedRef(workspacePageKey(campaignId, { type: 'character', characterId: event.ref.characterId }));
+  }, [campaignId, characterDeletion.confirmed, closeConfirmedRef, mode, resolvedSessionKey]);
+
+  useEffect(() => {
+    const event = viewDeletion.confirmed;
+    if (!event || event === seenViewDeletion.current) return;
+    seenViewDeletion.current = event;
+    if (event.ref.campaignId !== campaignId) return;
+    closeConfirmedRef(workspacePageKey(campaignId, { type: 'view', viewId: event.ref.viewId }));
+  }, [campaignId, closeConfirmedRef, viewDeletion.confirmed]);
+
+  useEffect(() => {
+    const event = metadataChanges.change;
+    if (!event || event === seenMetadataChange.current) return;
+    seenMetadataChange.current = event;
+    if (event.scope !== metadataChanges.scope || event.ref.campaignId !== campaignId) return;
+    let key: string;
+    let title: string;
+    if (event.entity === 'world') {
+      key = workspacePageKey(campaignId, { type: 'material', kind: event.ref.kind, materialId: event.ref.materialId });
+      title = event.metadata.title;
+    } else if (event.entity === 'character') {
+      key = workspacePageKey(campaignId, { type: 'character', characterId: event.ref.characterId });
+      title = event.metadata.name;
+    } else {
+      key = workspacePageKey(campaignId, { type: 'catalog-entry', kind: event.ref.kind, entryId: event.ref.entryId });
+      title = event.metadata.name;
+    }
+    const tab = stateRef.current.tabs.find(item => item.key === key);
+    if (tab && tab.title !== title) apply({ type: 'update', tab: { ...tab, title } });
+  }, [apply, campaignId, metadataChanges.change, metadataChanges.scope]);
+
+  useEffect(() => {
+    for (const view of viewDirectory.views) {
+      const key = workspacePageKey(campaignId, { type: 'view', viewId: view.id });
+      const tab = stateRef.current.tabs.find(item => item.key === key);
+      if (tab && tab.title !== view.name) apply({ type: 'update', tab: { ...tab, title: view.name } });
+    }
+  }, [apply, campaignId, viewDirectory.views]);
+  const scopeForTab = useCallback(
+    (key: string) => tabDirtyScope(resolvedSessionKey, campaignId, mode, key),
+    [resolvedSessionKey, campaignId, mode],
+  );
+  const isDirty = useDirtyScopeLookup(scopeForTab);
+  const isDirtyRef = useRef(isDirty);
+  isDirtyRef.current = isDirty;
+
+  const show = useCallback((request: WorkspacePageRequest) => {
+    if (!isWorkspacePageRequestAllowed(request, mode)) return;
+    const key = workspacePageKey(campaignId, request);
+    const existing = stateRef.current.tabs.find(tab => tab.key === key);
+    if (existing) {
+      if (
+        hasWorkspaceEditIntent(request)
+        && isWorkspaceEditablePageRequest(existing.payload)
+        && existing.payload.type === request.type
+        && existing.payload.editIntent?.token !== request.editIntent.token
+      ) {
+        const merged: WorkspacePageRequest = { ...existing.payload, editIntent: request.editIntent };
+        apply({ type: 'update', tab: { ...existing, payload: merged } });
+      }
+      apply({ type: 'activate', key });
+    } else {
+      apply({
+        type: 'open',
+        tab: { key, title: workspacePageTitle(request), payload: request },
+      });
+    }
+    onShowWork?.();
+  }, [apply, campaignId, mode, onShowWork]);
+
+  const activate = useCallback((key: string) => apply({ type: 'activate', key }), [apply]);
+
+  const requestClose = useCallback((key: string) => {
+    if (!stateRef.current.tabs.some(tab => tab.key === key)) return;
+    if (!isDirtyRef.current(key)) {
+      closeKey(key);
+      return;
+    }
+    confirmation.confirm({
+      title: 'Закрыть вкладку?',
+      message: 'Есть несохранённые изменения. Закрыть эту вкладку?',
+      confirmLabel: 'Закрыть вкладку',
+      confirmVariant: 'danger',
+      onConfirm: () => closeKey(key),
+    });
+  }, [closeKey, confirmation.confirm]);
+
+  const consumeWorkspaceEditIntent = useCallback((consumed: WorkspaceEditIntentRequest) => {
+    if (!hasWorkspaceEditIntent(consumed)) return;
+    const key = workspacePageKey(campaignId, consumed);
+    const current = stateRef.current.tabs.find(tab => tab.key === key);
+    if (
+      !current
+      || !isWorkspaceEditablePageRequest(current.payload)
+      || current.payload.type !== consumed.type
+      || current.payload.editIntent?.token !== consumed.editIntent.token
+    ) return;
+    const { editIntent: _consumedIntent, ...remainingRequest } = current.payload;
+    apply({
+      type: 'update',
+      tab: { ...current, payload: remainingRequest },
+    });
+  }, [apply, campaignId]);
+
+  const value: WorkspaceDisplayContextValue = {
+    campaignId,
+    mode,
+    sessionKey: resolvedSessionKey,
+    leaveCampaign,
+    state,
+    show,
+    activate,
+    requestClose,
+    isDirty,
+    consumeWorkspaceEditIntent,
+  };
+
+  return (
+    <WorkspaceDisplayContext.Provider value={value}>
+      <WorkspaceShowProvider show={show}>{children}</WorkspaceShowProvider>
+      {confirmation.dialog}
+    </WorkspaceDisplayContext.Provider>
+  );
+};
+
+export function WorkspaceDisplayProvider(props: WorkspaceDisplayProviderProps) {
+  const workspace = useWorkspace();
+  const resolvedSessionKey = props.sessionKey ?? workspace.sessionKey;
+  const controllerScopeKey = JSON.stringify([resolvedSessionKey, props.campaignId, props.mode]);
+  return (
+    <WorkspaceDisplayController
+      key={controllerScopeKey}
+      {...props}
+      resolvedSessionKey={resolvedSessionKey}
+    />
+  );
+}
+
+export function WorkspaceDisplaySurface() {
+  const display = useContext(WorkspaceDisplayContext);
+  if (!display) throw new Error('WorkspaceDisplaySurface requires WorkspaceDisplayProvider');
+
+  return (
+    <WorkTabs
+      state={display.state}
+      onActivate={display.activate}
+      onRequestClose={display.requestClose}
+      isDirty={display.isDirty}
+      renderPage={tab => (
+        <DirtyScopeProvider scope={tabDirtyScope(display.sessionKey, display.campaignId, display.mode, tab.key)}>
+          <WorkspacePage
+            campaignId={display.campaignId}
+            mode={display.mode}
+            request={tab.payload}
+            openPage={display.show}
+            closePage={() => display.requestClose(tab.key)}
+            leaveCampaign={display.leaveCampaign}
+            onEditIntentConsumed={display.consumeWorkspaceEditIntent}
+          />
+        </DirtyScopeProvider>
+      )}
+    />
+  );
+}

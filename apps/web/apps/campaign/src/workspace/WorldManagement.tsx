@@ -12,6 +12,7 @@ import WorldMaterialSecrets from './WorldMaterialSecrets';
 import { useConfirmation } from './useConfirmation';
 import { isRecoverableWorldMaterialWrite, isWorldMaterialNotFound, useWorldMaterialDeletion } from './WorldMaterialDeletion';
 import { useMaterialMetadataChanges } from './MaterialMetadataChanges';
+import type { WorkspaceEditIntent } from './WorkspacePageRequest';
 import styles from './World.module.css';
 
 export { WorldErrorPanel };
@@ -339,7 +340,9 @@ export const WorldMaterialDetail: React.FC<{
   initialMaterial?: WorldMaterial;
   initialBody?: WorldMaterialBody;
   initialEditRequested?: boolean;
-}> = ({ material, mode, scope, canWrite, permissionsLoading, onBack, initialMaterial, initialBody, initialEditRequested = false }) => {
+  editIntent?: WorkspaceEditIntent;
+  onEditIntentConsumed?: (intent: WorkspaceEditIntent) => void;
+}> = ({ material, mode, scope, canWrite, permissionsLoading, onBack, initialMaterial, initialBody, initialEditRequested = false, editIntent, onEditIntentConsumed }) => {
   const { campaignId, kind, materialId } = material;
   const campaignNavigatorActive = useContext(CampaignNavigatorContext);
   const mobileCampaignNavigatorActive = useContext(CampaignMobileNavigatorContext);
@@ -375,6 +378,7 @@ export const WorldMaterialDetail: React.FC<{
   const [metadataTitleError, setMetadataTitleError] = useState('');
   const metadataBusyRef = useRef(false);
   const bodyBusyRef = useRef(false);
+  const consumedWorkspaceEditIntent = useRef<string | undefined>(undefined);
   const metadataCheckBusyRef = useRef(false);
   const bodyCheckBusyRef = useRef(false);
   const titleId = useId();
@@ -456,6 +460,63 @@ export const WorldMaterialDetail: React.FC<{
     if (!editRequested || !writeAllowed || !item || !bodyData || editing) return;
     startEditing();
   }, [editRequested, writeAllowed, item, bodyData, editing, startEditing]);
+  useEffect(() => {
+    const intent = editIntent;
+    if (!intent || consumedWorkspaceEditIntent.current === intent.token) return;
+    const consume = () => {
+      consumedWorkspaceEditIntent.current = intent.token;
+      onEditIntentConsumed?.(intent);
+    };
+    if (editing) {
+      consume();
+      return;
+    }
+    if (metadataBusyRef.current || bodyBusyRef.current || deleteBusy || deleteBlocked || metadataBlocked || bodyBlocked) {
+      consume();
+      return;
+    }
+    if (permissionsLoading || metadata.loading || body.loading) return;
+    if (!writeAllowed) {
+      consume();
+      return;
+    }
+    if (!item) {
+      if (metadata.error instanceof CampaignApiError && [403, 404].includes(metadata.error.status)) consume();
+      return;
+    }
+    if (unavailableToPlayer) {
+      consume();
+      return;
+    }
+    if (!bodyData) {
+      if (body.error instanceof CampaignApiError && [403, 404].includes(body.error.status)) consume();
+      return;
+    }
+    startEditing();
+    consume();
+  }, [
+    body.data,
+    body.error,
+    body.loading,
+    bodyData,
+    canWrite,
+    deleteBlocked,
+    deleteBusy,
+    editIntent?.token,
+    editing,
+    item,
+    metadata.data,
+    metadata.error,
+    metadata.loading,
+    metadataBlocked,
+    mode,
+    onEditIntentConsumed,
+    permissionsLoading,
+    startEditing,
+    unavailableToPlayer,
+    writeAllowed,
+    bodyBlocked,
+  ]);
 
   const finishCancelEditing = () => {
     if (metadataBusyRef.current || bodyBusyRef.current) return;

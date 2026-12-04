@@ -1,11 +1,11 @@
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useRef, useState } from 'react';
 import type { PropsWithChildren } from 'react';
 import { Button, Notification } from '@tdn/shared';
 import type { Revision, ViewMetadata } from './types';
 import { CampaignApiError, createCampaignApi } from './api';
 import { useCampaignWorkspace } from './Shell';
-import { useAcceptedLocation, useWorkspace, useDirtyState } from './Workspace';
-import { useViewDirectory, viewCollectionPath, viewPath } from './ViewDirectory';
+import { useWorkspace, useDirtyState } from './Workspace';
+import { useViewDirectory } from './ViewDirectory';
 import { ApiError } from './Feedback';
 import ConfirmationDialog from './ConfirmationDialog';
 
@@ -368,21 +368,4 @@ export const ViewDeletionFeedback: React.FC<{ target?: ViewDeletionRef; origin: 
       <Button type="button" variant="secondary" onClick={() => controller.reconcile(ref)}>Перечитать отображение</Button>
     </div>}
   </>;
-};
-
-export const ViewDeletionRouteAdapter: React.FC<{ campaignId: number }> = ({ campaignId }) => {
-  const controller = useViewDeletion();
-  const { path, navigate } = useWorkspace();
-  const accepted = useAcceptedLocation();
-  const handled = useRef(0);
-  useEffect(() => {
-    const event = controller.confirmed;
-    if (!event || handled.current === event.id) return;
-    handled.current = event.id;
-    if (event.ref.campaignId !== campaignId) return;
-    const activePath = path(viewPath(event.ref.campaignId, event.ref.viewId));
-    if (accepted.pathname.replace(/\/+$/, '') !== activePath.replace(/\/+$/, '')) return;
-    navigate(path(viewCollectionPath(event.ref.campaignId)), { replace: true });
-  }, [accepted.pathname, campaignId, controller.confirmed, navigate, path]);
-  return null;
 };

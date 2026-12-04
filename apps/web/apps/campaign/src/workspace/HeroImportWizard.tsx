@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActionRow, Button, Checkbox, DataTable, DataTableCell, Field, Input, LinkButton, ModalPortal, Panel, Select } from '@tdn/shared';
+import { ActionRow, Button, Checkbox, DataTable, DataTableCell, Field, Input, ModalPortal, Panel, Select } from '@tdn/shared';
 import { useWorkspace, useDirtyDraft } from './Workspace';
 import { useCampaignWorkspace } from './Shell';
 import { useConfirmation } from './useConfirmation';
@@ -8,6 +8,7 @@ import { ApiError } from './Feedback';
 import { CampaignApiError } from './api';
 import { displayValue } from './json';
 import type { JsonValue } from './types';
+import type { WorkspacePageOpen } from './WorkspacePageRequest';
 import type { LegacyField, LegacyObject } from './legacyDiscovery';
 import {
   collectHeroCatalogSources,
@@ -20,8 +21,8 @@ import {
 } from './heroImport';
 import type { HeroCatalogSource, HeroDraft, HeroImportPlan, HeroImportRun, HeroPartAction, HeroTargetSnapshot } from './heroImport';
 
-type WizardProps = { sources: LegacyObject[]; characters?: LegacyObject[]; items?: LegacyObject[]; skills?: LegacyObject[]; characterItems?: LegacyObject[]; characterSkills?: LegacyObject[]; campaignId: number; onClose: () => void; onResult?: (plan: HeroImportPlan, run: HeroImportRun) => void };
-type SummaryProps = { plan: HeroImportPlan; run: HeroImportRun; campaignId: number };
+type WizardProps = { sources: LegacyObject[]; characters?: LegacyObject[]; items?: LegacyObject[]; skills?: LegacyObject[]; characterItems?: LegacyObject[]; characterSkills?: LegacyObject[]; campaignId: number; onClose: () => void; onResult?: (plan: HeroImportPlan, run: HeroImportRun) => void; openPage?: WorkspacePageOpen };
+type SummaryProps = { plan: HeroImportPlan; run: HeroImportRun; openPage?: WorkspacePageOpen };
 
 const importanceOptions = [
   { value: '', label: 'По умолчанию' },
@@ -35,8 +36,7 @@ const completeRun = (run: HeroImportRun | undefined, plan: HeroImportPlan | unde
 const sourceFieldValue = (field: LegacyField) => Object.prototype.hasOwnProperty.call(field.data, 'value') ? jsonDisplay(field.data.value) : 'Нет явного значения';
 const hasOwnString = (source: LegacyObject, key: string) => Object.prototype.hasOwnProperty.call(source.data, key) && typeof source.data[key] === 'string';
 
-export const HeroImportSummary: React.FC<SummaryProps> = ({ plan, run, campaignId }) => {
-  const { path } = useWorkspace();
+export const HeroImportSummary: React.FC<SummaryProps> = ({ plan, run, openPage }) => {
   const resources = new Map<string, HeroTargetSnapshot>();
   Object.entries(plan.targets).forEach(([key, value]) => resources.set(key, value));
   Object.entries(run.targets).forEach(([key, value]) => resources.set(key, value));
@@ -56,13 +56,13 @@ export const HeroImportSummary: React.FC<SummaryProps> = ({ plan, run, campaignI
       const target = targets.get(step.targetKey);
       return <li key={step.key}>
         <span>{`Персонаж ${step.sourceIndex + 1}: ${step.label} — ${statusText(statuses[step.key] ?? 'pending')}`}</span>
-        {target && <span> — <LinkButton size="small" variant="secondary" to={path(`/${campaignId}/gm/characters/${encodeURIComponent(target.id)}`)}>Открыть {target.name}</LinkButton></span>}
+         {target && <span> — <Button type="button" size="small" variant="secondary" onClick={() => openPage?.({ type: 'character', characterId: target.id, title: target.name })}>Открыть {target.name}</Button></span>}
       </li>;
     })}</ul>
   </section>;
 };
 
-const HeroImportWizard: React.FC<WizardProps> = ({ sources, characters = sources, items = [], skills = [], characterItems = [], characterSkills = [], campaignId, onClose, onResult }) => {
+const HeroImportWizard: React.FC<WizardProps> = ({ sources, characters = sources, items = [], skills = [], characterItems = [], characterSkills = [], campaignId, onClose, onResult, openPage }) => {
   const confirmation = useConfirmation();
   useEffect(() => { confirmation.cancel(); }, [campaignId, sources, characters, items, skills, characterItems, characterSkills]);
   const { api, sessionKey } = useWorkspace();
@@ -544,7 +544,7 @@ const HeroImportWizard: React.FC<WizardProps> = ({ sources, characters = sources
             </ul>
           </li>;
         })}</ul>
-        {run && <HeroImportSummary plan={frozenPlan} run={run} campaignId={campaignId} />}
+         {run && <HeroImportSummary plan={frozenPlan} run={run} openPage={openPage} />}
         {stopRequested && busy && <p role="status">Остановка запрошена. Текущий запрос может завершиться.</p>}
         {Boolean(genericError) && <ApiError error={genericError} />}
         {Boolean(run?.error) && <ApiError error={run?.error} />}

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ActionRow, Badge, Button, Checkbox, Field, FieldSet, IconButton, Input, LinkButton, List, ModalPortal, Notification, PageHeader, Select, StatePanel, Textarea } from '@tdn/shared';
+import { ActionRow, Badge, Button, Checkbox, Field, FieldSet, IconButton, Input, List, ModalPortal, Notification, PageHeader, Select, StatePanel, Textarea } from '@tdn/shared';
 import ConfirmationDialog from './ConfirmationDialog';
 import { useConfirmation } from './useConfirmation';
 import type { NotificationKind } from '@tdn/shared';
@@ -30,7 +30,7 @@ import { PresentationCatalogProvider } from './PresentationCatalog';
 import { PlayerCharacterChooser } from './PlayerCharacterChooser';
 import { LocalCampaignTabbedScreen } from './TabbedScreen';
 import type { LocalCampaignTabItem, LocalCampaignTabGroup } from './TabbedScreen';
-import { viewAssignmentsPath } from './ViewDirectory';
+import type { WorkspacePageOpen } from './WorkspacePageRequest';
 
 const importanceLabel: Record<string, string> = { Background: 'Фоновый', Secondary: 'Второстепенный', Key: 'Ключевой' };
 type MetadataDraft = { name: string; importance: CharacterMetadata['importance'] };
@@ -48,7 +48,10 @@ type CharacterSheetProps = {
   characterId: string;
   mode?: 'gm' | 'player';
   pageKey?: string;
-  onChoosePlayerCharacter?: (id: string) => void;
+  onChoosePlayerCharacter?: (id: string, title?: string) => void;
+  openPage?: WorkspacePageOpen;
+  onClosePage?: () => void;
+  onOpenCharacter?: (id: string, title: string) => void;
   stats?: boolean;
   variant?: 'sheet' | 'card';
   cardPresentation?: ResolvedPresentation;
@@ -59,12 +62,12 @@ type CharacterSheetProps = {
   onEditIntentConsumed?: () => void;
 };
 
-const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId, mode = 'player', pageKey, onChoosePlayerCharacter, variant = 'sheet', cardPresentation, presentationConfig, initialMetadata, onCardStateChange, initialEditIntent, onEditIntentConsumed }) => {
+const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId, mode = 'player', pageKey, onChoosePlayerCharacter, openPage, onClosePage, onOpenCharacter, variant = 'sheet', cardPresentation, presentationConfig, initialMetadata, onCardStateChange, initialEditIntent, onEditIntentConsumed }) => {
   const campaignNavigatorActive = React.useContext(CampaignNavigatorContext);
   const confirmation = useConfirmation();
   const { publishMetadataChanged } = useMaterialMetadataChanges();
   const characterDeletion = useOptionalCharacterDeletion();
-  const { api, path, sessionKey } = useWorkspace();
+  const { api, sessionKey } = useWorkspace();
   const [selectedTabId, setSelectedTabId] = useState(pageKey);
   const campaignWorkspace = useOptionalCampaignWorkspace();
   const { visitCharacter } = useVisitHistory();
@@ -311,7 +314,6 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
     const notify = onCardStateChange;
     return () => notify(characterId, { dirty: false, busy: false });
   }, [variant, characterId, onCardStateChange]);
-  const pageBase = path(`/${campaignId}/${mode}/characters/${encodeURIComponent(characterId)}`);
   const pageTabs: LocalCampaignTabItem[] = [
     ...(variant === 'sheet' && contentReadAllowed && contentTabVisible ? [{ id: 'content', label: 'О персонаже' }] : []),
     ...pages.map(page => ({ id: page.key, label: page.title })),
@@ -1139,7 +1141,7 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
       title={metadata.name}
       titleAside={<Badge>{importanceLabel[metadata.importance] ?? metadata.importance}</Badge>}
       description={readAllowed ? sheet?.description : undefined}
-      actions={<LinkButton to={pageBase} variant="secondary" aria-label={`Открыть лист ${metadata.name}`}>Открыть лист</LinkButton>}
+       actions={<Button type="button" size="small" variant="secondary" aria-label={`Открыть лист ${metadata.name}`} onClick={() => onOpenCharacter?.(characterId, metadata.name)}>Открыть лист</Button>}
     >
       {readAllowed && sheet && presentationSheet && cardViewMatches && <PresentationRenderer roots={cardRoots} sheet={presentationSheet} conditionSheet={sheet} surface="card" renderValue={editorAllowed ? renderValue : undefined} />}
     </PresentationSurfaceFrame> : null;
@@ -1228,14 +1230,19 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
     ? <List layout="vertical" gap="small" stretch className={characterStyles.description}><span className={characterStyles.descriptionText}>{sheet.description}</span></List>
     : undefined;
   const identityActionItems = <>
-    {mode === 'player' && <PlayerCharacterChooser characterId={characterId} onChoose={id => onChoosePlayerCharacter?.(id)} availableCharacters={playerScreen?.availableCharacters ?? []} />}
+     {mode === 'player' && <PlayerCharacterChooser characterId={characterId} onChoose={id => {
+       const selectedCharacter = playerScreen?.availableCharacters.find(character => character.id === id);
+       onChoosePlayerCharacter?.(id, selectedCharacter?.name);
+     }} availableCharacters={playerScreen?.availableCharacters ?? []} />}
     {currentPermissions && !currentPermissions.canWrite && <Badge>Только чтение</Badge>}
     {metadataReadAllowed && editorCanWrite && variant === 'sheet' && <IconButton icon="edit" title="Редактировать персонажа" ariaLabel="Редактировать персонажа" size="small" variant="secondary" disabled={editorBusy || !metadataConfirmed} onClick={openCharacterEditor} />}
   </>;
   const renderCharacterHeader = (actions: React.ReactNode) => {
     const identityActions = <ActionRow justify="end">{identityActionItems}{actions}</ActionRow>;
     const titleLeading = variant === 'sheet' && !campaignNavigatorActive
-      ? <IconButton icon="arrow-left" to={path(`/${campaignId}/${mode}/world/characters`)} size="small" variant="ghost" title="К списку персонажей" ariaLabel="К списку персонажей" />
+      ? <IconButton icon="arrow-left" onClick={() => openPage
+        ? openPage({ type: 'characters', list: 'world' })
+        : onClosePage?.()} size="small" variant="ghost" title="К списку персонажей" ariaLabel="К списку персонажей" />
       : undefined;
     const identity = headerViewKey
       ? <PresentationSurfaceFrame surface="header" title={identityTitle} titleLeading={titleLeading} titleAside={identityAside} description={identityDescription} actions={identityActions} headingLevel={2}>
@@ -1288,7 +1295,7 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
     {gmCatalogPage && Boolean(sheetResource.error) && <ApiError error={sheetResource.error} onRetry={sheetResource.reload} />}
     {gmCatalogPage && !sheet && !sheetResource.error && <StatePanel kind="loading">Загрузка характеристик…</StatePanel>}
     {baseEntryWithDraft && pages.length > 0 && <div className={characterStyles.pageConflict}><Notification kind="info" eventKey={`${scope}:base-entry`}>Черновые значения сохранены. Сейчас показана первая доступная страница без смены адреса.</Notification><Button variant="secondary" type="button" onClick={() => goToPage(pages[0].key)}>Открыть страницу «{pages[0].title}»</Button></div>}
-    {!gmServicePage && !contentPage && !presentationUnavailable && pages.length === 0 && <StatePanel kind="empty" title="Страницы кампании">Для кампании ещё не настроены страницы.{canManageViews && <LinkButton to={path(viewAssignmentsPath(campaignId))}>Настроить страницы</LinkButton>}</StatePanel>}
+     {!gmServicePage && !contentPage && !presentationUnavailable && pages.length === 0 && <StatePanel kind="empty" title="Страницы кампании">Для кампании ещё не настроены страницы.{canManageViews && <Button type="button" variant="secondary" onClick={() => openPage?.({ type: 'view-assignments' })}>Настроить страницы</Button>}</StatePanel>}
     {!gmServicePage && !contentPage && !presentationUnavailable && pageRefreshConflict && <div className={characterStyles.pageConflict}><Notification kind="warning" eventKey={`${scope}:${selectedTabId ?? ''}`}>Текущая страница больше не назначена. Неподтверждённые значения сохранены ниже.</Notification>{pages.length > 0 && <Button type="button" onClick={openCurrentPage}>Перейти к доступной странице «{pages[0].title}»</Button>}</div>}
     {!characterEditorOpen && serverSheetSnapshot ? <div className={characterStyles.pageConflict}><Notification kind="warning" eventKey={String(serverSheetSnapshot.contentRevision)}>Лист изменился на сервере. Черновые значения сохранены и не отправлены.</Notification><ActionRow><Button type="button" onClick={useServerSheetAsBase}>Использовать актуальную ревизию</Button><Button variant="secondary" type="button" onClick={loadServerSheet}>Загрузить серверную версию</Button></ActionRow></div> : null}
     {!characterEditorOpen && serverMetadataSnapshot ? <div className={characterStyles.pageConflict}><Notification kind="warning" eventKey={String(serverMetadataSnapshot.metadataRevision)}>Метаданные персонажа изменились на сервере.</Notification><ActionRow><Button type="button" onClick={useServerMetadataAsBase}>Использовать актуальную ревизию</Button><Button variant="secondary" type="button" onClick={loadServerMetadata}>Загрузить серверную версию</Button></ActionRow></div> : null}

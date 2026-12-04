@@ -130,13 +130,28 @@ type DirtyValue = {
   setScopedDirty: (scope: string, owner: string, dirty: boolean) => void;
   unregisterScoped: (scope: string, owner: string) => void;
   isScopeDirty: (scope: string) => boolean;
+  scopeRevision: Record<string, Record<string, boolean>>;
   isDirty: boolean;
   confirmedPath: React.MutableRefObject<string | null>;
   bypassPath: React.MutableRefObject<string | null>;
   accepted: Location;
 };
 const DirtyContext = createContext<DirtyValue | null>(null);
-const DirtyScopeContext = createContext<string | undefined>(undefined);
+type DirtyScopeSegments = readonly string[];
+const DirtyScopeContext = createContext<DirtyScopeSegments | undefined>(undefined);
+const localDirtyScopeSegments = (scope: string | DirtyScopeSegments): DirtyScopeSegments =>
+  typeof scope === 'string' ? ['@legacy', scope] : scope;
+const resolveDirtyScope = (parent: DirtyScopeSegments | undefined, scope: string | DirtyScopeSegments): DirtyScopeSegments =>
+  [...(parent ?? []), ...localDirtyScopeSegments(scope)];
+const serializeDirtyScope = (scope: DirtyScopeSegments) => JSON.stringify(scope);
+const parseDirtyScope = (scope: string): DirtyScopeSegments | undefined => {
+  try {
+    const parsed: unknown = JSON.parse(scope);
+    return Array.isArray(parsed) && parsed.every(segment => typeof segment === 'string') ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
+};
 export const DirtyProvider: React.FC<React.PropsWithChildren<{ onNavigationGuardChange?: (guard: HubNavigationGuard | null) => void }>> = ({ children, onNavigationGuardChange }) => {
   const { navigator } = useContext(UNSAFE_NavigationContext);
   const location = useLocation();
@@ -203,7 +218,17 @@ export const DirtyProvider: React.FC<React.PropsWithChildren<{ onNavigationGuard
     scopedOwnersRef.current = next;
     setScopedOwners(next);
   }, [unregister]);
-  const isScopeDirty = useCallback((scope: string) => Object.values(scopedOwnersRef.current[scope] ?? {}).some(Boolean), []);
+   const isScopeDirty = useCallback((scope: string) => {
+     const prefix = parseDirtyScope(scope);
+     if (!prefix) return false;
+     return Object.entries(scopedOwnersRef.current).some(([candidateKey, scoped]) => {
+       const candidate = parseDirtyScope(candidateKey);
+       return Boolean(candidate
+         && candidate.length >= prefix.length
+         && prefix.every((segment, index) => candidate[index] === segment)
+         && Object.values(scoped).some(Boolean));
+     });
+   }, []);
   const isDirty = Object.values(owners).some(Boolean);
   const request = useCallback((resume: () => void, cancel: () => void, replacePending = false) => {
     if (pendingRequestRef.current) {
@@ -323,7 +348,7 @@ export const DirtyProvider: React.FC<React.PropsWithChildren<{ onNavigationGuard
     window.addEventListener('beforeunload', handler);
     return () => window.removeEventListener('beforeunload', handler);
   }, []);
-  const value = useMemo(() => ({ setDirty, unregister, setScopedDirty, unregisterScoped, isScopeDirty, isDirty, confirmedPath, bypassPath, accepted }), [setDirty, unregister, setScopedDirty, unregisterScoped, isScopeDirty, isDirty, accepted]);
+  const value = useMemo(() => ({ setDirty, unregister, setScopedDirty, unregisterScoped, isScopeDirty, scopeRevision: scopedOwners, isDirty, confirmedPath, bypassPath, accepted }), [setDirty, unregister, setScopedDirty, unregisterScoped, isScopeDirty, scopedOwners, isDirty, accepted]);
   return <DirtyContext.Provider value={value}>{children}{confirmation.dialog}</DirtyContext.Provider>;
 };
 export const useDirtyState = () => useContext(DirtyContext)?.isDirty ?? false;
@@ -335,26 +360,56 @@ export const useAcceptedLocation = () => {
 export const useDirtyDraft = (owner: string, dirty: boolean) => {
   const context = useContext(DirtyContext);
   const scope = useContext(DirtyScopeContext);
+  const scopedKey = scope ? serializeDirtyScope(scope) : undefined;
   const setDirty = context?.setDirty;
   const unregister = context?.unregister;
   const setScopedDirty = context?.setScopedDirty;
   const unregisterScoped = context?.unregisterScoped;
   useEffect(() => {
-    if (scope) setScopedDirty?.(scope, owner, dirty);
+    if (scopedKey) setScopedDirty?.(scopedKey, owner, dirty);
     else setDirty?.(owner, dirty);
-  }, [scope, setScopedDirty, setDirty, owner, dirty]);
+  }, [scopedKey, setScopedDirty, setDirty, owner, dirty]);
   useEffect(() => () => {
-    if (scope) unregisterScoped?.(scope, owner);
+    if (scopedKey) unregisterScoped?.(scopedKey, owner);
     else unregister?.(owner);
-  }, [scope, unregisterScoped, unregister, owner]);
+  }, [scopedKey, unregisterScoped, unregister, owner]);
   return useCallback(() => {
-    if (scope) setScopedDirty?.(scope, owner, false);
+    if (scopedKey) setScopedDirty?.(scopedKey, owner, false);
     else setDirty?.(owner, false);
-  }, [scope, setScopedDirty, setDirty, owner]);
+  }, [scopedKey, setScopedDirty, setDirty, owner]);
 };
 
-export const DirtyScopeProvider: React.FC<React.PropsWithChildren<{ scope: string }>> = ({ scope, children }) => <DirtyScopeContext.Provider value={scope}>{children}</DirtyScopeContext.Provider>;
-export const useDirtyScope = (scope: string) => {
+export const DirtyScopeProvider: React.FC<React.PropsWithChildren<{ scope: string | DirtyScopeSegments }>> = ({ scope, children }) => {
+  const parent = useContext(DirtyScopeContext);
+  const localKey = serializeDirtyScope(localDirtyScopeSegments(scope));
+  const localSegments = useMemo(
+    () => localDirtyScopeSegments(scope),
+    [localKey],
+  );
+  const resolvedScope = useMemo(
+    () => [...(parent ?? []), ...localSegments],
+    [parent, localSegments],
+  );
+  return <DirtyScopeContext.Provider value={resolvedScope}>{children}</DirtyScopeContext.Provider>;
+};
+
+export const useDirtyScope = (scope: string | DirtyScopeSegments) => {
   const context = useContext(DirtyContext);
-  return useCallback(() => context?.isScopeDirty(scope) ?? false, [context?.isScopeDirty, scope]);
+  const parent = useContext(DirtyScopeContext);
+  const resolvedKey = serializeDirtyScope(resolveDirtyScope(parent, scope));
+  return useCallback(
+    () => context?.isScopeDirty(resolvedKey) ?? false,
+    [context?.isScopeDirty, context?.scopeRevision, resolvedKey],
+  );
+};
+
+export const useDirtyScopeLookup = (
+  scopeForId: (id: string) => string | DirtyScopeSegments,
+) => {
+  const context = useContext(DirtyContext);
+  const parent = useContext(DirtyScopeContext);
+  return useCallback((id: string) => {
+    const resolvedKey = serializeDirtyScope(resolveDirtyScope(parent, scopeForId(id)));
+    return context?.isScopeDirty(resolvedKey) ?? false;
+  }, [context?.isScopeDirty, context?.scopeRevision, parent, scopeForId]);
 };

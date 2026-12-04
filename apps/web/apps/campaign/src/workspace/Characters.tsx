@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { ActionRow, Badge, Button, ClampedText, Field, IconButton, LinkButton, List, ListItem, Notification, PageHeader, Panel, Select, StatePanel } from '@tdn/shared';
+import { ActionRow, Badge, Button, ClampedText, Field, IconButton, List, ListItem, Notification, PageHeader, Panel, Select, StatePanel } from '@tdn/shared';
 import { useWorkspace } from './Workspace';
 import { useCampaignWorkspace } from './Shell';
 import { useResource } from './hooks';
@@ -8,18 +8,20 @@ import type { CharacterMetadata, PlayerCharactersResponse, PresentationEnvelope,
 import { ApiError } from './Feedback';
 import CreateCharacter from './CreateCharacter';
 import CharacterSheet from './CharacterSheet';
+import { playerSelectionKey } from './PlayerCharacterChooser';
 import styles from './Characters.module.css';
 import CampaignSearchToolbar from './CampaignSearchToolbar';
 import { CharacterDirectoryProvider, useCharacterDirectory } from './CharacterDirectory';
 
 type CardState = { dirty: boolean; busy: boolean };
 const importanceLabel: Record<CharacterMetadata['importance'], string> = { Background: 'Фоновый', Secondary: 'Второстепенный', Key: 'Ключевой' };
-const playerSelectionKey = (sessionKey: string, campaignId: number) => `tdn.player.character.${encodeURIComponent(sessionKey)}.${campaignId}`;
 
-export const PlayerCharactersEntry: React.FC = () => {
-  const { groupId = '' } = useParams();
-  const campaignId = Number(groupId);
-  const { api, path, sessionKey, navigate } = useWorkspace();
+const PlayerCharactersSelection: React.FC<{
+  campaignId: number;
+  onSelectCharacter: (characterId: string, title?: string) => void;
+  onAutoSelectCharacter: (characterId: string, title?: string) => void;
+}> = ({ campaignId, onSelectCharacter, onAutoSelectCharacter }) => {
+  const { api, sessionKey } = useWorkspace();
   const { campaign } = useCampaignWorkspace();
   const key = `${sessionKey}:${campaign.id}:player-entry`;
   const characters = useResource<PlayerCharactersResponse>(key, () => api.listPlayerScreenCharacters(campaignId));
@@ -27,13 +29,16 @@ export const PlayerCharactersEntry: React.FC = () => {
   const selectionKey = playerSelectionKey(sessionKey, campaign.id);
   const storedSelection = window.localStorage.getItem(selectionKey);
   const selected = eligible.find(character => character.id === storedSelection);
+  const autoSelectionRef = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (characters.data && !characters.error && eligible.length === 1) {
-      navigate(path(`/${campaignId}/player/characters/${encodeURIComponent(eligible[0].id)}`), { replace: true });
-    } else if (characters.data && !characters.error && selected) {
-      navigate(path(`/${campaignId}/player/characters/${encodeURIComponent(selected.id)}`), { replace: true });
-    }
-  }, [characters.data, characters.error, eligible, selected, campaignId, navigate, path]);
+    if (!characters.data || characters.error) return;
+    const character = eligible.length === 1 ? eligible[0] : selected;
+    if (!character) return;
+    const selection = `${key}:${character.id}`;
+    if (autoSelectionRef.current === selection) return;
+    autoSelectionRef.current = selection;
+    onAutoSelectCharacter(character.id, character.name);
+  }, [characters.data, characters.error, eligible, key, onAutoSelectCharacter, selected]);
   if (characters.loading && !characters.data) return <StatePanel kind="loading">Загрузка персонажей…</StatePanel>;
   if (characters.error && !characters.data) return <ApiError error={characters.error} onRetry={characters.reload} />;
   return <section>
@@ -42,9 +47,10 @@ export const PlayerCharactersEntry: React.FC = () => {
     {eligible.length > 1 && <Field label="Персонаж" htmlFor="player-character-selection">
       <Select variant="single-line" id="player-character-selection" value="" onChange={event => {
         const characterId = event.target.value;
-        if (!eligible.some(character => character.id === characterId)) return;
+        const character = eligible.find(candidate => candidate.id === characterId);
+        if (!character) return;
         window.localStorage.setItem(selectionKey, characterId);
-        navigate(path(`/${campaignId}/player/characters/${encodeURIComponent(characterId)}`));
+        onSelectCharacter(characterId, character.name);
       }}>
         <option value="">Выберите персонажа</option>
         {eligible.map(character => <option key={character.id} value={character.id}>{character.name}</option>)}
@@ -53,36 +59,46 @@ export const PlayerCharactersEntry: React.FC = () => {
   </section>;
 };
 
-const CharacterCard: React.FC<{ character: CharacterMetadata; href: string; mode: 'gm' | 'player' }> = ({ character, href, mode }) => (
+export const PlayerCharactersPage: React.FC<{
+  campaignId: number;
+  onSelectCharacter: (characterId: string, title?: string) => void;
+}> = ({ campaignId, onSelectCharacter }) => (
+  <PlayerCharactersSelection
+    campaignId={campaignId}
+    onSelectCharacter={onSelectCharacter}
+    onAutoSelectCharacter={onSelectCharacter}
+  />
+);
+
+const CharacterCard: React.FC<{ character: CharacterMetadata; mode: 'gm' | 'player'; onOpen?: (characterId: string, title: string) => void }> = ({ character, mode, onOpen }) => (
   <Panel
     as="article"
     title={character.name}
     headingLevel={mode === 'player' ? 4 : 3}
     status={<Badge>{importanceLabel[character.importance] ?? character.importance}</Badge>}
-    actions={<ActionRow justify="end"><LinkButton to={href} variant="secondary" aria-label={`Открыть лист ${character.name}`}>Открыть лист</LinkButton></ActionRow>}
+    actions={<ActionRow justify="end"><Button type="button" size="small" variant="secondary" aria-label={`Открыть лист ${character.name}`} onClick={() => onOpen?.(character.id, character.name)}>Открыть лист</Button></ActionRow>}
   />
 );
 
-const CharacterRow: React.FC<{ character: CharacterMetadata; href: string; mode: 'gm' | 'player' }> = ({ character, href, mode }) => {
-  const { navigate } = useWorkspace();
-  if (mode === 'gm') return <Button className={styles.compactEntry} size="small" variant="ghost" type="button" aria-label={`Открыть лист ${character.name}`} onClick={() => navigate(href)}><span>{character.name}</span><Badge>{importanceLabel[character.importance] ?? character.importance}</Badge></Button>;
+const CharacterRow: React.FC<{ character: CharacterMetadata; mode: 'gm' | 'player'; onOpen?: (characterId: string, title: string) => void }> = ({ character, mode, onOpen }) => {
+  if (mode === 'gm') return <Button className={styles.compactEntry} size="small" variant="ghost" type="button" aria-label={`Открыть лист ${character.name}`} onClick={() => onOpen?.(character.id, character.name)}><span>{character.name}</span><Badge>{importanceLabel[character.importance] ?? character.importance}</Badge></Button>;
   return (
   <ListItem
     meta={<Badge>{importanceLabel[character.importance] ?? character.importance}</Badge>}
-    actions={<LinkButton to={href} variant="secondary" aria-label={`Открыть лист ${character.name}`}>Открыть лист</LinkButton>}
+    actions={<Button type="button" size="small" variant="secondary" aria-label={`Открыть лист ${character.name}`} onClick={() => onOpen?.(character.id, character.name)}>Открыть лист</Button>}
   >
     <strong>{character.name}</strong>
   </ListItem>
   );
 };
 
-const GMCharacterEntry: React.FC<{ character: CharacterMetadata; href: string; campaignId: number; resourceKey: string }> = ({ character, href, campaignId, resourceKey }) => {
-  const { api, navigate } = useWorkspace();
+const GMCharacterEntry: React.FC<{ character: CharacterMetadata; campaignId: number; resourceKey: string; onOpen?: (characterId: string, title: string) => void }> = ({ character, campaignId, resourceKey, onOpen }) => {
+  const { api } = useWorkspace();
   const resource = useResource(`${resourceKey}:${character.id}:description`, async () => (await api.getSheet(campaignId, character.id)).description);
   const description = resource.data?.trim() ? resource.data : undefined;
   const entryClass = character.importance === 'Secondary' ? styles.secondaryEntry : character.importance === 'Background' ? styles.backgroundEntry : styles.keyEntry;
   return <div className={`${styles.entryWrapper} ${character.importance === 'Key' ? styles.keyWrapper : ''}`} aria-busy={resource.loading || undefined}>
-    <Button className={`${styles.characterEntry} ${entryClass}`} variant="ghost" type="button" aria-label={`Открыть лист ${character.name}`} onClick={() => navigate(href)}>
+     <Button className={`${styles.characterEntry} ${entryClass}`} variant="ghost" type="button" aria-label={`Открыть лист ${character.name}`} onClick={() => onOpen?.(character.id, character.name)}>
       <span className={styles.entryContent}>
         <span className={styles.characterName}>{character.name}</span>
         {description && <span className={styles.descriptionArea}>
@@ -96,17 +112,17 @@ const GMCharacterEntry: React.FC<{ character: CharacterMetadata; href: string; c
   </div>;
 };
 
-export const CharactersPage: React.FC<{ campaignId: number; compact?: boolean; worldTab?: boolean }> = ({ campaignId, compact = false, worldTab = false }) => {
-  const { path, sessionKey } = useWorkspace();
+export const CharactersPage: React.FC<{ campaignId: number; compact?: boolean; worldTab?: boolean; onOpenCharacter?: (characterId: string, title: string) => void }> = ({ campaignId, compact = false, worldTab = false, onOpenCharacter }) => {
+  const { sessionKey } = useWorkspace();
   const { campaign, mode, permissions, permissionsLoading } = useCampaignWorkspace();
   const key = `${sessionKey}:${campaign.id}:characters`;
   const directory = useCharacterDirectory();
   if (!directory || directory.scope !== key || directory.campaignId !== campaignId || directory.mode !== mode) {
     return <CharacterDirectoryProvider scope={key} campaignId={campaignId} mode={mode}>
-      <CharactersContent compact={compact} worldTab={worldTab} campaignId={campaignId} directoryScope={key} />
+      <CharactersContent compact={compact} worldTab={worldTab} campaignId={campaignId} directoryScope={key} onOpenCharacter={onOpenCharacter} />
     </CharacterDirectoryProvider>;
   }
-  return <CharactersContent compact={compact} worldTab={worldTab} campaignId={campaignId} directoryScope={key} />;
+  return <CharactersContent compact={compact} worldTab={worldTab} campaignId={campaignId} directoryScope={key} onOpenCharacter={onOpenCharacter} />;
 };
 
 const Characters: React.FC<{ compact?: boolean; worldTab?: boolean }> = ({ compact = false, worldTab = false }) => {
@@ -114,8 +130,8 @@ const Characters: React.FC<{ compact?: boolean; worldTab?: boolean }> = ({ compa
   return <CharactersPage campaignId={Number(groupId)} compact={compact} worldTab={worldTab} />;
 };
 
-const CharactersContent: React.FC<{ compact: boolean; worldTab: boolean; campaignId: number; directoryScope: string }> = ({ compact, worldTab, campaignId, directoryScope }) => {
-  const { api, path, sessionKey } = useWorkspace();
+const CharactersContent: React.FC<{ compact: boolean; worldTab: boolean; campaignId: number; directoryScope: string; onOpenCharacter?: (characterId: string, title: string) => void }> = ({ compact, worldTab, campaignId, directoryScope, onOpenCharacter }) => {
+  const { api, sessionKey } = useWorkspace();
   const { campaign, mode, permissions, permissionsLoading } = useCampaignWorkspace();
   const key = directoryScope;
   const directory = useCharacterDirectory();
@@ -167,7 +183,6 @@ const CharactersContent: React.FC<{ compact: boolean; worldTab: boolean; campaig
     })]
   ] as const : [['Персонажи', allowed]] as const;
   const emptyText = search ? 'Совпадений нет.' : 'Персонажей пока нет.';
-  const characterHref = (id: string) => path(`/${campaignId}/${mode}/characters/${encodeURIComponent(id)}`);
   const retryCardSetup = () => { if (presentationResource.error) presentationResource.reload(); else cardPresentationResource.reload(); };
   const renderWorkingCard = (character: CharacterMetadata) => <CharacterSheet
     key={`${sessionKey}:${campaignId}:${character.id}`}
@@ -179,6 +194,7 @@ const CharactersContent: React.FC<{ compact: boolean; worldTab: boolean; campaig
     presentationConfig={presentationResource.error ? undefined : presentationConfig}
     initialMetadata={character}
     onCardStateChange={onCardStateChange}
+    onOpenCharacter={onOpenCharacter}
   />;
   const headingId = React.useId();
   if (resource.loading && !resource.data) return <StatePanel kind="loading">Загрузка персонажей…</StatePanel>;
@@ -197,8 +213,8 @@ const CharactersContent: React.FC<{ compact: boolean; worldTab: boolean; campaig
     {Boolean(resource.data?.length) && filtered.length === 0 && <StatePanel kind="empty">Совпадений нет.</StatePanel>}
     {mode === 'gm' && compact && <List layout="vertical" stretch>
       {groups[0][1].map(item => compact
-         ? <CharacterRow key={item.id} character={item} href={characterHref(item.id)} mode="gm" />
-        : <CharacterCard key={item.id} character={item} href={characterHref(item.id)} mode="gm" />)}
+         ? <CharacterRow key={item.id} character={item} mode="gm" onOpen={onOpenCharacter} />
+        : <CharacterCard key={item.id} character={item} mode="gm" onOpen={onOpenCharacter} />)}
     </List>}
     {(mode === 'gm' || worldTab) && !compact && <>
       {(['Key', 'Secondary', 'Background'] as const).map((importance, index) => {
@@ -210,13 +226,13 @@ const CharactersContent: React.FC<{ compact: boolean; worldTab: boolean; campaig
           <h3 id={id}>{titles[index]}</h3>
            {cardModeActive ? <List layout="grid" columns={3} minItemWidth="18rem">{items.map(renderWorkingCard)}</List> : <>
              {importance === 'Key' && <List layout="horizontal" gap="medium">
-               {items.map(item => <GMCharacterEntry key={item.id} character={item} href={characterHref(item.id)} campaignId={campaignId} resourceKey={key} />)}
+                {items.map(item => <GMCharacterEntry key={item.id} character={item} campaignId={campaignId} resourceKey={key} onOpen={onOpenCharacter} />)}
              </List>}
              {importance === 'Secondary' && <List layout="vertical" stretch gap="small">
-               {items.map(item => <GMCharacterEntry key={item.id} character={item} href={characterHref(item.id)} campaignId={campaignId} resourceKey={key} />)}
+                {items.map(item => <GMCharacterEntry key={item.id} character={item} campaignId={campaignId} resourceKey={key} onOpen={onOpenCharacter} />)}
              </List>}
              {importance === 'Background' && <List layout="vertical" stretch gap="small" style={{ gap: '0.125rem' }}>
-               {items.map(item => <GMCharacterEntry key={item.id} character={item} href={characterHref(item.id)} campaignId={campaignId} resourceKey={key} />)}
+                {items.map(item => <GMCharacterEntry key={item.id} character={item} campaignId={campaignId} resourceKey={key} onOpen={onOpenCharacter} />)}
              </List>}
            </>}
         </section>;
@@ -231,8 +247,8 @@ const CharactersContent: React.FC<{ compact: boolean; worldTab: boolean; campaig
           <h3 id={id}>{title}</h3>
           <List layout={cardModeActive ? 'grid' : 'vertical'} columns={cardModeActive ? 3 : undefined} minItemWidth={cardModeActive ? '18rem' : undefined} stretch={!cardModeActive}>
              {items.map(item => compact
-               ? <CharacterRow key={item.id} character={item} href={characterHref(item.id)} mode="player" />
-               : cardModeActive ? renderWorkingCard(item) : <CharacterCard key={item.id} character={item} href={characterHref(item.id)} mode="player" />)}
+                ? <CharacterRow key={item.id} character={item} mode="player" onOpen={onOpenCharacter} />
+                : cardModeActive ? renderWorkingCard(item) : <CharacterCard key={item.id} character={item} mode="player" onOpen={onOpenCharacter} />)}
             {mayShowEmpty && <StatePanel kind="empty">{emptyLabel}</StatePanel>}
           </List>
         </section>;
@@ -244,7 +260,10 @@ const CharactersContent: React.FC<{ compact: boolean; worldTab: boolean; campaig
      })}
      {failed.length > 0 && <Notification kind="error" eventKey={failed.map(item => item.id).sort().join(',')}>Не удалось загрузить права для {failed.length} персонажей.</Notification>}
     {Boolean(resource.data?.length) && filtered.length > 0 && settled && allowed.length === 0 && failed.length === 0 && <StatePanel kind="empty">Нет доступных персонажей.</StatePanel>}
-    {mode === 'gm' && !compact && createOpen && <CreateCharacter campaignId={campaignId} onClose={() => setCreateOpen(false)} />}
+      {mode === 'gm' && !compact && createOpen && <CreateCharacter campaignId={campaignId} onClose={() => setCreateOpen(false)} onCreated={(characterId, title) => {
+        directory.retry();
+        onOpenCharacter?.(characterId, title);
+      }} />}
   </List></section>;
 };
 

@@ -29,6 +29,14 @@
   background-color: var(--bg-hover);
 }
 
+.card:not(a) {
+  cursor: default;
+}
+
+.card:not(a):hover {
+  background-color: var(--bg-secondary);
+}
+
 .avatar {
   width: 48px;
   height: 48px;

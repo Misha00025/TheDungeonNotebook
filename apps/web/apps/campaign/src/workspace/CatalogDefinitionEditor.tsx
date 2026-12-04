@@ -14,6 +14,7 @@ import type { CatalogDefinitionDraft } from './CatalogDefinitionFields';
 import OwnCatalogDefinitionFields from './OwnCatalogDefinitionFields';
 import CatalogDefinitionReadView from './CatalogDefinitionReadView';
 import { useConfirmation } from './useConfirmation';
+import type { WorkspaceEditIntent } from './WorkspacePageRequest';
 
 type Domain = 'metadata' | 'content';
 type RecoverySnapshot = { metadata: CatalogMetadata; content: CatalogContentEnvelope; schema: CatalogAttributeSchemaEnvelope };
@@ -22,12 +23,14 @@ export type CatalogDefinitionEditorProps = {
   campaignId: number;
   entryId?: string;
   initialMode?: 'view' | 'edit';
+  editIntent?: WorkspaceEditIntent;
   initialKind: CatalogKind;
   canAdmin: boolean;
   audience?: 'gm' | 'player';
   permissionsPending?: boolean;
   onClose: () => void;
   onSaved?: (metadata: CatalogMetadata, content?: CatalogContentEnvelope) => void;
+  onEditIntentConsumed?: (intent: WorkspaceEditIntent) => void;
   onForbidden: () => void;
   presentation?: 'modal' | 'page';
   hidePageBack?: boolean;
@@ -85,12 +88,14 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
   campaignId,
   entryId,
   initialMode = 'view',
+  editIntent,
   initialKind,
   canAdmin,
   audience = canAdmin ? 'gm' : 'player',
   permissionsPending = false,
   onClose,
   onSaved,
+  onEditIntentConsumed,
   onForbidden,
   presentation = 'modal',
   hidePageBack = false,
@@ -140,6 +145,7 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
   const [autoFocusName, setAutoFocusName] = useState(!entryId);
   const initialEditPending = useRef(initialMode === 'edit' && Boolean(entryId));
   const [initialEditResolved, setInitialEditResolved] = useState(!initialEditPending.current);
+  const consumedEditIntent = useRef<string | undefined>(undefined);
 
   const userId = Number(auth.userId);
   const isOwner = Boolean(metadataBaseline && metadataBaseline.creatorUserId !== null && metadataBaseline.creatorUserId === userId);
@@ -233,6 +239,46 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
       setStatus('Редактирование недоступно. Открыт просмотр.');
     }
   }, [canEdit, contentBaseline, loading, loadingError, metadataBaseline, permissionsPending, schema]);
+
+  useEffect(() => {
+    const intent = editIntent;
+    if (!intent || consumedEditIntent.current === intent.token) return;
+    if (!entryId || loading || loadingError || !schema || !metadataBaseline || !contentBaseline || permissionsPending) return;
+    const consume = () => {
+      consumedEditIntent.current = intent.token;
+      onEditIntentConsumed?.(intent);
+    };
+    if (busyRef.current || recoveryBusyRef.current || recovering || blockedDomains.size > 0 || creationBlocked) {
+      consume();
+      return;
+    }
+    if (editing) {
+      consume();
+      return;
+    }
+    if (canEdit) {
+      setAutoFocusName(true);
+      setEditing(true);
+    } else {
+      setStatus('Редактирование недоступно. Открыт просмотр.');
+    }
+    consume();
+  }, [
+    blockedDomains.size,
+    canEdit,
+    contentBaseline,
+    creationBlocked,
+    editIntent?.token,
+    editing,
+    entryId,
+    loading,
+    loadingError,
+    metadataBaseline,
+    onEditIntentConsumed,
+    permissionsPending,
+    recovering,
+    schema,
+  ]);
 
   useEffect(() => {
     if (autoFocusName && editing && !loading && !loadingError && schema) setAutoFocusName(false);

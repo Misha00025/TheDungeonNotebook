@@ -1,8 +1,9 @@
 import React from 'react';
-import { Badge, LinkButton, List, ListItem, StatePanel } from '@tdn/shared';
+import { Badge, Button, List, ListItem, StatePanel } from '@tdn/shared';
 import { useWorkspace } from './Workspace';
 import { useResource } from './hooks';
 import type { Assignment, CharacterMetadata, Permissions, User } from './types';
+import type { WorkspacePageOpen } from './WorkspacePageRequest';
 import { ApiError } from './Feedback';
 import styles from './GMOverviewRoster.module.css';
 
@@ -54,8 +55,8 @@ async function loadRoster(api: ReturnType<typeof useWorkspace>['api'], campaignI
   return { rows: rows.filter((row): row is RosterRow => row !== undefined), errors, unavailable };
 }
 
-const GMOverviewRoster: React.FC<{ campaignId: number; characters: CharacterMetadata[]; resourceKey: string }> = ({ campaignId, characters, resourceKey }) => {
-  const { api, path } = useWorkspace();
+const GMOverviewRoster: React.FC<{ campaignId: number; characters: CharacterMetadata[]; resourceKey: string; openPage?: WorkspacePageOpen }> = ({ campaignId, characters, resourceKey, openPage }) => {
+  const { api } = useWorkspace();
   const roster = useResource<RosterData>(resourceKey, () => loadRoster(api, campaignId, characters));
 
   if (roster.loading && !roster.data) return <p>Загрузка списка ведущих…</p>;
@@ -74,7 +75,7 @@ const GMOverviewRoster: React.FC<{ campaignId: number; characters: CharacterMeta
           <strong>{character.name}</strong>
           {names.map((name, index) => <Badge key={index}>{name}</Badge>)}
         </div>
-        <LinkButton size="small" variant="secondary" to={path(`/${campaignId}/gm/characters/${encodeURIComponent(character.id)}`)} aria-label={`Открыть лист ${character.name}`}>Открыть</LinkButton>
+         <Button type="button" size="small" variant="secondary" onClick={() => openPage?.({ type: 'character', characterId: character.id, title: character.name })} aria-label={`Открыть лист ${character.name}`}>Открыть</Button>
       </div>
     </ListItem>)}
   </List>;
