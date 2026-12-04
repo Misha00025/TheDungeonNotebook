@@ -157,13 +157,31 @@
 .tabBar {
   display: flex;
   flex-direction: row;
+  flex-wrap: nowrap;
   box-sizing: border-box;
-  min-width: 0;
-  height: 36px;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  min-height: 36px;
+  flex: 0 0 auto;
   border-bottom: 1px solid var(--border-color, #e0e0e0);
   overflow-x: auto;
+  overflow-y: hidden;
   background: var(--bg-primary, #fff);
   overscroll-behavior-x: contain;
+  scrollbar-color: var(--tdn-text-muted, var(--text-secondary, #888)) var(--tdn-surface-subtle, var(--bg-secondary, #f5f5f5));
+  scrollbar-width: thin;
+}
+
+.tabBar::-webkit-scrollbar {
+  height: 6px;
+}
+
+.tabBar::-webkit-scrollbar-track {
+  background: var(--tdn-surface-subtle, var(--bg-secondary, #f5f5f5));
+}
+
+.tabBar::-webkit-scrollbar-thumb {
+  background: var(--tdn-text-muted, var(--text-secondary, #888));
 }
 
 @media (max-width: 768px) {
@@ -177,7 +195,7 @@
   bottom: 0;
   left: 0;
   right: 0;
-  height: 36px;
+  min-height: calc(36px + env(safe-area-inset-bottom, 0px));
   box-sizing: border-box;
   border-bottom: none;
   border-top: 1px solid var(--border-color, #e0e0e0);
@@ -200,7 +218,7 @@
   box-sizing: border-box;
   min-width: 0;
   max-width: 16rem;
-  height: 36px;
+  min-height: 36px;
   padding: 0 12px;
   cursor: pointer;
   text-decoration: none;
@@ -238,7 +256,11 @@
   .tabItem,
   .tabBarBottom {
     box-sizing: border-box;
-    height: 44px;
+    min-height: 44px;
+  }
+
+  .tabBarBottom {
+    min-height: calc(44px + env(safe-area-inset-bottom, 0px));
   }
 
   .tabItem {
