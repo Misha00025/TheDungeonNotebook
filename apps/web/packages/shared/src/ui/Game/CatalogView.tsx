@@ -14,6 +14,9 @@ export type CatalogViewProps = {
   layout?: 'list' | 'grid' | 'table';
   toolbar?: ReactNode;
   header?: ReactNode;
+  tableLabel?: string;
+  tableHeader?: ReactNode;
+  tableBody?: ReactNode;
   emptyState?: ReactNode;
   minItemWidth?: string;
   className?: string;
@@ -24,6 +27,9 @@ export function CatalogView({
   layout = 'table',
   toolbar,
   header,
+  tableLabel,
+  tableHeader,
+  tableBody,
   emptyState,
   minItemWidth = '16rem',
   className,
@@ -33,9 +39,9 @@ export function CatalogView({
       {toolbar != null && <div className={styles.toolbar}>{toolbar}</div>}
       {items.length === 0 && emptyState != null ? <div>{emptyState}</div> : (
         layout === 'table' ? (
-          <DataTable minWidth="0" density="compact">
-            {header}
-            <tbody>{items.map(({ id, content }) => <React.Fragment key={id}>{content}</React.Fragment>)}</tbody>
+          <DataTable minWidth="0" density="compact" aria-label={tableLabel}>
+            {tableHeader ?? header}
+            {tableBody ?? <tbody>{items.map(({ id, content }) => <React.Fragment key={id}>{content}</React.Fragment>)}</tbody>}
           </DataTable>
         ) : (
           <>

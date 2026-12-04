@@ -79,7 +79,7 @@
 | UI-061 | `CompositeIndicator` — Game | Sizes compact/medium; renderer демонстрирует large |
 | UI-062 | `Resource` — Game | Sizes compact/medium/large; progress и secondary value |
 | UI-063 | `ResourceGroup` — Game | Разные группы ресурсов |
-| UI-064 | `CatalogView` — Game | Controlled list/table mode, локальные поиск/сортировка, три непустые записи с разными наборами свойств и переключаемый empty state |
+| UI-064 | `CatalogView` — Game | Controlled list/table mode, поиск/сортировка у Showcase-потребителя, три непустые записи и переключаемый empty state; table header/body slots поддерживают существующие native `DataTable` rows без вложения таблиц |
 | UI-065 | `CatalogItem` — Game | «Кольцо тихого шага», категория/описание/свои свойства; открытие только локальной карточки sample |
 | UI-066 | `ViewGroup` — Game | Grid-группа с несколькими характеристиками |
 | UI-067 | `PresentationSurfaceFrame` + Campaign `PresentationRenderer` — Game | Реальный sample персонажа в header, sample-only |
