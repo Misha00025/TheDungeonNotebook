@@ -1,6 +1,6 @@
 import React from 'react';
 
-export type NavigationIconName = 'home' | 'people' | 'document' | 'function' | 'layout' | 'access' | 'settings' | 'arrow-left' | 'chart';
+export type NavigationIconName = 'home' | 'people' | 'document' | 'function' | 'layout' | 'access' | 'settings' | 'arrow-left' | 'chart' | 'globe' | 'archive';
 
 export type NavigationIconProps = {
   name: NavigationIconName;
@@ -16,6 +16,8 @@ const paths: Record<NavigationIconName, React.ReactNode> = {
   settings: <><path d="m10 3.5-.6 2.2a6.8 6.8 0 0 0-1.6.9L5.7 5.8 4 8.7l1.8 1.4a7.2 7.2 0 0 0 0 1.8L4 13.3l1.7 2.9 2.1-.8a6.8 6.8 0 0 0 1.6.9l.6 2.2h4l.6-2.2a6.8 6.8 0 0 0 1.6-.9l2.1.8 1.7-2.9-1.8-1.4a7.2 7.2 0 0 0 0-1.8L20 8.7l-1.7-2.9-2.1.8a6.8 6.8 0 0 0-1.6-.9L14 3.5z" /><circle cx="12" cy="11" r="2.5" /></>,
   'arrow-left': <><path d="M20 12H4M11 5l-7 7 7 7" /></>,
   chart: <><path d="M4 20V4M4 20h17" /><rect x="7" y="12" width="3" height="6" rx="0.5" /><rect x="12" y="8" width="3" height="10" rx="0.5" /><rect x="17" y="5" width="3" height="13" rx="0.5" /></>,
+  globe: <><circle cx="12" cy="12" r="9" /><path d="M3.5 9h17M3.5 15h17M12 3c2.3 2.4 3.5 5.4 3.5 9s-1.2 6.6-3.5 9c-2.3-2.4-3.5-5.4-3.5-9S9.7 5.4 12 3z" /></>,
+  archive: <><path d="M4 7h16v13H4zM3 4h18v3H3zM9 11h6M10 15h4" /><path d="m8 4 1-2h6l1 2" /></>,
 };
 
 export default function NavigationIcon({ name }: NavigationIconProps) {

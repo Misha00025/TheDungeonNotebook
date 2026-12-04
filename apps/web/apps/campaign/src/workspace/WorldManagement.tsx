@@ -1,7 +1,7 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { useContext, useEffect, useId, useRef, useState } from 'react';
 import { ActionRow, Badge, Button, Checkbox, Field, FieldSet, IconButton, Input, List, MarkdownEditor, MarkdownViewer, Notification, PageHeader, Panel, StatePanel, Textarea, Toolbar } from '@tdn/shared';
 import { useDirtyDraft, useWorkspace } from './Workspace';
-import { useCampaignWorkspace } from './Shell';
+import { CampaignNavigatorContext, useCampaignWorkspace } from './Shell';
 import { useResource } from './hooks';
 import { CampaignApiError } from './api';
 import type { MaterialKind, Revision, WorldMaterial, WorldMaterialBody, WorldMaterialCreateRequest, WorldMaterialCreateResult } from './types';
@@ -343,6 +343,7 @@ export const WorldMaterialDetail: React.FC<{
   initialBody?: WorldMaterialBody;
   initialEditRequested?: boolean;
 }> = ({ campaignId, kind, mode, materialId, scope, canWrite, permissionsLoading, onBack, initialMaterial, initialBody, initialEditRequested = false }) => {
+  const campaignNavigatorActive = useContext(CampaignNavigatorContext);
   const confirmation = useConfirmation();
   useEffect(() => { confirmation.cancel(); }, [scope, campaignId, kind, materialId]);
   const { api } = useWorkspace();
@@ -674,7 +675,7 @@ export const WorldMaterialDetail: React.FC<{
     }
   };
 
-  const backAction = <Button type="button" size="small" variant="secondary" onClick={onBack}>К списку</Button>;
+  const backAction = campaignNavigatorActive && kind !== 'rules' ? null : <Button type="button" size="small" variant="secondary" onClick={onBack}>К списку</Button>;
   if (metadata.loading && !item) return <StatePanel kind="loading" actions={<ActionRow>{backAction}</ActionRow>}>Загрузка {materialLabels[kind].entityLabel}…</StatePanel>;
   if (metadata.error && !item) return <WorldErrorPanel error={metadata.error} onRetry={metadata.reload} />;
   if (!item || unavailableToPlayer) return <StatePanel kind="empty" actions={<ActionRow>{backAction}</ActionRow>}>{materialLabels[kind].createLabel} недоступно или не найдено</StatePanel>;

@@ -1,0 +1,103 @@
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
+import { useWorkspace } from './Workspace';
+import { useResource } from './hooks';
+import type { CharacterMetadata, Permissions } from './types';
+
+export type CharacterDirectoryAccess =
+  | { status: 'checking' }
+  | { status: 'allowed'; permissions: Permissions }
+  | { status: 'denied'; permissions: Permissions }
+  | { status: 'error'; error: unknown; retry: () => void };
+
+export type CharacterDirectoryRecord = {
+  character: CharacterMetadata;
+  access: CharacterDirectoryAccess;
+};
+
+export type CharacterDirectoryValue = {
+  scope: string;
+  campaignId: number;
+  mode: 'gm' | 'player';
+  enabled: boolean;
+  characters: CharacterMetadata[] | undefined;
+  records: CharacterDirectoryRecord[];
+  loading: boolean;
+  error: unknown;
+  retry: () => void;
+};
+
+type PermissionResult = Exclude<CharacterDirectoryAccess, { status: 'checking' }>;
+type PermissionState = { scope: string; values: Record<string, PermissionResult> };
+const CharacterDirectoryContext = createContext<CharacterDirectoryValue | null>(null);
+
+const CharacterPermissionProbe: React.FC<{
+  character: CharacterMetadata;
+  campaignId: number;
+  scope: string;
+  onResult: (scope: string, id: string, result: PermissionResult) => void;
+}> = ({ character, campaignId, scope, onResult }) => {
+  const { api } = useWorkspace();
+  const resource = useResource<Permissions>(`${scope}:${character.id}:permissions`, () => api.characterPermissions(campaignId, character.id));
+  useEffect(() => {
+    if (resource.error) onResult(scope, character.id, { status: 'error', error: resource.error, retry: resource.reload });
+    else if (resource.data) {
+      const permissions = resource.data;
+      onResult(scope, character.id, permissions.canRead || permissions.canWrite
+        ? { status: 'allowed', permissions }
+        : { status: 'denied', permissions });
+    }
+  }, [character.id, onResult, resource.data, resource.error, resource.reload, scope]);
+  return null;
+};
+
+export const CharacterDirectoryProvider: React.FC<{
+  scope: string;
+  campaignId: number;
+  mode: 'gm' | 'player';
+  enabled?: boolean;
+  children: ReactNode;
+}> = ({ scope, campaignId, mode, enabled = true, children }) => {
+  const { api } = useWorkspace();
+  const resource = useResource<CharacterMetadata[]>(scope, () => api.listCharacters(campaignId), enabled);
+  const [permissionState, setPermissionState] = useState<PermissionState>({ scope, values: {} });
+  const currentScope = useRef(scope);
+  currentScope.current = scope;
+  const onPermissionResult = useCallback((resultScope: string, id: string, result: PermissionResult) => {
+    if (currentScope.current !== resultScope) return;
+    setPermissionState(current => {
+      const values = current.scope === resultScope ? current.values : {};
+      return { scope: resultScope, values: { ...values, [id]: result } };
+    });
+  }, []);
+  const values = permissionState.scope === scope ? permissionState.values : {};
+  const characters = resource.data;
+  const records = useMemo(() => (characters ?? []).map(character => ({
+    character,
+    access: values[character.id] ?? { status: 'checking' as const },
+  })), [characters, values]);
+  const value = useMemo<CharacterDirectoryValue>(() => ({
+    scope,
+    campaignId,
+    mode,
+    enabled,
+    characters,
+    records,
+    loading: resource.loading,
+    error: resource.error,
+    retry: resource.reload,
+  }), [scope, campaignId, mode, enabled, characters, records, resource.loading, resource.error, resource.reload]);
+
+  return <CharacterDirectoryContext.Provider value={value}>
+    {children}
+    {characters?.map(character => <CharacterPermissionProbe
+      key={`${scope}:${character.id}`}
+      character={character}
+      campaignId={campaignId}
+      scope={scope}
+      onResult={onPermissionResult}
+    />)}
+  </CharacterDirectoryContext.Provider>;
+};
+
+export const useCharacterDirectory = () => useContext(CharacterDirectoryContext);

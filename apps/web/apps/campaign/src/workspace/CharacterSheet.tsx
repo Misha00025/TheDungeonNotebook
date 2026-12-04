@@ -5,7 +5,7 @@ import ConfirmationDialog from './ConfirmationDialog';
 import { useConfirmation } from './useConfirmation';
 import type { NotificationKind } from '@tdn/shared';
 import { useWorkspace, useDirtyDraft } from './Workspace';
-import { useOptionalCampaignWorkspace } from './Shell';
+import { CampaignNavigatorContext, useOptionalCampaignWorkspace } from './Shell';
 import { useVisitHistory } from './VisitHistory';
 import { useMutation, useResource } from './hooks';
 import { CampaignApiError } from './api';
@@ -54,6 +54,7 @@ type CharacterSheetProps = {
 };
 
 const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId, pageKey, variant = 'sheet', cardPresentation, presentationConfig, initialMetadata, onCardStateChange }) => {
+  const campaignNavigatorActive = React.useContext(CampaignNavigatorContext);
   const confirmation = useConfirmation();
   const { api, path, sessionKey, navigate } = useWorkspace();
   const campaignWorkspace = useOptionalCampaignWorkspace();
@@ -1266,7 +1267,7 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
   </>;
   const renderCharacterHeader = (actions: React.ReactNode) => {
     const identityActions = <ActionRow justify="end">{identityActionItems}{actions}</ActionRow>;
-    const titleLeading = variant === 'sheet'
+    const titleLeading = variant === 'sheet' && !campaignNavigatorActive
       ? <IconButton icon="arrow-left" to={path(`/${campaignId}/${mode}/world/characters`)} size="small" variant="ghost" title="К списку персонажей" ariaLabel="К списку персонажей" />
       : undefined;
     const identity = headerViewKey

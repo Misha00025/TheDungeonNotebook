@@ -12,7 +12,7 @@ import CampaignOverview from './workspace/CampaignOverview';
 import CampaignManagement, { campaignManagementRouteElements } from './workspace/CampaignManagement';
 import SystemSections, { systemSectionRouteElements } from './workspace/SystemSections';
 import { CatalogRoute, catalogRouteElements } from './workspace/Catalog';
-import { WorldTabbedScreen, worldTabRouteElements } from './workspace/World';
+import { WorldCharactersPage, worldMaterialRouteElements } from './workspace/World';
 import CharacterSheet from './workspace/CharacterSheet';
 import '@tdn/shared/styles/globals.css';
 
@@ -76,17 +76,19 @@ const GuardedRoutes: React.FC<{ campaignHeaderTarget?: HubRemoteProps['campaignH
         <Route index element={<Navigate to="items" replace />} />
         <Route element={<CatalogRoute />} >{catalogRouteElements()}</Route>
       </Route>
-      <Route path="gm/world" element={<WorldTabbedScreen />}>
+      <Route path="gm/world">
         <Route index element={<Navigate to="locations" replace />} />
-        {worldTabRouteElements('gm')}
+        {worldMaterialRouteElements('gm')}
+        <Route path="characters" element={<WorldCharactersPage />} />
       </Route>
       <Route path="player/catalog">
         <Route index element={<Navigate to="items" replace />} />
         <Route element={<CatalogRoute />} >{catalogRouteElements()}</Route>
       </Route>
-      <Route path="player/world" element={<WorldTabbedScreen />}>
+      <Route path="player/world">
         <Route index element={<Navigate to="locations" replace />} />
-        {worldTabRouteElements('player')}
+        {worldMaterialRouteElements('player')}
+        <Route path="characters" element={<WorldCharactersPage />} />
       </Route>
       <Route path="templates" element={<LegacySectionEntry target="templates" />} />
       <Route path="gm/characters" element={<LegacyGmCharactersEntry />} />

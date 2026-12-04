@@ -4,15 +4,15 @@ import { ActionRow, Badge, Button, ClampedText, Field, IconButton, LinkButton, L
 import { useWorkspace } from './Workspace';
 import { useCampaignWorkspace } from './Shell';
 import { useResource } from './hooks';
-import type { CharacterMetadata, Permissions, PlayerCharactersResponse, PresentationEnvelope, ResolvedPresentation } from './types';
+import type { CharacterMetadata, PlayerCharactersResponse, PresentationEnvelope, ResolvedPresentation } from './types';
 import { ApiError } from './Feedback';
 import CreateCharacter from './CreateCharacter';
 import CharacterSheet from './CharacterSheet';
 import styles from './Characters.module.css';
 import CampaignSearchToolbar from './CampaignSearchToolbar';
+import { CharacterDirectoryProvider, useCharacterDirectory } from './CharacterDirectory';
 
 type CardState = { dirty: boolean; busy: boolean };
-type Access = Permissions | { error: unknown };
 const importanceLabel: Record<CharacterMetadata['importance'], string> = { Background: 'Фоновый', Secondary: 'Второстепенный', Key: 'Ключевой' };
 const playerSelectionKey = (sessionKey: string, campaignId: number) => `tdn.player.character.${encodeURIComponent(sessionKey)}.${campaignId}`;
 
@@ -99,23 +99,36 @@ const GMCharacterEntry: React.FC<{ character: CharacterMetadata; href: string; c
 const Characters: React.FC<{ compact?: boolean; worldTab?: boolean }> = ({ compact = false, worldTab = false }) => {
   const { groupId = '' } = useParams();
   const campaignId = Number(groupId);
-  const { api, path, sessionKey } = useWorkspace();
+  const { path, sessionKey } = useWorkspace();
   const { campaign, mode, permissions, permissionsLoading } = useCampaignWorkspace();
   const key = `${sessionKey}:${campaign.id}:characters`;
-  const resource = useResource<CharacterMetadata[]>(key, () => api.listCharacters(campaignId));
+  const directory = useCharacterDirectory();
+  if (!directory || directory.scope !== key || directory.campaignId !== campaignId || directory.mode !== mode) {
+    return <CharacterDirectoryProvider scope={key} campaignId={campaignId} mode={mode}>
+      <CharactersContent compact={compact} worldTab={worldTab} campaignId={campaignId} directoryScope={key} />
+    </CharacterDirectoryProvider>;
+  }
+  return <CharactersContent compact={compact} worldTab={worldTab} campaignId={campaignId} directoryScope={key} />;
+};
+
+const CharactersContent: React.FC<{ compact: boolean; worldTab: boolean; campaignId: number; directoryScope: string }> = ({ compact, worldTab, campaignId, directoryScope }) => {
+  const { api, path, sessionKey } = useWorkspace();
+  const { campaign, mode, permissions, permissionsLoading } = useCampaignWorkspace();
+  const key = directoryScope;
+  const directory = useCharacterDirectory();
+  if (!directory) return null;
+  const resource = { data: directory.characters, loading: directory.loading, error: directory.error, reload: directory.retry };
   const presentationResource = useResource<PresentationEnvelope>(`${key}:presentation`, () => api.getPresentation(campaignId), !compact);
   const cardViewKey = presentationResource.data?.defaults.character_card ?? '';
   const cardPresentationResource = useResource<ResolvedPresentation>(`${key}:card:${cardViewKey}`, () => api.resolvePresentation(campaignId, 'character_card'), !compact && Boolean(cardViewKey) && Boolean(presentationResource.data) && !presentationResource.error);
-  const [accesses, setAccesses] = useState<{ key: string; values: Record<string, Access> }>({ key, values: {} });
   const [cardStates, setCardStates] = useState<{ key: string; values: Record<string, CardState> }>({ key, values: {} });
   const cardStatesRef = useRef(cardStates);
   cardStatesRef.current = cardStates;
   if (cardStatesRef.current.key !== key) cardStatesRef.current = { key, values: {} };
   const [search, setSearch] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
-  const accessMap = accesses.key === key ? accesses.values : {};
+  const accessMap = Object.fromEntries(directory.records.map(({ character, access }) => [character.id, access]));
   const cardStateMap = cardStates.key === key ? cardStates.values : {};
-  const onResult = useCallback((id: string, result: Access) => setAccesses(current => current.key === key ? { key, values: { ...current.values, [id]: result } } : { key, values: { [id]: result } }), [key]);
   const onCardStateChange = useCallback((id: string, state: CardState) => {
     if (cardStatesRef.current.key !== key) return;
     setCardStates(current => {
@@ -128,18 +141,27 @@ const Characters: React.FC<{ compact?: boolean; worldTab?: boolean }> = ({ compa
       return { key, values };
     });
   }, [key]);
-  const filtered = useMemo(() => (resource.data ?? []).filter(item => item.name.toLocaleLowerCase().includes(search.toLocaleLowerCase()) || Boolean(!compact && (cardStateMap[item.id]?.dirty || cardStateMap[item.id]?.busy))), [resource.data, search, compact, cardStateMap]);
+  const filtered = useMemo(() => directory.records.map(record => record.character).filter(item => item.name.toLocaleLowerCase().includes(search.toLocaleLowerCase()) || Boolean(!compact && (cardStateMap[item.id]?.dirty || cardStateMap[item.id]?.busy))), [directory.records, search, compact, cardStateMap]);
   const retainedDraftCards = filtered.filter(item => !item.name.toLocaleLowerCase().includes(search.toLocaleLowerCase()) && Boolean(cardStateMap[item.id]?.dirty || cardStateMap[item.id]?.busy));
   const presentationConfig = presentationResource.data;
   const hasCardAssignment = Boolean(presentationConfig?.defaults.character_card);
   const cardSetupError = presentationResource.error ?? (hasCardAssignment ? cardPresentationResource.error : undefined);
   const cardModeActive = !compact && hasCardAssignment;
-  const allowed = worldTab ? filtered : filtered.filter(item => { const access = accessMap[item.id]; return access && !('error' in access) && (access.canRead || access.canWrite); });
-  const failed = worldTab ? [] : filtered.filter(item => { const access = accessMap[item.id]; return access && 'error' in access; });
-  const settled = worldTab || filtered.every(item => Boolean(accessMap[item.id]));
+  const allowed = worldTab ? filtered : filtered.filter(item => accessMap[item.id]?.status === 'allowed');
+  const failed = worldTab ? [] : filtered.filter(item => accessMap[item.id]?.status === 'error');
+  const settled = worldTab || filtered.every(item => {
+    const status = accessMap[item.id]?.status;
+    return status === 'allowed' || status === 'denied' || status === 'error';
+  });
   const groups = mode === 'player' && !worldTab ? [
-    ['Могу вести', allowed.filter(item => { const access = accessMap[item.id]; return access && !('error' in access) && access.canWrite; })],
-    ['Могу просматривать', allowed.filter(item => { const access = accessMap[item.id]; return access && !('error' in access) && !access.canWrite; })]
+    ['Могу вести', allowed.filter(item => {
+      const access = accessMap[item.id];
+      return access?.status === 'allowed' && access.permissions.canWrite;
+    })],
+    ['Могу просматривать', allowed.filter(item => {
+      const access = accessMap[item.id];
+      return access?.status === 'allowed' && !access.permissions.canWrite;
+    })]
   ] as const : [['Персонажи', allowed]] as const;
   const emptyText = search ? 'Совпадений нет.' : 'Персонажей пока нет.';
   const characterHref = (id: string) => path(`/${campaignId}/${mode}/characters/${encodeURIComponent(id)}`);
@@ -169,7 +191,6 @@ const Characters: React.FC<{ compact?: boolean; worldTab?: boolean }> = ({ compa
     {retainedDraftCards.length > 0 && <p className={styles.retainedDraftNote}>Карточки с несохранённым вводом или выполняющимся сохранением остаются видимыми, даже если не совпадают с поиском.</p>}
     {!resource.data?.length && !resource.loading && !resource.error && <StatePanel kind="empty">{emptyText}</StatePanel>}
     {Boolean(resource.data?.length) && filtered.length === 0 && <StatePanel kind="empty">Совпадений нет.</StatePanel>}
-    {!worldTab && filtered.map(character => <PermissionProbe key={`${key}:${character.id}`} character={character} campaignId={campaignId} resourceKey={key} onResult={onResult} />)}
     {mode === 'gm' && compact && <List layout="vertical" stretch>
       {groups[0][1].map(item => compact
          ? <CharacterRow key={item.id} character={item} href={characterHref(item.id)} mode="gm" />
@@ -213,17 +234,14 @@ const Characters: React.FC<{ compact?: boolean; worldTab?: boolean }> = ({ compa
         </section>;
       })}
     </List>}
-    {failed.length > 0 && <Notification kind="error" eventKey={failed.map(item => item.id).sort().join(',')}>Не удалось загрузить права для {failed.length} персонажей.</Notification>}
+     {failed.map(character => {
+       const access = accessMap[character.id];
+       return access?.status === 'error' ? <ApiError key={`${key}:${character.id}:permission`} error={access.error} onRetry={access.retry} /> : null;
+     })}
+     {failed.length > 0 && <Notification kind="error" eventKey={failed.map(item => item.id).sort().join(',')}>Не удалось загрузить права для {failed.length} персонажей.</Notification>}
     {Boolean(resource.data?.length) && filtered.length > 0 && settled && allowed.length === 0 && failed.length === 0 && <StatePanel kind="empty">Нет доступных персонажей.</StatePanel>}
     {mode === 'gm' && !compact && createOpen && <CreateCharacter campaignId={campaignId} onClose={() => setCreateOpen(false)} />}
   </List></section>;
-};
-
-const PermissionProbe: React.FC<{ character: CharacterMetadata; campaignId: number; resourceKey: string; onResult: (id: string, result: Access) => void }> = ({ character, campaignId, resourceKey, onResult }) => {
-  const { api } = useWorkspace();
-  const resource = useResource<Permissions>(`${resourceKey}:${character.id}:permissions`, () => api.characterPermissions(campaignId, character.id));
-  useEffect(() => { if (resource.error) onResult(character.id, { error: resource.error }); else if (resource.data) onResult(character.id, resource.data); }, [character.id, resource.error, resource.data, onResult]);
-  return resource.error ? <ApiError error={resource.error} onRetry={resource.reload} /> : null;
 };
 
 export default Characters;

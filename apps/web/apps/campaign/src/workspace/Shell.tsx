@@ -1,19 +1,20 @@
 import React, { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Navigate, Outlet, useLocation, useParams } from 'react-router-dom';
-import { BottomNavigation, Button, Field, NavigationIcon, NavigatorPanel, Notification, SectionNav, Select, StatePanel, WorkspaceLayout } from '@tdn/shared';
-import type { BottomNavigationItem, NavigationIconName } from '@tdn/shared';
+import { Field, NavigationIcon, Notification, SectionNav, Select, StatePanel, WorkspaceLayout } from '@tdn/shared';
 import type { Campaign, Permissions } from './types';
-import { useWorkspace } from './Workspace';
+import { useAcceptedLocation, useWorkspace } from './Workspace';
 import { useVisitHistory } from './VisitHistory';
 import { useResource } from './hooks';
 import { ApiError } from './Feedback';
-import { WorldLocationNavigator } from './World';
+import CampaignNavigator, { CampaignMobileNavigation, getCampaignSections } from './CampaignNavigator';
+import type { CampaignSectionId } from './CampaignNavigator';
 import styles from './Shell.module.css';
 
 export type CampaignWorkspaceValue = { campaign: Campaign; permissions: Permissions; lastKnownPermissions: Permissions; permissionsLoading?: boolean; mode: 'gm' | 'player'; reloadCampaign: () => void; reloadPermissions: () => void; updateCampaign: (campaign: Campaign) => void };
 const CampaignContext = createContext<CampaignWorkspaceValue | null>(null);
 export const CampaignLocationNavigatorContext = createContext(false);
+export const CampaignNavigatorContext = createContext(false);
 export const useCampaignWorkspace = () => { const value = useContext(CampaignContext); if (!value) throw new Error('useCampaignWorkspace requires campaign route'); return value; };
 export const useOptionalCampaignWorkspace = () => useContext(CampaignContext);
 const CampaignShell: React.FC<{ campaignHeaderTarget?: HTMLElement | null }> = ({ campaignHeaderTarget }) => {
@@ -22,7 +23,7 @@ const CampaignShell: React.FC<{ campaignHeaderTarget?: HTMLElement | null }> = (
   const { api, path, sessionKey, navigate } = useWorkspace();
   const { visitGroup } = useVisitHistory();
   const location = useLocation();
-  const [navigatorSelected, setNavigatorSelected] = useState(false);
+  const accepted = useAcceptedLocation();
   const [mobileNavigatorOpen, setMobileNavigatorOpen] = useState(false);
   const [navigatorWidth, setNavigatorWidth] = useState(240);
   const [navigatorCollapsed, setNavigatorCollapsed] = useState(false);
@@ -33,6 +34,7 @@ const CampaignShell: React.FC<{ campaignHeaderTarget?: HTMLElement | null }> = (
   const modeSelectId = React.useId();
   const [switchBusy, setSwitchBusy] = useState(false);
   const [switchError, setSwitchError] = useState<unknown>();
+  const initialMobileSetup = useRef(false);
   const busy = useRef(false);
   const sequence = useRef(0);
   const mounted = useRef(true);
@@ -43,22 +45,41 @@ const CampaignShell: React.FC<{ campaignHeaderTarget?: HTMLElement | null }> = (
   const campaign = useResource(`${sessionKey}:${id}:campaign`, () => valid ? api.getCampaign(id) : Promise.reject(new Error('Invalid campaign id')));
   const permission = useResource(`${sessionKey}:${id}:permissions`, () => valid ? api.campaignPermissions(id) : Promise.reject(new Error('Invalid campaign id')));
   const campaigns = useResource(`${sessionKey}:campaign-list`, () => api.listCampaigns());
-  const mode: 'gm' | 'player' = location.pathname.includes('/gm/') ? 'gm' : 'player';
-  const locationsPath = path(`/${id}/${mode}/world/locations`);
-  const isLocationRoute = location.pathname === locationsPath || location.pathname.startsWith(`${locationsPath}/`);
-  const navigatorActive = navigatorSelected || isLocationRoute;
+  const mode: 'gm' | 'player' = accepted.pathname.includes('/gm/') ? 'gm' : 'player';
+  const acceptedWorldListPath = ['lore', 'locations', 'organizations'].some(kind =>
+    accepted.pathname === path(`/${id}/${mode}/world/${kind}`),
+  );
+  const navigationScope = `${sessionKey}:${id}:${mode}`;
+  const sections = getCampaignSections(mode, permission.data?.canWrite ?? false);
+  const routeSection = accepted.pathname.includes(`/${id}/gm/overview`)
+    ? 'overview'
+    : accepted.pathname.includes(`/${id}/${mode}/characters`) || accepted.pathname.includes(`/${id}/gm/characters`)
+      ? 'characters'
+      : accepted.pathname.includes(`/${id}/${mode}/world`)
+        ? 'world'
+        : accepted.pathname.includes(`/${id}/${mode}/catalog`)
+          ? 'catalog'
+          : accepted.pathname.includes(`/${id}/${mode}/system`)
+            ? 'system'
+            : accepted.pathname.includes(`/${id}/gm/settings`)
+              ? 'management'
+              : mode === 'gm' ? 'overview' : 'characters';
+  const [sectionState, setSectionState] = useState<{ scope: string; section: CampaignSectionId }>({ scope: navigationScope, section: routeSection });
+  const selectedSection = sectionState.scope === navigationScope ? sectionState.section : routeSection;
   const storageKey = `tdn:campaign-navigator:${sessionKey}:${id}:${mode}`;
-  const previousPath = useRef(location.pathname);
   useEffect(() => {
     const query = window.matchMedia('(max-width: 768px)');
     const update = () => {
       setIsMobile(query.matches);
-      setMobileNavigatorOpen(query.matches && location.pathname === locationsPath);
+      if (!initialMobileSetup.current) {
+        initialMobileSetup.current = true;
+        if (query.matches && acceptedWorldListPath) setMobileNavigatorOpen(true);
+      }
     };
     update();
     query.addEventListener('change', update);
     return () => query.removeEventListener('change', update);
-  }, [location.pathname, locationsPath]);
+  }, []);
   useEffect(() => {
     setNavigatorWidth(240);
     setNavigatorCollapsed(false);
@@ -77,11 +98,8 @@ const CampaignShell: React.FC<{ campaignHeaderTarget?: HTMLElement | null }> = (
     try { window.localStorage.setItem(storageKey, JSON.stringify({ width: navigatorWidth, collapsed: navigatorCollapsed })); } catch {}
   }, [loadedStorageKey, storageKey, navigatorWidth, navigatorCollapsed]);
   useEffect(() => {
-    if (previousPath.current === location.pathname) return;
-    previousPath.current = location.pathname;
-    setMobileNavigatorOpen(isMobile && location.pathname === locationsPath);
-    if (!isLocationRoute) setNavigatorSelected(false);
-  }, [location.pathname, isLocationRoute, locationsPath, isMobile]);
+    if (sectionState.scope !== navigationScope) setSectionState({ scope: navigationScope, section: routeSection });
+  }, [sectionState.scope, navigationScope, routeSection]);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; sequence.current += 1; busy.current = false; }; }, []);
   useLayoutEffect(() => { if (route.current !== location.pathname) { route.current = location.pathname; sequence.current += 1; busy.current = false; setSwitchBusy(false); setSwitchError(undefined); } }, [location.pathname]);
   useLayoutEffect(() => { const next = `${sessionKey}:${id}`; if (scope.current !== next) { scope.current = next; sequence.current += 1; busy.current = false; setSwitchBusy(false); setSwitchError(undefined); } }, [sessionKey, id]);
@@ -140,38 +158,6 @@ const CampaignShell: React.FC<{ campaignHeaderTarget?: HTMLElement | null }> = (
     catch (error) { if (mounted.current && sequence.current === current && route.current === pathname) setSwitchError(error); }
     finally { if (mounted.current && sequence.current === current) { busy.current = false; setSwitchBusy(false); } }
   };
-  const nav: [string, string][] = mode === 'gm' ? [['Обзор', 'gm/overview'], ['Мир', 'gm/world'], ['Каталог', 'gm/catalog'], ['Система', 'gm/system'], ['Управление', 'gm/settings']] : [['Мой персонаж', 'player/characters'], ['Мир', 'player/world'], ['Каталог', 'player/catalog'], ['Система', 'player/system']];
-  const sectionIcons: Record<string, NavigationIconName> = {
-    'gm/overview': 'home',
-    'gm/world/characters': 'people',
-    'gm/system': 'document',
-    'gm/catalog': 'document',
-    'gm/world': 'document',
-    'gm/settings': 'settings',
-    'player/characters': 'people',
-    'player/catalog': 'document',
-    'player/world': 'document',
-    'player/system': 'document',
-  };
-  const campaignNavigation: BottomNavigationItem[] = nav.map(([label, route]) => {
-    const to = path(`/${id}/${route}`);
-    if (route.endsWith('/world')) return {
-      id: route,
-      label: 'Локации',
-      icon: <NavigationIcon name={sectionIcons[route]} />,
-      active: navigatorActive,
-      onClick: () => { setNavigatorSelected(true); setMobileNavigatorOpen(true); },
-    };
-    return {
-      id: route,
-      label,
-      icon: <NavigationIcon name={sectionIcons[route]} />,
-      to,
-      active: location.pathname === to || location.pathname.startsWith(`${to}/`),
-    };
-  });
-   const mobileItems = campaignNavigation;
-   const mobileNavigationKey = `${id}:${mode}:campaign`;
   const campaignItems = campaigns.data ?? [];
   const campaignOptions = campaignItems.some(item => item.id === id)
     ? campaignItems
@@ -193,36 +179,43 @@ const CampaignShell: React.FC<{ campaignHeaderTarget?: HTMLElement | null }> = (
   const campaignSelectorsInHeader = campaignHeaderTarget
     ? createPortal(campaignSelectors, campaignHeaderTarget)
     : null;
+  const selectSection = (section: CampaignSectionId) => {
+    setSectionState({ scope: navigationScope, section });
+    setMobileNavigatorOpen(true);
+  };
+  const showWork = () => setMobileNavigatorOpen(false);
   return <CampaignContext.Provider value={{ campaign: campaign.data, permissions: effective, lastKnownPermissions: permission.data, permissionsLoading: permission.loading || Boolean(permission.error), mode, reloadCampaign: campaign.reload, reloadPermissions: permission.reload, updateCampaign }}>
-     <WorkspaceLayout fluid bounded className={`${styles.layout} ${campaignHeaderTarget === undefined ? styles.standalone : ''}`} navigation={
-       <SectionNav aria-label="Разделы кампании" variant="rail" hideOnMobile className={styles.rail} items={nav.map(([label, route]) => {
-         const to = path(`/${id}/${route}`);
-         const active = route.endsWith('/world') ? navigatorActive : location.pathname === to || location.pathname.startsWith(`${to}/`);
-         if (route.endsWith('/world')) return { label, icon: <NavigationIcon name={sectionIcons[route]} />, active, onClick: () => setNavigatorSelected(true) };
-         return { label, icon: <NavigationIcon name={sectionIcons[route]} />, to, active, onClick: () => setNavigatorSelected(false) };
-       })} />
-      } mobileNavigation={<BottomNavigation key={mobileNavigationKey} aria-label="Навигация кампании на телефоне" items={mobileItems} />}>
-      <CampaignLocationNavigatorContext.Provider value={navigatorActive}>
-         {campaignHeaderTarget && campaignSelectorsInHeader && <div className={styles.campaignSelectors}>{campaignSelectorsInHeader}</div>}
-        <div className={styles.workspace}>
-          {navigatorActive && <div className={[styles.desktopNavigator, mobileNavigatorOpen && styles.mobileNavigator].filter(Boolean).join(' ')}>
-            <NavigatorPanel
-              title="Локации"
-              width={navigatorWidth}
-              collapsed={isMobile ? mobileNavigatorCollapsed : navigatorCollapsed}
-              onWidthChange={setNavigatorWidth}
-              onCollapsedChange={isMobile ? setMobileNavigatorCollapsed : setNavigatorCollapsed}
-              actions={isMobile && mobileNavigatorOpen && location.pathname !== locationsPath ? <Button className={styles.mobileBack} size="small" variant="ghost" onClick={() => setMobileNavigatorOpen(false)}>К странице</Button> : undefined}
-              compact={isMobile}
-            >
-              <WorldLocationNavigator />
-            </NavigatorPanel>
-          </div>}
-          <main className={[styles.workArea, mobileNavigatorOpen && styles.hiddenOnMobile].filter(Boolean).join(' ')}>
-            {Boolean(permission.error) && <ApiError error={permission.error} onRetry={permission.reload} />}{Boolean(switchError) && <ApiError error={switchError} />}<Outlet />
-          </main>
-        </div>
-      </CampaignLocationNavigatorContext.Provider>
+      <WorkspaceLayout fluid bounded className={`${styles.layout} ${campaignHeaderTarget === undefined ? styles.standalone : ''}`} navigation={
+        <SectionNav aria-label="Разделы кампании" variant="rail" hideOnMobile className={styles.rail} items={sections.map(section => ({
+          label: section.label,
+          icon: <NavigationIcon name={section.icon} />,
+          active: selectedSection === section.id,
+          onClick: () => selectSection(section.id),
+        }))} />
+       } mobileNavigation={<CampaignMobileNavigation mobileNavigatorOpen={mobileNavigatorOpen} onShowSections={() => setMobileNavigatorOpen(true)} onShowWork={showWork} />}>
+       <CampaignLocationNavigatorContext.Provider value={selectedSection === 'world'}>
+          {campaignHeaderTarget && campaignSelectorsInHeader && <div className={styles.campaignSelectors}>{campaignSelectorsInHeader}</div>}
+          <CampaignNavigator
+            campaignId={id}
+            mode={mode}
+            sections={sections}
+            selectedSection={selectedSection}
+            onSelectSection={selectSection}
+            isMobile={isMobile}
+            mobileNavigatorOpen={mobileNavigatorOpen}
+            onShowWork={showWork}
+            width={navigatorWidth}
+            collapsed={navigatorCollapsed}
+            mobileCollapsed={mobileNavigatorCollapsed}
+            onWidthChange={setNavigatorWidth}
+            onCollapsedChange={setNavigatorCollapsed}
+            onMobileCollapsedChange={setMobileNavigatorCollapsed}
+          >
+            {Boolean(permission.error) && <ApiError error={permission.error} onRetry={permission.reload} />}
+            {Boolean(switchError) && <ApiError error={switchError} />}
+            <Outlet />
+          </CampaignNavigator>
+       </CampaignLocationNavigatorContext.Provider>
     </WorkspaceLayout>
   </CampaignContext.Provider>;
 };

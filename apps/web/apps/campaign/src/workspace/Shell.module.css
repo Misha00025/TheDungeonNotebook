@@ -43,16 +43,21 @@
   container-type: inline-size;
 }
 
-.mobileNavigator {
+.navigatorItem {
+  min-height: 32px;
+}
+
+.mobileSections {
   display: none;
 }
 
-.mobileBack {
+.mobileSectionButton {
+  display: flex;
+  justify-content: flex-start;
+  gap: 8px;
+  width: 100%;
   min-height: 44px;
-}
-
-.navigatorItem {
-  min-height: 32px;
+  text-align: start;
 }
 
 @media (max-width: 768px) {
@@ -64,17 +69,25 @@
     min-width: 0;
   }
 
-  .rail,
-  .desktopNavigator {
+  .rail {
     display: none;
   }
 
-  .mobileNavigator {
+  .desktopNavigator {
     display: flex;
     flex-direction: column;
     width: 100%;
     flex: 1 1 0;
     min-height: 0;
+  }
+
+  .navigatorHiddenMobile {
+    display: none;
+  }
+
+  .mobileSections {
+    display: grid;
+    gap: 4px;
   }
 
   .workArea {
