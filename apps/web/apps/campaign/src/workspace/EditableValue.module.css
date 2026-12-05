@@ -9,7 +9,7 @@
   box-sizing: border-box;
   padding: 0 0 .15em;
   border: 0;
-  border-block-end: 2px solid var(--accent-color);
+  border-block-end: 0;
   border-radius: 0;
   background: transparent;
   color: inherit;

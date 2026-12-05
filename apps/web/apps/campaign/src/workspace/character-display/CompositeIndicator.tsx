@@ -1,5 +1,6 @@
 import React from 'react';
 import type { ReactNode } from 'react';
+import DisplayComponent from './DisplayComponent';
 import styles from './CompositeIndicator.module.css';
 
 export type CompositeIndicatorPart = {
@@ -15,6 +16,7 @@ export type CompositeIndicatorProps = {
   parts: readonly CompositeIndicatorPart[];
   size?: 'compact' | 'medium' | 'large';
   layout?: 'grouped' | 'inline';
+  surface?: 'plain' | 'subtle';
   actions?: ReactNode;
   className?: string;
 };
@@ -24,13 +26,15 @@ export function CompositeIndicator({
   parts,
   size = 'large',
   layout = 'grouped',
+  surface = 'subtle',
   actions,
   className,
 }: CompositeIndicatorProps) {
-  const rootClassName = [styles.indicator, styles[`size-${size}`], className].filter(Boolean).join(' ');
-
   return (
-    <div className={rootClassName}>
+    <DisplayComponent
+      variant={surface === 'subtle' ? 'surface' : 'plain'}
+      className={[styles.indicator, styles[`size-${size}`], className].filter(Boolean).join(' ')}
+    >
       <div className={styles.header}>
         <div className={styles.label}>{label}</div>
         {actions != null && <div className={styles.actions}>{actions}</div>}
@@ -63,6 +67,6 @@ export function CompositeIndicator({
           );
         })}
       </div>
-    </div>
+    </DisplayComponent>
   );
 }

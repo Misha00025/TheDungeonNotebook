@@ -4,13 +4,18 @@ import type { NavigationTreeNode, PresetTheme } from '@tdn/shared';
 import PresentationRenderer from '../workspace/PresentationRenderer';
 import PresentationSurfaceFrame from '../workspace/PresentationSurfaceFrame';
 import type { PresentationNode } from '../workspace/presentationModel';
-import type { ComputedSheet } from '../workspace/types';
+import type { ComputedSheet, FieldReference, JsonValue } from '../workspace/types';
+import InlineValueEditor from '../workspace/InlineValueEditor';
+import { ValueInput } from '../workspace/ValueInput';
+import { Characteristic } from '../workspace/character-display/Characteristic';
+import { CompositeIndicator } from '../workspace/character-display/CompositeIndicator';
+import { ViewGroup } from '../workspace/character-display/ViewGroup';
 import styles from './Showcase.module.css';
 
 const {
   Accordion, ActionRow, Avatar, Badge, BottomNavigation, Breadcrumbs, Button, Card,
-  BottomSheet, CatalogItem, CatalogView, Characteristic, Checkbox, ClampedText, Combobox, ComponentPalette,
-  CompositeIndicator, ConfirmationDialog, ContextMenu, DataTable, DataTableCell,
+  BottomSheet, CatalogItem, CatalogView, Checkbox, ClampedText, Combobox, ComponentPalette,
+  ConfirmationDialog, ContextMenu, DataTable, DataTableCell,
   DataTableRow, Divider, DockTarget, Drawer, DropdownMenu, DragHandle, EditorHierarchy,
   EntityCard, EntityListItem, EntityReference, EvaluatedInput, Field, FieldSet, FileInput,
   FormGrid, FullscreenEditor, GlobalSidebar, IconButton, InlineAlert, Input, Inspector, List, ListItem,
@@ -18,7 +23,7 @@ const {
   NavigationListItem, NavigatorPanel, Notification, NumberInput, OpenMaterialsList, PageHeader, Panel, PanelHeader, Popover,
   PreviewCanvas, ProgressBar, PropertyList, RadioGroup, Resource, ResourceGroup, SearchBar,
   Section, SectionNav, Select, SegmentedControl, Skeleton, Slider, Splitter, Spinner,
-  StatePanel, Statistic, Switch, TabBar, Textarea, ThemeToggle, Toolbar, Tooltip, ViewGroup,
+  StatePanel, Statistic, Switch, TabBar, Textarea, ThemeToggle, Toolbar, Tooltip,
   WorkspaceLayout, WorkspaceTab,
 } = SDK;
 const { useTheme, PRESET_LABELS } = SDK;
@@ -112,11 +117,15 @@ const sectionForExample = (example: string) => {
 
 const nodes: PresentationNode[] = [
   {
-    kind: 'layout', nodeKey: 'sample-stats', title: 'Показатели героя',
+    kind: 'layout', nodeKey: 'sample-stats', title: 'Характеристики — две колонки',
     params: { version: 1, type: 'stat-list', columns: 2, format: '$0', expressions: [], condition: '', entries: [
       { source: { kind: 'Base', fieldId: 'strength' }, label: 'Сила' },
       { source: { kind: 'Base', fieldId: 'agility' }, label: 'Ловкость' },
       { source: { kind: 'Base', fieldId: 'wisdom' }, label: 'Мудрость' },
+      { source: { kind: 'Base', fieldId: 'long-text' }, label: 'Очень длинная подпись характеристики для проверки переноса строки' },
+      { source: { kind: 'Base', fieldId: 'false-flag' }, label: 'Ложный флаг' },
+      { source: { kind: 'Base', fieldId: 'empty-text' }, label: 'Пустая строка' },
+      { source: { kind: 'Base', fieldId: 'zero-number' }, label: 'Нулевое число' },
     ] }, children: [],
   },
   {
@@ -124,8 +133,49 @@ const nodes: PresentationNode[] = [
     params: { version: 1, type: 'resource', current: { kind: 'Base', fieldId: 'hp' }, maximum: { kind: 'Base', fieldId: 'hpMax' }, showBar: true, size: 'medium' }, children: [],
   },
   {
-    kind: 'layout', nodeKey: 'sample-composite', title: 'Класс брони',
-    params: { version: 1, type: 'composite', parts: [{ text: 'КБ ' }, { source: { kind: 'Base', fieldId: 'armor' } }], primary: null, size: 'large' }, children: [],
+    kind: 'layout', nodeKey: 'sample-composite-short', title: 'Класс брони',
+    params: { version: 1, type: 'composite', parts: [{ text: 'КБ ' }, { source: { kind: 'Base', fieldId: 'armor' } }], primary: { kind: 'Base', fieldId: 'armor' }, size: 'compact' }, children: [],
+  },
+  {
+    kind: 'layout', nodeKey: 'sample-composite-expressive', title: 'Проверка ловкости',
+    params: { version: 1, type: 'composite', parts: [{ text: 'Сложность: ' }, { source: { kind: 'Base', fieldId: 'agility' } }, { text: ' — Ловкость, бонус ' }, { source: { kind: 'Base', fieldId: 'initiative-bonus' }, signed: true }], primary: null, size: 'medium' }, children: [],
+  },
+  {
+    kind: 'layout', nodeKey: 'sample-groups', title: 'Одноколоночная группа · plain',
+    params: { version: 1, type: 'group', direction: 'column', columns: 1, gap: 'medium', appearance: 'plain' },
+    children: [
+      {
+        kind: 'layout', nodeKey: 'sample-group-plain-multi', title: 'Вложенная группа · plain · две колонки',
+        params: { version: 1, type: 'group', direction: 'row', columns: 2, gap: 'small', appearance: 'plain' },
+        children: [
+          {
+            kind: 'layout', nodeKey: 'sample-formula-stat', title: 'Значение и вычисленное выражение',
+            params: { version: 1, type: 'stat-list', columns: 1, format: '$0 (${1:s})', expressions: ['floor(($0-10)/2)'], condition: '', entries: [
+              { source: { kind: 'Base', fieldId: 'formula-score' }, label: 'Проверочное значение 8' },
+            ] }, children: [],
+          },
+          {
+            kind: 'layout', nodeKey: 'sample-group-inner-panel', title: 'Вложенная группа · panel · две колонки',
+            params: { version: 1, type: 'group', direction: 'row', columns: 2, gap: 'medium', appearance: 'panel' },
+            children: [
+              {
+                kind: 'layout', nodeKey: 'sample-panel-stats', title: 'Демоданные разных типов',
+                params: { version: 1, type: 'stat-list', columns: 2, format: '$0', expressions: [], condition: '', entries: [
+                  { source: { kind: 'Base', fieldId: 'long-text' }, label: 'Длинная подпись внутри панели' },
+                  { source: { kind: 'Base', fieldId: 'false-flag' }, label: 'Boolean false' },
+                  { source: { kind: 'Base', fieldId: 'empty-text' }, label: 'Пустая строка' },
+                  { source: { kind: 'Base', fieldId: 'zero-number' }, label: 'Ноль' },
+                ] }, children: [],
+              },
+              {
+                kind: 'layout', nodeKey: 'sample-panel-composite', title: 'Бонус к инициативе',
+                params: { version: 1, type: 'composite', parts: [{ text: 'Инициатива ' }, { source: { kind: 'Base', fieldId: 'initiative-bonus' }, signed: true }, { text: ' к проверке' }], primary: null, size: 'compact' }, children: [],
+              },
+            ],
+          },
+        ],
+      },
+    ],
   },
 ];
 const sampleSheet: ComputedSheet = {
@@ -139,6 +189,12 @@ const sampleSheet: ComputedSheet = {
     { id: 'hp', key: 'hp', title: 'Здоровье', description: '', valueType: 'Integer', typeRevision: 1, options: [], effectiveValue: 18, isExplicit: true },
     { id: 'hpMax', key: 'hpMax', title: 'Максимум здоровья', description: '', valueType: 'Integer', typeRevision: 1, options: [], effectiveValue: 24, isExplicit: true },
     { id: 'armor', key: 'armor', title: 'Класс брони', description: '', valueType: 'Integer', typeRevision: 1, options: [], effectiveValue: 15, isExplicit: true },
+    { id: 'long-text', key: 'long-text', title: 'Строковая характеристика с очень длинным названием для проверки адаптивной сетки', description: '', valueType: 'String', typeRevision: 1, options: [], effectiveValue: 'Длинное строковое значение для ручной проверки переноса и сохранения свободного места для соседней характеристики', isExplicit: true },
+    { id: 'false-flag', key: 'false-flag', title: 'Ложный флаг', description: '', valueType: 'Boolean', typeRevision: 1, options: [], effectiveValue: false, isExplicit: true },
+    { id: 'empty-text', key: 'empty-text', title: 'Пустая строка', description: '', valueType: 'String', typeRevision: 1, options: [], effectiveValue: '', isExplicit: true },
+    { id: 'zero-number', key: 'zero-number', title: 'Нулевое число', description: '', valueType: 'Number', typeRevision: 1, options: [], effectiveValue: 0, isExplicit: true },
+    { id: 'formula-score', key: 'formula-score', title: 'Проверочное значение', description: '', valueType: 'Integer', typeRevision: 1, options: [], effectiveValue: 8, isExplicit: true },
+    { id: 'initiative-bonus', key: 'initiative-bonus', title: 'Бонус инициативы', description: '', valueType: 'Integer', typeRevision: 1, options: [], effectiveValue: 3, isExplicit: true },
   ],
   formulaContentRevisions: [],
   virtualFields: [],
@@ -298,6 +354,15 @@ function CatalogShowcase() {
 function Showcase() {
   const { themeConfig, setPreset, setCustomColors } = useTheme();
   const [containerWidth, setContainerWidth] = useState(960);
+  const [demoSheet, setDemoSheet] = useState<ComputedSheet>(() => ({
+    ...sampleSheet,
+    baseFields: sampleSheet.baseFields.map(field => ({ ...field, options: [...field.options] })),
+    formulaContentRevisions: [...sampleSheet.formulaContentRevisions],
+    virtualFields: sampleSheet.virtualFields.map(field => ({ ...field })),
+  }));
+  const [demoRawDraft, setDemoRawDraft] = useState<string>();
+  const [demoDraftValue, setDemoDraftValue] = useState<JsonValue>();
+  const [demoIssue, setDemoIssue] = useState<string>();
   const [value, setValue] = useState('Орден Серебряного Ключа');
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState('human');
@@ -320,6 +385,49 @@ function Showcase() {
   const presets = Object.keys(PRESET_LABELS) as PresetTheme[];
   const options = [{ value: 'human', label: 'Человек' }, { value: 'elf', label: 'Эльф' }, { value: 'dwarf', label: 'Длинное имя народа — горный дварф' }];
   const navItems = [{ id: 'overview', label: 'Обзор' }, { id: 'characters', label: 'Персонажи' }, { id: 'journal', label: 'Журнал' }];
+  const resetDemoDraft = () => {
+    setDemoRawDraft(undefined);
+    setDemoDraftValue(undefined);
+    setDemoIssue(undefined);
+  };
+  const renderDemoValue = (reference: FieldReference, label: string, display?: React.ReactNode, numericPrefix = ''): React.ReactNode => {
+    if (reference.kind !== 'Base' || reference.fieldId !== 'armor' || display === undefined) return undefined;
+    const field = demoSheet.baseFields.find(item => item.id === reference.fieldId);
+    if (!field) return undefined;
+    return <InlineValueEditor
+      display={display}
+      label={label}
+      disabled={false}
+      issue={demoIssue}
+      compactNumeric
+      onCommit={() => {
+        if (demoDraftValue !== undefined && !demoIssue) {
+          setDemoSheet(current => ({
+            ...current,
+            baseFields: current.baseFields.map(item => item.id === field.id ? { ...item, effectiveValue: demoDraftValue } : item),
+          }));
+        }
+        resetDemoDraft();
+      }}
+    >
+      <div onKeyDown={event => {
+        if (event.key === 'Escape') resetDemoDraft();
+      }}>
+        <ValueInput
+          field={{ valueType: 'Integer', options: [] }}
+          value={field.effectiveValue}
+          compact
+          inline
+          inlineNumeric
+          numericPrefix={numericPrefix}
+          controlledNumericDraft={demoRawDraft}
+          onRawChange={setDemoRawDraft}
+          onChange={setDemoDraftValue}
+          onValidityChange={setDemoIssue}
+        />
+      </div>
+    </InlineValueEditor>;
+  };
 
   return <div className={styles.app}>
     <header className={styles.top}>
@@ -327,9 +435,9 @@ function Showcase() {
       <ThemeToggle />
     </header>
     <div className={styles.controls}>
-      <label>Ширина контейнера <select value={containerWidth} onChange={event => setContainerWidth(Number(event.target.value))}>{[280,320,360,480,640,960,1280].map(width => <option key={width} value={width}>{width} px</option>)}</select></label>
+      <label>Ширина контейнера <select value={containerWidth} onChange={event => setContainerWidth(Number(event.target.value))}>{[280,320,390,480,640,960,1440].map(width => <option key={width} value={width}>{width} px</option>)}</select></label>
       <label>Тема <select value={themeConfig.type === 'preset' ? themeConfig.name : 'custom'} onChange={event => event.target.value === 'custom' ? setCustomColors({ bgPrimary: '#f4efe6', textPrimary: '#32271f', accentColor: '#80552d', progressFrom: '#c04b39', progressTo: '#548b63' }) : setPreset(event.target.value as PresetTheme)}>{presets.map(name => <option key={name} value={name}>{PRESET_LABELS[name]}</option>)}<option value="custom">Пользовательская</option></select></label>
-      <span>§15.2: 280, 320, 360, 480, 640, 960, 1280 px</span>
+      <span>Контейнер: 280, 320, 390, 480, 640, 960 или 1440 px</span>
       <span>Настройки сохраняются только в localStorage этого origin (127.0.0.1:4177), серверная синхронизация отключена отсутствием userId.</span>
     </div>
     <div className={styles.layout}>
@@ -419,7 +527,7 @@ function Showcase() {
           <BottomSheet isOpen={sheetOpen} onClose={() => setSheetOpen(false)} title="Bottom sheet"><p>Пробное содержимое листа.</p></BottomSheet>
           <FullscreenEditor isOpen={fullscreenOpen} onClose={() => setFullscreenOpen(false)} onSave={() => setFullscreenOpen(false)} title="Редактор"><p>Полноэкранный режим с локальным черновиком.</p></FullscreenEditor>
         </DemoCard>
-        <DemoCard id="game" title="Игровые компоненты — офлайн samples" note="Ни один sample не выполняет запросы. Конфигурации демонстрируют разные группы и типы значений. UI-067/068 используют настоящий Campaign renderer и PresentationSurfaceFrame.">
+        <DemoCard id="game" title="Игровые компоненты — демоданные, не сохраняются" note="Демоданные, не сохраняются. В editable странице нажмите значение «КБ», чтобы локально изменить число; UI-067/068 используют настоящий Campaign renderer и PresentationSurfaceFrame.">
           <div className={styles.row}><Statistic label="Уровень" value="7" /><Characteristic label="Сила" value="16" /><Resource label="Здоровье" value="18" secondaryValue="24" progress={{ value: .75, label: 'Здоровье', variant: 'default' }} size="medium" /></div>
           <CompositeIndicator label="Инициатива" parts={[{ id: 'bonus', value: '+4' }, { id: 'dex', value: 'Ловк. +2' }]} size="compact" />
           <CompositeIndicator label="Урон" parts={[{ id: 'dice', value: '1d8' }, { id: 'bonus', value: '+3' }]} size="medium" />
@@ -428,9 +536,12 @@ function Showcase() {
           <ResourceGroup items={[{ id: 'hp', label: 'Здоровье', value: '18', secondaryValue: '24', size: 'medium' }, { id: 'focus', label: 'Фокус', value: '3', secondaryValue: '5', size: 'compact' }]} />
           <CatalogShowcase />
           <ViewGroup title="Разные игровые данные" direction="grid" columns={2}><Characteristic label="Ловкость" value="14" /><Characteristic label="Мудрость" value="12" /></ViewGroup>
-          <div className={styles.surfacePreview}><PresentationSurfaceFrame surface="header" widthMode={containerWidth >= 768 ? 'desktop' : 'mobile'} title="Элара Винтерборн" description="Следопыт · Серебряный Ключ"><PresentationRenderer roots={nodes.slice(0, 2)} sheet={sampleSheet} sample surface="header" /></PresentationSurfaceFrame></div>
-          <div className={styles.surfacePreview}><PresentationSurfaceFrame surface="card" widthMode={containerWidth >= 768 ? 'desktop' : 'mobile'} title="Торен Каменный Щит" description="Страж · Северные Пределы"><PresentationRenderer roots={[nodes[2]]} sheet={sampleSheet} sample surface="card" /></PresentationSurfaceFrame></div>
-          <PresentationSurfaceFrame surface="page" title="Страница характеристик"><PresentationRenderer roots={nodes} sheet={sampleSheet} sample surface="page" /></PresentationSurfaceFrame>
+          <div className={styles.surfacePreview}><PresentationSurfaceFrame surface="header" widthMode="responsive" title="Элара Винтерборн" description="Следопыт · Серебряный Ключ"><PresentationRenderer roots={nodes.slice(0, 2)} sheet={demoSheet} surface="header" /></PresentationSurfaceFrame></div>
+          <div className={styles.surfacePreview}><PresentationSurfaceFrame surface="card" widthMode="responsive" title="Торен Каменный Щит" description="Страж · Северные Пределы"><PresentationRenderer roots={[nodes[2]]} sheet={demoSheet} surface="card" /></PresentationSurfaceFrame></div>
+          <h3>Страница · только чтение</h3>
+          <PresentationSurfaceFrame surface="page" title="Страница характеристик — только чтение"><PresentationRenderer roots={nodes} sheet={demoSheet} surface="page" /></PresentationSurfaceFrame>
+          <h3>Страница · локальное числовое редактирование</h3>
+          <PresentationSurfaceFrame surface="page" title="Страница характеристик — локальное редактирование"><PresentationRenderer roots={nodes} sheet={demoSheet} surface="page" renderValue={renderDemoValue} /></PresentationSurfaceFrame>
         </DemoCard>
         <DemoCard id="states" title="Состояния, markdown и обратная связь">
           <div className={styles.row}><Spinner size={24} /><ProgressBar value={.62} label="Загрузка образца" /><Skeleton /><Skeleton width="12rem" height="2rem" /></div>

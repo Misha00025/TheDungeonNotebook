@@ -1,0 +1,9 @@
+.displayValue {
+  display: inline-block;
+  max-inline-size: 100%;
+  min-block-size: 1em;
+  overflow-wrap: anywhere;
+  vertical-align: baseline;
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--tdn-font-weight-semibold);
+}

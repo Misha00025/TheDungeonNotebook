@@ -43,9 +43,11 @@
 
 .inlineParts {
   display: block;
+  min-width: 0;
   font-size: var(--composite-indicator-inline-size, var(--tdn-font-numeric-primary));
   line-height: var(--composite-indicator-inline-line, var(--tdn-line-numeric-primary));
   overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .label {
@@ -71,6 +73,10 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: var(--composite-indicator-part-gap, var(--tdn-space-2));
+}
+
+.parts.inlineParts {
+  display: block;
 }
 
 .part {

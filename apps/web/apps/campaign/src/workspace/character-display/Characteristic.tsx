@@ -1,5 +1,6 @@
 import React from 'react';
 import type { ReactNode } from 'react';
+import DisplayComponent from './DisplayComponent';
 import styles from './Characteristic.module.css';
 
 export type CharacteristicProps = {
@@ -25,17 +26,11 @@ export function Characteristic({
   surface = 'plain',
   className,
 }: CharacteristicProps) {
-  const rootClassName = [
-    styles.characteristic,
-    styles[variant],
-    surface === 'subtle' ? styles.subtle : '',
-    className,
-  ]
-    .filter(Boolean)
-    .join(' ');
-
   return (
-    <div className={rootClassName}>
+    <DisplayComponent
+      variant={surface === 'subtle' ? 'surface' : 'plain'}
+      className={[styles.characteristic, styles[variant], className].filter(Boolean).join(' ')}
+    >
       <div className={styles.content}>
         <div className={styles.primary}>
           <span className={styles.label}>{label}</span>
@@ -50,7 +45,7 @@ export function Characteristic({
         {description != null && <div className={styles.description}>{description}</div>}
       </div>
       {actions != null && <div className={styles.actions}>{actions}</div>}
-    </div>
+    </DisplayComponent>
   );
 }
 

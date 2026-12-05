@@ -1,8 +1,6 @@
 import React from 'react';
 import type { ReactNode } from 'react';
-import Accordion from '../Composition/Accordion';
-import { Section } from '../Composition/Section';
-import Panel from '../Panel/Panel';
+import { Accordion, Section, Panel } from '@tdn/shared';
 import styles from './ViewGroup.module.css';
 
 export type ViewGroupProps = {

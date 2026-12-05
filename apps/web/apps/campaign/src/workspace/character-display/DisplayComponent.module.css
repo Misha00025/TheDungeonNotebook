@@ -1,0 +1,7 @@
+.displayComponent {
+  border-radius: var(--tdn-radius-sm);
+}
+
+.surface {
+  background: var(--tdn-surface-subtle);
+}
