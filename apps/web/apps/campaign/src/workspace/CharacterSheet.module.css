@@ -54,8 +54,11 @@
 .sheetSection {
   position: relative;
   display: grid;
-  gap: 1rem;
+  box-sizing: border-box;
+  padding: var(--tdn-space-4);
+  gap: var(--tdn-space-4);
   min-width: 0;
+  min-inline-size: 0;
 }
 
 .cardSection {

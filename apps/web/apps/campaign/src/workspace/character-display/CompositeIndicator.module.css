@@ -1,8 +1,8 @@
 .indicator {
   display: grid;
   min-width: 0;
-  gap: var(--composite-indicator-gap, var(--tdn-space-2));
-  padding: var(--composite-indicator-padding, var(--tdn-space-3));
+  gap: var(--composite-indicator-gap, var(--display-indicator-gap, var(--tdn-space-2)));
+  padding: var(--composite-indicator-padding, var(--display-indicator-padding, var(--tdn-space-3)));
   color: var(--tdn-text-primary);
 }
 
@@ -16,8 +16,6 @@
 }
 
 .size-medium {
-  --composite-indicator-gap: var(--tdn-space-2);
-  --composite-indicator-padding: var(--tdn-space-3);
   --composite-indicator-part-gap: var(--tdn-space-2);
   --composite-indicator-secondary-size: var(--tdn-font-base);
   --composite-indicator-inline-size: var(--tdn-font-lg);
@@ -25,12 +23,10 @@
 }
 
 .size-large {
-  --composite-indicator-gap: var(--tdn-space-2);
-  --composite-indicator-padding: var(--tdn-space-3);
   --composite-indicator-part-gap: var(--tdn-space-2);
-  --composite-indicator-secondary-size: var(--tdn-font-lg);
-  --composite-indicator-inline-size: var(--tdn-font-numeric-primary);
-  --composite-indicator-inline-line: var(--tdn-line-numeric-primary);
+  --composite-indicator-secondary-size: var(--display-indicator-value-size, var(--tdn-font-heading-lg));
+  --composite-indicator-inline-size: var(--display-indicator-value-size, var(--tdn-font-heading-lg));
+  --composite-indicator-inline-line: var(--display-indicator-value-line, var(--tdn-line-heading-lg));
 }
 
 .header {
@@ -53,8 +49,9 @@
 .label {
   min-width: 0;
   color: var(--tdn-text-secondary);
-  font-size: var(--tdn-font-sm);
-  line-height: var(--tdn-line-sm);
+  font-size: var(--display-indicator-label-size, var(--tdn-font-base));
+  font-weight: var(--tdn-font-weight-regular);
+  line-height: var(--display-indicator-label-line, var(--tdn-line-base));
   overflow-wrap: anywhere;
 }
 
@@ -109,9 +106,9 @@
 }
 
 .primaryValue {
-  font-size: var(--tdn-font-numeric-primary);
+  font-size: var(--composite-indicator-inline-size, var(--display-indicator-value-size, var(--tdn-font-heading-lg)));
   font-weight: var(--tdn-font-weight-semibold);
-  line-height: var(--tdn-line-numeric-primary);
+  line-height: var(--composite-indicator-inline-line, var(--display-indicator-value-line, var(--tdn-line-heading-lg)));
 }
 
 .secondaryValue {

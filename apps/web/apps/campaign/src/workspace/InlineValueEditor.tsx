@@ -2,14 +2,16 @@ import React, { useLayoutEffect, useRef, useState } from 'react';
 import styles from './InlineValueEditor.module.css';
 import EditableValue from './EditableValue';
 
-const InlineValueEditor: React.FC<{ display: React.ReactNode; label: string; disabled: boolean; issue?: string; onCommit: () => void; children: React.ReactNode; compactNumeric?: boolean }> = ({ display, label, disabled, issue, onCommit, children, compactNumeric = false }) => {
+const InlineValueEditor: React.FC<{ display: React.ReactNode; label: string; disabled: boolean; issue?: string; onCommit: () => void; children: React.ReactNode; compactNumeric?: boolean; empty?: boolean }> = ({ display, label, disabled, issue, onCommit, children, compactNumeric = false, empty = false }) => {
   const [editing, setEditing] = useState(false);
   const editingRef = useRef(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const finishingRef = useRef(false);
   const [displaySnapshot, setDisplaySnapshot] = useState<React.ReactNode>();
+  const [emptySnapshot, setEmptySnapshot] = useState(false);
   const currentDisplay = <>{display}{issue && <span className={styles.issue} aria-hidden="true">!</span>}</>;
   const displayContent = editing ? displaySnapshot : currentDisplay;
+  const displayIsEmpty = editing ? emptySnapshot : empty;
 
   useLayoutEffect(() => {
     if (!editing) return;
@@ -24,6 +26,7 @@ const InlineValueEditor: React.FC<{ display: React.ReactNode; label: string; dis
     editingRef.current = false;
     setEditing(false);
     setDisplaySnapshot(undefined);
+    setEmptySnapshot(false);
     if (commit && !disabled) onCommit();
   };
 
@@ -38,16 +41,18 @@ const InlineValueEditor: React.FC<{ display: React.ReactNode; label: string; dis
       event.preventDefault(); event.stopPropagation(); finish(true);
     }
   }}>
-      {editing && <div className={styles.inputLayer}>{children}</div>}
+      {editing && <EditableValue mode="control" className={styles.inputLayer}>{children}</EditableValue>}
       <EditableValue
         className={[styles.trigger, compactNumeric ? styles.compactNumericTrigger : '', editing ? styles.hiddenTrigger : ''].filter(Boolean).join(' ')}
         label={`Изменить показатель ${label}`}
         issue={issue}
         disabled={disabled}
         hidden={editing}
+        empty={displayIsEmpty}
         onOpen={() => {
           if (editing) return;
           setDisplaySnapshot(currentDisplay);
+          setEmptySnapshot(empty);
           finishingRef.current = false;
           editingRef.current = true;
           setEditing(true);

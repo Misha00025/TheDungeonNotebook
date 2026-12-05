@@ -3,7 +3,8 @@ import type { ReactNode } from 'react';
 import { Button } from '@tdn/shared';
 import styles from './EditableValue.module.css';
 
-export type EditableValueProps = {
+type EditableValueTriggerProps = {
+  mode?: 'trigger';
   children: ReactNode;
   label: string;
   disabled?: boolean;
@@ -12,27 +13,43 @@ export type EditableValueProps = {
   onOpen: () => void;
   className?: string;
   hidden?: boolean;
+  empty?: boolean;
 };
 
-export const EditableValue: React.FC<EditableValueProps> = ({ children, label, disabled, issue, title, onOpen, className, hidden }) => (
-  <Button
-    variant="ghost"
-    className={[styles.value, className].filter(Boolean).join(' ')}
-    aria-label={label}
-    aria-invalid={Boolean(issue)}
-    aria-hidden={hidden || undefined}
-    inert={hidden || undefined}
-    tabIndex={hidden ? -1 : undefined}
-    title={issue ?? title}
-    disabled={disabled}
-    onClick={event => {
-      event.stopPropagation();
-      onOpen();
-    }}
-    onKeyDown={event => event.stopPropagation()}
-  >
-    {children}
-  </Button>
-);
+type EditableValueControlProps = {
+  mode: 'control';
+  children: ReactNode;
+  className?: string;
+};
+
+export type EditableValueProps = EditableValueTriggerProps | EditableValueControlProps;
+
+export const EditableValue: React.FC<EditableValueProps> = props => {
+  if (props.mode === 'control') {
+    return <div className={[styles.value, styles.control, props.className].filter(Boolean).join(' ')}>{props.children}</div>;
+  }
+
+  const { children, label, disabled, issue, title, onOpen, className, hidden, empty } = props;
+  return (
+    <Button
+      variant="ghost"
+      className={[styles.value, className].filter(Boolean).join(' ')}
+      aria-label={label}
+      aria-invalid={Boolean(issue)}
+      aria-hidden={hidden || undefined}
+      inert={hidden || undefined}
+      tabIndex={hidden ? -1 : undefined}
+      title={issue ?? title}
+      disabled={disabled}
+      onClick={event => {
+        event.stopPropagation();
+        onOpen();
+      }}
+      onKeyDown={event => event.stopPropagation()}
+    >
+      {empty ? <><span className={styles.empty}>Не заполнено</span>{children}</> : children}
+    </Button>
+  );
+};
 
 export default EditableValue;

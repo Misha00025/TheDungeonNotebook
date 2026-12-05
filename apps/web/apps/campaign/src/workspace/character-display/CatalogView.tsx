@@ -1,6 +1,7 @@
 import React from 'react';
 import type { ReactNode } from 'react';
-import { DataTable, List } from '@tdn/shared';
+import { DataTable, DataTableCell, List } from '@tdn/shared';
+import type { DataTableCellProps } from '@tdn/shared';
 import styles from './CatalogView.module.css';
 
 export type CatalogViewItem = {
@@ -19,7 +20,13 @@ export type CatalogViewProps = {
   emptyState?: ReactNode;
   minItemWidth?: string;
   className?: string;
+  appearance?: 'presentation';
 };
+
+export function CatalogTableCell({ as = 'td', scope, className, ...props }: DataTableCellProps) {
+  const roleClass = as === 'th' && scope === 'col' ? styles.columnHeader : styles.dataCell;
+  return <DataTableCell {...props} as={as} scope={scope} className={[styles.tableCell, roleClass, className].filter(Boolean).join(' ')} />;
+}
 
 export function CatalogView({
   items,
@@ -32,13 +39,14 @@ export function CatalogView({
   emptyState,
   minItemWidth = '16rem',
   className,
+  appearance,
 }: CatalogViewProps) {
   return (
-    <div className={[styles.catalogView, className].filter(Boolean).join(' ')}>
+    <div className={[styles.catalogView, appearance === 'presentation' ? styles.presentation : '', className].filter(Boolean).join(' ')}>
       {toolbar != null && <div className={styles.toolbar}>{toolbar}</div>}
       {items.length === 0 && emptyState != null ? <div>{emptyState}</div> : (
         layout === 'table' ? (
-          <DataTable minWidth="0" density="compact" aria-label={tableLabel}>
+          <DataTable minWidth="0" density="compact" aria-label={tableLabel} className={appearance === 'presentation' ? styles.presentationTable : undefined}>
             {tableHeader ?? header}
             {tableBody ?? <tbody>{items.map(({ id, content }) => <React.Fragment key={id}>{content}</React.Fragment>)}</tbody>}
           </DataTable>

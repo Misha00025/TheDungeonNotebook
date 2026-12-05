@@ -3,6 +3,7 @@ import { Badge, DataTable, DataTableActions, DataTableCell, DataTableControl, Da
 import type { ReactNode } from 'react';
 import type { CatalogAttributeDefinition, CatalogAttributeOccurrence } from './catalogTypes';
 import { catalogAttributeTags } from './catalogAttributeTags';
+import { CatalogTableCell } from './character-display/CatalogView';
 
 export const getCatalogAttributeCellProps = (definition: Pick<CatalogAttributeDefinition, 'typeKey'>) =>
   definition.typeKey === 'integer' || definition.typeKey === 'number'
@@ -43,23 +44,24 @@ export const CatalogEntryTable: React.FC<CatalogEntryTableProps> = ({ children, 
 export const CatalogEntryTableRow: React.FC<CatalogEntryTableRowProps> = ({ name, onOpen, definitions, values, attributesLoading = false, attributesError, onRetryAttributes, quantity, selection, openDisabled = false, note, attributeIds, nameSizing = 'content' }) => {
   const allTags = definitions && values ? catalogAttributeTags(definitions, values) : [];
   const tags = attributeIds !== undefined ? allTags.filter(tag => (attributeIds ?? []).includes(tag.attributeId)) : allTags;
+  const Cell = attributeIds !== undefined ? CatalogTableCell : DataTableCell;
   return <DataTableRow>
-    <DataTableCell as="th" scope="row" sizing={nameSizing}><DataTableRowAction aria-label={name} disabled={openDisabled} onClick={onOpen}>{name}</DataTableRowAction>{note && <DataTableNote>{note}</DataTableNote>}</DataTableCell>
+    <Cell as="th" scope="row" sizing={nameSizing}><DataTableRowAction aria-label={name} disabled={openDisabled} onClick={onOpen}>{name}</DataTableRowAction>{note && <DataTableNote>{note}</DataTableNote>}</Cell>
     {attributeIds !== undefined ? (definitions ?? []).filter(definition => (attributeIds ?? []).includes(definition.id)).map(definition => {
       const tag = allTags.find(item => item.attributeId === definition.id);
-      return <DataTableCell key={definition.id} {...getCatalogAttributeCellProps(definition)}>{attributesLoading ? <DataTableNote>Загрузка атрибутов…</DataTableNote>
+      return <Cell key={definition.id} {...getCatalogAttributeCellProps(definition)}>{attributesLoading ? <DataTableNote>Загрузка атрибутов…</DataTableNote>
         : attributesError ? <><DataTableNote>Атрибуты недоступны</DataTableNote>{onRetryAttributes && <DataTableControl><IconButton icon="undo" size="small" variant="secondary" title={`Повторить загрузку атрибутов ${name}`} ariaLabel={`Повторить загрузку атрибутов ${name}`} onClick={onRetryAttributes} /></DataTableControl>}</>
-          : tag ? tag.values.join('; ') : definitions ? '—' : null}</DataTableCell>;
+          : tag ? tag.values.join('; ') : definitions ? '—' : null}</Cell>;
     }) :
-    <DataTableCell>
+    <Cell>
       {attributesLoading ? <DataTableNote>Загрузка атрибутов…</DataTableNote>
         : attributesError ? <><DataTableNote>Атрибуты недоступны</DataTableNote>{onRetryAttributes && <DataTableControl><IconButton icon="undo" size="small" variant="secondary" title={`Повторить загрузку атрибутов ${name}`} ariaLabel={`Повторить загрузку атрибутов ${name}`} onClick={onRetryAttributes} /></DataTableControl>}</>
           : tags.length ? <DataTableActions wrap>{tags.map(tag => <Badge key={tag.attributeId}>{`${tag.title}: ${tag.values.join('; ')}`}</Badge>)}</DataTableActions>
             : definitions && values ? '—' : null}
-    </DataTableCell>
+    </Cell>
     }
-    {quantity !== undefined && <DataTableCell sizing="control" contentAlign={attributeIds !== undefined ? 'end' : undefined} independent>{quantity}</DataTableCell>}
-    {selection !== undefined && <DataTableCell sizing="control" independent>{selection}</DataTableCell>}
+    {quantity !== undefined && <Cell sizing="control" contentAlign={attributeIds !== undefined ? 'end' : undefined} independent>{quantity}</Cell>}
+    {selection !== undefined && <Cell sizing="control" independent>{selection}</Cell>}
   </DataTableRow>;
 };
 

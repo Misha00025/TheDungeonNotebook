@@ -99,7 +99,7 @@ function valueForPart(part: FieldPart, sheet: ComputedSheet | undefined, sample:
   return { label: result.label, text: result.valueType === 'String' && result.value === '' ? '' : displayValue(result.value) };
 }
 
-const NodeContent: React.FC<{ node: PresentationNode; sheet?: ComputedSheet; conditionSheet?: ComputedSheet; sample: boolean; surface: PresentationSurface; renderValue?: PresentationRendererProps['renderValue']; onDropNode?: PresentationRendererProps['onDropNode']; onDropMarker?: DropMarker; renderNodeActions?: PresentationRendererProps['renderNodeActions']; orientation?: 'row' | 'column'; insidePanel?: boolean }> = React.memo(({ node, sheet, conditionSheet, sample, surface, renderValue, onDropNode, onDropMarker, renderNodeActions, orientation, insidePanel = false }) => {
+const NodeContent: React.FC<{ node: PresentationNode; sheet?: ComputedSheet; conditionSheet?: ComputedSheet; sample: boolean; surface: PresentationSurface; renderValue?: PresentationRendererProps['renderValue']; onDropNode?: PresentationRendererProps['onDropNode']; onDropMarker?: DropMarker; renderNodeActions?: PresentationRendererProps['renderNodeActions']; orientation?: 'row' | 'column' }> = React.memo(({ node, sheet, conditionSheet, sample, surface, renderValue, onDropNode, onDropMarker, renderNodeActions, orientation }) => {
   const read = useMemo(() => readParams(node.params), [node.params]);
   const params = read.status === 'supported' ? read.params : undefined;
   const statFormat = useMemo(() => params?.type === 'stat-list' ? compileStatListFormat(params.format, params.expressions) : undefined, [node.params]);
@@ -130,7 +130,7 @@ const NodeContent: React.FC<{ node: PresentationNode; sheet?: ComputedSheet; con
       gap={params.gap}
       density={surface === 'page' ? 'default' : 'compact'}
     >
-      {node.children.map(child => <NodeContent key={child.nodeKey} node={child} sheet={sheet} conditionSheet={conditionSheet} sample={sample} surface={surface} renderValue={renderValue} onDropNode={onDropNode} onDropMarker={onDropMarker} renderNodeActions={renderNodeActions} orientation={childOrientation} insidePanel={insidePanel || params.appearance === 'panel'} />)}
+      {node.children.map(child => <NodeContent key={child.nodeKey} node={child} sheet={sheet} conditionSheet={conditionSheet} sample={sample} surface={surface} renderValue={renderValue} onDropNode={onDropNode} onDropMarker={onDropMarker} renderNodeActions={renderNodeActions} orientation={childOrientation} />)}
     </ViewGroup>;
   } else if (params?.type === 'composite') {
     const primary = params.primary && params.primary.kind === 'Base' && params.parts.some(part => 'source' in part && part.source.kind === 'Base' && part.source.fieldId === params.primary?.fieldId) ? params.primary : null;
@@ -141,9 +141,9 @@ const NodeContent: React.FC<{ node: PresentationNode; sheet?: ComputedSheet; con
          const value = valueForPart(part, sheet, sample);
          if ('text' in part) return <React.Fragment key={`text-${index}`}>{part.text}</React.Fragment>;
            const displayed = value.error
-             ? <span className={styles.diagnostic}>{value.error}</span>
-             : value.text !== undefined
-                ? <DisplayValue>{value.text}</DisplayValue>
+              ? <span className={styles.diagnostic}>{value.error}</span>
+              : value.text !== undefined
+                 ? value.text === '' ? '' : <DisplayValue>{value.text}</DisplayValue>
                : sample ? <span className={styles.placeholder}>Выберите характеристику</span> : value.error;
           if (renderEditable && !sample && index === primaryPartIndex && primary && primaryResult?.status === 'value') {
               const primaryEditor = renderValue!(primary, primaryResult.label, displayed, part.signed && !String(primaryResult.value).startsWith('-') && !String(primaryResult.value).startsWith('+') ? '+' : '');
@@ -158,7 +158,7 @@ const NodeContent: React.FC<{ node: PresentationNode; sheet?: ComputedSheet; con
           value: content,
         };
       });
-       content = <CompositeIndicator label={node.title || 'Показатель'} parts={compositeParts} size={params.size} layout="inline" surface={insidePanel ? 'plain' : 'subtle'} />;
+        content = <CompositeIndicator label={node.title || 'Показатель'} parts={compositeParts} size={params.size} layout="inline" surface="subtle" />;
   } else if (params?.type === 'resource') {
     const current = params.current ? resolveField(sheet, params.current, sample) : undefined;
     const maximum = params.maximum ? resolveField(sheet, params.maximum, sample) : undefined;
@@ -179,13 +179,13 @@ const NodeContent: React.FC<{ node: PresentationNode; sheet?: ComputedSheet; con
         content = <Resource
           label={node.title || 'Ресурс'}
           size={params.size}
-          surface={insidePanel ? 'plain' : 'subtle'}
+           surface="subtle"
         value={current?.status === 'value' && !currentNumeric ? <span className={styles.diagnostic}>Для ресурса нужна числовая характеристика.</span> : hasCurrentEditor ? currentEditor : current ? displayResolved(current, sample) : <span className={styles.placeholder}>Выберите характеристику</span>}
         secondaryValue={params.maximum ? maximum?.status === 'value' && !maximumNumeric ? <span className={styles.diagnostic}>Максимум должен быть числовым.</span> : hasMaximumEditor ? maximumEditor : maximum ? displayResolved(maximum, sample) : <span className={styles.placeholder}>Максимум недоступен</span> : undefined}
         progress={params.showBar && hasValidMaximum && barWidth !== undefined ? { value: barWidth / 100, label: sample ? 'Образец соотношения текущего значения и максимума' : 'Соотношение текущего значения и максимума', variant: 'default' } : undefined}
        />;
     } else if (params?.type === 'catalog') {
-        content = <DisplayComponent variant={insidePanel ? 'plain' : 'surface'} className={styles.catalogSurface}>
+        content = <DisplayComponent variant="surface" className={styles.catalogSurface}>
           {node.title && <h3 className={styles.nodeTitle}>{node.title}</h3>}
           <PresentationCatalog kind={params.kind} condition={params.condition} sample={sample} attributeIds={params.attributeIds} />
         </DisplayComponent>;
@@ -198,19 +198,19 @@ const NodeContent: React.FC<{ node: PresentationNode; sheet?: ComputedSheet; con
       const label = entry.label || field.label;
       const key = `${entry.source.kind}:${entry.source.fieldId}:${index}`;
        if (field.status !== 'value') {
-           mainRows.push({ id: key, label, value: displayResolved(field, sample), variant: 'compact', surface: insidePanel ? 'plain' : 'subtle' });
+            mainRows.push({ id: key, label, value: displayResolved(field, sample), variant: 'compact', surface: 'subtle' });
         return;
       }
        const sourceValue = field.value;
         const displayText = sample && field.reference.kind === 'Base' ? defaultValueText(field) : field.valueType === 'String' && field.value === '' ? '' : displayValue(field.value);
        const formatted = statFormat?.render(sourceValue, displayText) ?? { text: displayText };
-        const valueDisplay = 'error' in formatted ? <span className={styles.diagnostic}>{formatted.error}</span> : <DisplayValue>{formatted.text}</DisplayValue>;
+        const valueDisplay = 'error' in formatted ? <span className={styles.diagnostic}>{formatted.error}</span> : formatted.text === '' ? '' : <DisplayValue>{formatted.text}</DisplayValue>;
        const predicate = sample
          ? statCondition?.test(sourceValue)
          : conditionField.status === 'value' ? statCondition?.test(conditionField.value) : undefined;
-      const rowValue = predicate?.error && !statCondition?.error ? <>{valueDisplay}<span className={styles.diagnostic}>Условие отображения не удалось вычислить.</span></> : valueDisplay;
+       const rowValue = predicate?.error && !statCondition?.error ? <>{valueDisplay}<span className={styles.diagnostic}>Условие отображения не удалось вычислить.</span></> : valueDisplay;
          const editableValue = !sample && entry.source.kind === 'Base' && renderValue ? renderValue(entry.source, label, rowValue) : undefined;
-         const row: CharacteristicListItem = { id: key, label, value: editableValue ?? rowValue, variant: 'compact', surface: insidePanel ? 'plain' : 'subtle' };
+          const row: CharacteristicListItem = { id: key, label, value: editableValue ?? rowValue, variant: 'compact', surface: 'subtle' };
       if (predicate?.matches === false) hiddenRows.push(row);
       else mainRows.push(row);
     });
@@ -219,15 +219,15 @@ const NodeContent: React.FC<{ node: PresentationNode; sheet?: ComputedSheet; con
       const columnGap = surface === 'page' ? '.75rem' : '.45rem';
       content = <>
         {statCondition?.error && <p className={styles.diagnostic} role="status">{statCondition.error}</p>}
-          <CharacteristicList items={mainRows.length ? mainRows : sample && params.entries.length === 0 ? [{ id: 'empty', label: '', value: <span className={styles.placeholder}>Выберите характеристику</span>, variant: 'compact', surface: insidePanel ? 'plain' : 'subtle' }] : []} layout="grid" minItemWidth={minItemWidth} columns={params.columns} columnGap={columnGap} rowGap={rowGap} />
+          <CharacteristicList items={mainRows.length ? mainRows : sample && params.entries.length === 0 ? [{ id: 'empty', label: '', value: <span className={styles.placeholder}>Выберите характеристику</span>, variant: 'compact', surface: 'subtle' }] : []} layout="grid" minItemWidth={minItemWidth} columns={params.columns} columnGap={columnGap} rowGap={rowGap} />
          {hiddenRows.length > 0 && <details><summary>Остальные характеристики ({hiddenRows.length})</summary><CharacteristicList items={hiddenRows} layout="grid" minItemWidth={minItemWidth} columns={params.columns} columnGap={columnGap} rowGap={rowGap} /></details>}
     </>;
   }
   return content;
-    }, [node.params, node.children, node.title, sheet, conditionSheet, sample, surface, renderValue, onDropNode, onDropMarker, renderNodeActions, read, params, statFormat, statCondition, insidePanel]);
+    }, [node.params, node.children, node.title, sheet, conditionSheet, sample, surface, renderValue, onDropNode, onDropMarker, renderNodeActions, read, params, statFormat, statCondition]);
     const invisibleGroup = params?.type === 'group' && params.appearance === 'invisible';
    const invisibleGroupEditor = invisibleGroup && Boolean(renderNodeActions);
-   const nestedChildren = params?.type !== 'group' && node.children.length > 0 ? <div className={styles.children}>{node.children.map(child => <NodeContent key={child.nodeKey} node={child} sheet={sheet} conditionSheet={conditionSheet} sample={sample} surface={surface} renderValue={renderValue} onDropNode={onDropNode} onDropMarker={onDropMarker} renderNodeActions={renderNodeActions} insidePanel={insidePanel} />)}</div> : null;
+    const nestedChildren = params?.type !== 'group' && node.children.length > 0 ? <div className={styles.children}>{node.children.map(child => <NodeContent key={child.nodeKey} node={child} sheet={sheet} conditionSheet={conditionSheet} sample={sample} surface={surface} renderValue={renderValue} onDropNode={onDropNode} onDropMarker={onDropMarker} renderNodeActions={renderNodeActions} />)}</div> : null;
   const handleDrop = (event: React.DragEvent<HTMLElement>) => {
     event.stopPropagation();
     const ownMime = Array.from(event.dataTransfer.types).includes('application/x-tdn-presentation');
@@ -246,7 +246,7 @@ const NodeContent: React.FC<{ node: PresentationNode; sheet?: ComputedSheet; con
       {renderNodeActions && <div className={styles.nodeControls} role="group" aria-label="Действия компонента" onClick={event => event.stopPropagation()} onPointerDown={event => event.stopPropagation()} onPointerUp={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()} onKeyUp={event => event.stopPropagation()} onDragStart={event => { event.preventDefault(); event.stopPropagation(); }} onDragOver={event => event.stopPropagation()} onDragLeave={event => event.stopPropagation()} onDrop={event => { event.preventDefault(); event.stopPropagation(); const nodeElement = event.currentTarget.parentElement; if (nodeElement instanceof HTMLElement) onDropMarker?.(nodeElement, null); }} onDragEnd={event => event.stopPropagation()}>{renderNodeActions(node)}</div>}
        {node.title && (invisibleGroup ? invisibleGroupEditor : params?.type !== 'group' && params?.type !== 'resource' && params?.type !== 'composite' && params?.type !== 'catalog') && <h3 className={styles.nodeTitle}>{node.title}</h3>}
       {read.status !== 'supported' ? <p className={styles.diagnostic} role="status">{read.message}</p> : <>{body}{nestedChildren}</>}
-         {read.status !== 'supported' && node.children.length > 0 && <div className={styles.children}>{node.children.map(child => <NodeContent key={child.nodeKey} node={child} sheet={sheet} conditionSheet={conditionSheet} sample={sample} surface={surface} renderValue={renderValue} onDropNode={onDropNode} onDropMarker={onDropMarker} renderNodeActions={renderNodeActions} insidePanel={insidePanel} />)}</div>}
+          {read.status !== 'supported' && node.children.length > 0 && <div className={styles.children}>{node.children.map(child => <NodeContent key={child.nodeKey} node={child} sheet={sheet} conditionSheet={conditionSheet} sample={sample} surface={surface} renderValue={renderValue} onDropNode={onDropNode} onDropMarker={onDropMarker} renderNodeActions={renderNodeActions} />)}</div>}
    </article>;
 });
 

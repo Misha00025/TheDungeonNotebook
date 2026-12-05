@@ -37,9 +37,10 @@ export function Resource({
 }: ResourceProps) {
   const classes = [styles.resource, styles[density], size ? styles[`size-${size}`] : '', className].filter(Boolean).join(' ');
   const progressVariant = progress?.variant ?? (size === 'compact' ? 'compact' : size === 'large' ? 'large' : 'default');
+  const progressClass = progressVariant === 'compact' ? styles.progressCompact : progressVariant === 'large' ? styles.progressLarge : styles.progressDefault;
 
   return (
-    <DisplayComponent variant={surface === 'subtle' ? 'surface' : 'plain'} className={classes}>
+    <DisplayComponent variant={surface === 'subtle' ? 'surface' : 'plain'} geometry="indicator" className={classes}>
       <div className={styles.header}>
         <dl className={styles.values}>
           <dt className={styles.label}>{label}</dt>
@@ -59,7 +60,7 @@ export function Resource({
       </div>
       {progress != null && (
         <ProgressBar
-          className={styles.progress}
+          className={`${styles.progress} ${progressClass}`}
           value={progress.value}
           label={progress.label}
           variant={progressVariant}

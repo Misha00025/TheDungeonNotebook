@@ -9,6 +9,8 @@ import { useDirtyDraft, useWorkspace } from './Workspace';
 import { characterQuantityToRaw, validateCharacterQuantity } from './characterCatalogModel';
 import type { CharacterQuantityIssue } from './characterCatalogModel';
 import { ApiError } from './Feedback';
+import EditableValue from './EditableValue';
+import styles from './CharacterCatalogQuantity.module.css';
 
 export type CharacterCatalogQuantityProps = {
   entry: CharacterCatalogEntryEnvelope;
@@ -208,15 +210,21 @@ const CharacterCatalogQuantity: React.FC<CharacterCatalogQuantityProps> = ({ ent
 
   const displayed = entry.definition.quantityUnit === 'Single' ? '1' : characterQuantityToRaw(entry.record.quantity) || '—';
   if (!editing && (!writable || !canEditPolicy(entry))) return <span>{displayed}</span>;
+  const sizingEntry = baselineRef.current ?? entry;
+  const sizingDisplay = sizingEntry.definition.quantityUnit === 'Single' ? '1' : characterQuantityToRaw(sizingEntry.record.quantity) || '—';
+  const quantitySlotClass = entry.definition.quantityUnit === 'Whole' ? styles.whole
+    : entry.definition.quantityUnit === 'Fractional' ? styles.fractional : styles.single;
 
   const newPolicyCanEdit = canEditPolicy(policyEntry);
   const errorMessage = quantityDirty && valid.issue ? issueMessages[valid.issue] : blocked ? 'Требуется сверка с сервером.' : failure ? failure instanceof CampaignApiError && failure.status === 403 ? 'Право записи недоступно.' : failure instanceof CampaignApiError && failure.status === 404 ? 'Запись недоступна.' : 'Не удалось сохранить количество.' : undefined;
 
   return <DataTableStack>
-    <DataTableActions ref={editorRef} onMouseDown={event => {
+    <DataTableActions ref={editorRef} className={styles.quantityActions} onMouseDown={event => {
       if ((event.target as HTMLElement).closest('button[aria-label="Отменить изменение количества"]')) event.preventDefault();
     }}>
-      <Input variant="embedded" ref={inputRef} aria-label={`Количество: ${entry.definition.name}`} aria-describedby={errorMessage ? statusId : undefined} inputMode="decimal" value={editing ? raw : characterQuantityToRaw(entry.record.quantity)} disabled={busy || !writable || !newPolicyCanEdit || blocked} aria-invalid={Boolean(errorMessage) || undefined} onFocus={() => {
+      <EditableValue mode="control" className={`${styles.quantityControl} ${quantitySlotClass}`}>
+        <span className={styles.measure} aria-hidden="true">{sizingDisplay}</span>
+        <Input className={styles.quantityInput} variant="embedded" ref={inputRef} aria-label={`Количество: ${entry.definition.name}`} aria-describedby={errorMessage ? statusId : undefined} inputMode="decimal" value={editing ? raw : characterQuantityToRaw(entry.record.quantity)} disabled={busy || !writable || !newPolicyCanEdit || blocked} aria-invalid={Boolean(errorMessage) || undefined} onFocus={() => {
         if (!editing) begin();
         else armedRef.current = true;
       }} onChange={event => {
@@ -235,7 +243,10 @@ const CharacterCatalogQuantity: React.FC<CharacterCatalogQuantityProps> = ({ ent
           baselineRef.current = undefined;
         }
       }} />
-      {quantityDirty && !blocked && <IconButton icon="close" size="small" variant="secondary" title="Отменить изменение количества" ariaLabel="Отменить изменение количества" disabled={busy} onClick={cancel} />}
+      </EditableValue>
+      {quantityDirty && !blocked
+        ? <IconButton className={styles.cancelButton} icon="close" size="small" variant="secondary" title="Отменить изменение количества" ariaLabel="Отменить изменение количества" disabled={busy} onClick={cancel} />
+        : <span className={styles.cancelSpacer} aria-hidden="true" />}
     </DataTableActions>
     {(busy || errorMessage) && <DataTableNote id={statusId} role="status">{busy ? 'Сохранение…' : errorMessage}</DataTableNote>}
     {!newPolicyCanEdit && <DataTableStack><DataTableNote>Формат количества изменился. Черновик нельзя сохранить.</DataTableNote><DataTableActions><Button type="button" size="small" variant="secondary" disabled={blocked || busy} onClick={cancel}>Отменить черновик</Button></DataTableActions></DataTableStack>}

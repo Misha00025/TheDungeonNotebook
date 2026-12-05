@@ -977,7 +977,7 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
         <Button variant="secondary" type="button" disabled={contentBusy || computedReadBusy} onClick={() => cancelField(field.id)}>Отменить</Button>
       </ActionRow>}
     </div>;
-    if (display !== undefined) return <InlineValueEditor display={display} label={label} disabled={inlineDisabled} issue={fieldIssue} compactNumeric={inlineNumeric} onCommit={() => { if (Object.prototype.hasOwnProperty.call(fieldDraftsRef.current, field.id) || Object.prototype.hasOwnProperty.call(rawDraftsRef.current, field.id)) saveField(field.id); }}>{editor}</InlineValueEditor>;
+    if (display !== undefined) return <InlineValueEditor display={display} label={label} disabled={inlineDisabled} issue={fieldIssue} compactNumeric={inlineNumeric} empty={inlineString && display === ''} onCommit={() => { if (Object.prototype.hasOwnProperty.call(fieldDraftsRef.current, field.id) || Object.prototype.hasOwnProperty.call(rawDraftsRef.current, field.id)) saveField(field.id); }}>{editor}</InlineValueEditor>;
     return editor;
   };
   const onPageVisibleFieldsChange = useCallback((next: string[]) => {
@@ -1256,7 +1256,7 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
       ? <PresentationSurfaceFrame surface="header" title={identityTitle} titleLeading={titleLeading} titleAside={identityAside} description={identityDescription} actions={identityActions} headingLevel={2}>
         {readAllowed && presentationSheet && !sheetInaccessible && <CharacterPresentation campaignId={campaignId} characterId={characterId} pageKey={surfaceContextKeys.header} surface="header" sheet={presentationSheet} conditionSheet={sheet} refreshKey={presentationRefreshKey} resolvedPresentation={playerScreen?.resolvedPresentations[surfaceContextKeys.header]} onRetryResolved={playerScreenMode ? () => void refreshAll() : undefined} renderValue={editorAllowed ? renderValue : undefined} onVisibleFieldsChange={onHeaderVisibleFieldsChange} />}
       </PresentationSurfaceFrame>
-      : <PageHeader title={identityTitle} headingLevel={2} titleLeading={titleLeading} titleAside={identityAside} subtitle={identityDescription} actions={identityActions} />;
+      : <PageHeader title={identityTitle} headingLevel={2} titleLeading={titleLeading} titleAside={identityAside} subtitle={identityDescription} actions={identityActions} inset="none" />;
     return <>
       {identity}
       {presentationUnavailable && <ApiError error={presentationError ?? presentationResource.error} onRetry={() => { if (playerScreenMode) void refreshAll(); else presentationResource.reload(); setPresentationError(undefined); }} />}
@@ -1320,7 +1320,7 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
     {!(contentPage ? contentReadAllowed : gmCatalogPage ? catalogCanRead : readAllowed) ? <div className={characterStyles.accessState}>
        {Boolean(permissionError || snapshotError) ? <><ApiError error={permissionError ?? snapshotError} onRetry={() => void refreshAll()} /><Button variant="secondary" type="button" onClick={() => void refreshAll()}>Проверить доступ и данные</Button></> : <Notification kind="warning" eventKey={`${scope}:permission`}>Доступ к актуальным данным персонажа не подтверждён.</Notification>}
        {Boolean(writeError) && <ApiError error={writeError} onRetry={() => void refreshAll()} />}{Boolean(metadataError) && <ApiError error={metadataError} onRetry={() => void refreshAll()} />}
-      </div> : <List layout="vertical" stretch>
+      </div> : <List layout="vertical" gap="medium" stretch>
       <LocalCampaignTabbedScreen
         renderHeader={renderCharacterHeader}
         containerClassName={characterStyles.tabNavigation}

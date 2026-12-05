@@ -79,7 +79,15 @@
 }
 
 .compact {
-  padding: var(--tdn-space-2);
+  min-block-size: 40px;
+  box-sizing: border-box;
+  padding: var(--tdn-space-2) var(--tdn-space-3);
+}
+
+.compact .label {
+  font-size: var(--tdn-font-base);
+  font-weight: var(--tdn-font-weight-regular);
+  line-height: var(--tdn-line-base);
 }
 
 .compact .primary {
@@ -97,6 +105,7 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
+  font-size: 18px;
   text-align: end;
 }
 

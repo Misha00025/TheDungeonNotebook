@@ -11,6 +11,7 @@ export interface PageHeaderProps {
   actions?: React.ReactNode;
   headingLevel?: 1 | 2 | 3 | 4;
   id?: string;
+  inset?: 'default' | 'none';
 }
 
 const PageHeader: React.FC<PageHeaderProps> = ({
@@ -23,10 +24,11 @@ const PageHeader: React.FC<PageHeaderProps> = ({
   actions,
   headingLevel = 1,
   id,
+  inset = 'default',
 }) => {
   const Heading = `h${headingLevel}` as const;
   return (
-    <header className={styles.pageHeader}>
+    <header className={[styles.pageHeader, inset === 'none' ? styles.pageHeaderInsetNone : ''].filter(Boolean).join(' ')}>
       {imageUrl && (
         <img
           src={imageUrl}

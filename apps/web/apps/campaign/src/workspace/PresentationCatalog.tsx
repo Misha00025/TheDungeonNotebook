@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useId, useRef } from 'react';
-import { Checkbox, DataTableCell, Field, FieldSet, Select, StatePanel } from '@tdn/shared';
+import { Checkbox, Field, FieldSet, Select, StatePanel } from '@tdn/shared';
 import type { CatalogGroupCondition, CatalogKind } from './catalogTypes';
-import CatalogView from './character-display/CatalogView';
+import CatalogView, { CatalogTableCell } from './character-display/CatalogView';
 import { getCatalogAttributeCellProps } from './CatalogEntryTable';
 import { CharacterCatalogProvider, CharacterCatalogScope } from './CharacterCatalogContext';
 import type { CharacterCatalogProviderProps } from './CharacterCatalogContext';
@@ -75,9 +75,9 @@ export const PresentationCatalog: React.FC<{ kind: CatalogKind; condition: Catal
     const items = entries.map((entry, rowIndex) => ({
       id: entry.name,
       content: <tr>
-        <DataTableCell as="th" scope="row" sizing="fill">{entry.name}</DataTableCell>
-        {selectedDefinitions.map((definition, index) => <DataTableCell key={definition.id} {...getCatalogAttributeCellProps(definition)}>{sampleValue((rowIndex + index) % 2)}</DataTableCell>)}
-        {'quantity' in entry && <DataTableCell sizing="control" contentAlign="end">{entry.quantity}</DataTableCell>}
+        <CatalogTableCell as="th" scope="row" sizing="fill">{entry.name}</CatalogTableCell>
+        {selectedDefinitions.map((definition, index) => <CatalogTableCell key={definition.id} {...getCatalogAttributeCellProps(definition)}>{sampleValue((rowIndex + index) % 2)}</CatalogTableCell>)}
+        {'quantity' in entry && <CatalogTableCell sizing="control" contentAlign="end">{entry.quantity}</CatalogTableCell>}
       </tr>,
     }));
     return <section>
@@ -86,11 +86,12 @@ export const PresentationCatalog: React.FC<{ kind: CatalogKind; condition: Catal
       <CatalogView
         items={items}
         layout="table"
+        appearance="presentation"
         tableLabel={kind === 'Item' ? 'Образец инвентаря' : 'Образец навыков'}
         tableHeader={<thead><tr>
-          <DataTableCell as="th" scope="col" sizing="fill">Имя</DataTableCell>
-          {selectedDefinitions.map(definition => <DataTableCell key={definition.id} as="th" scope="col" {...getCatalogAttributeCellProps(definition)}>{definition.title}</DataTableCell>)}
-          {kind === 'Item' && <DataTableCell as="th" scope="col" sizing="control" contentAlign="end">Количество</DataTableCell>}
+          <CatalogTableCell as="th" scope="col" sizing="fill">Имя</CatalogTableCell>
+          {selectedDefinitions.map(definition => <CatalogTableCell key={definition.id} as="th" scope="col" {...getCatalogAttributeCellProps(definition)}>{definition.title}</CatalogTableCell>)}
+          {kind === 'Item' && <CatalogTableCell as="th" scope="col" sizing="control" contentAlign="end">Количество</CatalogTableCell>}
         </tr></thead>}
         tableBody={<tbody>{items.map(({ id, content }) => <React.Fragment key={id}>{content}</React.Fragment>)}</tbody>}
       />

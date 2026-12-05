@@ -1,0 +1,10 @@
+.layoutAddButton.layoutAddButton.layoutAddButton {
+  width: 36px;
+  min-width: 36px;
+  inline-size: 36px;
+  min-inline-size: 36px;
+  height: 36px;
+  min-height: 36px;
+  block-size: 36px;
+  min-block-size: 36px;
+}

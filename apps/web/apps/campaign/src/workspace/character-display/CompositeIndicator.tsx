@@ -33,6 +33,7 @@ export function CompositeIndicator({
   return (
     <DisplayComponent
       variant={surface === 'subtle' ? 'surface' : 'plain'}
+      geometry="indicator"
       className={[styles.indicator, styles[`size-${size}`], className].filter(Boolean).join(' ')}
     >
       <div className={styles.header}>

@@ -1,8 +1,8 @@
 .resource {
   display: grid;
   min-width: 0;
-  gap: var(--tdn-space-2);
-  padding: var(--tdn-space-3);
+  gap: var(--display-indicator-gap, var(--tdn-space-2));
+  padding: var(--display-indicator-padding, var(--tdn-space-3));
   color: var(--tdn-text-primary);
 }
 
@@ -14,20 +14,21 @@
   padding: var(--tdn-space-2);
   --resource-label-size: var(--tdn-font-sm);
   --resource-value-size: var(--tdn-font-heading-md);
+  --resource-value-line: var(--tdn-line-lg);
   --resource-secondary-size: var(--tdn-font-base);
 }
 
 .size-medium {
-  padding: var(--tdn-space-3);
   --resource-label-size: var(--tdn-font-sm);
   --resource-value-size: var(--tdn-font-heading-md);
+  --resource-value-line: var(--tdn-line-lg);
   --resource-secondary-size: var(--tdn-font-base);
 }
 
 .size-large {
-  padding: var(--tdn-space-3);
-  --resource-label-size: var(--tdn-font-sm);
-  --resource-value-size: var(--tdn-font-heading-lg);
+  --resource-label-size: var(--display-indicator-label-size, var(--tdn-font-base));
+  --resource-value-size: var(--display-indicator-value-size, var(--tdn-font-heading-lg));
+  --resource-value-line: var(--display-indicator-value-line, var(--tdn-line-heading-lg));
   --resource-secondary-size: var(--tdn-font-lg);
 }
 
@@ -42,15 +43,16 @@
 .values {
   display: grid;
   min-width: 0;
-  gap: var(--tdn-space-1);
+  gap: var(--tdn-space-2);
   margin: 0;
 }
 
 .label {
   min-width: 0;
   color: var(--tdn-text-secondary);
-  font-size: var(--resource-label-size, var(--tdn-font-sm));
-  line-height: var(--tdn-line-xs);
+  font-size: var(--resource-label-size, var(--display-indicator-label-size, var(--tdn-font-base)));
+  font-weight: var(--tdn-font-weight-regular);
+  line-height: var(--display-indicator-label-line, var(--tdn-line-base));
   overflow-wrap: anywhere;
 }
 
@@ -67,7 +69,7 @@
   gap: var(--tdn-space-1);
   font-size: var(--resource-value-size, var(--tdn-font-numeric-primary));
   font-weight: var(--tdn-font-weight-semibold);
-  line-height: var(--tdn-line-lg);
+  line-height: var(--resource-value-line, var(--display-indicator-value-line, var(--tdn-line-heading-lg)));
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
@@ -119,9 +121,22 @@
   gap: var(--tdn-space-1);
 }
 
-.progress {
+.resource .progress.progress {
   width: 100%;
   min-width: 0;
+  background: var(--tdn-border-subtle);
+}
+
+.resource .progress.progressDefault {
+  border-radius: 3px;
+}
+
+.resource .progress.progressCompact {
+  border-radius: 2px;
+}
+
+.resource .progress.progressLarge {
+  border-radius: 4px;
 }
 
 .description {

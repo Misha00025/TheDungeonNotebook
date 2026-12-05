@@ -1,0 +1,75 @@
+.quantityControl.quantityControl {
+  position: relative;
+  display: block;
+  padding: var(--editable-value-padding-block) var(--editable-value-padding-inline);
+  box-sizing: border-box;
+  width: fit-content;
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  flex: 0 1 auto;
+  justify-self: end;
+}
+
+.quantityActions.quantityActions {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  width: 100%;
+  inline-size: 100%;
+}
+
+.cancelButton,
+.cancelSpacer {
+  order: -1;
+}
+
+.whole {
+  --quantity-min-width: 4ch;
+}
+
+.fractional {
+  --quantity-min-width: 6ch;
+}
+
+.single {
+  --quantity-min-width: 2ch;
+}
+
+.measure {
+  display: block;
+  min-inline-size: var(--quantity-min-width, 4ch);
+  max-inline-size: 100%;
+  box-sizing: border-box;
+  visibility: hidden;
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+
+.quantityInput.quantityInput {
+  position: absolute;
+  inset-block-start: var(--editable-value-padding-block);
+  inset-inline: var(--editable-value-padding-inline);
+  block-size: calc(100% - var(--editable-value-padding-block) - var(--editable-value-padding-block));
+  width: auto;
+  min-width: 0;
+  min-inline-size: 0;
+  max-width: none;
+  max-inline-size: none;
+  box-sizing: border-box;
+  text-align: end;
+}
+
+.cancelSpacer {
+  display: block;
+  flex: 0 0 28px;
+  inline-size: 28px;
+  block-size: 28px;
+}
+
+@media (max-width: 600px), (pointer: coarse) {
+  .cancelSpacer {
+    flex-basis: 44px;
+    inline-size: 44px;
+    block-size: 44px;
+  }
+}

@@ -13,6 +13,34 @@
   margin-block-end: var(--tdn-space-2);
 }
 
+.presentation .toolbar {
+  margin-block-end: var(--tdn-space-3);
+}
+
+.presentationTable.presentationTable {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+.tableCell.tableCell.tableCell {
+  height: 36px;
+  padding: var(--tdn-space-2) var(--tdn-space-3);
+  border: 0;
+  border-block-end: 1px solid var(--tdn-border-subtle);
+}
+
+.columnHeader.columnHeader.columnHeader {
+  background: var(--tdn-surface-hover);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.dataCell.dataCell.dataCell {
+  font-size: 14px;
+  font-weight: 400;
+}
+
 .items {
   width: 100%;
 }

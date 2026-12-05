@@ -21,7 +21,7 @@ const PresentationSurfaceFrame: React.FC<PresentationSurfaceFrameProps> = ({ sur
   if (surface === 'card') return <Panel as="article" className={className} density="compact" title={title} headingLevel={headingLevel} status={titleAside} description={description == null ? undefined : <div className={styles.cardDescription}>{description}</div>} actions={actions}>{children}</Panel>;
   return <div className={className}>
     <div className={styles.headerLayout}>
-    <div className={styles.identity}><PageHeader title={title ?? ''} titleLeading={titleLeading} titleAside={titleAside} subtitle={description} actions={actions} headingLevel={headingLevel} /></div>
+    <div className={styles.identity}><PageHeader title={title ?? ''} titleLeading={titleLeading} titleAside={titleAside} subtitle={description} actions={actions} headingLevel={headingLevel} inset="none" /></div>
       <div className={styles.content}>{children}</div>
     </div>
   </div>;

@@ -9,7 +9,7 @@ import InlineValueEditor from '../workspace/InlineValueEditor';
 import { ValueInput } from '../workspace/ValueInput';
 import { Characteristic } from '../workspace/character-display/Characteristic';
 import { CompositeIndicator } from '../workspace/character-display/CompositeIndicator';
-import CatalogView from '../workspace/character-display/CatalogView';
+import CatalogView, { CatalogTableCell } from '../workspace/character-display/CatalogView';
 import { Resource } from '../workspace/character-display/Resource';
 import { ResourceGroup } from '../workspace/character-display/ResourceGroup';
 import { ViewGroup } from '../workspace/character-display/ViewGroup';
@@ -238,6 +238,8 @@ function DemoInlineValue({
   numericPrefix: string;
   onCommitValue: (value: JsonValue) => void;
 }) {
+  const inlineString = field.valueType === 'String';
+  const inlineNumeric = field.valueType === 'Integer' || field.valueType === 'Number';
   const [rawDraft, setRawDraft] = useState<string>();
   const [draftValue, setDraftValue] = useState<JsonValue>();
   const [issue, setIssue] = useState<string>();
@@ -252,7 +254,8 @@ function DemoInlineValue({
     label={label}
     disabled={false}
     issue={issue}
-    compactNumeric
+    empty={inlineString && display === ''}
+    compactNumeric={inlineNumeric}
     onCommit={() => {
       if (draftValue !== undefined && !issue) onCommitValue(draftValue);
       resetDraft();
@@ -266,7 +269,8 @@ function DemoInlineValue({
         value={value}
         compact
         inline
-        inlineNumeric
+        inlineNumeric={inlineNumeric}
+        inlineString={inlineString}
         numericPrefix={numericPrefix}
         controlledNumericDraft={rawDraft}
         onRawChange={setRawDraft}
@@ -401,24 +405,25 @@ function CatalogShowcase() {
           meta={entry.properties.map(property => `${property.label}: ${property.value}`).join(' · ')}
           onOpen={() => setOpenedEntry(entry)}
         />
-      : <tr key={entry.id}>
-          <DataTableCell as="th" scope="row" sizing="fill">{entry.title}</DataTableCell>
+       : <tr key={entry.id}>
+          <CatalogTableCell as="th" scope="row" sizing="fill">{entry.title}</CatalogTableCell>
           {showAdditionalColumns && <>
-            <DataTableCell>{entry.category}</DataTableCell>
-            <DataTableCell preserveWhitespace>{entry.properties.map(property => `${property.label}: ${property.value}`).join('\n')}</DataTableCell>
+            <CatalogTableCell>{entry.category}</CatalogTableCell>
+            <CatalogTableCell preserveWhitespace>{entry.properties.map(property => `${property.label}: ${property.value}`).join('\n')}</CatalogTableCell>
           </>}
-          <DataTableCell sizing="control" contentAlign="end">{entry.quantity}</DataTableCell>
-          <DataTableCell sizing="control"><Button size="small" onClick={() => setOpenedEntry(entry)}>Открыть образец</Button></DataTableCell>
+          <CatalogTableCell sizing="control" contentAlign="end">{entry.quantity}</CatalogTableCell>
+          <CatalogTableCell sizing="control"><Button size="small" onClick={() => setOpenedEntry(entry)}>Открыть образец</Button></CatalogTableCell>
         </tr>,
   }));
 
   return <>
     <CatalogView
       layout={layout}
+      appearance={layout === 'table' ? 'presentation' : undefined}
       items={items}
       minItemWidth="18rem"
       toolbar={<div className={styles.row}>
-        <CampaignSearchToolbar search={{ searchTerm: search, onSearchChange: setSearch, placeholder: 'Поиск по демонстрационным записям', 'aria-label': 'Поиск по демонстрационным записям' }} searchMaxWidth="22rem" />
+        <CampaignSearchToolbar search={{ searchTerm: search, onSearchChange: setSearch, placeholder: 'Поиск по демонстрационным записям', 'aria-label': 'Поиск по демонстрационным записям' }} searchMaxWidth="22rem" variant={layout === 'table' ? 'presentation' : undefined} />
         <Select aria-label="Порядок сортировки" value={sortOrder} onChange={event => setSortOrder(event.target.value === 'desc' ? 'desc' : 'asc')}>
           <option value="asc">Название: А—Я</option>
           <option value="desc">Название: Я—А</option>
@@ -440,13 +445,13 @@ function CatalogShowcase() {
         {layout === 'table' && <Checkbox checked={showAdditionalColumns} onChange={event => setShowAdditionalColumns(event.target.checked)} label="Дополнительные колонки" />}
       </div>}
       header={layout === 'table' ? <thead><tr>
-        <DataTableCell as="th" scope="col" sizing="fill">Запись</DataTableCell>
+        <CatalogTableCell as="th" scope="col" sizing="fill">Запись</CatalogTableCell>
         {showAdditionalColumns && <>
-          <DataTableCell as="th" scope="col" sizing="fill">Категория</DataTableCell>
-          <DataTableCell as="th" scope="col" sizing="fill">Доступные свойства</DataTableCell>
+          <CatalogTableCell as="th" scope="col" sizing="fill">Категория</CatalogTableCell>
+          <CatalogTableCell as="th" scope="col" sizing="fill">Доступные свойства</CatalogTableCell>
         </>}
-        <DataTableCell as="th" scope="col" sizing="control" contentAlign="end">Количество</DataTableCell>
-        <DataTableCell as="th" scope="col" sizing="control">Действие</DataTableCell>
+        <CatalogTableCell as="th" scope="col" sizing="control" contentAlign="end">Количество</CatalogTableCell>
+        <CatalogTableCell as="th" scope="col" sizing="control">Действие</CatalogTableCell>
       </tr></thead> : undefined}
       emptyState={<StatePanel kind="empty" title={search ? 'Ничего не найдено' : 'Каталог пуст'}>Показаны только статические демонстрационные записи; реальные игровые данные не загружаются.</StatePanel>}
     />
@@ -492,7 +497,7 @@ function Showcase() {
   const options = [{ value: 'human', label: 'Человек' }, { value: 'elf', label: 'Эльф' }, { value: 'dwarf', label: 'Длинное имя народа — горный дварф' }];
   const navItems = [{ id: 'overview', label: 'Обзор' }, { id: 'characters', label: 'Персонажи' }, { id: 'journal', label: 'Журнал' }];
   const renderDemoValue = (reference: FieldReference, label: string, display?: React.ReactNode, numericPrefix = ''): React.ReactNode => {
-    if (reference.kind !== 'Base' || !['armor', 'hp', 'hpMax'].includes(reference.fieldId) || display === undefined) return undefined;
+    if (reference.kind !== 'Base' || !['armor', 'hp', 'hpMax', 'empty-text'].includes(reference.fieldId) || display === undefined) return undefined;
     const field = demoSheet.baseFields.find(item => item.id === reference.fieldId);
     if (!field) return undefined;
     return <DemoInlineValue
@@ -606,7 +611,7 @@ function Showcase() {
           <BottomSheet isOpen={sheetOpen} onClose={() => setSheetOpen(false)} title="Bottom sheet"><p>Пробное содержимое листа.</p></BottomSheet>
           <FullscreenEditor isOpen={fullscreenOpen} onClose={() => setFullscreenOpen(false)} onSave={() => setFullscreenOpen(false)} title="Редактор"><p>Полноэкранный режим с локальным черновиком.</p></FullscreenEditor>
         </DemoCard>
-        <DemoCard id="game" title="Игровые компоненты — демоданные, не сохраняются" note="Демоданные не сохраняются. На editable странице изменяйте «КБ» и текущий/максимальный ресурс 18/24; в граничных примерах видно 39/24 и необязательную шкалу без пригодного максимума. UI-067/068 используют настоящий Campaign renderer и PresentationSurfaceFrame.">
+        <DemoCard id="game" title="Игровые компоненты — демоданные, не сохраняются" note="Изменения чисел/ресурсов и пустой строки остаются локальными. На локально редактируемой странице «Не заполнено» открывает пустой ввод; в режиме чтения интерактивной подсветки нет. Число и ресурс по-прежнему можно редактировать локально. UI-067/068 используют настоящий Campaign renderer и PresentationSurfaceFrame.">
           <div className={styles.row}><Statistic label="Уровень" value="7" /><Characteristic label="Сила" value="16" /><Resource label="Здоровье" value="18" secondaryValue="24" progress={{ value: .75, label: 'Здоровье', variant: 'default' }} size="medium" /></div>
           <CompositeIndicator label="Инициатива" parts={[{ id: 'bonus', value: '+4' }, { id: 'dex', value: 'Ловк. +2' }]} size="compact" />
           <CompositeIndicator label="Урон" parts={[{ id: 'dice', value: '1d8' }, { id: 'bonus', value: '+3' }]} size="medium" />
@@ -620,9 +625,9 @@ function Showcase() {
           <h4>Шапка — длинная identity и renderer</h4>
           <div className={styles.surfacePreview}><PresentationSurfaceFrame surface="header" widthMode="responsive" title="Элара Винтерборн из Серебряного Ключа, следопыт северных земель" titleAside={<Badge>Исследователь</Badge>} description="Хранительница древних троп и проводник отряда через Северные Пределы. Это длинное описание предназначено для ручной проверки переноса текста в узкой поверхности." actions={<Button type="button" size="small" variant="secondary" disabled>Открыть лист</Button>}><PresentationRenderer roots={nodes.slice(0, 2)} sheet={demoSheet} surface="header" /></PresentationSurfaceFrame></div>
           <div className={styles.surfacePreview}><PresentationSurfaceFrame surface="card" widthMode="responsive" title="Торен Каменный Щит" description="Страж · Северные Пределы"><PresentationRenderer roots={[nodes[2]]} sheet={demoSheet} surface="card" /></PresentationSurfaceFrame></div>
-          <h3>Страница · только чтение</h3>
+          <h3>Страница · только чтение (без интерактивной подсветки)</h3>
           <PresentationSurfaceFrame surface="page" title="Страница характеристик — только чтение"><PresentationRenderer roots={nodes} sheet={demoSheet} surface="page" /></PresentationSurfaceFrame>
-          <h3>Страница · локальное числовое редактирование</h3>
+          <h3>Страница · локальное редактирование («Не заполнено» открывает пустой ввод)</h3>
           <PresentationSurfaceFrame surface="page" title="Страница характеристик — локальное редактирование"><PresentationRenderer roots={nodes} sheet={demoSheet} surface="page" renderValue={renderDemoValue} /></PresentationSurfaceFrame>
         </DemoCard>
         <DemoCard id="states" title="Состояния, markdown и обратная связь">
