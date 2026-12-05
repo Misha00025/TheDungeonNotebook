@@ -38,7 +38,7 @@ type WorkspaceDisplayContextValue = {
   resize: (splitId: string, ratio: number) => void;
   requestClose: (key: string) => void;
   isDirty: (key: string) => boolean;
-  resetLayout: () => void;
+  requestCloseAll: () => void;
   restoredKeys: Set<string>;
   consumeWorkspaceEditIntent: (request: WorkspaceEditIntentRequest) => void;
 };
@@ -262,8 +262,6 @@ const WorkspaceDisplayController: React.FC<WorkspaceDisplayProviderProps & { res
     apply({ type: 'place', key, targetGroupId, placement, anchor });
   }, [apply]);
   const resize = useCallback((splitId: string, ratio: number) => apply({ type: 'resize', splitId, ratio }), [apply]);
-  const resetLayout = useCallback(() => apply({ type: 'reset-layout' }), [apply]);
-
   const requestClose = useCallback((key: string) => {
     if (!stateRef.current.tabs.some(tab => tab.key === key)) return;
     if (!isDirtyRef.current(key)) {
@@ -278,6 +276,35 @@ const WorkspaceDisplayController: React.FC<WorkspaceDisplayProviderProps & { res
       onConfirm: () => closeKey(key),
     });
   }, [closeKey, confirmation.confirm]);
+
+  const requestCloseAll = useCallback(() => {
+    const requestedTabs = stateRef.current.tabs.map(tab => ({ key: tab.key, payload: tab.payload }));
+    if (!requestedTabs.length) return;
+    const hasDirtyTabs = requestedTabs.some(tab => isDirtyRef.current(tab.key));
+    const closeIfUnchanged = () => {
+      const currentTabs = stateRef.current.tabs;
+      if (
+        currentTabs.length !== requestedTabs.length
+        || requestedTabs.some(requested => {
+          const current = currentTabs.find(tab => tab.key === requested.key);
+          return !current || current.payload !== requested.payload;
+        })
+      ) return;
+      requestedTabs.forEach(tab => restoredKeys.current.delete(tab.key));
+      apply({ type: 'close-all' });
+    };
+    if (!hasDirtyTabs) {
+      closeIfUnchanged();
+      return;
+    }
+    confirmation.confirm({
+      title: 'Закрыть все страницы?',
+      message: 'Есть несохранённые изменения. Они будут отброшены только на открытых страницах. Закрыть все страницы?',
+      confirmLabel: 'Закрыть всё',
+      confirmVariant: 'danger',
+      onConfirm: closeIfUnchanged,
+    });
+  }, [apply, confirmation.confirm]);
 
   const consumeWorkspaceEditIntent = useCallback((consumed: WorkspaceEditIntentRequest) => {
     if (!hasWorkspaceEditIntent(consumed)) return;
@@ -310,7 +337,7 @@ const WorkspaceDisplayController: React.FC<WorkspaceDisplayProviderProps & { res
     resize,
     requestClose,
     isDirty,
-    resetLayout,
+    requestCloseAll,
     restoredKeys: restoredKeys.current,
     consumeWorkspaceEditIntent,
   };
@@ -361,8 +388,8 @@ export function WorkspaceDisplaySurface({
         onRequestClose={display.requestClose}
         onPlace={display.place}
         onResize={display.resize}
-        onResetLayout={display.resetLayout}
-        showResetLayout={!isMobile}
+        onCloseAll={display.requestCloseAll}
+        showCloseAll={!isMobile}
         isDirty={display.isDirty}
         renderPage={tab => (
           <DirtyScopeProvider scope={tabDirtyScope(display.sessionKey, display.campaignId, display.mode, tab.key)}>

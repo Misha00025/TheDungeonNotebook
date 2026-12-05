@@ -51,7 +51,7 @@ export type WorkTabsCommand<T> =
   | { readonly type: 'activate-group'; readonly groupId: string }
   | { readonly type: 'close'; readonly key: string }
   | { readonly type: 'update'; readonly tab: WorkTab<T> }
-  | { readonly type: 'reset-layout' }
+  | { readonly type: 'close-all' }
   | {
     readonly type: 'place';
     readonly key: string;
@@ -264,20 +264,9 @@ export const reduceWorkTabs = <T,>(
       tabs[index] = command.tab;
       return { ...state, tabs };
     }
-    case 'reset-layout': {
-      if (!state.tabs.length || !state.tree) return state;
-      const activeKey = workTabsActiveKey(state);
-      const orderedKeys = groupsInTree(state.tree).flatMap(group => group.keys);
-      const id = findGroup(state.tree, state.activeGroupId ?? '')?.id ?? appendId(state.nextNodeId, 'group').id;
-      const nextNodeId = id === state.activeGroupId
-        ? state.nextNodeId
-        : appendId(state.nextNodeId, 'group').nextNodeId;
-      return {
-        ...state,
-        tree: { type: 'group', id, keys: orderedKeys, selectedKey: activeKey && orderedKeys.includes(activeKey) ? activeKey : orderedKeys[0] },
-        activeGroupId: id,
-        nextNodeId,
-      };
+    case 'close-all': {
+      if (!state.tabs.length) return state;
+      return { ...state, tabs: [], tree: null, activeGroupId: null };
     }
     case 'place':
       return placeTab(state, command);
@@ -304,8 +293,8 @@ export type WorkTabsProps<T> = {
   compact: boolean;
   workVisible: boolean;
   isDirty?: (key: string) => boolean;
-  onResetLayout?: () => void;
-  showResetLayout?: boolean;
+  onCloseAll?: () => void;
+  showCloseAll?: boolean;
   renderPage: (tab: WorkTab<T>) => ReactNode;
 };
 
@@ -373,8 +362,8 @@ export function WorkTabs<T>({
   compact,
   workVisible,
   isDirty,
-  onResetLayout,
-  showResetLayout,
+  onCloseAll,
+  showCloseAll,
   renderPage,
 }: WorkTabsProps<T>) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -579,7 +568,7 @@ export function WorkTabs<T>({
     <Panel
       workspace
       title="Рабочая область"
-      actions={showResetLayout ? <ActionRow><Button type="button" size="small" variant="secondary" onClick={onResetLayout}>Сбросить раскладку</Button></ActionRow> : undefined}
+      actions={showCloseAll && state.tabs.length > 0 ? <ActionRow><Button type="button" size="small" variant="secondary" onClick={onCloseAll}>Закрыть всё</Button></ActionRow> : undefined}
       className={[styles.workspace, !workVisible && styles.hidden].filter(Boolean).join(' ')}
     >
       <div ref={rootRef} className={styles.canvas}>
