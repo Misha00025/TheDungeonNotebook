@@ -1057,14 +1057,16 @@ const CampaignNavigatorView: React.FC<{
 };
 
 export const CampaignMobileNavigation: React.FC<{
-  mobileNavigatorOpen: boolean;
+  mobileNavigationMode: 'sections' | 'work' | 'open';
   onShowSections: () => void;
   onShowWork: () => void;
-}> = ({ mobileNavigatorOpen, onShowSections, onShowWork }) => <BottomNavigation
+  onShowOpen: () => void;
+}> = ({ mobileNavigationMode, onShowSections, onShowWork, onShowOpen }) => <BottomNavigation
   aria-label="Рабочее пространство кампании"
   items={[
-    { id: 'sections', label: 'Разделы', icon: <NavigationIcon name="layout" />, active: mobileNavigatorOpen, onClick: onShowSections },
-    { id: 'work', label: 'Работа', icon: <NavigationIcon name="document" />, active: !mobileNavigatorOpen, onClick: onShowWork },
+    { id: 'sections', label: 'Разделы', icon: <NavigationIcon name="layout" />, active: mobileNavigationMode === 'sections', onClick: onShowSections },
+    { id: 'work', label: 'Работа', icon: <NavigationIcon name="document" />, active: mobileNavigationMode === 'work', onClick: onShowWork },
+    { id: 'open', label: 'Открыто', icon: <NavigationIcon name="archive" />, active: mobileNavigationMode === 'open', onClick: onShowOpen },
   ] as BottomNavigationItem[]}
 />;
 

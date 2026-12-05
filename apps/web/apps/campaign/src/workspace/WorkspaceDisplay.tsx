@@ -1,8 +1,10 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { PropsWithChildren } from 'react';
+import { NavigationIcon, OpenMaterialsList } from '@tdn/shared';
 import type { DockPlacement } from '@tdn/shared';
 import { WorkTabs } from './WorkTabs';
 import type { WorkTabsCommand, WorkTabsState } from './WorkTabs';
+import { workTabsActiveKey } from './WorkTabs';
 import { reduceWorkTabs } from './WorkTabs';
 import { DirtyScopeProvider, useDirtyScopeLookup, useWorkspace } from './Workspace';
 import { useConfirmation } from './useConfirmation';
@@ -16,6 +18,7 @@ import { useCharacterDeletion } from './CharacterDeletion';
 import { useViewDeletion } from './ViewDeletion';
 import { useMaterialMetadataChanges } from './MaterialMetadataChanges';
 import { useViewDirectory } from './ViewDirectory';
+import styles from './WorkspaceDisplay.module.css';
 
 type DisplayState = WorkTabsState<WorkspacePageRequest>;
 
@@ -260,32 +263,65 @@ export function WorkspaceDisplayProvider(props: WorkspaceDisplayProviderProps) {
   );
 }
 
-export function WorkspaceDisplaySurface() {
+export function WorkspaceDisplaySurface({
+  isMobile,
+  mobileNavigationMode,
+  onShowWork,
+  onShowSections,
+}: {
+  isMobile: boolean;
+  mobileNavigationMode: 'sections' | 'work' | 'open';
+  onShowWork: () => void;
+  onShowSections: () => void;
+}) {
   const display = useContext(WorkspaceDisplayContext);
   if (!display) throw new Error('WorkspaceDisplaySurface requires WorkspaceDisplayProvider');
 
   return (
-    <WorkTabs
-      state={display.state}
-      onActivate={display.activate}
-      onActivateGroup={display.activateGroup}
-      onRequestClose={display.requestClose}
-      onPlace={display.place}
-      onResize={display.resize}
-      isDirty={display.isDirty}
-      renderPage={tab => (
-        <DirtyScopeProvider scope={tabDirtyScope(display.sessionKey, display.campaignId, display.mode, tab.key)}>
-          <WorkspacePage
-            campaignId={display.campaignId}
-            mode={display.mode}
-            request={tab.payload}
-            openPage={display.show}
-            closePage={() => display.requestClose(tab.key)}
-            leaveCampaign={display.leaveCampaign}
-            onEditIntentConsumed={display.consumeWorkspaceEditIntent}
+    <>
+      <WorkTabs
+        compact={isMobile}
+        workVisible={!isMobile || mobileNavigationMode !== 'open'}
+        state={display.state}
+        onActivate={display.activate}
+        onActivateGroup={display.activateGroup}
+        onRequestClose={display.requestClose}
+        onPlace={display.place}
+        onResize={display.resize}
+        isDirty={display.isDirty}
+        renderPage={tab => (
+          <DirtyScopeProvider scope={tabDirtyScope(display.sessionKey, display.campaignId, display.mode, tab.key)}>
+            <WorkspacePage
+              campaignId={display.campaignId}
+              mode={display.mode}
+              request={tab.payload}
+              openPage={display.show}
+              closePage={() => display.requestClose(tab.key)}
+              leaveCampaign={display.leaveCampaign}
+              onEditIntentConsumed={display.consumeWorkspaceEditIntent}
+            />
+          </DirtyScopeProvider>
+        )}
+      />
+      {isMobile && mobileNavigationMode === 'open' && (
+        <div className={styles.openMaterials}>
+          <OpenMaterialsList
+            items={display.state.tabs.map(tab => ({
+              id: tab.key,
+              title: tab.title,
+              icon: <NavigationIcon name="document" />,
+              dirty: display.isDirty(tab.key),
+            }))}
+            activeId={workTabsActiveKey(display.state)}
+            onActivate={key => {
+              display.activate(key);
+              onShowWork();
+            }}
+            onRequestClose={display.requestClose}
+            onAdd={onShowSections}
           />
-        </DirtyScopeProvider>
+        </div>
       )}
-    />
+    </>
   );
 }

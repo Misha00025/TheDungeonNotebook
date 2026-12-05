@@ -283,6 +283,8 @@ export type WorkTabsProps<T> = {
   onRequestClose: (key: string) => void;
   onPlace: (key: string, targetGroupId: string, placement: DockPlacement, anchor?: { key: string; position: 'before' | 'after' }) => void;
   onResize: (splitId: string, ratio: number) => void;
+  compact: boolean;
+  workVisible: boolean;
   isDirty?: (key: string) => boolean;
   renderPage: (tab: WorkTab<T>) => ReactNode;
 };
@@ -348,13 +350,14 @@ export function WorkTabs<T>({
   onRequestClose,
   onPlace,
   onResize,
+  compact,
+  workVisible,
   isDirty,
   renderPage,
 }: WorkTabsProps<T>) {
   const rootRef = useRef<HTMLDivElement>(null);
   const slotRefs = useRef(new Map<string, HTMLDivElement>());
   const [pageRects, setPageRects] = useState<Record<string, PageRect>>({});
-  const [compact, setCompact] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 768px)').matches);
   const tabsByKey = useMemo(() => new Map(state.tabs.map(tab => [tab.key, tab] as const)), [state.tabs]);
   const groups = useMemo(() => groupsInTree(state.tree), [state.tree]);
   const activeKey = workTabsActiveKey(state);
@@ -366,13 +369,6 @@ export function WorkTabs<T>({
   const refForSlot = useCallback((groupId: string) => (element: HTMLDivElement | null) => {
     if (element) slotRefs.current.set(groupId, element);
     else slotRefs.current.delete(groupId);
-  }, []);
-
-  useEffect(() => {
-    const media = window.matchMedia('(max-width: 768px)');
-    const update = () => setCompact(media.matches);
-    media.addEventListener('change', update);
-    return () => media.removeEventListener('change', update);
   }, []);
 
   const canDropTab = useCallback((key: string, target: WorkTabDropTarget) => {
@@ -546,29 +542,6 @@ export function WorkTabs<T>({
       </Panel>
     );
 
-  const compactTabBar = (
-    <TabBar
-      aria-label="Рабочие вкладки"
-      tabs={state.tabs.map(tab => ({ id: tab.key, label: tab.title }))}
-      activeTabId={activeKey ?? null}
-      onSelect={onActivate}
-      renderItem={(item, selection) => {
-        const tab = tabsByKey.get(item.id);
-        if (!tab) return null;
-        return (
-          <WorkspaceTab
-            title={tab.title}
-            icon={tab.icon ?? <></>}
-            active={selection.active}
-            dirty={isDirty?.(tab.key)}
-            onActivate={selection.onSelect}
-            onRequestClose={() => onRequestClose(tab.key)}
-          />
-        );
-      }}
-    />
-  );
-
   const selectedKeys = compact
     ? activeKey ? new Set([activeKey]) : new Set<string>()
     : new Set(groups.map(group => group.selectedKey));
@@ -584,8 +557,7 @@ export function WorkTabs<T>({
     <Panel
       workspace
       title="Рабочая область"
-      className={styles.workspace}
-      toolbar={compact ? compactTabBar : undefined}
+      className={[styles.workspace, !workVisible && styles.hidden].filter(Boolean).join(' ')}
     >
       <div ref={rootRef} className={styles.canvas}>
         <div className={styles.treeLayer}>{renderedTree}</div>

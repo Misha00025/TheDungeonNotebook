@@ -52,7 +52,7 @@ const CampaignShell: React.FC<{ mode: 'gm' | 'player'; campaignHeaderTarget?: HT
   const { api, path, sessionKey, navigate } = useWorkspace();
   const { visitGroup } = useVisitHistory();
   const location = useLocation();
-  const [mobileNavigatorOpen, setMobileNavigatorOpen] = useState(false);
+  const [mobileNavigationMode, setMobileNavigationMode] = useState<'sections' | 'work' | 'open'>('work');
   const [navigatorWidth, setNavigatorWidth] = useState(240);
   const [navigatorCollapsed, setNavigatorCollapsed] = useState(false);
   const [loadedStorageKey, setLoadedStorageKey] = useState('');
@@ -175,11 +175,13 @@ const CampaignShell: React.FC<{ mode: 'gm' | 'player'; campaignHeaderTarget?: HT
   const campaignSelectorsInHeader = campaignHeaderTarget
     ? createPortal(campaignSelectors, campaignHeaderTarget)
     : null;
+  const showSections = () => setMobileNavigationMode('sections');
   const selectSection = (section: CampaignSectionId) => {
     setSectionState({ scope: navigationScope, section });
-    setMobileNavigatorOpen(true);
+    showSections();
   };
-  const showWork = () => setMobileNavigatorOpen(false);
+  const showWork = () => setMobileNavigationMode('work');
+  const showOpen = () => setMobileNavigationMode('open');
   return <CampaignContext.Provider value={{ campaign: campaign.data, permissions: effective, lastKnownPermissions: permission.data, permissionsLoading: permission.loading || Boolean(permission.error), mode, reloadCampaign: campaign.reload, reloadPermissions: permission.reload, updateCampaign }}>
     <MaterialMetadataChangesProvider key={`${sessionKey}:${id}:${mode}`} scope={`${sessionKey}:${id}:${mode}`}>
     <WorldMaterialDeletionProvider key={`${sessionKey}:${id}`} campaignId={id} scope={`${sessionKey}:${id}`} reloadPermissions={permission.reload}>
@@ -195,8 +197,8 @@ const CampaignShell: React.FC<{ mode: 'gm' | 'player'; campaignHeaderTarget?: HT
           icon: <NavigationIcon name={section.icon} />,
           active: selectedSection === section.id,
           onClick: () => selectSection(section.id),
-        }))} />
-        } mobileNavigationLayout="row" mobileNavigationVisible={mobileNavigatorOpen} mobileNavigation={<CampaignMobileNavigation mobileNavigatorOpen={mobileNavigatorOpen} onShowSections={() => setMobileNavigatorOpen(true)} onShowWork={showWork} />}>
+         }))} />
+         } mobileNavigationLayout="row" mobileNavigationVisible={mobileNavigationMode === 'sections'} mobileNavigation={<CampaignMobileNavigation mobileNavigationMode={mobileNavigationMode} onShowSections={showSections} onShowWork={showWork} onShowOpen={showOpen} />}>
        <CampaignLocationNavigatorContext.Provider value={selectedSection === 'world'}>
           {campaignHeaderTarget && campaignSelectorsInHeader && <div className={styles.campaignSelectors}>{campaignSelectorsInHeader}</div>}
            <ViewDirectoryProvider key={navigationScope} campaignId={id} scope={`${sessionKey}:${id}:gm`} routeEnabled={false}>
@@ -210,7 +212,7 @@ const CampaignShell: React.FC<{ mode: 'gm' | 'player'; campaignHeaderTarget?: HT
                 selectedSection={selectedSection}
                 onSelectSection={selectSection}
                 isMobile={isMobile}
-                mobileNavigatorOpen={mobileNavigatorOpen}
+                 mobileNavigatorOpen={mobileNavigationMode === 'sections'}
                 onShowWork={showWork}
                 width={navigatorWidth}
                 collapsed={navigatorCollapsed}
@@ -219,7 +221,7 @@ const CampaignShell: React.FC<{ mode: 'gm' | 'player'; campaignHeaderTarget?: HT
                >
                  {Boolean(permission.error) && <ApiError error={permission.error} onRetry={permission.reload} />}
                  {Boolean(switchError) && <ApiError error={switchError} />}
-                 <WorkspaceDisplaySurface />
+                  <WorkspaceDisplaySurface isMobile={isMobile} mobileNavigationMode={mobileNavigationMode} onShowWork={showWork} onShowSections={showSections} />
                </CampaignNavigator>
                </WorkspaceDisplayProvider>
              </ViewDeletionProvider>
