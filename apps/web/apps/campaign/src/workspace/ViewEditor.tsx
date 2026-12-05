@@ -34,7 +34,7 @@ function sampleSheet(template: TemplateContentEnvelope, virtuals: VirtualFieldsE
     contentRevision: template.contentRevision,
     templateContentRevision: template.contentRevision,
     description: content.description,
-    baseFields: content.baseFields.map(field => ({ id: field.id, key: field.key, title: field.title, description: field.description, valueType: field.valueType, typeRevision: field.typeRevision, options: field.options, effectiveValue: null, isExplicit: false })),
+    baseFields: content.baseFields.map(field => ({ id: field.id, key: field.key, title: field.title, description: field.description, valueType: field.valueType, typeRevision: field.typeRevision, options: field.options, effectiveValue: field.value, isExplicit: false })),
     formulaContentRevisions: [],
     virtualFields: metadata.map(field => ({ id: field.id, key: field.key, title: field.title, description: field.description, resultType: field.resultType, value: null, diagnostic: null })),
   };

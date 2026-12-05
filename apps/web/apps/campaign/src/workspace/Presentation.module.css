@@ -98,18 +98,6 @@
   color: var(--danger-color);
 }
 
-.sampleValue {
-  display: inline-flex;
-  align-items: baseline;
-  gap: .45rem;
-}
-
-.sampleMark {
-  color: var(--text-secondary);
-  font-size: .7rem;
-  font-weight: 400;
-}
-
 .compactSurface {
   padding: .5rem;
 }

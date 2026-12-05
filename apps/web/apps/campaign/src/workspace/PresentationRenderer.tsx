@@ -14,9 +14,10 @@ import { ViewGroup } from './character-display/ViewGroup';
 import DisplayValue from './character-display/DisplayValue';
 
 export type ResolvedField =
-  | { status: 'value'; reference: FieldReference; label: string; value: JsonValue; valueType: string; sampleValue: JsonValue; sampleLabel?: string }
+  | { status: 'value'; reference: FieldReference; label: string; value: JsonValue; valueType: string; options?: ComputedSheet['baseFields'][number]['options'] }
   | { status: 'missing'; reference: FieldReference; label: string; message: string; valueType?: string }
-  | { status: 'diagnostic'; reference: FieldReference; label: string; message: string; valueType?: string };
+  | { status: 'diagnostic'; reference: FieldReference; label: string; message: string; valueType?: string }
+  | { status: 'uncomputed'; reference: FieldReference; label: string; valueType: string };
 export type PresentationDropPlacement = 'before' | 'after' | 'inside';
 type DropMarker = (element: HTMLElement, placement: PresentationDropPlacement | null) => void;
 export type PresentationRendererProps = {
@@ -31,48 +32,69 @@ export type PresentationRendererProps = {
 };
 
 const isNumeric = (value: JsonValue): boolean => typeof value === 'number' ? Number.isFinite(value) : isLosslessNumber(value) && /^[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?$/.test(String(value));
-const numericSample = (type: string): JsonValue => type === 'Integer' ? 12 : type === 'Number' ? 12.5 : type === 'Boolean' ? true : type === 'String' ? 'Пример текста' : type === 'MultiChoice' ? [] : 'Пример';
-const sampleText = (resolved: Extract<ResolvedField, { status: 'value' }>) => resolved.sampleLabel ?? displayValue(resolved.sampleValue);
 const numericType = (type: string | undefined): boolean => type === 'Integer' || type === 'Number';
 const fieldTitle = (field: { title: string; key: string }) => field.title || field.key;
 
-export function resolveField(sheet: ComputedSheet | undefined, reference: FieldReference): ResolvedField {
+function defaultValueText(resolved: Extract<ResolvedField, { status: 'value' }>): string {
+  const { value, valueType, options } = resolved;
+  if (valueType === 'SingleChoice') {
+    if (value === null || value === '') return 'Не выбрано';
+    return typeof value === 'string'
+      ? options?.find(option => option.optionKey === value)?.title ?? 'Неизвестный вариант'
+      : 'Неизвестный вариант';
+  }
+  if (valueType === 'MultiChoice') {
+    if (value === null || value === '' || Array.isArray(value) && value.length === 0) return 'Не выбрано';
+    if (!Array.isArray(value)) return 'Неизвестный вариант';
+    return value.map(item => typeof item === 'string'
+      ? options?.find(option => option.optionKey === item)?.title ?? 'Неизвестный вариант'
+      : 'Неизвестный вариант').join(', ');
+  }
+  if (value === null) return '—';
+  if (valueType === 'String' && value === '') return '';
+  return displayValue(value);
+}
+
+export function resolveField(sheet: ComputedSheet | undefined, reference: FieldReference, sample = false): ResolvedField {
   if (!sheet) return { status: 'missing', reference, label: 'Характеристика', message: 'Данные листа недоступны.' };
   if (reference.kind === 'Base') {
     const field = sheet.baseFields.find(item => item.id === reference.fieldId);
     if (!field) return { status: 'missing', reference, label: 'Характеристика', message: 'Характеристика недоступна.' };
-    const sampleOption = field.valueType === 'SingleChoice' ? field.options[0] : undefined;
-    const sampleValue = field.valueType === 'SingleChoice' ? sampleOption?.optionKey ?? '' : numericSample(field.valueType);
-    return { status: 'value', reference, label: fieldTitle(field), value: field.effectiveValue, valueType: field.valueType, sampleValue, ...(field.valueType === 'SingleChoice' ? { sampleLabel: sampleOption?.title || 'Выберите вариант' } : {}) };
+    return { status: 'value', reference, label: fieldTitle(field), value: field.effectiveValue, valueType: field.valueType, options: field.options };
   }
   const field = sheet.virtualFields.find(item => item.id === reference.fieldId);
   if (!field) return { status: 'missing', reference, label: 'Характеристика', message: 'Характеристика недоступна.' };
   if (field.diagnostic) return { status: 'diagnostic', reference, label: fieldTitle(field), message: 'Не удалось вычислить характеристику.', valueType: field.resultType };
-  return { status: 'value', reference, label: fieldTitle(field), value: field.value, valueType: field.resultType, sampleValue: numericSample(field.resultType) };
+  if (sample && field.value === null) return { status: 'uncomputed', reference, label: fieldTitle(field), valueType: field.resultType };
+  return { status: 'value', reference, label: fieldTitle(field), value: field.value, valueType: field.resultType };
 }
 
 function displayResolved(resolved: ResolvedField, sample: boolean): React.ReactNode {
   if (sample) {
     if (resolved.status === 'missing') return <span className={styles.placeholder}>Выберите характеристику</span>;
     if (resolved.status === 'diagnostic') return <span className={styles.diagnostic}>Недоступно</span>;
-    return <span className={styles.sampleValue}>{sampleText(resolved)}<span className={styles.sampleMark}>Образец</span></span>;
+    if (resolved.status === 'uncomputed') return <span className={styles.placeholder}>—</span>;
+    return <span className={styles.value}>{resolved.reference.kind === 'Base' ? defaultValueText(resolved) : displayValue(resolved.value)}</span>;
   }
   if (resolved.status === 'missing') return <span className={styles.placeholder}>{resolved.message}</span>;
   if (resolved.status === 'diagnostic') return <span className={styles.diagnostic}>{resolved.message}</span>;
+  if (resolved.status === 'uncomputed') return <span className={styles.placeholder}>—</span>;
   return <span className={styles.value}>{resolved.valueType === 'String' && resolved.value === '' ? '' : displayValue(resolved.value)}</span>;
 }
 
 function valueForPart(part: FieldPart, sheet: ComputedSheet | undefined, sample: boolean): { text?: string; label?: string; error?: string } {
   if ('text' in part) return { text: part.text };
-  const result = resolveField(sheet, part.source);
+  const result = resolveField(sheet, part.source, sample);
   if (result.status === 'missing') return { label: result.label, error: result.message };
   if (result.status === 'diagnostic') return { label: result.label, error: result.message };
+  if (result.status === 'uncomputed') return { label: result.label, text: '—' };
   if (part.signed) {
-    if ((result.valueType !== 'Integer' && result.valueType !== 'Number') || (!sample && !isNumeric(result.value))) return { label: result.label, error: 'Источник не является числом.' };
-    const text = String(sample ? result.sampleValue : result.value);
+    if (sample && result.value === null) return { label: result.label, text: '—' };
+    if ((result.valueType !== 'Integer' && result.valueType !== 'Number') || !isNumeric(result.value)) return { label: result.label, error: 'Источник не является числом.' };
+    const text = String(result.value);
     return { label: result.label, text: text.startsWith('-') || text.startsWith('+') ? text : `+${text}` };
   }
-  if (sample) return { label: result.label, text: sampleText(result) };
+  if (sample && result.reference.kind === 'Base') return { label: result.label, text: defaultValueText(result) };
   return { label: result.label, text: result.valueType === 'String' && result.value === '' ? '' : displayValue(result.value) };
 }
 
@@ -111,7 +133,7 @@ const NodeContent: React.FC<{ node: PresentationNode; sheet?: ComputedSheet; con
     </ViewGroup>;
   } else if (params?.type === 'composite') {
     const primary = params.primary && params.primary.kind === 'Base' && params.parts.some(part => 'source' in part && part.source.kind === 'Base' && part.source.fieldId === params.primary?.fieldId) ? params.primary : null;
-    const primaryResult = primary ? resolveField(sheet, primary) : undefined;
+    const primaryResult = primary ? resolveField(sheet, primary, sample) : undefined;
      const primaryPartIndex = primary ? params.parts.findIndex(part => 'source' in part && part.source.kind === 'Base' && part.source.fieldId === primary.fieldId) : -1;
      const renderEditable = Boolean(primary && primaryResult?.status === 'value' && renderValue && primaryPartIndex >= 0);
       const partsContent = params.parts.map((part, index) => {
@@ -120,7 +142,7 @@ const NodeContent: React.FC<{ node: PresentationNode; sheet?: ComputedSheet; con
            const displayed = value.error
              ? <span className={styles.diagnostic}>{value.error}</span>
              : value.text !== undefined
-               ? <DisplayValue>{value.text}{sample && <span className={styles.sampleMark}>Образец</span>}</DisplayValue>
+                ? <DisplayValue>{value.text}</DisplayValue>
                : sample ? <span className={styles.placeholder}>Выберите характеристику</span> : value.error;
           if (renderEditable && !sample && index === primaryPartIndex && primary && primaryResult?.status === 'value') {
               const primaryEditor = renderValue!(primary, primaryResult.label, displayed, part.signed && !String(primaryResult.value).startsWith('-') && !String(primaryResult.value).startsWith('+') ? '+' : '');
@@ -137,14 +159,14 @@ const NodeContent: React.FC<{ node: PresentationNode; sheet?: ComputedSheet; con
       });
        content = <CompositeIndicator label={node.title || 'Показатель'} parts={compositeParts} size={params.size} layout="inline" surface={insidePanel ? 'plain' : 'subtle'} />;
   } else if (params?.type === 'resource') {
-    const current = params.current ? resolveField(sheet, params.current) : undefined;
-    const maximum = params.maximum ? resolveField(sheet, params.maximum) : undefined;
+    const current = params.current ? resolveField(sheet, params.current, sample) : undefined;
+    const maximum = params.maximum ? resolveField(sheet, params.maximum, sample) : undefined;
     const currentNumeric = current?.status === 'value' && numericType(current.valueType);
     const maximumNumeric = maximum?.status === 'value' && numericType(maximum.valueType);
     const currentEditable = Boolean(!sample && params.current?.kind === 'Base' && currentNumeric && renderValue);
     const maximumEditable = Boolean(!sample && params.maximum?.kind === 'Base' && maximumNumeric && renderValue);
-    const currentValue = sample && current?.status === 'value' && numericType(current.valueType) ? current.sampleValue : current?.status === 'value' ? current.value : undefined;
-    const maximumValue = sample && maximum?.status === 'value' && numericType(maximum.valueType) ? maximum.sampleValue : maximum?.status === 'value' ? maximum.value : undefined;
+    const currentValue = current?.status === 'value' ? current.value : undefined;
+    const maximumValue = maximum?.status === 'value' ? maximum.value : undefined;
     const numericCurrent = currentValue !== undefined && isNumeric(currentValue) ? Number(String(currentValue)) : undefined;
     const numericMaximum = maximumValue !== undefined && isNumeric(maximumValue) ? Number(String(maximumValue)) : undefined;
     const hasValidMaximum = Boolean(currentNumeric && maximumNumeric && numericCurrent !== undefined && numericMaximum !== undefined && Number.isFinite(numericCurrent) && Number.isFinite(numericMaximum) && numericMaximum > 0);
@@ -167,19 +189,21 @@ const NodeContent: React.FC<{ node: PresentationNode; sheet?: ComputedSheet; con
      const mainRows: CharacteristicListItem[] = [];
      const hiddenRows: CharacteristicListItem[] = [];
     params.entries.forEach((entry, index) => {
-      const field = resolveField(sheet, entry.source);
-      const conditionField = resolveField(conditionSheet ?? sheet, entry.source);
+      const field = resolveField(sheet, entry.source, sample);
+      const conditionField = resolveField(conditionSheet ?? sheet, entry.source, sample);
       const label = entry.label || field.label;
       const key = `${entry.source.kind}:${entry.source.fieldId}:${index}`;
        if (field.status !== 'value') {
            mainRows.push({ id: key, label, value: displayResolved(field, sample), variant: 'compact', surface: insidePanel ? 'plain' : 'subtle' });
         return;
       }
-      const sourceValue = sample ? field.sampleValue : field.value;
-       const displayText = sample ? sampleText(field) : field.valueType === 'String' && field.value === '' ? '' : displayValue(field.value);
-      const formatted = statFormat?.render(sourceValue, displayText) ?? { text: displayText };
-       const valueDisplay = 'error' in formatted ? <span className={styles.diagnostic}>{formatted.error}</span> : <DisplayValue>{formatted.text}{sample && <span className={styles.sampleMark}>Образец</span>}</DisplayValue>;
-      const predicate = sample ? statCondition?.test(sourceValue) : conditionField.status === 'value' ? statCondition?.test(conditionField.value) : undefined;
+       const sourceValue = field.value;
+        const displayText = sample && field.reference.kind === 'Base' ? defaultValueText(field) : field.valueType === 'String' && field.value === '' ? '' : displayValue(field.value);
+       const formatted = statFormat?.render(sourceValue, displayText) ?? { text: displayText };
+        const valueDisplay = 'error' in formatted ? <span className={styles.diagnostic}>{formatted.error}</span> : <DisplayValue>{formatted.text}</DisplayValue>;
+       const predicate = sample
+         ? statCondition?.test(sourceValue)
+         : conditionField.status === 'value' ? statCondition?.test(conditionField.value) : undefined;
       const rowValue = predicate?.error && !statCondition?.error ? <>{valueDisplay}<span className={styles.diagnostic}>Условие отображения не удалось вычислить.</span></> : valueDisplay;
          const editableValue = !sample && entry.source.kind === 'Base' && renderValue ? renderValue(entry.source, label, rowValue) : undefined;
          const row: CharacteristicListItem = { id: key, label, value: editableValue ?? rowValue, variant: 'compact', surface: insidePanel ? 'plain' : 'subtle' };

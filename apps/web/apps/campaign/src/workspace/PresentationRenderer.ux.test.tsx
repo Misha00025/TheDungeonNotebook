@@ -39,20 +39,19 @@ describe('PresentationRenderer UX contracts', () => {
   });
 
   it('keeps sample and non-editable composites as text and preserves zero, false, empty, lossless, signed, and diagnostic parts', () => {
-    const sampleRoot = node('Образец', JSON.stringify({ version: 1, type: 'composite', parts: [{ source: reference(primaryId) }], primary: reference(primaryId) }));
+    const sampleRoot = node('Предпросмотр из шаблона', JSON.stringify({ version: 1, type: 'composite', parts: [{ source: reference(primaryId) }], primary: reference(primaryId) }));
     const staticRoot = node('Значения', JSON.stringify({ version: 1, type: 'composite', parts: [
       { source: reference('zero') }, { text: '|' }, { source: reference('false') }, { text: '|' }, { source: reference('empty') }, { text: '|' },
       { source: reference('large'), signed: true }, { text: '|' }, { source: reference('broken', 'Virtual') },
     ], primary: null }));
     const callback = vi.fn(() => <button type="button">unexpected</button>);
     const { rerender } = render(<PresentationRenderer roots={[sampleRoot]} sheet={sheet} sample renderValue={callback} />);
-    expect(document.body).toHaveTextContent('12Образец');
-    expect(document.body).not.toHaveTextContent('3');
+    expect(screen.getByText('3')).toBeInTheDocument();
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
     expect(callback).not.toHaveBeenCalled();
     rerender(<PresentationRenderer roots={[sampleRoot, staticRoot]} sheet={sheet} />);
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
-    expect(document.body).toHaveTextContent(/0\|false\|''\|\+9007199254740993\|Не удалось вычислить характеристику\./);
+    expect(document.body).toHaveTextContent(/0\|false\|\|\+9007199254740993\|Не удалось вычислить характеристику\./);
     expect(screen.queryByText('Внутреннее имя ошибки')).not.toBeInTheDocument();
   });
 
