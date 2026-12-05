@@ -1,54 +1,150 @@
 .overlay {
+  --dock-inset-ratio: 18%;
+  --dock-inset-cap: 72px;
+  --dock-visual-gap: 3px;
+  --dock-x: min(var(--dock-inset-ratio), var(--dock-inset-cap));
+  --dock-y: min(var(--dock-inset-ratio), var(--dock-inset-cap));
   position: absolute;
   z-index: 1;
   inset: 0;
-  display: grid;
-  grid-template: repeat(3, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr));
-  gap: var(--tdn-space-1);
-  padding: var(--tdn-space-2);
   pointer-events: none;
 }
 
 .zone {
+  position: absolute;
+  inset: 0;
   display: flex;
-  align-items: center;
-  justify-content: center;
   min-width: 0;
-  border: 1px solid transparent;
-  border-radius: var(--tdn-radius-md);
-  background: var(--tdn-accent-subtle);
+  background: transparent;
   color: var(--tdn-text-primary);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%);
   pointer-events: auto;
   user-select: none;
 }
 
+.zone::before {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  background: color-mix(
+    in srgb,
+    color-mix(in srgb, var(--tdn-accent) 18%, var(--tdn-surface-panel)) 78%,
+    transparent
+  );
+  clip-path: var(--dock-visual-clip);
+  content: '';
+  pointer-events: none;
+}
+
 .merge {
-  grid-area: 2 / 2;
-  background: color-mix(in srgb, var(--tdn-accent) 24%, var(--tdn-surface-panel));
+  --dock-visual-clip: polygon(
+    calc(var(--dock-x) + var(--dock-visual-gap)) calc(var(--dock-y) + var(--dock-visual-gap)),
+    calc(100% - var(--dock-x) - var(--dock-visual-gap)) calc(var(--dock-y) + var(--dock-visual-gap)),
+    calc(100% - var(--dock-x) - var(--dock-visual-gap)) calc(100% - var(--dock-y) - var(--dock-visual-gap)),
+    calc(var(--dock-x) + var(--dock-visual-gap)) calc(100% - var(--dock-y) - var(--dock-visual-gap))
+  );
+  align-items: center;
+  justify-content: center;
+  clip-path: polygon(
+    var(--dock-x) var(--dock-y),
+    calc(100% - var(--dock-x)) var(--dock-y),
+    calc(100% - var(--dock-x)) calc(100% - var(--dock-y)),
+    var(--dock-x) calc(100% - var(--dock-y))
+  );
 }
 
 .left {
-  grid-area: 2 / 1;
+  --dock-visual-clip: polygon(
+    0 0,
+    calc(var(--dock-x) - var(--dock-visual-gap)) calc(var(--dock-y) + var(--dock-visual-gap)),
+    calc(var(--dock-x) - var(--dock-visual-gap)) calc(100% - var(--dock-y) - var(--dock-visual-gap)),
+    0 100%
+  );
+  align-items: center;
+  justify-content: flex-start;
+  clip-path: polygon(
+    0 0,
+    var(--dock-x) var(--dock-y),
+    var(--dock-x) calc(100% - var(--dock-y)),
+    0 100%
+  );
 }
 
 .right {
-  grid-area: 2 / 3;
+  --dock-visual-clip: polygon(
+    100% 0,
+    calc(100% - var(--dock-x) + var(--dock-visual-gap)) calc(var(--dock-y) + var(--dock-visual-gap)),
+    calc(100% - var(--dock-x) + var(--dock-visual-gap)) calc(100% - var(--dock-y) - var(--dock-visual-gap)),
+    100% 100%
+  );
+  align-items: center;
+  justify-content: flex-end;
+  clip-path: polygon(
+    100% 0,
+    calc(100% - var(--dock-x)) var(--dock-y),
+    calc(100% - var(--dock-x)) calc(100% - var(--dock-y)),
+    100% 100%
+  );
 }
 
 .top {
-  grid-area: 1 / 2;
+  --dock-visual-clip: polygon(
+    0 0,
+    100% 0,
+    calc(100% - var(--dock-x) - var(--dock-visual-gap)) calc(var(--dock-y) - var(--dock-visual-gap)),
+    calc(var(--dock-x) + var(--dock-visual-gap)) calc(var(--dock-y) - var(--dock-visual-gap))
+  );
+  align-items: flex-start;
+  justify-content: center;
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    calc(100% - var(--dock-x)) var(--dock-y),
+    var(--dock-x) var(--dock-y)
+  );
 }
 
 .bottom {
-  grid-area: 3 / 2;
+  --dock-visual-clip: polygon(
+    0 100%,
+    calc(var(--dock-x) + var(--dock-visual-gap)) calc(100% - var(--dock-y) + var(--dock-visual-gap)),
+    calc(100% - var(--dock-x) - var(--dock-visual-gap)) calc(100% - var(--dock-y) + var(--dock-visual-gap)),
+    100% 100%
+  );
+  align-items: flex-end;
+  justify-content: center;
+  clip-path: polygon(
+    0 100%,
+    var(--dock-x) calc(100% - var(--dock-y)),
+    calc(100% - var(--dock-x)) calc(100% - var(--dock-y)),
+    100% 100%
+  );
 }
 
 .active {
-  border-color: var(--tdn-accent);
-  border-style: solid;
+  --dock-active-fill: color-mix(
+    in srgb,
+    color-mix(in srgb, var(--tdn-accent) 62%, var(--tdn-surface-panel)) 88%,
+    transparent
+  );
+}
+
+.merge::before {
+  background: color-mix(
+    in srgb,
+    color-mix(in srgb, var(--tdn-accent) 30%, var(--tdn-surface-panel)) 82%,
+    transparent
+  );
+}
+
+.active::before {
+  background: var(--dock-active-fill, color-mix(in srgb, var(--tdn-accent) 62%, var(--tdn-surface-panel)));
 }
 
 .label {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
   padding: var(--tdn-space-1) var(--tdn-space-2);
   border-radius: var(--tdn-radius-md);
   background: var(--tdn-surface-panel);
@@ -57,4 +153,55 @@
   font-weight: 600;
   line-height: 1.2;
   text-align: center;
+}
+
+.outline {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.outline polygon {
+  fill: none;
+  stroke: var(--tdn-accent);
+  stroke-dasharray: 4 3;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.active .outline polygon {
+  stroke-width: 1.5;
+}
+
+.merge .label {
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+}
+
+.left .label {
+  left: calc(var(--dock-x) / 2);
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.right .label {
+  right: calc(var(--dock-x) / 2);
+  top: 50%;
+  transform: translate(50%, -50%);
+}
+
+.top .label {
+  left: 50%;
+  top: calc(var(--dock-y) / 2);
+  transform: translate(-50%, -50%);
+}
+
+.bottom .label {
+  bottom: calc(var(--dock-y) / 2);
+  left: 50%;
+  transform: translate(-50%, 50%);
 }
