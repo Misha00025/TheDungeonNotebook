@@ -34,6 +34,7 @@ export type PresentationRendererProps = {
 
 const isNumeric = (value: JsonValue): boolean => typeof value === 'number' ? Number.isFinite(value) : isLosslessNumber(value) && /^[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?$/.test(String(value));
 const numericType = (type: string | undefined): boolean => type === 'Integer' || type === 'Number';
+const valueLayoutForType = (type: string | undefined): CharacteristicListItem['valueLayout'] => numericType(type) ? 'numeric' : type === 'Boolean' ? 'boolean' : 'text';
 const fieldTitle = (field: { title: string; key: string }) => field.title || field.key;
 
 function defaultValueText(resolved: Extract<ResolvedField, { status: 'value' }>): string {
@@ -198,7 +199,7 @@ const NodeContent: React.FC<{ node: PresentationNode; sheet?: ComputedSheet; con
       const label = entry.label || field.label;
       const key = `${entry.source.kind}:${entry.source.fieldId}:${index}`;
        if (field.status !== 'value') {
-            mainRows.push({ id: key, label, value: displayResolved(field, sample), variant: 'compact', surface: 'subtle' });
+             mainRows.push({ id: key, label, value: displayResolved(field, sample), variant: 'compact', surface: 'subtle', valueLayout: valueLayoutForType(field.valueType) });
         return;
       }
        const sourceValue = field.value;
@@ -210,7 +211,8 @@ const NodeContent: React.FC<{ node: PresentationNode; sheet?: ComputedSheet; con
          : conditionField.status === 'value' ? statCondition?.test(conditionField.value) : undefined;
        const rowValue = predicate?.error && !statCondition?.error ? <>{valueDisplay}<span className={styles.diagnostic}>Условие отображения не удалось вычислить.</span></> : valueDisplay;
          const editableValue = !sample && entry.source.kind === 'Base' && renderValue ? renderValue(entry.source, label, rowValue) : undefined;
-          const row: CharacteristicListItem = { id: key, label, value: editableValue ?? rowValue, variant: 'compact', surface: 'subtle' };
+           const valueLayout = valueLayoutForType(field.valueType);
+           const row: CharacteristicListItem = { id: key, label, value: editableValue ?? rowValue, variant: 'compact', surface: 'subtle', valueLayout };
       if (predicate?.matches === false) hiddenRows.push(row);
       else mainRows.push(row);
     });

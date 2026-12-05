@@ -19,7 +19,6 @@
 }
 
 .size-medium {
-  --resource-label-size: var(--tdn-font-sm);
   --resource-value-size: var(--tdn-font-heading-md);
   --resource-value-line: var(--tdn-line-lg);
   --resource-secondary-size: var(--tdn-font-base);

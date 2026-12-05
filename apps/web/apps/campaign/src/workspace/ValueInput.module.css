@@ -22,7 +22,7 @@ textarea.inlineTextarea {
   border-radius: 0;
   background: transparent;
   box-sizing: border-box;
-  text-align: center;
+  text-align: inherit;
   width: 100%;
   max-width: 100%;
 }

@@ -12,7 +12,7 @@
 .editor.compactNumeric {
   display: inline-block;
   inline-size: fit-content;
-  min-inline-size: min(64px, 100%);
+  min-inline-size: min(100%, max(3.5ch, 28px));
   max-inline-size: 100%;
 }
 

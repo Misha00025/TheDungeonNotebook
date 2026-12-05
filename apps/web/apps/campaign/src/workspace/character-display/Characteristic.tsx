@@ -12,6 +12,7 @@ export type CharacteristicProps = {
   actions?: ReactNode;
   variant?: 'compact' | 'standard' | 'composite';
   surface?: 'plain' | 'subtle';
+  valueLayout?: 'numeric' | 'text' | 'boolean';
   className?: string;
 };
 
@@ -24,6 +25,7 @@ export function Characteristic({
   actions,
   variant = 'standard',
   surface = 'plain',
+  valueLayout = 'text',
   className,
 }: CharacteristicProps) {
   return (
@@ -32,7 +34,7 @@ export function Characteristic({
       className={[styles.characteristic, styles[variant], className].filter(Boolean).join(' ')}
     >
       <div className={styles.content}>
-        <div className={styles.primary}>
+        <div className={[styles.primary, styles[`valueLayout-${valueLayout}`]].join(' ')}>
           <span className={styles.label}>{label}</span>
           <span className={styles.value}>
             {value}

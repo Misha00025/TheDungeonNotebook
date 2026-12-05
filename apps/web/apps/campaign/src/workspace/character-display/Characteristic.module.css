@@ -93,8 +93,19 @@
 .compact .primary {
   display: grid;
   width: 100%;
-  grid-template-columns: minmax(0, 1fr) minmax(0, min(45%, 14ch));
   align-items: center;
+}
+
+.compact .primary.valueLayout-text {
+  grid-template-columns: minmax(0, min(40%, 14ch)) minmax(0, 1fr);
+}
+
+.compact .primary.valueLayout-numeric {
+  grid-template-columns: minmax(0, 1fr) fit-content(65%);
+}
+
+.compact .primary.valueLayout-boolean {
+  grid-template-columns: minmax(0, 1fr) max-content;
 }
 
 .compact .label {
@@ -102,11 +113,17 @@
 }
 
 .compact .value {
+  min-inline-size: 0;
   display: flex;
   align-items: center;
   justify-content: flex-end;
   font-size: 18px;
   text-align: end;
+}
+
+.compact .primary.valueLayout-text .value {
+  justify-content: flex-start;
+  text-align: start;
 }
 
 .standard .primary {

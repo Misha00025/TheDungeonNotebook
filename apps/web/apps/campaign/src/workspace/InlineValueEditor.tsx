@@ -41,7 +41,7 @@ const InlineValueEditor: React.FC<{ display: React.ReactNode; label: string; dis
       event.preventDefault(); event.stopPropagation(); finish(true);
     }
   }}>
-      {editing && <EditableValue mode="control" className={styles.inputLayer}>{children}</EditableValue>}
+      {editing && <EditableValue mode="control" editing className={styles.inputLayer}>{children}</EditableValue>}
       <EditableValue
         className={[styles.trigger, compactNumeric ? styles.compactNumericTrigger : '', editing ? styles.hiddenTrigger : ''].filter(Boolean).join(' ')}
         label={`Изменить показатель ${label}`}

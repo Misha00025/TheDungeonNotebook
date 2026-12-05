@@ -222,7 +222,7 @@ const CharacterCatalogQuantity: React.FC<CharacterCatalogQuantityProps> = ({ ent
     <DataTableActions ref={editorRef} className={styles.quantityActions} onMouseDown={event => {
       if ((event.target as HTMLElement).closest('button[aria-label="Отменить изменение количества"]')) event.preventDefault();
     }}>
-      <EditableValue mode="control" className={`${styles.quantityControl} ${quantitySlotClass}`}>
+      <EditableValue mode="control" touchCue className={`${styles.quantityControl} ${quantitySlotClass}`}>
         <span className={styles.measure} aria-hidden="true">{sizingDisplay}</span>
         <Input className={styles.quantityInput} variant="embedded" ref={inputRef} aria-label={`Количество: ${entry.definition.name}`} aria-describedby={errorMessage ? statusId : undefined} inputMode="decimal" value={editing ? raw : characterQuantityToRaw(entry.record.quantity)} disabled={busy || !writable || !newPolicyCanEdit || blocked} aria-invalid={Boolean(errorMessage) || undefined} onFocus={() => {
         if (!editing) begin();

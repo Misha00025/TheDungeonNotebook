@@ -1,7 +1,9 @@
 .quantityControl.quantityControl {
   position: relative;
   display: block;
-  padding: var(--editable-value-padding-block) var(--editable-value-padding-inline);
+  padding-block: var(--editable-value-padding-block);
+  padding-inline-start: var(--editable-value-padding-inline-start);
+  padding-inline-end: calc(var(--editable-value-padding-inline-end) + var(--editable-value-touch-inset, 0px));
   box-sizing: border-box;
   width: fit-content;
   inline-size: fit-content;
@@ -48,7 +50,8 @@
 .quantityInput.quantityInput {
   position: absolute;
   inset-block-start: var(--editable-value-padding-block);
-  inset-inline: var(--editable-value-padding-inline);
+  inset-inline-start: var(--editable-value-padding-inline-start);
+  inset-inline-end: calc(var(--editable-value-padding-inline-end) + var(--editable-value-touch-inset, 0px));
   block-size: calc(100% - var(--editable-value-padding-block) - var(--editable-value-padding-block));
   width: auto;
   min-width: 0;

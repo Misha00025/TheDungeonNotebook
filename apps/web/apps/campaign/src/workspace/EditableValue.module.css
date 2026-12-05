@@ -1,7 +1,10 @@
 .value,
 button.value {
   --editable-value-padding-block: 4px;
-  --editable-value-padding-inline: 8px;
+  --editable-value-padding-inline-start: var(--display-value-inline-start, 8px);
+  --editable-value-padding-inline-end: 8px;
+  --editable-value-touch-inset: 0px;
+  position: relative;
   display: block;
   width: 100%;
   max-width: 100%;
@@ -9,36 +12,72 @@ button.value {
   min-inline-size: 0;
   min-height: 1lh;
   box-sizing: border-box;
-  padding: var(--editable-value-padding-block) var(--editable-value-padding-inline);
+  padding-block: var(--editable-value-padding-block);
+  padding-inline-start: var(--editable-value-padding-inline-start);
+  padding-inline-end: calc(var(--editable-value-padding-inline-end) + var(--editable-value-touch-inset));
   border-radius: var(--tdn-radius-sm);
-  background: var(--tdn-surface-panel);
+  background: transparent;
   color: inherit;
   font: inherit;
+  text-align: inherit;
 }
 
 .value.value {
   border: 0;
   border-block-end: 0;
-  text-align: center;
   vertical-align: baseline;
 }
 
-.value.value:hover:not(:disabled),
-button.value.value:hover:not(:disabled) {
+.value.editing,
+.value.control:focus-within {
   background: var(--tdn-surface-hover);
-}
-
-.value.value:focus-visible {
   outline: 2px solid var(--tdn-border-focus);
   outline-offset: 2px;
 }
 
-.control:focus-within {
+.value.value:focus-visible {
   background: var(--tdn-surface-hover);
   outline: 2px solid var(--tdn-border-focus);
   outline-offset: 2px;
 }
 
 .empty {
-  color: var(--tdn-text-muted);
+  color: var(--tdn-text-secondary);
+  font-size: var(--tdn-font-base);
+  font-weight: var(--tdn-font-weight-regular);
+  line-height: var(--tdn-line-base);
+}
+
+.touchCue {
+  display: none;
+  position: absolute;
+  inset-inline-end: var(--editable-value-padding-inline-end);
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  color: var(--tdn-text-secondary);
+  pointer-events: none;
+}
+
+.touchCue svg {
+  display: block;
+  inline-size: 16px;
+  block-size: 16px;
+}
+
+@media (hover: hover) {
+  .value.value:hover:not(:disabled) {
+    background: var(--tdn-surface-hover);
+  }
+}
+
+@media (hover: none), (pointer: coarse) {
+  .value,
+  button.value {
+    --editable-value-touch-inset: 24px;
+  }
+
+  button.value .touchCue,
+  .control .touchCue {
+    display: block;
+  }
 }

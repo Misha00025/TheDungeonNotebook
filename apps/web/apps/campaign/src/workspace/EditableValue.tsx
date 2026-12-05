@@ -1,6 +1,6 @@
 import React from 'react';
 import type { ReactNode } from 'react';
-import { Button } from '@tdn/shared';
+import { Button, UiIcon } from '@tdn/shared';
 import styles from './EditableValue.module.css';
 
 type EditableValueTriggerProps = {
@@ -20,13 +20,15 @@ type EditableValueControlProps = {
   mode: 'control';
   children: ReactNode;
   className?: string;
+  editing?: boolean;
+  touchCue?: boolean;
 };
 
 export type EditableValueProps = EditableValueTriggerProps | EditableValueControlProps;
 
 export const EditableValue: React.FC<EditableValueProps> = props => {
   if (props.mode === 'control') {
-    return <div className={[styles.value, styles.control, props.className].filter(Boolean).join(' ')}>{props.children}</div>;
+    return <div className={[styles.value, styles.control, props.editing ? styles.editing : '', props.className].filter(Boolean).join(' ')}>{props.children}{props.touchCue && <span className={styles.touchCue} aria-hidden="true"><UiIcon icon="edit" /></span>}</div>;
   }
 
   const { children, label, disabled, issue, title, onOpen, className, hidden, empty } = props;
@@ -48,6 +50,7 @@ export const EditableValue: React.FC<EditableValueProps> = props => {
       onKeyDown={event => event.stopPropagation()}
     >
       {empty ? <><span className={styles.empty}>Не заполнено</span>{children}</> : children}
+      <span className={styles.touchCue} aria-hidden="true"><UiIcon icon="edit" /></span>
     </Button>
   );
 };

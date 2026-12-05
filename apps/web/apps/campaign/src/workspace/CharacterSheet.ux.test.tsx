@@ -3,9 +3,10 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { MemoryRouter } from 'react-router-dom';
 import { RemoteAuthProvider } from '@tdn/shared';
 import type { HubRemoteProps } from '@tdn/shared';
+import userEvent from '@testing-library/user-event';
 import { LosslessNumber } from 'lossless-json';
 import { parseJson, stringifyJson } from './json';
-import type { JsonValue } from './types';
+import type { ComputedSheet, JsonValue } from './types';
 import CharacterSheet from './CharacterSheet';
 import { DirtyProvider, WorkspaceProvider } from './Workspace';
 
@@ -13,6 +14,7 @@ const characterId = 'abcdef01-2345-6789-abcd-ef0123456789';
 const firstId = '11111111-1111-4111-8111-111111111111';
 const primaryId = '22222222-2222-4222-8222-222222222222';
 const maximumId = '33333333-3333-4333-8333-333333333333';
+const emptyTextId = '55555555-5555-4555-8555-555555555555';
 const response = (body: unknown, status = 200) => new Response(stringifyJson(body), { status, headers: { 'Content-Type': 'application/json' } });
 const fields = [
   { id: firstId, key: 'first', title: 'First source secret', description: '', valueType: 'Integer', typeRevision: 1, options: [], effectiveValue: 16, isExplicit: true },
@@ -30,18 +32,31 @@ const roots = [
 const resolved = { contextKey: 'page_1', viewMetadata: { id: 'view-id', key: 'view-key', campaignId: 12, name: 'View', metadataRevision: 1 }, viewContent: { campaignId: 12, resourceId: 'view-id', contentRevision: 3, data: { roots } }, contextParams: null, contentRevision: 3 };
 const auth = (request: (url: string, options?: RequestInit) => Promise<Response>) => ({ status: 'authenticated', authenticated: true, userId: 4, error: null, config: { BFF_BASE: '/bff', API_BASE: '/bff/api' }, request, login: vi.fn(), logout: vi.fn(), refreshSession: vi.fn() }) as unknown as HubRemoteProps['auth'];
 const renderSheet = (request: (url: string, options?: RequestInit) => Promise<Response>) => render(<MemoryRouter initialEntries={[`/12/player/characters/${characterId}/page_1`]}><RemoteAuthProvider auth={auth(request)}><WorkspaceProvider mountPath="/"><DirtyProvider><CharacterSheet campaignId={12} characterId={characterId} pageKey="page_1" /></DirtyProvider></WorkspaceProvider></RemoteAuthProvider></MemoryRouter>);
-const requestFixture = (permission: { canRead: boolean; canWrite: boolean }, put: (url: string, options?: RequestInit) => Promise<Response> = async () => response({ ...computedSheet, contentRevision: 8 }), withHeader = false) => {
-  let currentSheet = computedSheet;
+const requestFixture = (
+  permission: { canRead: boolean; canWrite: boolean },
+  put: (url: string, options?: RequestInit) => Promise<Response> = async () => response({ ...computedSheet, contentRevision: 8 }),
+  withHeader = false,
+  fixtureOptions: { initialSheet?: ComputedSheet; pageResolved?: typeof resolved } = {},
+) => {
+  let currentSheet = fixtureOptions.initialSheet ?? computedSheet as unknown as ComputedSheet;
   const configuredPresentation = withHeader ? { ...presentation, defaults: { ...presentation.defaults, character_header: headerViewKey } } : presentation;
   const headerResolved = { ...resolved, contextKey: 'character_header', viewMetadata: { ...resolved.viewMetadata, key: headerViewKey } };
   return vi.fn(async (url: string, options?: RequestInit) => {
     if (url.endsWith(`/characters/${characterId}/permissions`)) return response({ ...permission, canManageAccess: false });
     if (url.endsWith(`/characters/${characterId}/computed-sheet`)) return response(currentSheet);
+    if (fixtureOptions.pageResolved && url === `/player/campaigns/12/characters/${characterId}`) return response({
+      character: { id: characterId, campaignId: 12, name: 'Hero', importance: 'Key', metadataRevision: 1 },
+      permissions: { ...permission, canManageAccess: false },
+      computedSheet: currentSheet,
+      presentation: configuredPresentation,
+      resolvedPresentations: { page_1: fixtureOptions.pageResolved },
+      availableCharacters: [],
+    });
     if (url.endsWith(`/characters/${characterId}`)) return response({ id: characterId, campaignId: 12, name: 'Hero', importance: 'Key', metadataRevision: 1 });
     if (url.includes('/presentation/resolve?')) {
       const contextKey = new URL(url, 'http://localhost').searchParams.get('contextKey');
       if (contextKey === 'character_header' && withHeader) return response(headerResolved);
-      if (contextKey === 'page_1') return response(resolved);
+      if (contextKey === 'page_1') return response(fixtureOptions.pageResolved ?? resolved);
     }
       if (url.endsWith('/presentation')) return response(configuredPresentation);
       if (options?.method === 'PUT') {
@@ -49,7 +64,7 @@ const requestFixture = (permission: { canRead: boolean; canWrite: boolean }, put
         if (result.ok && url.includes('/base-values/')) {
           const body = parseJson(String(options.body)) as { value: JsonValue };
           const fieldId = url.split('/').at(-1);
-          currentSheet = { ...currentSheet, contentRevision: 8, baseFields: currentSheet.baseFields.map(field => field.id === fieldId ? { ...field, effectiveValue: body.value as typeof field.effectiveValue } : field) } as typeof computedSheet;
+          currentSheet = { ...currentSheet, contentRevision: 8, baseFields: currentSheet.baseFields.map(field => field.id === fieldId ? { ...field, effectiveValue: body.value as typeof field.effectiveValue } : field) };
           return response(currentSheet);
         }
         return result;
@@ -59,6 +74,48 @@ const requestFixture = (permission: { canRead: boolean; canWrite: boolean }, put
 };
 
 describe('CharacterSheet presentation UX', () => {
+  it('saves entered text for an initially empty characteristic', async () => {
+    const emptyField = { id: emptyTextId, key: 'empty-text', title: 'Empty text source', description: '', valueType: 'String', typeRevision: 1, options: [], effectiveValue: '', isExplicit: true };
+    const initialSheet = { ...computedSheet, baseFields: [...fields, emptyField] } as unknown as ComputedSheet;
+    const pageResolved = {
+      ...resolved,
+      viewContent: {
+        ...resolved.viewContent,
+        data: {
+          roots: [{
+            kind: 'layout' as const,
+            nodeKey: 'empty-text-stat-list',
+            title: 'Empty text values',
+            params: { version: 1, type: 'stat-list', columns: 1, entries: [{ source: { kind: 'Base', fieldId: emptyTextId }, label: 'Unique empty text characteristic' }] },
+            children: [],
+          }],
+        },
+      },
+    } as typeof resolved;
+    const request = requestFixture({ canRead: true, canWrite: true }, undefined, false, { initialSheet, pageResolved });
+
+    renderSheet(request);
+    fireEvent.click(await screen.findByRole('button', { name: 'Изменить показатель Unique empty text characteristic' }));
+    let input = await screen.findByRole('textbox', { name: 'Unique empty text characteristic' });
+    expect(input).toHaveValue('');
+    expect(input).not.toHaveValue('Не заполнено');
+    fireEvent.blur(input, { relatedTarget: document.body });
+    expect(request.mock.calls.filter(([, requestOptions]) => requestOptions?.method === 'PUT')).toHaveLength(0);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Изменить показатель Unique empty text characteristic' }));
+    input = await screen.findByRole('textbox', { name: 'Unique empty text characteristic' });
+    expect(input).not.toHaveAttribute('readonly');
+    await userEvent.type(input, 'Entered text');
+    fireEvent.blur(input, { relatedTarget: document.body });
+
+    await waitFor(() => expect(request.mock.calls.filter(([, requestOptions]) => requestOptions?.method === 'PUT')).toHaveLength(1));
+    const putCalls = request.mock.calls.filter(([, requestOptions]) => requestOptions?.method === 'PUT');
+    expect(putCalls).toHaveLength(1);
+    expect(putCalls[0]?.[0]).toBe(`/api/campaigns/12/characters/${characterId}/base-values/${emptyTextId}`);
+    expect(String(putCalls[0]?.[1]?.body)).toBe('{"value":"Entered text","expectedRevision":7}');
+    expect(putCalls.some(([url]) => url.endsWith(`/base-values/${firstId}`) || url.endsWith(`/base-values/${primaryId}`) || url.endsWith(`/base-values/${maximumId}`))).toBe(false);
+  });
+
   it('opens only the clicked primary field in place and writes only that field on outside blur', async () => {
     const request = requestFixture({ canRead: true, canWrite: true });
     renderSheet(request);

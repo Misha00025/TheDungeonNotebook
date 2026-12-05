@@ -7,10 +7,12 @@
 }
 
 .geometry-indicator {
+  --display-value-inline-start: 0px;
   --display-indicator-padding: var(--tdn-space-3);
   --display-indicator-gap: var(--tdn-space-2);
   --display-indicator-label-size: var(--tdn-font-base);
   --display-indicator-label-line: var(--tdn-line-base);
   --display-indicator-value-size: var(--tdn-font-heading-lg);
   --display-indicator-value-line: var(--tdn-line-heading-lg);
+  text-align: start;
 }
