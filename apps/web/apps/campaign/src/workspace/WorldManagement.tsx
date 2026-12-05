@@ -342,7 +342,8 @@ export const WorldMaterialDetail: React.FC<{
   initialEditRequested?: boolean;
   editIntent?: WorkspaceEditIntent;
   onEditIntentConsumed?: (intent: WorkspaceEditIntent) => void;
-}> = ({ material, mode, scope, canWrite, permissionsLoading, onBack, initialMaterial, initialBody, initialEditRequested = false, editIntent, onEditIntentConsumed }) => {
+  onTitleResolved?: (title: string) => void;
+}> = ({ material, mode, scope, canWrite, permissionsLoading, onBack, initialMaterial, initialBody, initialEditRequested = false, editIntent, onEditIntentConsumed, onTitleResolved }) => {
   const { campaignId, kind, materialId } = material;
   const campaignNavigatorActive = useContext(CampaignNavigatorContext);
   const mobileCampaignNavigatorActive = useContext(CampaignMobileNavigatorContext);
@@ -387,6 +388,9 @@ export const WorldMaterialDetail: React.FC<{
   const publishedId = useId();
   const bodyId = useId();
   const item = metadata.data;
+  useEffect(() => {
+    if (!metadata.loading && !metadata.error && !forbidden && item) onTitleResolved?.(item.title);
+  }, [forbidden, item, metadata.error, metadata.loading, onTitleResolved]);
   const bodyData = body.data;
   const metadataDirty = Boolean(item && metadataDraft && !metadataDraftMatches(metadataDraft, item));
   const bodyDirty = Boolean(bodyData && bodyDraft !== undefined && bodyDraft !== bodyData.body);

@@ -72,6 +72,7 @@ export { SidebarProvider, useSidebar } from './ui/SidebarContext';
 export type { NavItem } from './ui/navigation';
 export { default as IconButton } from './ui/Buttons/IconButton/IconButton';
 export type { IconType, IconButtonProps } from './ui/Buttons/IconButton/IconButton';
+export { UiIcon } from './ui/Buttons/IconButton/IconButton';
 export { default as Button } from './ui/Buttons/Button';
 export type { ButtonProps, ButtonVariant } from './ui/Buttons/Button';
 export { default as DragHandle } from './ui/Buttons/DragHandle';

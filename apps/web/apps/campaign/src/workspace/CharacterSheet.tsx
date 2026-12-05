@@ -60,9 +60,10 @@ type CharacterSheetProps = {
   onCardStateChange?: (characterId: string, state: { dirty: boolean; busy: boolean }) => void;
   initialEditIntent?: { token: string };
   onEditIntentConsumed?: () => void;
+  onTitleResolved?: (title: string) => void;
 };
 
-const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId, mode = 'player', pageKey, onChoosePlayerCharacter, openPage, onClosePage, onOpenCharacter, variant = 'sheet', cardPresentation, presentationConfig, initialMetadata, onCardStateChange, initialEditIntent, onEditIntentConsumed }) => {
+const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId, mode = 'player', pageKey, onChoosePlayerCharacter, openPage, onClosePage, onOpenCharacter, variant = 'sheet', cardPresentation, presentationConfig, initialMetadata, onCardStateChange, initialEditIntent, onEditIntentConsumed, onTitleResolved }) => {
   const campaignNavigatorActive = React.useContext(CampaignNavigatorContext);
   const confirmation = useConfirmation();
   const { publishMetadataChanged } = useMaterialMetadataChanges();
@@ -290,6 +291,13 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
   const canWrite = Boolean(currentPermissions?.canWrite && !permissionPending);
   const readAllowed = Boolean(currentPermissions && !permissionError && !snapshotError && !sheetInaccessible && (currentPermissions.canRead || currentPermissions.canWrite));
   const metadataReadAllowed = contentPage ? contentReadAllowed : gmCatalogPage ? catalogCanRead : readAllowed;
+  useEffect(() => {
+    const sourceLoading = playerScreenMode ? playerScreenResource.loading : metadataResource.loading;
+    const sourceError = playerScreenMode ? playerScreenResource.error : metadataResource.error;
+    if (variant === 'sheet' && metadata && !sourceLoading && !sourceError && metadataConfirmed && metadataReadAllowed) {
+      onTitleResolved?.(metadata.name);
+    }
+  }, [metadata, metadataConfirmed, metadataReadAllowed, metadataResource.error, metadataResource.loading, onTitleResolved, playerScreenMode, playerScreenResource.error, playerScreenResource.loading, variant]);
   const editorCanWrite = contentPage ? contentCanWrite : canWrite;
   const editorAllowed = Boolean(lastPermissionRef.current?.canWrite && !permissionError && !snapshotError && !sheetInaccessible);
   const pages = useMemo(() => variant === 'sheet' && presentation && !presentationError ? readPages(presentation) : [], [variant, presentation, presentationError]);

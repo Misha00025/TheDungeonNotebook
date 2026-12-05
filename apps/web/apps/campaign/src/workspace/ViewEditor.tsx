@@ -55,10 +55,11 @@ type ViewEditorProps = {
   initialSurface?: PresentationSurface;
   focusSurface?: Exclude<PresentationSurface, 'page'>;
   onMetadataChange?: (metadata: ViewMetadata) => void;
+  onTitleResolved?: (title: string) => void;
   onDeleted?: (deletedViewId: string) => void;
 };
 
-const ViewEditorContent: React.FC<ViewEditorProps> = ({ campaignId, viewId, canWrite, permissionsLoading, sessionKey, initialSurface, focusSurface, onMetadataChange, onDeleted }) => {
+const ViewEditorContent: React.FC<ViewEditorProps> = ({ campaignId, viewId, canWrite, permissionsLoading, sessionKey, initialSurface, focusSurface, onMetadataChange, onTitleResolved, onDeleted }) => {
   const confirmation = useConfirmation();
   const deletion = useViewDeletion();
   const { api } = useWorkspace();
@@ -225,6 +226,9 @@ const ViewEditorContent: React.FC<ViewEditorProps> = ({ campaignId, viewId, canW
     readInitial().then(() => { if (active && isCurrent(requestScope, generation)) setLoading(false); }, error => { if (active && isCurrent(requestScope, generation)) { setLoadError(error); setLoading(false); } });
     return () => { active = false; if (loadGeneration.current === generation) loadGeneration.current += 1; previewGeneration.current += 1; };
   }, [api, campaignId, viewId, attempt, sessionKey, scope, activeScope]);
+  useEffect(() => {
+    if (!loading && !loadError && snapshot) onTitleResolved?.(snapshot.metadata.name);
+  }, [loadError, loading, onTitleResolved, snapshot]);
 
   const recordForbidden = (failure: unknown) => {
     if (failure instanceof CampaignApiError && failure.status === 403) { setForbidden(true); return true; }

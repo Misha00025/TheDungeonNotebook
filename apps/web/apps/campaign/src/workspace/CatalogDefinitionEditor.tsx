@@ -30,6 +30,7 @@ export type CatalogDefinitionEditorProps = {
   permissionsPending?: boolean;
   onClose: () => void;
   onSaved?: (metadata: CatalogMetadata, content?: CatalogContentEnvelope) => void;
+  onTitleResolved?: (title: string) => void;
   onEditIntentConsumed?: (intent: WorkspaceEditIntent) => void;
   onForbidden: () => void;
   presentation?: 'modal' | 'page';
@@ -95,6 +96,7 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
   permissionsPending = false,
   onClose,
   onSaved,
+  onTitleResolved,
   onEditIntentConsumed,
   onForbidden,
   presentation = 'modal',
@@ -156,6 +158,11 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
   writeAllowedRef.current = canEdit;
   publishAllowedRef.current = canPublish;
   const metadataDirty = Boolean(metadataBaseline && !metadataDraftEqual(draft, metadataBaseline));
+  useEffect(() => {
+    if (presentation === 'page' && entryId && !loading && !loadingError && !revoked && metadataBaseline) {
+      onTitleResolved?.(metadataBaseline.name);
+    }
+  }, [entryId, loading, loadingError, metadataBaseline, onTitleResolved, presentation, revoked]);
   const contentDirty = Boolean(contentBaseline && !contentDraftEqual(draft, contentBaseline));
   const creationDirty = !entryId && (draft.name !== '' || draft.isHidden || draft.description !== '' || draft.attributes.length > 0
     || draft.quantityUnit !== (initialKind === 'Item' ? 'Whole' : null) || draft.allowNegative);

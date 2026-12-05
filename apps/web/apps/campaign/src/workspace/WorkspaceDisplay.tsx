@@ -19,6 +19,7 @@ import { useViewDeletion } from './ViewDeletion';
 import { useMaterialMetadataChanges } from './MaterialMetadataChanges';
 import { useViewDirectory } from './ViewDirectory';
 import { restoreWorkspaceLayout, saveWorkspaceLayout } from './WorkspaceLayoutStorage';
+import type { OpenMaterialItem } from '@tdn/shared';
 import styles from './WorkspaceDisplay.module.css';
 
 type DisplayState = WorkTabsState<WorkspacePageRequest>;
@@ -30,6 +31,7 @@ type WorkspaceDisplayContextValue = {
   leaveCampaign: () => void;
   state: DisplayState;
   show: (request: WorkspacePageRequest) => void;
+  resolveTitle: (key: string, title: string) => void;
   activate: (key: string) => void;
   activateGroup: (groupId: string) => void;
   place: (key: string, targetGroupId: string, placement: DockPlacement, anchor?: { key: string; position: 'before' | 'after' }) => void;
@@ -52,6 +54,48 @@ export type WorkspaceDisplayProviderProps = PropsWithChildren<{
 }>;
 
 const emptyState: DisplayState = { tabs: [], tree: null, activeGroupId: null, nextNodeId: 1 };
+
+function openMaterialDescriptor(tab: DisplayState['tabs'][number]): OpenMaterialItem {
+  const request = tab.payload;
+  switch (request.type) {
+    case 'material':
+      return {
+        id: tab.key,
+        title: tab.title,
+        context: { locations: 'Локация', organizations: 'Организация', lore: 'Лор', rules: 'Правило' }[request.kind],
+        icon: <NavigationIcon name={request.kind === 'rules' || request.kind === 'lore' ? 'document' : 'globe'} />,
+      };
+    case 'catalog-entry':
+      return {
+        id: tab.key,
+        title: tab.title,
+        context: request.kind === 'Item' ? 'Предмет' : 'Навык',
+        icon: <NavigationIcon name="archive" />,
+      };
+    case 'character':
+      return { id: tab.key, title: tab.title, context: 'Персонаж', icon: <NavigationIcon name="people" /> };
+    case 'view':
+      return { id: tab.key, title: tab.title, context: 'Отображение', icon: <NavigationIcon name="layout" /> };
+    case 'characters':
+    case 'player-character-entry':
+    case 'members':
+      return { id: tab.key, title: tab.title, icon: <NavigationIcon name="people" /> };
+    case 'overview':
+      return { id: tab.key, title: tab.title, icon: <NavigationIcon name="home" /> };
+    case 'templates':
+    case 'export':
+      return { id: tab.key, title: tab.title, icon: <NavigationIcon name="archive" /> };
+    case 'formulas':
+      return { id: tab.key, title: tab.title, icon: <NavigationIcon name="function" /> };
+    case 'view-create':
+    case 'view-assignments':
+      return { id: tab.key, title: tab.title, icon: <NavigationIcon name="layout" /> };
+    case 'settings':
+      return { id: tab.key, title: tab.title, icon: <NavigationIcon name="settings" /> };
+    case 'material-create':
+      return { id: tab.key, title: tab.title, icon: <NavigationIcon name={request.kind === 'rules' || request.kind === 'lore' ? 'document' : 'globe'} /> };
+  }
+}
 
 const tabDirtyScope = (sessionKey: string, campaignId: number, mode: WorkspaceMode, key: string) =>
   ['campaign-workspace', sessionKey, String(campaignId), mode, 'tab', key] as const;
@@ -85,6 +129,12 @@ const WorkspaceDisplayController: React.FC<WorkspaceDisplayProviderProps & { res
     saveWorkspaceLayout(resolvedSessionKey, campaignId, mode, next);
     setState(next);
   }, [campaignId, mode, resolvedSessionKey]);
+  const resolveTitle = useCallback((key: string, title: string) => {
+    if (!title) return;
+    const tab = stateRef.current.tabs.find(item => item.key === key);
+    if (!tab || tab.title === title) return;
+    apply({ type: 'update', tab: { ...tab, title } });
+  }, [apply]);
   const closeKey = useCallback((key: string) => {
     restoredKeys.current.delete(key);
     apply({ type: 'close', key });
@@ -253,6 +303,7 @@ const WorkspaceDisplayController: React.FC<WorkspaceDisplayProviderProps & { res
     leaveCampaign,
     state,
     show,
+    resolveTitle,
     activate,
     activateGroup,
     place,
@@ -319,6 +370,7 @@ export function WorkspaceDisplaySurface({
               campaignId={display.campaignId}
               mode={display.mode}
               request={tab.payload}
+              onTitleResolved={title => display.resolveTitle(tab.key, title)}
               disableMountAutoSelection={display.restoredKeys.has(tab.key)}
               openPage={display.show}
               closePage={() => display.requestClose(tab.key)}
@@ -332,9 +384,7 @@ export function WorkspaceDisplaySurface({
         <div className={styles.openMaterials}>
           <OpenMaterialsList
             items={display.state.tabs.map(tab => ({
-              id: tab.key,
-              title: tab.title,
-              icon: <NavigationIcon name="document" />,
+              ...openMaterialDescriptor(tab),
               dirty: display.isDirty(tab.key),
             }))}
             activeId={workTabsActiveKey(display.state)}

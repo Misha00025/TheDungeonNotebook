@@ -59,7 +59,8 @@ export const CatalogEntryPage: React.FC<{
   editIntent?: WorkspaceEditIntent;
   onEditIntentConsumed?: (intent: WorkspaceEditIntent) => void;
   onClose: () => void;
-}> = ({ campaignId, entryId, kind, mode, initialMode, editIntent, onEditIntentConsumed, onClose }) => {
+  onTitleResolved?: (title: string) => void;
+}> = ({ campaignId, entryId, kind, mode, initialMode, editIntent, onEditIntentConsumed, onClose, onTitleResolved }) => {
   const { sessionKey } = useWorkspace();
   const { permissions, permissionsLoading, reloadPermissions } = useCampaignWorkspace();
   const hidePageBack = React.useContext(CampaignMobileNavigatorContext);
@@ -80,6 +81,7 @@ export const CatalogEntryPage: React.FC<{
     hidePageBack={hidePageBack}
     onClose={onClose}
     onSaved={directory.acceptMetadata}
+    onTitleResolved={onTitleResolved}
     onForbidden={reloadPermissions}
   />;
 };

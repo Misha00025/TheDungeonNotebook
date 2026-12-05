@@ -28,6 +28,7 @@ export type WorkspacePageProps = {
   campaignId: number;
   mode: WorkspaceMode;
   request: WorkspacePageRequest;
+  onTitleResolved?: (title: string) => void;
   openPage: WorkspacePageOpen;
   closePage: () => void;
   leaveCampaign: () => void;
@@ -39,6 +40,7 @@ export function WorkspacePage({
   campaignId,
   mode,
   request,
+  onTitleResolved,
   openPage,
   closePage,
   leaveCampaign,
@@ -83,6 +85,7 @@ export function WorkspacePage({
           onClosePage={closePage}
           initialEditIntent={request.editIntent}
           onEditIntentConsumed={consumeEditIntent(request)}
+          onTitleResolved={onTitleResolved}
         />;
       case 'material': {
         const material: WorldMaterialRef = { campaignId, kind: request.kind, materialId: request.materialId };
@@ -105,6 +108,7 @@ export function WorkspacePage({
           initialBody={seedMaterial ? request.seedBody : undefined}
           editIntent={mode === 'gm' && hasWorkspaceEditIntent(request) ? request.editIntent : undefined}
           onEditIntentConsumed={consumeEditIntent(request)}
+          onTitleResolved={onTitleResolved}
         />;
       }
       case 'material-create':
@@ -131,6 +135,7 @@ export function WorkspacePage({
           editIntent={hasWorkspaceEditIntent(request) ? request.editIntent : undefined}
           onEditIntentConsumed={consumeEditIntent(request)}
           onClose={closePage}
+          onTitleResolved={onTitleResolved}
         />;
       case 'templates':
         return <TemplatesPage campaignId={campaignId} />;
@@ -146,7 +151,7 @@ export function WorkspacePage({
           }}
         />;
       case 'view':
-        return <ViewEditorPage campaignId={campaignId} viewId={request.viewId} initialSurface={request.initialSurface} focusSurface={request.focusSurface} />;
+        return <ViewEditorPage campaignId={campaignId} viewId={request.viewId} initialSurface={request.initialSurface} focusSurface={request.focusSurface} onTitleResolved={onTitleResolved} />;
       case 'view-assignments':
         return <ViewAssignmentsPage
           campaignId={campaignId}

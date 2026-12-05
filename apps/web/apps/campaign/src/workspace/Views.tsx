@@ -107,7 +107,7 @@ export const ViewCreatePage: React.FC<{ campaignId: number; onCancel: () => void
   />;
 };
 
-export const ViewEditorPage: React.FC<{ campaignId: number; viewId: string; initialSurface?: PresentationSurface; focusSurface?: 'header' | 'card' }> = ({ campaignId, viewId, initialSurface, focusSurface }) => {
+export const ViewEditorPage: React.FC<{ campaignId: number; viewId: string; initialSurface?: PresentationSurface; focusSurface?: 'header' | 'card'; onTitleResolved?: (title: string) => void }> = ({ campaignId, viewId, initialSurface, focusSurface, onTitleResolved }) => {
   const { sessionKey } = useWorkspace();
   const { permissions, permissionsLoading } = useCampaignWorkspace();
   const directory = useViewDirectory();
@@ -122,6 +122,7 @@ export const ViewEditorPage: React.FC<{ campaignId: number; viewId: string; init
       canWrite={permissions.canWrite && !permissionsLoading}
       permissionsLoading={Boolean(permissionsLoading)}
       onMetadataChange={directory.accept}
+      onTitleResolved={onTitleResolved}
     />
   </main>;
 };
