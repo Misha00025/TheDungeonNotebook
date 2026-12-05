@@ -1,6 +1,7 @@
 import React from 'react';
 import type { ReactNode } from 'react';
-import { ProgressBar } from '../ProgressBar/ProgressBar';
+import { ProgressBar } from '@tdn/shared';
+import DisplayComponent from './DisplayComponent';
 import styles from './Resource.module.css';
 
 export type ResourceProps = {
@@ -11,6 +12,7 @@ export type ResourceProps = {
   description?: ReactNode;
   actions?: ReactNode;
   size?: 'compact' | 'medium' | 'large';
+  surface?: 'plain' | 'subtle';
   progress?: {
     value: number;
     label: string;
@@ -28,6 +30,7 @@ export function Resource({
   description,
   actions,
   size,
+  surface = 'subtle',
   progress,
   density = 'default',
   className,
@@ -36,18 +39,20 @@ export function Resource({
   const progressVariant = progress?.variant ?? (size === 'compact' ? 'compact' : size === 'large' ? 'large' : 'default');
 
   return (
-    <article className={classes}>
+    <DisplayComponent variant={surface === 'subtle' ? 'surface' : 'plain'} className={classes}>
       <div className={styles.header}>
         <dl className={styles.values}>
           <dt className={styles.label}>{label}</dt>
           <dd className={styles.value}>
-            {value}
-            {secondaryValue != null && (
-              <span className={styles.secondary}>
-                <span className={styles.separator}>{separator}</span>
-                {secondaryValue}
-              </span>
-            )}
+            <div className={styles.valueRow}>
+              <div className={styles.currentValue}>{value}</div>
+              {secondaryValue != null && (
+                <div className={styles.secondary}>
+                  <span className={styles.separator}>{separator}</span>
+                  <div className={styles.secondaryValue}>{secondaryValue}</div>
+                </div>
+              )}
+            </div>
           </dd>
         </dl>
         {actions != null && <div className={styles.actions}>{actions}</div>}
@@ -61,6 +66,8 @@ export function Resource({
         />
       )}
       {description != null && <div className={styles.description}>{description}</div>}
-    </article>
+    </DisplayComponent>
   );
 }
+
+export default Resource;

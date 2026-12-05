@@ -6,10 +6,10 @@ import { readParams, type FieldPart, type PresentationNode, type PresentationSur
 import styles from './Presentation.module.css';
 import { compileStatListCondition, compileStatListFormat } from './statListFormat';
 import { PresentationCatalog } from './PresentationCatalog';
-import { Resource } from '@tdn/shared';
 import { CharacteristicList } from './character-display/CharacteristicList';
 import type { CharacteristicListItem } from './character-display/CharacteristicList';
 import { CompositeIndicator } from './character-display/CompositeIndicator';
+import { Resource } from './character-display/Resource';
 import { ViewGroup } from './character-display/ViewGroup';
 import DisplayValue from './character-display/DisplayValue';
 
@@ -153,9 +153,10 @@ const NodeContent: React.FC<{ node: PresentationNode; sheet?: ComputedSheet; con
      const maximumEditor = maximumEditable && params.maximum && maximum?.status === 'value' ? renderValue!(params.maximum, maximum.label, displayResolved(maximum, sample)) : undefined;
      const hasCurrentEditor = currentEditor !== undefined && currentEditor !== null;
      const hasMaximumEditor = maximumEditor !== undefined && maximumEditor !== null;
-      content = <Resource
-         label={node.title || 'Ресурс'}
-         size={params.size}
+        content = <Resource
+          label={node.title || 'Ресурс'}
+          size={params.size}
+          surface={insidePanel ? 'plain' : 'subtle'}
         value={current?.status === 'value' && !currentNumeric ? <span className={styles.diagnostic}>Для ресурса нужна числовая характеристика.</span> : hasCurrentEditor ? currentEditor : current ? displayResolved(current, sample) : <span className={styles.placeholder}>Выберите характеристику</span>}
         secondaryValue={params.maximum ? maximum?.status === 'value' && !maximumNumeric ? <span className={styles.diagnostic}>Максимум должен быть числовым.</span> : hasMaximumEditor ? maximumEditor : maximum ? displayResolved(maximum, sample) : <span className={styles.placeholder}>Максимум недоступен</span> : undefined}
         progress={params.showBar && hasValidMaximum && barWidth !== undefined ? { value: barWidth / 100, label: sample ? 'Образец соотношения текущего значения и максимума' : 'Соотношение текущего значения и максимума', variant: 'default' } : undefined}

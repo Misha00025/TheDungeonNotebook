@@ -9,6 +9,8 @@ import InlineValueEditor from '../workspace/InlineValueEditor';
 import { ValueInput } from '../workspace/ValueInput';
 import { Characteristic } from '../workspace/character-display/Characteristic';
 import { CompositeIndicator } from '../workspace/character-display/CompositeIndicator';
+import { Resource } from '../workspace/character-display/Resource';
+import { ResourceGroup } from '../workspace/character-display/ResourceGroup';
 import { ViewGroup } from '../workspace/character-display/ViewGroup';
 import styles from './Showcase.module.css';
 
@@ -21,7 +23,7 @@ const {
   FormGrid, FullscreenEditor, GlobalSidebar, IconButton, InlineAlert, Input, Inspector, List, ListItem,
   LinkButton, MarkdownEditor, MarkdownViewer, ModalPortal, NavigationIcon, NavigationTree,
   NavigationListItem, NavigatorPanel, Notification, NumberInput, OpenMaterialsList, PageHeader, Panel, PanelHeader, Popover,
-  PreviewCanvas, ProgressBar, PropertyList, RadioGroup, Resource, ResourceGroup, SearchBar,
+  PreviewCanvas, ProgressBar, PropertyList, RadioGroup, SearchBar,
   Section, SectionNav, Select, SegmentedControl, Skeleton, Slider, Splitter, Spinner,
   StatePanel, Statistic, Switch, TabBar, Textarea, ThemeToggle, Toolbar, Tooltip,
   WorkspaceLayout, WorkspaceTab,
@@ -133,6 +135,18 @@ const nodes: PresentationNode[] = [
     params: { version: 1, type: 'resource', current: { kind: 'Base', fieldId: 'hp' }, maximum: { kind: 'Base', fieldId: 'hpMax' }, showBar: true, size: 'medium' }, children: [],
   },
   {
+    kind: 'layout', nodeKey: 'sample-resource-cases', title: 'Ресурсы — граничные значения',
+    params: { version: 1, type: 'group', direction: 'column', columns: 1, gap: 'small', appearance: 'plain' },
+    children: [
+      { kind: 'layout', nodeKey: 'resource-zero', title: 'Ноль из 24', params: { version: 1, type: 'resource', current: { kind: 'Base', fieldId: 'hpZero' }, maximum: { kind: 'Base', fieldId: 'hpCaseMax' }, showBar: true, size: 'medium' }, children: [] },
+      { kind: 'layout', nodeKey: 'resource-full', title: 'Полный ресурс — 24 из 24', params: { version: 1, type: 'resource', current: { kind: 'Base', fieldId: 'hpFull' }, maximum: { kind: 'Base', fieldId: 'hpCaseMax' }, showBar: true, size: 'medium' }, children: [] },
+      { kind: 'layout', nodeKey: 'resource-over-maximum', title: 'Текстовое значение выше максимума — 39 из 24', params: { version: 1, type: 'resource', current: { kind: 'Base', fieldId: 'hpOver' }, maximum: { kind: 'Base', fieldId: 'hpCaseMax' }, showBar: true, size: 'medium' }, children: [] },
+      { kind: 'layout', nodeKey: 'resource-long-values', title: 'Длинные числовые значения', params: { version: 1, type: 'resource', current: { kind: 'Base', fieldId: 'hpLong' }, maximum: { kind: 'Base', fieldId: 'hpLongMax' }, showBar: true, size: 'medium' }, children: [] },
+      { kind: 'layout', nodeKey: 'resource-zero-maximum', title: 'Нулевой максимум — без шкалы', params: { version: 1, type: 'resource', current: { kind: 'Base', fieldId: 'hpOver' }, maximum: { kind: 'Base', fieldId: 'hpZeroMax' }, showBar: true, size: 'medium' }, children: [] },
+      { kind: 'layout', nodeKey: 'resource-virtual-maximum', title: 'Виртуальный максимум — без редактора', params: { version: 1, type: 'resource', current: { kind: 'Base', fieldId: 'hpFull' }, maximum: { kind: 'Virtual', fieldId: 'hpVirtualMax' }, showBar: true, size: 'medium' }, children: [] },
+    ],
+  },
+  {
     kind: 'layout', nodeKey: 'sample-composite-short', title: 'Класс брони',
     params: { version: 1, type: 'composite', parts: [{ text: 'КБ ' }, { source: { kind: 'Base', fieldId: 'armor' } }], primary: { kind: 'Base', fieldId: 'armor' }, size: 'compact' }, children: [],
   },
@@ -188,6 +202,13 @@ const sampleSheet: ComputedSheet = {
     { id: 'wisdom', key: 'wisdom', title: 'Мудрость', description: '', valueType: 'Integer', typeRevision: 1, options: [], effectiveValue: 12, isExplicit: true },
     { id: 'hp', key: 'hp', title: 'Здоровье', description: '', valueType: 'Integer', typeRevision: 1, options: [], effectiveValue: 18, isExplicit: true },
     { id: 'hpMax', key: 'hpMax', title: 'Максимум здоровья', description: '', valueType: 'Integer', typeRevision: 1, options: [], effectiveValue: 24, isExplicit: true },
+    { id: 'hpZero', key: 'hpZero', title: 'Текущее здоровье', description: '', valueType: 'Integer', typeRevision: 1, options: [], effectiveValue: 0, isExplicit: true },
+    { id: 'hpFull', key: 'hpFull', title: 'Текущее здоровье', description: '', valueType: 'Integer', typeRevision: 1, options: [], effectiveValue: 24, isExplicit: true },
+    { id: 'hpOver', key: 'hpOver', title: 'Текущее здоровье', description: '', valueType: 'Integer', typeRevision: 1, options: [], effectiveValue: 39, isExplicit: true },
+    { id: 'hpCaseMax', key: 'hpCaseMax', title: 'Максимум здоровья', description: '', valueType: 'Integer', typeRevision: 1, options: [], effectiveValue: 24, isExplicit: true },
+    { id: 'hpLong', key: 'hpLong', title: 'Текущее здоровье', description: '', valueType: 'Integer', typeRevision: 1, options: [], effectiveValue: 123456789012345, isExplicit: true },
+    { id: 'hpLongMax', key: 'hpLongMax', title: 'Максимум здоровья', description: '', valueType: 'Integer', typeRevision: 1, options: [], effectiveValue: 123456789012346, isExplicit: true },
+    { id: 'hpZeroMax', key: 'hpZeroMax', title: 'Максимум здоровья', description: '', valueType: 'Integer', typeRevision: 1, options: [], effectiveValue: 0, isExplicit: true },
     { id: 'armor', key: 'armor', title: 'Класс брони', description: '', valueType: 'Integer', typeRevision: 1, options: [], effectiveValue: 15, isExplicit: true },
     { id: 'long-text', key: 'long-text', title: 'Строковая характеристика с очень длинным названием для проверки адаптивной сетки', description: '', valueType: 'String', typeRevision: 1, options: [], effectiveValue: 'Длинное строковое значение для ручной проверки переноса и сохранения свободного места для соседней характеристики', isExplicit: true },
     { id: 'false-flag', key: 'false-flag', title: 'Ложный флаг', description: '', valueType: 'Boolean', typeRevision: 1, options: [], effectiveValue: false, isExplicit: true },
@@ -197,8 +218,62 @@ const sampleSheet: ComputedSheet = {
     { id: 'initiative-bonus', key: 'initiative-bonus', title: 'Бонус инициативы', description: '', valueType: 'Integer', typeRevision: 1, options: [], effectiveValue: 3, isExplicit: true },
   ],
   formulaContentRevisions: [],
-  virtualFields: [],
+  virtualFields: [{ id: 'hpVirtualMax', key: 'hp-virtual-max', title: 'Виртуальный максимум здоровья', description: '', resultType: 'Integer', value: 30, diagnostic: null }],
 };
+
+function DemoInlineValue({
+  field,
+  value,
+  display,
+  label,
+  numericPrefix,
+  onCommitValue,
+}: {
+  field: ComputedSheet['baseFields'][number];
+  value: JsonValue;
+  display: React.ReactNode;
+  label: string;
+  numericPrefix: string;
+  onCommitValue: (value: JsonValue) => void;
+}) {
+  const [rawDraft, setRawDraft] = useState<string>();
+  const [draftValue, setDraftValue] = useState<JsonValue>();
+  const [issue, setIssue] = useState<string>();
+  const resetDraft = () => {
+    setRawDraft(undefined);
+    setDraftValue(undefined);
+    setIssue(undefined);
+  };
+
+  return <InlineValueEditor
+    display={display}
+    label={label}
+    disabled={false}
+    issue={issue}
+    compactNumeric
+    onCommit={() => {
+      if (draftValue !== undefined && !issue) onCommitValue(draftValue);
+      resetDraft();
+    }}
+  >
+    <div onKeyDown={event => {
+      if (event.key === 'Escape') resetDraft();
+    }}>
+      <ValueInput
+        field={{ valueType: field.valueType, options: field.options }}
+        value={value}
+        compact
+        inline
+        inlineNumeric
+        numericPrefix={numericPrefix}
+        controlledNumericDraft={rawDraft}
+        onRawChange={setRawDraft}
+        onChange={setDraftValue}
+        onValidityChange={setIssue}
+      />
+    </div>
+  </InlineValueEditor>;
+}
 
 function DemoCard({ id, title, children, note }: { id: string; title: string; children: React.ReactNode; note?: string }) {
   return <section className={styles.demo} id={id}><div className={styles.demoHeading}><span>{id}</span><h3>{title}</h3></div>{note && <p className={styles.note}>{note}</p>}<div className={styles.demoBody}>{children}</div></section>;
@@ -360,9 +435,6 @@ function Showcase() {
     formulaContentRevisions: [...sampleSheet.formulaContentRevisions],
     virtualFields: sampleSheet.virtualFields.map(field => ({ ...field })),
   }));
-  const [demoRawDraft, setDemoRawDraft] = useState<string>();
-  const [demoDraftValue, setDemoDraftValue] = useState<JsonValue>();
-  const [demoIssue, setDemoIssue] = useState<string>();
   const [value, setValue] = useState('Орден Серебряного Ключа');
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState('human');
@@ -385,48 +457,21 @@ function Showcase() {
   const presets = Object.keys(PRESET_LABELS) as PresetTheme[];
   const options = [{ value: 'human', label: 'Человек' }, { value: 'elf', label: 'Эльф' }, { value: 'dwarf', label: 'Длинное имя народа — горный дварф' }];
   const navItems = [{ id: 'overview', label: 'Обзор' }, { id: 'characters', label: 'Персонажи' }, { id: 'journal', label: 'Журнал' }];
-  const resetDemoDraft = () => {
-    setDemoRawDraft(undefined);
-    setDemoDraftValue(undefined);
-    setDemoIssue(undefined);
-  };
   const renderDemoValue = (reference: FieldReference, label: string, display?: React.ReactNode, numericPrefix = ''): React.ReactNode => {
-    if (reference.kind !== 'Base' || reference.fieldId !== 'armor' || display === undefined) return undefined;
+    if (reference.kind !== 'Base' || !['armor', 'hp', 'hpMax'].includes(reference.fieldId) || display === undefined) return undefined;
     const field = demoSheet.baseFields.find(item => item.id === reference.fieldId);
     if (!field) return undefined;
-    return <InlineValueEditor
+    return <DemoInlineValue
+      field={field}
+      value={field.effectiveValue}
       display={display}
       label={label}
-      disabled={false}
-      issue={demoIssue}
-      compactNumeric
-      onCommit={() => {
-        if (demoDraftValue !== undefined && !demoIssue) {
-          setDemoSheet(current => ({
-            ...current,
-            baseFields: current.baseFields.map(item => item.id === field.id ? { ...item, effectiveValue: demoDraftValue } : item),
-          }));
-        }
-        resetDemoDraft();
-      }}
-    >
-      <div onKeyDown={event => {
-        if (event.key === 'Escape') resetDemoDraft();
-      }}>
-        <ValueInput
-          field={{ valueType: 'Integer', options: [] }}
-          value={field.effectiveValue}
-          compact
-          inline
-          inlineNumeric
-          numericPrefix={numericPrefix}
-          controlledNumericDraft={demoRawDraft}
-          onRawChange={setDemoRawDraft}
-          onChange={setDemoDraftValue}
-          onValidityChange={setDemoIssue}
-        />
-      </div>
-    </InlineValueEditor>;
+      numericPrefix={numericPrefix}
+      onCommitValue={nextValue => setDemoSheet(current => ({
+        ...current,
+        baseFields: current.baseFields.map(item => item.id === field.id ? { ...item, effectiveValue: nextValue } : item),
+      }))}
+    />;
   };
 
   return <div className={styles.app}>
@@ -527,7 +572,7 @@ function Showcase() {
           <BottomSheet isOpen={sheetOpen} onClose={() => setSheetOpen(false)} title="Bottom sheet"><p>Пробное содержимое листа.</p></BottomSheet>
           <FullscreenEditor isOpen={fullscreenOpen} onClose={() => setFullscreenOpen(false)} onSave={() => setFullscreenOpen(false)} title="Редактор"><p>Полноэкранный режим с локальным черновиком.</p></FullscreenEditor>
         </DemoCard>
-        <DemoCard id="game" title="Игровые компоненты — демоданные, не сохраняются" note="Демоданные, не сохраняются. В editable странице нажмите значение «КБ», чтобы локально изменить число; UI-067/068 используют настоящий Campaign renderer и PresentationSurfaceFrame.">
+        <DemoCard id="game" title="Игровые компоненты — демоданные, не сохраняются" note="Демоданные не сохраняются. На editable странице изменяйте «КБ» и текущий/максимальный ресурс 18/24; в граничных примерах видно 39/24 и необязательную шкалу без пригодного максимума. UI-067/068 используют настоящий Campaign renderer и PresentationSurfaceFrame.">
           <div className={styles.row}><Statistic label="Уровень" value="7" /><Characteristic label="Сила" value="16" /><Resource label="Здоровье" value="18" secondaryValue="24" progress={{ value: .75, label: 'Здоровье', variant: 'default' }} size="medium" /></div>
           <CompositeIndicator label="Инициатива" parts={[{ id: 'bonus', value: '+4' }, { id: 'dex', value: 'Ловк. +2' }]} size="compact" />
           <CompositeIndicator label="Урон" parts={[{ id: 'dice', value: '1d8' }, { id: 'bonus', value: '+3' }]} size="medium" />

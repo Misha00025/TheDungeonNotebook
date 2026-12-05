@@ -1,6 +1,6 @@
 import React from 'react';
-import List from '../List/List';
-import { Resource } from './Resource';
+import { List } from '@tdn/shared';
+import Resource from './Resource';
 import type { ResourceProps } from './Resource';
 import styles from './ResourceGroup.module.css';
 

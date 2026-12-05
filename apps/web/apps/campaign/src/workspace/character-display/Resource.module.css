@@ -3,7 +3,6 @@
   min-width: 0;
   gap: var(--tdn-space-2);
   padding: var(--tdn-space-3);
-  border-radius: var(--tdn-radius-sm);
   color: var(--tdn-text-primary);
 }
 
@@ -56,12 +55,16 @@
 }
 
 .value {
+  min-width: 0;
+  margin: 0;
+}
+
+.valueRow {
   display: flex;
   min-width: 0;
   flex-wrap: wrap;
   align-items: baseline;
   gap: var(--tdn-space-1);
-  margin: 0;
   font-size: var(--resource-value-size, var(--tdn-font-numeric-primary));
   font-weight: var(--tdn-font-weight-semibold);
   line-height: var(--tdn-line-lg);
@@ -69,11 +72,27 @@
   overflow-wrap: anywhere;
 }
 
-.compact .value {
+.compact .valueRow {
   font-size: var(--resource-value-size, var(--tdn-font-heading-md));
 }
 
+.currentValue,
+.secondaryValue {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+}
+
+.currentValue {
+  flex: 0 1 auto;
+}
+
 .secondary {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: baseline;
+  min-inline-size: 0;
+  max-inline-size: 100%;
   color: var(--tdn-text-secondary);
   font-size: var(--resource-secondary-size, var(--tdn-font-lg));
   font-weight: var(--tdn-font-weight-medium);
@@ -81,8 +100,13 @@
 }
 
 .separator {
+  flex: 0 0 auto;
   margin-inline: var(--tdn-space-1);
   color: var(--tdn-text-muted);
+}
+
+.secondaryValue {
+  flex: 0 1 auto;
 }
 
 .actions {
@@ -96,6 +120,7 @@
 }
 
 .progress {
+  width: 100%;
   min-width: 0;
 }
 
