@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useEffect, useId, useRef } from 'react';
-import { Checkbox, DataTable, DataTableCell, Field, FieldSet, Select, StatePanel } from '@tdn/shared';
+import { Checkbox, DataTableCell, Field, FieldSet, Select, StatePanel } from '@tdn/shared';
 import type { CatalogGroupCondition, CatalogKind } from './catalogTypes';
+import CatalogView from './character-display/CatalogView';
+import { getCatalogAttributeCellProps } from './CatalogEntryTable';
 import { CharacterCatalogProvider, CharacterCatalogScope } from './CharacterCatalogContext';
 import type { CharacterCatalogProviderProps } from './CharacterCatalogContext';
 import CharacterCatalogPanel from './CharacterCatalogPanel';
@@ -70,13 +72,28 @@ export const PresentationCatalog: React.FC<{ kind: CatalogKind; condition: Catal
       return definition ? [definition] : [];
     });
     const sampleValue = (index: number) => index === 0 ? 'Образец' : 'Пример';
+    const items = entries.map((entry, rowIndex) => ({
+      id: entry.name,
+      content: <tr>
+        <DataTableCell as="th" scope="row" sizing="fill">{entry.name}</DataTableCell>
+        {selectedDefinitions.map((definition, index) => <DataTableCell key={definition.id} {...getCatalogAttributeCellProps(definition)}>{sampleValue((rowIndex + index) % 2)}</DataTableCell>)}
+        {'quantity' in entry && <DataTableCell sizing="control" contentAlign="end">{entry.quantity}</DataTableCell>}
+      </tr>,
+    }));
     return <section>
       <p>Образец · Не игровые данные</p>
       {schema.loading && !schema.data && <StatePanel kind="loading">Загрузка схемы атрибутов для предпросмотра…</StatePanel>}
-       <DataTable aria-label={kind === 'Item' ? 'Образец инвентаря' : 'Образец навыков'}>
-          <thead><tr><DataTableCell as="th" scope="col" sizing="content">Имя</DataTableCell>{selectedDefinitions.map(definition => <DataTableCell key={definition.id} as="th" scope="col">{definition.title}</DataTableCell>)}{kind === 'Item' && <DataTableCell as="th" scope="col" sizing="control">Количество</DataTableCell>}</tr></thead>
-          <tbody>{entries.map((entry, rowIndex) => <tr key={entry.name}><DataTableCell as="th" scope="row" sizing="content">{entry.name}</DataTableCell>{selectedDefinitions.map((definition, index) => <DataTableCell key={definition.id}>{sampleValue((rowIndex + index) % 2)}</DataTableCell>)}{'quantity' in entry && <DataTableCell sizing="control">{entry.quantity}</DataTableCell>}</tr>)}</tbody>
-         </DataTable>
+      <CatalogView
+        items={items}
+        layout="table"
+        tableLabel={kind === 'Item' ? 'Образец инвентаря' : 'Образец навыков'}
+        tableHeader={<thead><tr>
+          <DataTableCell as="th" scope="col" sizing="fill">Имя</DataTableCell>
+          {selectedDefinitions.map(definition => <DataTableCell key={definition.id} as="th" scope="col" {...getCatalogAttributeCellProps(definition)}>{definition.title}</DataTableCell>)}
+          {kind === 'Item' && <DataTableCell as="th" scope="col" sizing="control" contentAlign="end">Количество</DataTableCell>}
+        </tr></thead>}
+        tableBody={<tbody>{items.map(({ id, content }) => <React.Fragment key={id}>{content}</React.Fragment>)}</tbody>}
+      />
     </section>;
   }
   if (!options) return <StatePanel kind="empty">Контекст персонажа недоступен.</StatePanel>;

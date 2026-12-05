@@ -10,6 +10,7 @@ import { CharacteristicList } from './character-display/CharacteristicList';
 import type { CharacteristicListItem } from './character-display/CharacteristicList';
 import { CompositeIndicator } from './character-display/CompositeIndicator';
 import { Resource } from './character-display/Resource';
+import DisplayComponent from './character-display/DisplayComponent';
 import { ViewGroup } from './character-display/ViewGroup';
 import DisplayValue from './character-display/DisplayValue';
 
@@ -183,8 +184,11 @@ const NodeContent: React.FC<{ node: PresentationNode; sheet?: ComputedSheet; con
         secondaryValue={params.maximum ? maximum?.status === 'value' && !maximumNumeric ? <span className={styles.diagnostic}>Максимум должен быть числовым.</span> : hasMaximumEditor ? maximumEditor : maximum ? displayResolved(maximum, sample) : <span className={styles.placeholder}>Максимум недоступен</span> : undefined}
         progress={params.showBar && hasValidMaximum && barWidth !== undefined ? { value: barWidth / 100, label: sample ? 'Образец соотношения текущего значения и максимума' : 'Соотношение текущего значения и максимума', variant: 'default' } : undefined}
        />;
-   } else if (params?.type === 'catalog') {
-       content = <PresentationCatalog kind={params.kind} condition={params.condition} sample={sample} attributeIds={params.attributeIds} />;
+    } else if (params?.type === 'catalog') {
+        content = <DisplayComponent variant={insidePanel ? 'plain' : 'surface'} className={styles.catalogSurface}>
+          {node.title && <h3 className={styles.nodeTitle}>{node.title}</h3>}
+          <PresentationCatalog kind={params.kind} condition={params.condition} sample={sample} attributeIds={params.attributeIds} />
+        </DisplayComponent>;
    } else if (params?.type === 'stat-list') {
      const mainRows: CharacteristicListItem[] = [];
      const hiddenRows: CharacteristicListItem[] = [];
@@ -220,7 +224,7 @@ const NodeContent: React.FC<{ node: PresentationNode; sheet?: ComputedSheet; con
     </>;
   }
   return content;
-    }, [node.params, node.children, sheet, conditionSheet, sample, surface, renderValue, onDropNode, onDropMarker, renderNodeActions, read, params, statFormat, statCondition, insidePanel]);
+    }, [node.params, node.children, node.title, sheet, conditionSheet, sample, surface, renderValue, onDropNode, onDropMarker, renderNodeActions, read, params, statFormat, statCondition, insidePanel]);
     const invisibleGroup = params?.type === 'group' && params.appearance === 'invisible';
    const invisibleGroupEditor = invisibleGroup && Boolean(renderNodeActions);
    const nestedChildren = params?.type !== 'group' && node.children.length > 0 ? <div className={styles.children}>{node.children.map(child => <NodeContent key={child.nodeKey} node={child} sheet={sheet} conditionSheet={conditionSheet} sample={sample} surface={surface} renderValue={renderValue} onDropNode={onDropNode} onDropMarker={onDropMarker} renderNodeActions={renderNodeActions} insidePanel={insidePanel} />)}</div> : null;
@@ -237,10 +241,10 @@ const NodeContent: React.FC<{ node: PresentationNode; sheet?: ComputedSheet; con
     const related = event.relatedTarget;
     if (!(related instanceof Node) || !event.currentTarget.contains(related)) onDropMarker?.(event.currentTarget, null);
   };
-    const sharedNode = params?.type === 'resource' || params?.type === 'composite' || params?.type === 'stat-list';
+    const sharedNode = params?.type === 'resource' || params?.type === 'composite' || params?.type === 'stat-list' || params?.type === 'catalog';
     return <article className={`${styles.node} ${params?.type === 'group' ? styles.groupNode : ''} ${sharedNode ? styles.sharedNode : ''} ${invisibleGroup ? invisibleGroupEditor ? styles.invisibleGroupEditor : styles.invisibleGroup : ''} ${surface !== 'page' ? styles.compactSurface : ''}`} data-node-type={params?.type} data-drop-axis={orientation === 'row' ? 'x' : 'y'} tabIndex={renderNodeActions ? 0 : undefined} draggable={Boolean(onDropNode)} aria-label={node.title || 'Компонент отображения'} onDragStart={event => { event.stopPropagation(); if (onDropNode) event.dataTransfer.setData('application/x-tdn-presentation', JSON.stringify({ kind: 'node', nodeKey: node.nodeKey })); }} onDragOver={onDropOver} onDragLeave={handleDragLeave} onDrop={handleDrop}>
       {renderNodeActions && <div className={styles.nodeControls} role="group" aria-label="Действия компонента" onClick={event => event.stopPropagation()} onPointerDown={event => event.stopPropagation()} onPointerUp={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()} onKeyUp={event => event.stopPropagation()} onDragStart={event => { event.preventDefault(); event.stopPropagation(); }} onDragOver={event => event.stopPropagation()} onDragLeave={event => event.stopPropagation()} onDrop={event => { event.preventDefault(); event.stopPropagation(); const nodeElement = event.currentTarget.parentElement; if (nodeElement instanceof HTMLElement) onDropMarker?.(nodeElement, null); }} onDragEnd={event => event.stopPropagation()}>{renderNodeActions(node)}</div>}
-       {node.title && (invisibleGroup ? invisibleGroupEditor : params?.type !== 'group' && params?.type !== 'resource' && params?.type !== 'composite') && <h3 className={styles.nodeTitle}>{node.title}</h3>}
+       {node.title && (invisibleGroup ? invisibleGroupEditor : params?.type !== 'group' && params?.type !== 'resource' && params?.type !== 'composite' && params?.type !== 'catalog') && <h3 className={styles.nodeTitle}>{node.title}</h3>}
       {read.status !== 'supported' ? <p className={styles.diagnostic} role="status">{read.message}</p> : <>{body}{nestedChildren}</>}
          {read.status !== 'supported' && node.children.length > 0 && <div className={styles.children}>{node.children.map(child => <NodeContent key={child.nodeKey} node={child} sheet={sheet} conditionSheet={conditionSheet} sample={sample} surface={surface} renderValue={renderValue} onDropNode={onDropNode} onDropMarker={onDropMarker} renderNodeActions={renderNodeActions} insidePanel={insidePanel} />)}</div>}
    </article>;

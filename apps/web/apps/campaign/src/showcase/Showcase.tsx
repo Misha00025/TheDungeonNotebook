@@ -9,14 +9,16 @@ import InlineValueEditor from '../workspace/InlineValueEditor';
 import { ValueInput } from '../workspace/ValueInput';
 import { Characteristic } from '../workspace/character-display/Characteristic';
 import { CompositeIndicator } from '../workspace/character-display/CompositeIndicator';
+import CatalogView from '../workspace/character-display/CatalogView';
 import { Resource } from '../workspace/character-display/Resource';
 import { ResourceGroup } from '../workspace/character-display/ResourceGroup';
 import { ViewGroup } from '../workspace/character-display/ViewGroup';
+import CampaignSearchToolbar from '../workspace/CampaignSearchToolbar';
 import styles from './Showcase.module.css';
 
 const {
   Accordion, ActionRow, Avatar, Badge, BottomNavigation, Breadcrumbs, Button, Card,
-  BottomSheet, CatalogItem, CatalogView, Checkbox, ClampedText, Combobox, ComponentPalette,
+  BottomSheet, Checkbox, ClampedText, Combobox, ComponentPalette,
   ConfirmationDialog, ContextMenu, DataTable, DataTableCell,
   DataTableRow, Divider, DockTarget, Drawer, DropdownMenu, DragHandle, EditorHierarchy,
   EntityCard, EntityListItem, EntityReference, EvaluatedInput, Field, FieldSet, FileInput,
@@ -95,7 +97,7 @@ const registry = [
   ['UI-062', 'Resource', 'Game / resource'],
   ['UI-063', 'ResourceGroup', 'Game / resource group'],
   ['UI-064', 'CatalogView', 'Game / catalog view'],
-  ['UI-065', 'CatalogItem', 'Game / catalog item'],
+  ['UI-065', 'EntityListItem (catalog item)', 'Game / catalog item'],
   ['UI-066', 'ViewGroup', 'Game / view group'],
   ['UI-067', 'PresentationSurfaceFrame + PresentationRenderer', 'Game sample / header and card'],
   ['UI-068', 'PresentationSurfaceFrame + PresentationRenderer', 'Game sample / configured page'],
@@ -321,6 +323,7 @@ type DemoCatalogEntry = {
   category: string;
   description: string;
   properties: readonly { label: string; value: string }[];
+  quantity: number;
 };
 
 const demoCatalogEntries: readonly DemoCatalogEntry[] = [
@@ -329,6 +332,7 @@ const demoCatalogEntries: readonly DemoCatalogEntry[] = [
     title: 'Кольцо тихого шага',
     category: 'Артефакт',
     description: 'Подавляет звук шагов владельца на каменной поверхности.',
+    quantity: 1,
     properties: [
       { label: 'Материал', value: 'Серебро и лунный кварц' },
       { label: 'Настройка', value: 'Требуется' },
@@ -340,6 +344,7 @@ const demoCatalogEntries: readonly DemoCatalogEntry[] = [
     title: 'Чтение следов',
     category: 'Навык',
     description: 'Позволяет восстановить направление и примерный возраст следа.',
+    quantity: 2,
     properties: [
       { label: 'Характеристика', value: 'Мудрость' },
       { label: 'Подготовка', value: 'Экспертная' },
@@ -350,6 +355,7 @@ const demoCatalogEntries: readonly DemoCatalogEntry[] = [
     title: 'Лунный обет',
     category: 'Способность',
     description: 'Защитное обещание, связанное с ночным небом.',
+    quantity: 3,
     properties: [
       { label: 'Источник', value: 'Орден Серебряного Ключа' },
       { label: 'Триггер', value: 'Союзник рядом получает угрозу' },
@@ -358,21 +364,37 @@ const demoCatalogEntries: readonly DemoCatalogEntry[] = [
   },
 ];
 
+const manyDemoCatalogEntries: readonly DemoCatalogEntry[] = [
+  ...demoCatalogEntries,
+  ...Array.from({ length: 5 }, (_, repetition) => demoCatalogEntries.map((entry, index) => ({
+    ...entry,
+    id: `${entry.id}-copy-${repetition + 1}`,
+    title: `${entry.title} — экземпляр ${repetition + 2}`,
+    quantity: entry.quantity + repetition + index + 1,
+  }))).flat(),
+];
+
 function CatalogShowcase() {
   const [layout, setLayout] = useState<'list' | 'table'>('list');
   const [search, setSearch] = useState('');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
-  const [showEmpty, setShowEmpty] = useState(false);
+  const [datasetSize, setDatasetSize] = useState<'empty' | 'one' | 'regular' | 'many'>('regular');
+  const [showAdditionalColumns, setShowAdditionalColumns] = useState(true);
   const [openedEntry, setOpenedEntry] = useState<DemoCatalogEntry | null>(null);
 
-  const entries = demoCatalogEntries
+  const selectedEntries = datasetSize === 'empty'
+    ? []
+    : datasetSize === 'one'
+      ? demoCatalogEntries.slice(0, 1)
+      : datasetSize === 'many' ? manyDemoCatalogEntries : demoCatalogEntries;
+  const entries = selectedEntries
     .filter(entry => `${entry.title} ${entry.category} ${entry.description} ${entry.properties.map(property => `${property.label} ${property.value}`).join(' ')}`.toLocaleLowerCase().includes(search.toLocaleLowerCase()))
     .sort((left, right) => left.title.localeCompare(right.title, 'ru') * (sortOrder === 'asc' ? 1 : -1));
 
-  const items = showEmpty ? [] : entries.map(entry => ({
+  const items = entries.map(entry => ({
     id: entry.id,
     content: layout === 'list'
-      ? <CatalogItem
+      ? <EntityListItem
           title={entry.title}
           category={entry.category}
           description={entry.description}
@@ -380,9 +402,12 @@ function CatalogShowcase() {
           onOpen={() => setOpenedEntry(entry)}
         />
       : <tr key={entry.id}>
-          <DataTableCell as="th" scope="row" sizing="content">{entry.title}</DataTableCell>
-          <DataTableCell>{entry.category}</DataTableCell>
-          <DataTableCell preserveWhitespace>{entry.properties.map(property => `${property.label}: ${property.value}`).join('\n')}</DataTableCell>
+          <DataTableCell as="th" scope="row" sizing="fill">{entry.title}</DataTableCell>
+          {showAdditionalColumns && <>
+            <DataTableCell>{entry.category}</DataTableCell>
+            <DataTableCell preserveWhitespace>{entry.properties.map(property => `${property.label}: ${property.value}`).join('\n')}</DataTableCell>
+          </>}
+          <DataTableCell sizing="control" contentAlign="end">{entry.quantity}</DataTableCell>
           <DataTableCell sizing="control"><Button size="small" onClick={() => setOpenedEntry(entry)}>Открыть образец</Button></DataTableCell>
         </tr>,
   }));
@@ -393,10 +418,16 @@ function CatalogShowcase() {
       items={items}
       minItemWidth="18rem"
       toolbar={<div className={styles.row}>
-        <SearchBar searchTerm={search} onSearchChange={setSearch} placeholder="Поиск по демонстрационным записям" aria-label="Поиск по демонстрационным записям" />
+        <CampaignSearchToolbar search={{ searchTerm: search, onSearchChange: setSearch, placeholder: 'Поиск по демонстрационным записям', 'aria-label': 'Поиск по демонстрационным записям' }} searchMaxWidth="22rem" />
         <Select aria-label="Порядок сортировки" value={sortOrder} onChange={event => setSortOrder(event.target.value === 'desc' ? 'desc' : 'asc')}>
           <option value="asc">Название: А—Я</option>
           <option value="desc">Название: Я—А</option>
+        </Select>
+        <Select aria-label="Набор офлайн-записей" value={datasetSize} onChange={event => setDatasetSize(event.target.value as typeof datasetSize)}>
+          <option value="empty">0 записей</option>
+          <option value="one">1 запись</option>
+          <option value="regular">Обычный набор</option>
+          <option value="many">Много записей</option>
         </Select>
         <SegmentedControl
           label="Вид каталога"
@@ -406,12 +437,15 @@ function CatalogShowcase() {
           }}
           options={[{ value: 'list', label: 'Список' }, { value: 'table', label: 'Таблица' }]}
         />
-        <Checkbox checked={showEmpty} onChange={event => setShowEmpty(event.target.checked)} label="Показать empty state" />
+        {layout === 'table' && <Checkbox checked={showAdditionalColumns} onChange={event => setShowAdditionalColumns(event.target.checked)} label="Дополнительные колонки" />}
       </div>}
       header={layout === 'table' ? <thead><tr>
-        <DataTableCell as="th" scope="col" sizing="content">Запись</DataTableCell>
-        <DataTableCell as="th" scope="col">Категория</DataTableCell>
-        <DataTableCell as="th" scope="col">Доступные свойства</DataTableCell>
+        <DataTableCell as="th" scope="col" sizing="fill">Запись</DataTableCell>
+        {showAdditionalColumns && <>
+          <DataTableCell as="th" scope="col" sizing="fill">Категория</DataTableCell>
+          <DataTableCell as="th" scope="col" sizing="fill">Доступные свойства</DataTableCell>
+        </>}
+        <DataTableCell as="th" scope="col" sizing="control" contentAlign="end">Количество</DataTableCell>
         <DataTableCell as="th" scope="col" sizing="control">Действие</DataTableCell>
       </tr></thead> : undefined}
       emptyState={<StatePanel kind="empty" title={search ? 'Ничего не найдено' : 'Каталог пуст'}>Показаны только статические демонстрационные записи; реальные игровые данные не загружаются.</StatePanel>}
@@ -579,9 +613,12 @@ function Showcase() {
           <Characteristic label="Ловкость" value="14" variant="compact" />
           <Resource label="Фокус" value="3" secondaryValue="5" size="large" />
           <ResourceGroup items={[{ id: 'hp', label: 'Здоровье', value: '18', secondaryValue: '24', size: 'medium' }, { id: 'focus', label: 'Фокус', value: '3', secondaryValue: '5', size: 'compact' }]} />
-          <CatalogShowcase />
-          <ViewGroup title="Разные игровые данные" direction="grid" columns={2}><Characteristic label="Ловкость" value="14" /><Characteristic label="Мудрость" value="12" /></ViewGroup>
-          <div className={styles.surfacePreview}><PresentationSurfaceFrame surface="header" widthMode="responsive" title="Элара Винтерборн" description="Следопыт · Серебряный Ключ"><PresentationRenderer roots={nodes.slice(0, 2)} sheet={demoSheet} surface="header" /></PresentationSurfaceFrame></div>
+           <ViewGroup title="Каталог — офлайн-примеры" appearance="panel" direction="vertical" gap="small"><CatalogShowcase /></ViewGroup>
+           <ViewGroup title="Разные игровые данные" direction="grid" columns={2}><Characteristic label="Ловкость" value="14" /><Characteristic label="Мудрость" value="12" /></ViewGroup>
+          <h4>Шапка — только identity</h4>
+          <div className={styles.surfacePreview}><PresentationSurfaceFrame surface="header" widthMode="responsive" title="Элара Винтерборн" description="Следопыт · Серебряный Ключ" /></div>
+          <h4>Шапка — длинная identity и renderer</h4>
+          <div className={styles.surfacePreview}><PresentationSurfaceFrame surface="header" widthMode="responsive" title="Элара Винтерборн из Серебряного Ключа, следопыт северных земель" titleAside={<Badge>Исследователь</Badge>} description="Хранительница древних троп и проводник отряда через Северные Пределы. Это длинное описание предназначено для ручной проверки переноса текста в узкой поверхности." actions={<Button type="button" size="small" variant="secondary" disabled>Открыть лист</Button>}><PresentationRenderer roots={nodes.slice(0, 2)} sheet={demoSheet} surface="header" /></PresentationSurfaceFrame></div>
           <div className={styles.surfacePreview}><PresentationSurfaceFrame surface="card" widthMode="responsive" title="Торен Каменный Щит" description="Страж · Северные Пределы"><PresentationRenderer roots={[nodes[2]]} sheet={demoSheet} surface="card" /></PresentationSurfaceFrame></div>
           <h3>Страница · только чтение</h3>
           <PresentationSurfaceFrame surface="page" title="Страница характеристик — только чтение"><PresentationRenderer roots={nodes} sheet={demoSheet} surface="page" /></PresentationSurfaceFrame>

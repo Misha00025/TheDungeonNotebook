@@ -1,7 +1,6 @@
 import React from 'react';
 import type { ReactNode } from 'react';
-import DataTable from '../DataTable/DataTable';
-import List from '../List/List';
+import { DataTable, List } from '@tdn/shared';
 import styles from './CatalogView.module.css';
 
 export type CatalogViewItem = {

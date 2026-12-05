@@ -79,6 +79,15 @@
   background: transparent;
 }
 
+.catalogSurface {
+  min-inline-size: 0;
+  padding: var(--tdn-space-3);
+}
+
+.compactSurface .catalogSurface {
+  padding: var(--tdn-space-2);
+}
+
 .node.groupNode.invisibleGroupEditor {
   padding: .85rem;
   border: 1px dashed var(--border-color);

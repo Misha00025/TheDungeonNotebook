@@ -13,7 +13,7 @@
   min-width: 0;
 }
 
-.searchInput {
+.searchWrapper input.searchInput {
   padding-inline-start: max(2.5rem, calc(12px + 1.5rem));
   padding-inline-end: max(2.5rem, calc(12px + 1.5rem));
 }
@@ -52,7 +52,7 @@
 }
 
 @media (max-width: 768px) {
-  .searchInput {
+  .searchWrapper input.searchInput {
     padding-inline-start: max(2.25rem, calc(12px + 1.25rem));
     padding-inline-end: max(2.25rem, calc(12px + 1.25rem));
   }

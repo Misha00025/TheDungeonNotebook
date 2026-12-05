@@ -4,6 +4,11 @@ import type { ReactNode } from 'react';
 import type { CatalogAttributeDefinition, CatalogAttributeOccurrence } from './catalogTypes';
 import { catalogAttributeTags } from './catalogAttributeTags';
 
+export const getCatalogAttributeCellProps = (definition: Pick<CatalogAttributeDefinition, 'typeKey'>) =>
+  definition.typeKey === 'integer' || definition.typeKey === 'number'
+    ? { sizing: 'control' as const, contentAlign: 'end' as const }
+    : { sizing: 'fill' as const };
+
 export type CatalogEntryTableProps = {
   children: ReactNode;
   label: string;
@@ -25,6 +30,7 @@ export type CatalogEntryTableRowProps = {
   openDisabled?: boolean;
   note?: ReactNode;
   attributeIds?: string[] | null;
+  nameSizing?: 'fill' | 'content';
 };
 
 export const CatalogEntryTable: React.FC<CatalogEntryTableProps> = ({ children, label, showQuantity = false, showSelection = false, attributeDefinitions }) => <DataTable aria-label={label}>
@@ -34,14 +40,14 @@ export const CatalogEntryTable: React.FC<CatalogEntryTableProps> = ({ children, 
   <tbody>{children}</tbody>
 </DataTable>;
 
-export const CatalogEntryTableRow: React.FC<CatalogEntryTableRowProps> = ({ name, onOpen, definitions, values, attributesLoading = false, attributesError, onRetryAttributes, quantity, selection, openDisabled = false, note, attributeIds }) => {
+export const CatalogEntryTableRow: React.FC<CatalogEntryTableRowProps> = ({ name, onOpen, definitions, values, attributesLoading = false, attributesError, onRetryAttributes, quantity, selection, openDisabled = false, note, attributeIds, nameSizing = 'content' }) => {
   const allTags = definitions && values ? catalogAttributeTags(definitions, values) : [];
   const tags = attributeIds !== undefined ? allTags.filter(tag => (attributeIds ?? []).includes(tag.attributeId)) : allTags;
   return <DataTableRow>
-    <DataTableCell as="th" scope="row" sizing="content"><DataTableRowAction aria-label={name} disabled={openDisabled} onClick={onOpen}>{name}</DataTableRowAction>{note && <DataTableNote>{note}</DataTableNote>}</DataTableCell>
+    <DataTableCell as="th" scope="row" sizing={nameSizing}><DataTableRowAction aria-label={name} disabled={openDisabled} onClick={onOpen}>{name}</DataTableRowAction>{note && <DataTableNote>{note}</DataTableNote>}</DataTableCell>
     {attributeIds !== undefined ? (definitions ?? []).filter(definition => (attributeIds ?? []).includes(definition.id)).map(definition => {
       const tag = allTags.find(item => item.attributeId === definition.id);
-      return <DataTableCell key={definition.id}>{attributesLoading ? <DataTableNote>Загрузка атрибутов…</DataTableNote>
+      return <DataTableCell key={definition.id} {...getCatalogAttributeCellProps(definition)}>{attributesLoading ? <DataTableNote>Загрузка атрибутов…</DataTableNote>
         : attributesError ? <><DataTableNote>Атрибуты недоступны</DataTableNote>{onRetryAttributes && <DataTableControl><IconButton icon="undo" size="small" variant="secondary" title={`Повторить загрузку атрибутов ${name}`} ariaLabel={`Повторить загрузку атрибутов ${name}`} onClick={onRetryAttributes} /></DataTableControl>}</>
           : tag ? tag.values.join('; ') : definitions ? '—' : null}</DataTableCell>;
     }) :
@@ -52,7 +58,7 @@ export const CatalogEntryTableRow: React.FC<CatalogEntryTableRowProps> = ({ name
             : definitions && values ? '—' : null}
     </DataTableCell>
     }
-    {quantity !== undefined && <DataTableCell sizing="control" independent>{quantity}</DataTableCell>}
+    {quantity !== undefined && <DataTableCell sizing="control" contentAlign={attributeIds !== undefined ? 'end' : undefined} independent>{quantity}</DataTableCell>}
     {selection !== undefined && <DataTableCell sizing="control" independent>{selection}</DataTableCell>}
   </DataTableRow>;
 };

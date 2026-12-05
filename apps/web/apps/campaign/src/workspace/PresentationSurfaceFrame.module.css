@@ -1,57 +1,69 @@
 .frame {
-  min-width: 0;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
   container-type: inline-size;
 }
 
 .card {
-  width: 100%;
-  max-width: 24rem;
+  inline-size: 100%;
+  max-inline-size: 24rem;
   height: auto;
   box-sizing: border-box;
 }
 
 .header {
-  width: 100%;
+  inline-size: 100%;
+  max-inline-size: 100%;
 }
 
 .headerLayout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   align-items: start;
-  gap: 1rem;
-  min-width: 0;
+  gap: var(--tdn-space-4);
+  min-inline-size: 0;
 }
 
 .identity,
 .content {
-  min-width: 0;
+  min-inline-size: 0;
+}
+
+.content:empty,
+.content:has(> :only-child:empty) {
+  display: none;
+}
+
+.headerLayout:has(> .content:empty),
+.headerLayout:has(> .content > :only-child:empty) {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .cardDescription {
-  min-width: 0;
+  min-inline-size: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
-.identity :global(header) {
-  margin: 0;
-}
-
 .desktop.card {
-  width: 24rem;
-  max-width: 24rem;
+  inline-size: 24rem;
+  max-inline-size: min(100%, 24rem);
 }
 
 .desktop.header {
-  width: 64rem;
+  inline-size: 64rem;
+  max-inline-size: 100%;
 }
 
 .mobile.card {
-  width: 20rem;
+  inline-size: 20rem;
+  max-inline-size: min(100%, 24rem);
 }
 
 .mobile.header {
-  width: 20rem;
+  inline-size: 20rem;
+  max-inline-size: 100%;
 }
 
 @container (max-width: 40rem) {
