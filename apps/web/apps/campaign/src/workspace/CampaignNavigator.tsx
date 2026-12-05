@@ -43,6 +43,8 @@ import { useViewDeletion, ViewDeletionFeedback } from './ViewDeletion';
 import { useWorkspaceShow } from './WorkspaceShowContext';
 import type { WorkspacePageRequest } from './WorkspacePageRequest';
 import styles from './Shell.module.css';
+import { patchCampaignNavigation } from './CampaignNavigationStorage';
+import type { CampaignNavigationSnapshot } from './CampaignNavigationStorage';
 
 export type CampaignSectionId = 'overview' | 'characters' | 'world' | 'catalog' | 'system' | 'management';
 export type CampaignSection = { id: CampaignSectionId; label: string; icon: NavigationIconName };
@@ -139,6 +141,7 @@ const CampaignNavigatorView: React.FC<{
   sections: CampaignSection[];
   selectedSection: CampaignSectionId;
   onSelectSection: (section: CampaignSectionId) => void;
+  navigationSnapshot: CampaignNavigationSnapshot;
   isMobile: boolean;
   mobileNavigatorOpen: boolean;
   onShowWork: () => void;
@@ -148,7 +151,7 @@ const CampaignNavigatorView: React.FC<{
   onCollapsedChange: (value: boolean) => void;
   children: React.ReactNode;
 }> = ({
-  campaignId, mode, canWrite, permissionsLoading, sections, selectedSection,
+  campaignId, mode, canWrite, permissionsLoading, sections, selectedSection, navigationSnapshot,
   isMobile, mobileNavigatorOpen, width, collapsed, onWidthChange,
   onCollapsedChange, children,
 }) => {
@@ -236,7 +239,7 @@ const CampaignNavigatorView: React.FC<{
   }), [expansionScope, selectedSection]);
   const [expansions, setExpansions] = useState<ExpansionState>({
     scope: expansionScope,
-    values: defaultExpandedValues(),
+    values: navigationSnapshot.expansions,
   });
   const [selectedNode, setSelectedNode] = useState('');
   const [activeWorldKind, setActiveWorldKind] = useState<WorldKind>('locations');
@@ -259,16 +262,21 @@ const CampaignNavigatorView: React.FC<{
   }, [activateViewDirectory, viewBranchRequested]);
   useEffect(() => {
     if (expansions.scope !== expansionScope) {
-      setExpansions({ scope: expansionScope, values: defaultExpandedValues() });
+      setExpansions({ scope: expansionScope, values: navigationSnapshot.expansions });
       setSelectedNode('');
       setActiveWorldKind('locations');
       setRefreshKeys({});
     }
-  }, [expansions.scope, expansionScope]);
+  }, [expansions.scope, expansionScope, navigationSnapshot.expansions]);
   useEffect(() => {
     if (selectedSection !== 'catalog' || !searchQuery) return;
     catalogKinds.forEach(activateCatalogKind);
   }, [selectedSection, searchQuery, activateCatalogKind]);
+  useEffect(() => {
+    if (selectedSection === 'catalog' && (expandedValues.catalog ?? []).some(id => id.startsWith('catalog-kind:'))) {
+      catalogKinds.forEach(activateCatalogKind);
+    }
+  }, [selectedSection, expansionScope, expandedValues, activateCatalogKind]);
   const isWorldKindExpanded = (kind: WorldKind) => expandedSet.has(`world-kind:${kind}`);
   const loadWorldKind = (kind: WorldKind) => selectedSection === 'world'
     && (worldSearchQuery !== '' || isWorldKindExpanded(kind));
@@ -814,6 +822,7 @@ const CampaignNavigatorView: React.FC<{
         values: { ...values, [selectedSection]: manualNext },
       };
     });
+    patchCampaignNavigation(sessionKey, campaignId, mode, { expansions: { [selectedSection]: manualNext } });
   };
 
   const openNode = (nodeId: string) => {
@@ -926,28 +935,143 @@ const CampaignNavigatorView: React.FC<{
     : undefined;
   const navigatorBodyRef = useRef<HTMLDivElement>(null);
   const workAreaRef = useRef<HTMLElement>(null);
-  const scrollPositions = useRef({ navigator: 0, work: 0 });
+  const scrollPositions = useRef({ work: 0 });
   const previousMobileMode = useRef(mobileNavigatorOpen);
   const scrollScope = useRef(expansionScope);
+  const navigatorScroll = useRef<{ scope: string; values: Partial<Record<CampaignSectionId, number>> }>({
+    scope: expansionScope,
+    values: { ...navigationSnapshot.scroll },
+  });
+  if (navigatorScroll.current.scope !== expansionScope) {
+    navigatorScroll.current = { scope: expansionScope, values: { ...navigationSnapshot.scroll } };
+  }
+  const pendingNavigatorRestore = useRef<{ scope: string; section: CampaignSectionId; offset: number } | null>(null);
+  const navigatorUserIntent = useRef(false);
+  const navigatorProgrammaticOffset = useRef<number | null>(null);
+  const navigatorPendingCancelled = useRef<{ scope: string; section: CampaignSectionId } | null>(null);
+  const savedSectionScroll = navigationSnapshot.scroll[selectedSection] ?? 0;
+  const navigatorVisible = isMobile ? mobileNavigatorOpen : !collapsed;
+  const expandedWorldKinds = worldKinds.filter(kind => expandedSet.has(`world-kind:${kind}`));
+  const expandedCatalogKinds = catalogKinds.filter(kind => expandedSet.has(catalogKindNode(kind)));
+  const navigatorSourcesLoading = selectedSection === 'world'
+    ? expandedWorldKinds.some(kind => worldLists[kind].enabled && !worldLists[kind].data && !worldLists[kind].error)
+    : selectedSection === 'catalog'
+      ? expandedCatalogKinds.some(kind => {
+        const source = catalogModels[kind].source;
+        return !source.enabled
+          || !source.catalog.data && !source.catalog.error
+          || !source.groups.data && !source.groups.error
+          || Boolean(source.groups.data && !catalogModels[kind].groupsForbidden
+            && !source.memberships.data && !source.memberships.error);
+      })
+      : selectedSection === 'characters'
+        ? Boolean(directory?.enabled && (!directory.characters && !directory.error || directory.records.some(record => record.access.status === 'checking'))
+          || assignmentResource.enabled && !assignmentResource.data && !assignmentResource.error)
+        : selectedSection === 'system'
+          ? Boolean(expandedSet.has('system-rules') && (!rulesList.enabled || !rulesList.data && !rulesList.error)
+            || expandedSet.has('system-views') && !viewDirectory.data && !viewDirectory.error)
+          : false;
+  const navigatorContentReady = !navigatorSourcesLoading;
+  const tryRestoreNavigatorScroll = useCallback(() => {
+    const body = navigatorBodyRef.current;
+    const pending = pendingNavigatorRestore.current;
+    if (!body || !pending || pending.scope !== expansionScope || pending.section !== selectedSection
+      || !navigatorVisible || searchQuery || !navigatorContentReady) return;
+    const max = Math.max(0, body.scrollHeight - body.clientHeight);
+    if (pending.offset <= max) {
+      navigatorProgrammaticOffset.current = pending.offset;
+      body.scrollTop = pending.offset;
+      if (body.scrollTop === pending.offset) pendingNavigatorRestore.current = null;
+      navigatorScroll.current.values[selectedSection] = pending.offset;
+      return;
+    }
+    if (navigatorContentReady) {
+      const clamped = max;
+      navigatorProgrammaticOffset.current = clamped;
+      body.scrollTop = clamped;
+      navigatorScroll.current.values[selectedSection] = clamped;
+      patchCampaignNavigation(sessionKey, campaignId, mode, { scroll: { [selectedSection]: clamped } });
+      pendingNavigatorRestore.current = null;
+    }
+  }, [expansionScope, selectedSection, navigatorVisible, searchQuery, navigatorContentReady, sessionKey, campaignId, mode]);
   useEffect(() => {
     const body = navigatorBodyRef.current;
     if (!body) return;
-    const record = () => { scrollPositions.current.navigator = body.scrollTop; };
+    const record = () => {
+      if (body.getClientRects().length === 0) return;
+      if (navigatorProgrammaticOffset.current !== null && body.scrollTop === navigatorProgrammaticOffset.current) {
+        navigatorProgrammaticOffset.current = null;
+        return;
+      }
+      if (pendingNavigatorRestore.current) {
+        if (!navigatorUserIntent.current) return;
+        pendingNavigatorRestore.current = null;
+        navigatorPendingCancelled.current = { scope: expansionScope, section: selectedSection };
+      }
+      if (searchQuery) return;
+      navigatorScroll.current.values[selectedSection] = body.scrollTop;
+      if (Number.isFinite(body.scrollTop) && body.scrollTop >= 0) {
+        patchCampaignNavigation(sessionKey, campaignId, mode, { scroll: { [selectedSection]: body.scrollTop } });
+      }
+      navigatorUserIntent.current = false;
+    };
+    const markIntent = () => { navigatorUserIntent.current = true; };
     body.addEventListener('scroll', record, { passive: true });
-    return () => body.removeEventListener('scroll', record);
-  }, []);
+    body.addEventListener('wheel', markIntent, { passive: true });
+    body.addEventListener('touchstart', markIntent, { passive: true });
+    body.addEventListener('pointerdown', markIntent);
+    body.addEventListener('keydown', markIntent);
+    return () => {
+      body.removeEventListener('scroll', record);
+      body.removeEventListener('wheel', markIntent);
+      body.removeEventListener('touchstart', markIntent);
+      body.removeEventListener('pointerdown', markIntent);
+      body.removeEventListener('keydown', markIntent);
+    };
+  }, [sessionKey, campaignId, mode, selectedSection, searchQuery, expansionScope]);
+  useLayoutEffect(() => {
+    const body = navigatorBodyRef.current;
+    if (!body) return;
+    if (navigatorPendingCancelled.current
+      && (navigatorPendingCancelled.current.scope !== expansionScope || navigatorPendingCancelled.current.section !== selectedSection)) {
+      navigatorPendingCancelled.current = null;
+    }
+    if (navigatorPendingCancelled.current?.scope === expansionScope
+      && navigatorPendingCancelled.current.section === selectedSection) return;
+    const value = navigatorScroll.current.values[selectedSection] ?? savedSectionScroll;
+    if (pendingNavigatorRestore.current?.scope !== expansionScope
+      || pendingNavigatorRestore.current.section !== selectedSection) {
+      pendingNavigatorRestore.current = { scope: expansionScope, section: selectedSection, offset: value };
+    }
+    tryRestoreNavigatorScroll();
+  }, [expansionScope, selectedSection, savedSectionScroll, navigatorVisible, tryRestoreNavigatorScroll]);
+  useLayoutEffect(() => {
+    const body = navigatorBodyRef.current;
+    if (!body || !navigatorVisible) return;
+    tryRestoreNavigatorScroll();
+    const observer = new ResizeObserver(tryRestoreNavigatorScroll);
+    observer.observe(body);
+    for (const child of Array.from(body.children)) observer.observe(child);
+    return () => observer.disconnect();
+  }, [tryRestoreNavigatorScroll, navigatorVisible, treeNodes, treeExpandedIds]);
+  useLayoutEffect(() => {
+    if (searchQuery) return;
+    pendingNavigatorRestore.current = {
+      scope: expansionScope,
+      section: selectedSection,
+      offset: navigatorScroll.current.values[selectedSection] ?? savedSectionScroll,
+    };
+    tryRestoreNavigatorScroll();
+  }, [searchQuery, expansionScope, selectedSection, savedSectionScroll, tryRestoreNavigatorScroll]);
   useLayoutEffect(() => {
     if (scrollScope.current !== expansionScope) {
       scrollScope.current = expansionScope;
-      scrollPositions.current = { navigator: 0, work: 0 };
+      scrollPositions.current = { work: 0 };
     }
     if (previousMobileMode.current === mobileNavigatorOpen) return;
-    if (previousMobileMode.current) scrollPositions.current.navigator = navigatorBodyRef.current?.scrollTop ?? scrollPositions.current.navigator;
-    else scrollPositions.current.work = workAreaRef.current?.scrollTop ?? scrollPositions.current.work;
+    if (!previousMobileMode.current) scrollPositions.current.work = workAreaRef.current?.scrollTop ?? scrollPositions.current.work;
     previousMobileMode.current = mobileNavigatorOpen;
-    if (mobileNavigatorOpen) {
-      if (navigatorBodyRef.current) navigatorBodyRef.current.scrollTop = scrollPositions.current.navigator;
-    } else if (workAreaRef.current) {
+    if (!mobileNavigatorOpen && workAreaRef.current) {
       workAreaRef.current.scrollTop = scrollPositions.current.work;
     }
   }, [expansionScope, mobileNavigatorOpen]);
@@ -1076,6 +1200,7 @@ const CampaignNavigator: React.FC<{
   sections: CampaignSection[];
   selectedSection: CampaignSectionId;
   onSelectSection: (section: CampaignSectionId) => void;
+  navigationSnapshot: CampaignNavigationSnapshot;
   isMobile: boolean;
   mobileNavigatorOpen: boolean;
   onShowWork: () => void;

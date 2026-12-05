@@ -31,23 +31,19 @@
   min-height: 60px;
 }
 
-.typeIcon {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-}
-
 .activate {
   display: flex;
   flex: 1 1 0;
+  width: 100%;
   justify-content: flex-start;
   align-self: stretch;
   min-height: 44px;
   min-width: 0;
   padding: 4px 0;
+  margin-inline-start: -12px;
+  margin-inline-end: -8px;
   color: inherit;
-  text-align: left;
+  text-align: start;
   white-space: normal;
 }
 
@@ -58,7 +54,25 @@
   min-width: 0;
 }
 
+.activate > span {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.activate > span > span:first-child {
+  flex: 0 0 auto;
+  width: auto;
+}
+
+.activate > span > span:last-child {
+  flex: 1 1 0;
+  width: auto;
+}
+
 .activateContent {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
   min-width: 0;
 }
 
@@ -71,17 +85,21 @@
 .title {
   min-width: 0;
   overflow: hidden;
-  text-align: left;
+  text-align: start;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .context {
+  display: block;
+  width: 100%;
+  max-width: 100%;
   min-width: 0;
   overflow: hidden;
   color: var(--tdn-text-secondary);
   font-size: var(--tdn-font-sm);
   line-height: var(--tdn-line-sm);
+  text-align: start;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

@@ -51,7 +51,6 @@ export function OpenMaterialsList({
                 key={item.id}
                 className={[styles.item, item.context && styles.itemTwoLine].filter(Boolean).join(' ')}
                 selected={active}
-                leading={<span className={styles.typeIcon} aria-hidden="true">{item.icon}</span>}
                 actions={
                   <IconButton
                     icon="close"
@@ -65,6 +64,7 @@ export function OpenMaterialsList({
               >
                 <Button
                   variant="ghost"
+                  leadingIcon={item.icon}
                   className={styles.activate}
                   onClick={() => onActivate(item.id)}
                   aria-current={active ? 'page' : undefined}
