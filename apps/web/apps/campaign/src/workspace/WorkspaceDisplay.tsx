@@ -18,6 +18,7 @@ import { useCharacterDeletion } from './CharacterDeletion';
 import { useViewDeletion } from './ViewDeletion';
 import { useMaterialMetadataChanges } from './MaterialMetadataChanges';
 import { useViewDirectory } from './ViewDirectory';
+import { restoreWorkspaceLayout, saveWorkspaceLayout } from './WorkspaceLayoutStorage';
 import styles from './WorkspaceDisplay.module.css';
 
 type DisplayState = WorkTabsState<WorkspacePageRequest>;
@@ -35,6 +36,8 @@ type WorkspaceDisplayContextValue = {
   resize: (splitId: string, ratio: number) => void;
   requestClose: (key: string) => void;
   isDirty: (key: string) => boolean;
+  resetLayout: () => void;
+  restoredKeys: Set<string>;
   consumeWorkspaceEditIntent: (request: WorkspaceEditIntentRequest) => void;
 };
 
@@ -61,15 +64,31 @@ const WorkspaceDisplayController: React.FC<WorkspaceDisplayProviderProps & { res
   children,
   resolvedSessionKey,
 }) => {
-  const [state, setState] = useState<DisplayState>(emptyState);
+  const restoredKeys = useRef<Set<string>>(new Set());
+  const [state, setState] = useState<DisplayState>(() => {
+    const restored = restoreWorkspaceLayout(resolvedSessionKey, campaignId, mode);
+    if (restored.found) {
+      restoredKeys.current = new Set(restored.state.tabs.map(tab => tab.key));
+      return restored.state;
+    }
+    const landing: WorkspacePageRequest = mode === 'gm' ? { type: 'overview' } : { type: 'player-character-entry' };
+    return reduceWorkTabs(emptyState, {
+      type: 'open',
+      tab: { key: workspacePageKey(campaignId, landing), title: workspacePageTitle(landing), payload: landing },
+    });
+  });
   const stateRef = useRef(state);
   stateRef.current = state;
   const apply = useCallback((command: WorkTabsCommand<WorkspacePageRequest>) => {
     const next = reduceWorkTabs(stateRef.current, command);
     stateRef.current = next;
+    saveWorkspaceLayout(resolvedSessionKey, campaignId, mode, next);
     setState(next);
-  }, []);
-  const closeKey = useCallback((key: string) => apply({ type: 'close', key }), [apply]);
+  }, [campaignId, mode, resolvedSessionKey]);
+  const closeKey = useCallback((key: string) => {
+    restoredKeys.current.delete(key);
+    apply({ type: 'close', key });
+  }, [apply]);
   const confirmation = useConfirmation();
   const worldDeletion = useWorldMaterialDeletion();
   const catalogDeletion = useCatalogDeletion();
@@ -193,6 +212,7 @@ const WorkspaceDisplayController: React.FC<WorkspaceDisplayProviderProps & { res
     apply({ type: 'place', key, targetGroupId, placement, anchor });
   }, [apply]);
   const resize = useCallback((splitId: string, ratio: number) => apply({ type: 'resize', splitId, ratio }), [apply]);
+  const resetLayout = useCallback(() => apply({ type: 'reset-layout' }), [apply]);
 
   const requestClose = useCallback((key: string) => {
     if (!stateRef.current.tabs.some(tab => tab.key === key)) return;
@@ -239,6 +259,8 @@ const WorkspaceDisplayController: React.FC<WorkspaceDisplayProviderProps & { res
     resize,
     requestClose,
     isDirty,
+    resetLayout,
+    restoredKeys: restoredKeys.current,
     consumeWorkspaceEditIntent,
   };
 
@@ -288,6 +310,8 @@ export function WorkspaceDisplaySurface({
         onRequestClose={display.requestClose}
         onPlace={display.place}
         onResize={display.resize}
+        onResetLayout={display.resetLayout}
+        showResetLayout={!isMobile}
         isDirty={display.isDirty}
         renderPage={tab => (
           <DirtyScopeProvider scope={tabDirtyScope(display.sessionKey, display.campaignId, display.mode, tab.key)}>
@@ -295,6 +319,7 @@ export function WorkspaceDisplaySurface({
               campaignId={display.campaignId}
               mode={display.mode}
               request={tab.payload}
+              disableMountAutoSelection={display.restoredKeys.has(tab.key)}
               openPage={display.show}
               closePage={() => display.requestClose(tab.key)}
               leaveCampaign={display.leaveCampaign}

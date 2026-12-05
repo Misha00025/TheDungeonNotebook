@@ -19,8 +19,6 @@ import { MaterialMetadataChangesProvider } from './MaterialMetadataChanges';
 import { ViewDirectoryProvider } from './ViewDirectory';
 import { ViewDeletionProvider } from './ViewDeletion';
 import { WorkspaceDisplayProvider, WorkspaceDisplaySurface } from './WorkspaceDisplay';
-import { useWorkspaceShow } from './WorkspaceShowContext';
-import type { WorkspacePageRequest } from './WorkspacePageRequest';
 import styles from './Shell.module.css';
 
 export type CampaignWorkspaceValue = { campaign: Campaign; permissions: Permissions; lastKnownPermissions: Permissions; permissionsLoading?: boolean; mode: 'gm' | 'player'; reloadCampaign: () => void; reloadPermissions: () => void; updateCampaign: (campaign: Campaign) => void };
@@ -30,21 +28,6 @@ export const CampaignNavigatorContext = createContext(false);
 export const CampaignMobileNavigatorContext = createContext(false);
 export const useCampaignWorkspace = () => { const value = useContext(CampaignContext); if (!value) throw new Error('useCampaignWorkspace requires campaign route'); return value; };
 export const useOptionalCampaignWorkspace = () => useContext(CampaignContext);
-
-const CampaignLanding: React.FC<{ mode: 'gm' | 'player'; campaignId: number; sessionKey: string }> = ({ mode, campaignId, sessionKey }) => {
-  const show = useWorkspaceShow();
-  const opened = useRef<string | undefined>(undefined);
-  useEffect(() => {
-    const identity = `${sessionKey}:${campaignId}:${mode}`;
-    if (opened.current === identity) return;
-    opened.current = identity;
-    const request: WorkspacePageRequest = mode === 'gm'
-      ? { type: 'overview' }
-      : { type: 'player-character-entry' };
-    show(request);
-  }, [campaignId, mode, sessionKey, show]);
-  return null;
-};
 
 const CampaignShell: React.FC<{ mode: 'gm' | 'player'; campaignHeaderTarget?: HTMLElement | null }> = ({ mode, campaignHeaderTarget }) => {
   const { groupId = '' } = useParams();
@@ -203,9 +186,8 @@ const CampaignShell: React.FC<{ mode: 'gm' | 'player'; campaignHeaderTarget?: HT
           {campaignHeaderTarget && campaignSelectorsInHeader && <div className={styles.campaignSelectors}>{campaignSelectorsInHeader}</div>}
            <ViewDirectoryProvider key={navigationScope} campaignId={id} scope={`${sessionKey}:${id}:gm`} routeEnabled={false}>
              <ViewDeletionProvider campaignId={id}>
-               <WorkspaceDisplayProvider campaignId={id} mode={mode} leaveCampaign={() => navigate(path('/'))} onShowWork={showWork}>
-                 <CampaignLanding mode={mode} campaignId={id} sessionKey={sessionKey} />
-               <CampaignNavigator
+                <WorkspaceDisplayProvider campaignId={id} mode={mode} leaveCampaign={() => navigate(path('/'))} onShowWork={showWork}>
+                <CampaignNavigator
                 campaignId={id}
                 mode={mode}
                 sections={sections}

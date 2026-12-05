@@ -20,7 +20,8 @@ const PlayerCharactersSelection: React.FC<{
   campaignId: number;
   onSelectCharacter: (characterId: string, title?: string) => void;
   onAutoSelectCharacter: (characterId: string, title?: string) => void;
-}> = ({ campaignId, onSelectCharacter, onAutoSelectCharacter }) => {
+  disableMountAutoSelection?: boolean;
+}> = ({ campaignId, onSelectCharacter, onAutoSelectCharacter, disableMountAutoSelection }) => {
   const { api, sessionKey } = useWorkspace();
   const { campaign } = useCampaignWorkspace();
   const key = `${sessionKey}:${campaign.id}:player-entry`;
@@ -31,14 +32,14 @@ const PlayerCharactersSelection: React.FC<{
   const selected = eligible.find(character => character.id === storedSelection);
   const autoSelectionRef = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (!characters.data || characters.error) return;
+    if (disableMountAutoSelection || !characters.data || characters.error) return;
     const character = eligible.length === 1 ? eligible[0] : selected;
     if (!character) return;
     const selection = `${key}:${character.id}`;
     if (autoSelectionRef.current === selection) return;
     autoSelectionRef.current = selection;
     onAutoSelectCharacter(character.id, character.name);
-  }, [characters.data, characters.error, eligible, key, onAutoSelectCharacter, selected]);
+  }, [characters.data, characters.error, disableMountAutoSelection, eligible, key, onAutoSelectCharacter, selected]);
   if (characters.loading && !characters.data) return <StatePanel kind="loading">Загрузка персонажей…</StatePanel>;
   if (characters.error && !characters.data) return <ApiError error={characters.error} onRetry={characters.reload} />;
   return <section>
@@ -62,11 +63,13 @@ const PlayerCharactersSelection: React.FC<{
 export const PlayerCharactersPage: React.FC<{
   campaignId: number;
   onSelectCharacter: (characterId: string, title?: string) => void;
-}> = ({ campaignId, onSelectCharacter }) => (
+  disableMountAutoSelection?: boolean;
+}> = ({ campaignId, onSelectCharacter, disableMountAutoSelection }) => (
   <PlayerCharactersSelection
     campaignId={campaignId}
     onSelectCharacter={onSelectCharacter}
     onAutoSelectCharacter={onSelectCharacter}
+    disableMountAutoSelection={disableMountAutoSelection}
   />
 );
 

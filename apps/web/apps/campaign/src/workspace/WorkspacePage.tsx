@@ -32,6 +32,7 @@ export type WorkspacePageProps = {
   closePage: () => void;
   leaveCampaign: () => void;
   onEditIntentConsumed?: (request: WorkspaceEditIntentRequest) => void;
+  disableMountAutoSelection?: boolean;
 };
 
 export function WorkspacePage({
@@ -42,6 +43,7 @@ export function WorkspacePage({
   closePage,
   leaveCampaign,
   onEditIntentConsumed,
+  disableMountAutoSelection,
 }: WorkspacePageProps) {
   const { sessionKey } = useWorkspace();
   const campaign = useCampaignWorkspace();
@@ -64,7 +66,7 @@ export function WorkspacePage({
           onOpenCharacter={(characterId, title) => openPage({ type: 'character', characterId, title })}
         />;
       case 'player-character-entry':
-        return <PlayerCharactersPage campaignId={campaignId} onSelectCharacter={(characterId, title) => {
+        return <PlayerCharactersPage campaignId={campaignId} disableMountAutoSelection={disableMountAutoSelection} onSelectCharacter={(characterId, title) => {
           window.localStorage.setItem(playerSelectionKey(sessionKey, campaignId), characterId);
           openPage({ type: 'character', characterId, title });
         }} />;
