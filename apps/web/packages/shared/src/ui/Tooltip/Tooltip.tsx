@@ -1,6 +1,7 @@
-import React, { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import type { CSSProperties, ReactNode } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import styles from './Tooltip.module.css';
+import TooltipLayer from './TooltipLayer';
 
 export type TooltipProps = {
   text: string;
@@ -21,10 +22,8 @@ function Tooltip({ text, children, delayMs = 400, className, suppress = false, p
   const [focused, setFocused] = useState(false);
   const [visible, setVisible] = useState(false);
   const [dismissed, setDismissed] = useState(false);
-  const [position, setPosition] = useState<CSSProperties>();
   const [anchorElement, setAnchorElement] = useState<HTMLElement | null>(null);
   const rootRef = useRef<HTMLSpanElement>(null);
-  const tooltipRef = useRef<HTMLSpanElement>(null);
   const setAnchorRef = useCallback((element: HTMLElement | null) => setAnchorElement(current => current === element ? current : element), []);
 
   const clearTimer = () => {
@@ -41,66 +40,6 @@ function Tooltip({ text, children, delayMs = 400, className, suppress = false, p
     setVisible(false);
     setDismissed(false);
   }, [suppressed]);
-
-  useLayoutEffect(() => {
-    if (!visible) return;
-    const root = anchorElement ?? rootRef.current;
-    const tooltip = tooltipRef.current;
-    if (!root || !tooltip) return;
-
-    const ownerDocument = root.ownerDocument;
-    const view = ownerDocument.defaultView;
-    if (!view) return;
-    const margin = 8;
-    const gap = 8;
-    const measure = () => {
-      const anchor = root.getBoundingClientRect();
-      const bounds = tooltip.getBoundingClientRect();
-      const available = {
-        top: Math.max(0, anchor.top - margin - gap),
-        bottom: Math.max(0, view.innerHeight - anchor.bottom - margin - gap),
-        left: Math.max(0, anchor.left - margin - gap),
-        right: Math.max(0, view.innerWidth - anchor.right - margin - gap),
-      };
-      const opposite = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' } as const;
-      const primarySize = (side: 'top' | 'bottom' | 'left' | 'right') => side === 'top' || side === 'bottom' ? bounds.height : bounds.width;
-      const requested = placement === 'auto'
-        ? available.bottom >= bounds.height + gap ? 'bottom' : 'top'
-        : placement;
-      const other = opposite[requested];
-      const side = available[requested] >= primarySize(requested)
-        ? requested
-        : available[other] >= primarySize(other)
-          ? other
-          : available[other] > available[requested] ? other : requested;
-      const vertical = side === 'top' || side === 'bottom';
-      tooltip.style.maxWidth = `${Math.max(0, Math.min(view.innerWidth - margin * 2, vertical ? view.innerWidth - margin * 2 : available[side]))}px`;
-      tooltip.style.maxHeight = `${Math.max(0, Math.min(view.innerHeight - margin * 2, vertical ? available[side] : view.innerHeight - margin * 2))}px`;
-      const measured = tooltip.getBoundingClientRect();
-      const left = side === 'right'
-        ? anchor.right + gap
-        : side === 'left'
-          ? anchor.left - gap - measured.width
-          : Math.min(Math.max(margin, anchor.left + (anchor.width - measured.width) / 2), view.innerWidth - margin - measured.width);
-      const top = side === 'bottom'
-        ? anchor.bottom + gap
-        : side === 'top'
-          ? anchor.top - gap - measured.height
-          : Math.min(Math.max(margin, anchor.top + (anchor.height - measured.height) / 2), view.innerHeight - margin - measured.height);
-      setPosition({ left, top });
-    };
-    measure();
-    const resizeObserver = typeof view.ResizeObserver === 'function' ? new view.ResizeObserver(measure) : null;
-    resizeObserver?.observe(root);
-    resizeObserver?.observe(tooltip);
-    ownerDocument.addEventListener('scroll', measure, true);
-    view.addEventListener('resize', measure);
-    return () => {
-      resizeObserver?.disconnect();
-      ownerDocument.removeEventListener('scroll', measure, true);
-      view.removeEventListener('resize', measure);
-    };
-  }, [anchorElement, placement, text, visible]);
 
   const hideIfInactive = (nextHovering: boolean, nextFocused: boolean) => {
     if (nextHovering || nextFocused) return;
@@ -169,17 +108,7 @@ function Tooltip({ text, children, delayMs = 400, className, suppress = false, p
       onClickCapture={handleActivation}
     >
       {children({ 'aria-describedby': visible ? id : undefined, ref: setAnchorRef })}
-      {visible && (
-        <span
-          ref={tooltipRef}
-          id={id}
-          role="tooltip"
-          className={styles.tooltip}
-          style={position}
-        >
-          {text}
-        </span>
-      )}
+      {visible && <TooltipLayer anchor={anchorElement ?? rootRef.current!} id={id} placement={placement}>{text}</TooltipLayer>}
     </span>
   );
 }

@@ -296,8 +296,8 @@ export const CreateWorldMaterialPage: React.FC<{
   return <Panel className={styles.createPage} title={materialLabels[kind].createTitle}>
       <>
           <div className={styles.createFields}>
-            <Field label="Название" htmlFor={titleId} error={titleError || undefined}>
-                <Input variant="single-line" id={titleId} value={title} disabled={busy || blocked || Boolean(createdMaterial)} aria-invalid={titleError ? 'true' : undefined} onChange={event => { setTitle(event.target.value); setTitleError(''); }} />
+            <Field label="Название" htmlFor={titleId} getError={() => titleError || undefined}>
+              {({ id, 'aria-describedby': describedBy, 'aria-invalid': invalid }) => <Input variant="single-line" id={id} aria-describedby={describedBy} aria-invalid={invalid} value={title} disabled={busy || blocked || Boolean(createdMaterial)} onChange={event => { setTitle(event.target.value); setTitleError(''); }} />}
             </Field>
             <Field label="Описание" htmlFor={descriptionId}>
               <Textarea variant="multiline" rows={6} id={descriptionId} value={description} disabled={busy || blocked || Boolean(createdMaterial)} onChange={event => setDescription(event.target.value)} />
@@ -727,8 +727,8 @@ export const WorldMaterialDetail: React.FC<{
         <Panel>
           <>
             <div className={styles.metadataFields}>
-              <Field label="Название" htmlFor={titleId} error={metadataTitleError || undefined}>
-                <Input variant="single-line" id={titleId} value={metadataDraft.title} disabled={metadataSaving} aria-invalid={metadataTitleError ? 'true' : undefined} onChange={event => { setMetadataDraft(current => current ? { ...current, title: event.target.value } : current); setMetadataTitleError(''); }} />
+              <Field label="Название" htmlFor={titleId} getError={() => metadataTitleError || undefined}>
+                {({ id, 'aria-describedby': describedBy, 'aria-invalid': invalid }) => <Input variant="single-line" id={id} aria-describedby={describedBy} aria-invalid={invalid} value={metadataDraft.title} disabled={metadataSaving} onChange={event => { setMetadataDraft(current => current ? { ...current, title: event.target.value } : current); setMetadataTitleError(''); }} />}
               </Field>
               <Field label="Описание" htmlFor={descriptionId}>
                 <Textarea variant="multiline" rows={6} id={descriptionId} value={metadataDraft.description} disabled={metadataSaving} onChange={event => setMetadataDraft(current => current ? { ...current, description: event.target.value } : current)} />

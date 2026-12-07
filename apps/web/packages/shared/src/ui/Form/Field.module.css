@@ -14,14 +14,14 @@
   margin-inline-start: 0.25rem;
 }
 
-.hint {
-  color: var(--text-secondary);
-  font-size: 0.8125rem;
-  line-height: 1.35;
-}
-
-.error {
-  color: var(--danger-color);
-  font-size: 0.8125rem;
-  line-height: 1.35;
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }

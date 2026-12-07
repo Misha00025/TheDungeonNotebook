@@ -82,18 +82,19 @@ export const CharacterQuantityInput: React.FC<CharacterQuantityInputProps> = ({
     report(value, validateCharacterQuantity(value, policy, required));
   };
 
-  return <Field label={label} htmlFor={id} error={error}>
+  return <Field label={label} htmlFor={id} getError={() => error}>
     {readOnly
-      ? <output id={id} aria-label={label}>{raw || '—'}</output>
-      : <Input
-        variant="single-line"
-        id={id}
-        inputMode="decimal"
-        value={raw}
-        disabled={disabled}
-        aria-invalid={Boolean(validation.issue) || undefined}
-        onChange={event => changeRaw(event.target.value)}
-      />}
+      ? ({ id: controlId, 'aria-describedby': describedBy }) => <output id={controlId} aria-describedby={describedBy} aria-label={label}>{raw || '—'}</output>
+      : ({ id: controlId, 'aria-describedby': describedBy, 'aria-invalid': invalid }) => <Input
+          variant="single-line"
+          id={controlId}
+          aria-describedby={describedBy}
+          aria-invalid={invalid}
+          inputMode="decimal"
+          value={raw}
+          disabled={disabled}
+          onChange={event => changeRaw(event.target.value)}
+        />}
   </Field>;
 };
 
