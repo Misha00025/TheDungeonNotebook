@@ -17,6 +17,7 @@ export type ResourceProps = {
     value: number;
     label: string;
     variant?: 'compact' | 'default' | 'large';
+    fillColor?: string;
   };
   density?: 'compact' | 'default';
   className?: string;
@@ -64,6 +65,7 @@ export function Resource({
           value={progress.value}
           label={progress.label}
           variant={progressVariant}
+          fillColor={progress.fillColor ?? 'var(--tdn-accent)'}
         />
       )}
       {description != null && <div className={styles.description}>{description}</div>}

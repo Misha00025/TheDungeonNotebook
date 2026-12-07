@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 import { isLosslessNumber } from 'lossless-json';
 import type { ComputedSheet, FieldReference, JsonValue } from './types';
 import { displayValue } from './json';
-import { readParams, type FieldPart, type PresentationNode, type PresentationSurface, type PresentationTextMode } from './presentationModel';
+import { readParams, resourceColor, type FieldPart, type PresentationNode, type PresentationSurface, type PresentationTextMode } from './presentationModel';
 import styles from './Presentation.module.css';
 import { compileStatListCondition, compileStatListFormat } from './statListFormat';
 import { PresentationCatalog } from './PresentationCatalog';
@@ -183,7 +183,7 @@ const NodeContent: React.FC<{ node: PresentationNode; sheet?: ComputedSheet; con
            surface="subtle"
         value={current?.status === 'value' && !currentNumeric ? <span className={styles.diagnostic}>Для ресурса нужна числовая характеристика.</span> : hasCurrentEditor ? currentEditor : current ? displayResolved(current, sample) : <span className={styles.placeholder}>Выберите характеристику</span>}
         secondaryValue={params.maximum ? maximum?.status === 'value' && !maximumNumeric ? <span className={styles.diagnostic}>Максимум должен быть числовым.</span> : hasMaximumEditor ? maximumEditor : maximum ? displayResolved(maximum, sample) : <span className={styles.placeholder}>Максимум недоступен</span> : undefined}
-        progress={params.showBar && hasValidMaximum && barWidth !== undefined ? { value: barWidth / 100, label: sample ? 'Образец соотношения текущего значения и максимума' : 'Соотношение текущего значения и максимума', variant: 'default' } : undefined}
+         progress={params.showBar && hasValidMaximum && barWidth !== undefined ? { value: barWidth / 100, label: sample ? 'Образец соотношения текущего значения и максимума' : 'Соотношение текущего значения и максимума', variant: 'default', ...(params.colorScale ? { fillColor: resourceColor(params.colorScale, barWidth / 100) } : {}) } : undefined}
        />;
     } else if (params?.type === 'text-field') {
       const resolved = params.source ? resolveField(sheet, params.source, sample) : undefined;

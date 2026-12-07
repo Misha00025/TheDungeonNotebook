@@ -447,7 +447,8 @@
 .properties label,
 .partEditor,
 .entryEditor,
-.expressionEditor {
+.expressionEditor,
+.resourceThreshold {
   display: grid;
   gap: .3rem;
   min-width: 0;
@@ -468,9 +469,23 @@
 
 .partEditor,
 .entryEditor,
-.expressionEditor {
+.expressionEditor,
+.resourceThreshold {
   padding: .6rem 0;
   border-bottom: 1px solid var(--border-color);
+}
+
+.resourceColor {
+  display: grid;
+  grid-template-columns: 2.5rem minmax(0, 1fr);
+  gap: .45rem;
+  min-width: 0;
+}
+
+.resourceColor input[type='color'] {
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: .2rem;
 }
 
 .partEditor > label:has(input[type='checkbox']) {

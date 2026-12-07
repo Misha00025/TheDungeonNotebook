@@ -9,12 +9,13 @@ export type PresentationType = 'group' | 'composite' | 'resource' | 'stat-list' 
 export type PresentationSurface = 'page' | 'header' | 'card';
 export type PresentationSize = 'compact' | 'medium' | 'large';
 export type PresentationTextMode = 'single-line' | 'multiline';
+export type ResourceColorScale = { mode: 'stepped' | 'smooth'; baseColor: string; thresholds: { value: number; color: string; [key: string]: JsonValue }[]; [key: string]: JsonValue };
 export type JsonFieldReference = { kind: FieldReference['kind']; fieldId: string; [key: string]: JsonValue };
 export type FieldPart = { text: string } | { source: JsonFieldReference; signed?: boolean };
 export type PresentationParams =
   | { version: 1; type: 'group'; direction: 'row' | 'column'; columns: number; gap: 'small' | 'medium' | 'large'; appearance: 'plain' | 'panel' | 'invisible'; [key: string]: JsonValue }
   | { version: 1; type: 'composite'; parts: FieldPart[]; primary: JsonFieldReference | null; size: PresentationSize; [key: string]: JsonValue }
-  | { version: 1; type: 'resource'; current: JsonFieldReference | null; maximum: JsonFieldReference | null; showBar: boolean; size: PresentationSize; [key: string]: JsonValue }
+   | { version: 1; type: 'resource'; current: JsonFieldReference | null; maximum: JsonFieldReference | null; showBar: boolean; size: PresentationSize; colorScale: ResourceColorScale | null; [key: string]: JsonValue }
     | { version: 1; type: 'stat-list'; entries: { source: JsonFieldReference; label: string; [key: string]: JsonValue }[]; columns: number; format: string; expressions: (string | null)[]; condition: string; [key: string]: JsonValue }
     | { version: 1; type: 'catalog'; kind: CatalogKind; condition: CatalogGroupCondition | null; attributeIds: string[]; [key: string]: JsonValue }
     | { version: 1; type: 'text-field'; source: JsonFieldReference | null; mode: PresentationTextMode; [key: string]: JsonValue };
@@ -26,6 +27,43 @@ const validSize = (value: JsonValue | undefined): value is PresentationSize => v
 type ReferenceShape = { kind: FieldReference['kind']; fieldId: string };
 const validRef = (value: unknown): value is ReferenceShape => isRecord(value) && (value.kind === 'Base' || value.kind === 'Virtual') && typeof value.fieldId === 'string';
 const validPart = (value: JsonValue): value is FieldPart => isRecord(value) && (typeof value.text === 'string' || validRef(value.source) && (value.signed === undefined || typeof value.signed === 'boolean'));
+const validHexColor = (value: unknown): value is string => typeof value === 'string' && /^#[\da-fA-F]{6}$/.test(value);
+export const isValidResourceColorScale = (value: unknown): value is ResourceColorScale =>
+  isRecord(value) &&
+  (value.mode === 'stepped' || value.mode === 'smooth') &&
+  validHexColor(value.baseColor) &&
+  Array.isArray(value.thresholds) &&
+  value.thresholds.every(threshold => isRecord(threshold) && typeof threshold.value === 'number' && Number.isFinite(threshold.value) && threshold.value >= 0 && threshold.value <= 100 && validHexColor(threshold.color)) &&
+  new Set(value.thresholds.map(threshold => (threshold as { value: number }).value)).size === value.thresholds.length;
+
+const initialResourceColorScale: ResourceColorScale = {
+  mode: 'stepped',
+  baseColor: '#66bb6a',
+  thresholds: [{ value: 50, color: '#fb8c00' }, { value: 10, color: '#e53935' }],
+};
+
+export function resourceColor(scale: ResourceColorScale, fraction: number): string {
+  const thresholds = [...scale.thresholds].sort((a, b) => a.value - b.value);
+  const percentage = Math.max(0, Math.min(1, fraction)) * 100;
+  if (scale.mode === 'stepped') return thresholds.find(threshold => percentage < threshold.value)?.color ?? scale.baseColor;
+  if (thresholds.length === 0) return scale.baseColor;
+  const rgb = (color: string) => [1, 3, 5].map(offset => Number.parseInt(color.slice(offset, offset + 2), 16));
+  const mix = (from: string, to: string, amount: number) => {
+    const fromRgb = rgb(from);
+    const toRgb = rgb(to);
+    const clamped = Math.max(0, Math.min(1, amount));
+    return `#${fromRgb.map((value, index) => Math.round(value + (toRgb[index] - value) * clamped).toString(16).padStart(2, '0')).join('')}`;
+  };
+  if (percentage <= thresholds[0].value) return thresholds[0].color;
+  for (let index = 1; index < thresholds.length; index++) {
+    const previous = thresholds[index - 1];
+    const current = thresholds[index];
+    if (percentage <= current.value) return mix(previous.color, current.color, (percentage - previous.value) / (current.value - previous.value));
+  }
+  const last = thresholds[thresholds.length - 1];
+  if (percentage <= last.value) return last.color;
+  return mix(last.color, scale.baseColor, (percentage - last.value) / (100 - last.value));
+}
 
 export function readParams(params: JsonValue): ParamsRead {
   if (!isRecord(params) || params.type === undefined) {
@@ -50,7 +88,7 @@ export function readParams(params: JsonValue): ParamsRead {
     : type === 'composite'
        ? Array.isArray(params.parts) && params.parts.every(validPart) && (params.primary === null || validRef(params.primary) && params.primary.kind === 'Base') && (params.size === undefined || validSize(params.size))
        : type === 'resource'
-         ? (params.current === null || validRef(params.current)) && (params.maximum === null || validRef(params.maximum)) && typeof params.showBar === 'boolean' && (params.size === undefined || validSize(params.size))
+          ? (params.current === null || validRef(params.current)) && (params.maximum === null || validRef(params.maximum)) && typeof params.showBar === 'boolean' && (params.size === undefined || validSize(params.size)) && (params.colorScale === undefined || params.colorScale === null || isValidResourceColorScale(params.colorScale))
          : type === 'stat-list'
            ? Array.isArray(params.entries) && params.entries.every(entry => isRecord(entry) && validRef(entry.source) && typeof entry.label === 'string') && positiveInteger(params.columns) && (params.format === undefined || typeof params.format === 'string') && (params.condition === undefined || typeof params.condition === 'string') && (params.expressions === undefined || Array.isArray(params.expressions) && params.expressions.every(expression => expression === null || typeof expression === 'string'))
               : type === 'catalog'
@@ -58,10 +96,11 @@ export function readParams(params: JsonValue): ParamsRead {
                 : (params.source === null || validRef(params.source) && params.source.kind === 'Base') && (params.mode === 'single-line' || params.mode === 'multiline');
       if (!valid) return { status: 'invalid', message: 'Настройки отображения заполнены некорректно.', params };
       const normalized: Record<string, JsonValue> = {
-        ...params,
-        version: 1,
-        type,
-        ...((type === 'composite' || type === 'resource') ? { size: validSize(params.size) ? params.size : 'large' } : {}),
+         ...params,
+         version: 1,
+         type,
+         ...(type === 'resource' ? { colorScale: params.colorScale === undefined ? null : params.colorScale } : {}),
+         ...((type === 'composite' || type === 'resource') ? { size: validSize(params.size) ? params.size : 'large' } : {}),
         ...(type === 'stat-list' ? { format: typeof params.format === 'string' ? params.format : '$0', expressions: Array.isArray(params.expressions) ? params.expressions as (string | null)[] : [], condition: typeof params.condition === 'string' ? params.condition : '' } : {}),
         ...(type === 'catalog' ? { attributeIds: Array.isArray(params.attributeIds) ? params.attributeIds as string[] : [] } : {}),
       };
@@ -75,7 +114,7 @@ export const makeNode = (type: PresentationType, title = ''): PresentationNode =
   params: type === 'group'
     ? { version: 1, type, direction: 'column', columns: 1, gap: 'medium', appearance: 'plain' }
      : type === 'composite' ? { version: 1, type, parts: [], primary: null, size: 'large' }
-       : type === 'resource' ? { version: 1, type, current: null, maximum: null, showBar: true, size: 'large' }
+        : type === 'resource' ? { version: 1, type, current: null, maximum: null, showBar: true, size: 'large', colorScale: initialResourceColorScale }
             : type === 'stat-list' ? { version: 1, type, entries: [], columns: 1, format: '$0', expressions: [], condition: '' }
                 : type === 'catalog' ? { version: 1, type, kind: 'Item', condition: null, attributeIds: [] }
                   : { version: 1, type, source: null, mode: 'single-line' },

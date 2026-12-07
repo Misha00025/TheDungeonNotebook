@@ -6,6 +6,7 @@ export type Props = {
   value?: number;
   label: string;
   className?: string;
+  fillColor?: string;
 };
 
 export function ProgressBar({
@@ -13,6 +14,7 @@ export function ProgressBar({
   value,
   label,
   className,
+  fillColor,
 }: Props) {
   const isDeterminate = typeof value === 'number' && Number.isFinite(value);
   const normalizedValue = isDeterminate ? Math.min(1, Math.max(0, value)) : null;
@@ -34,7 +36,7 @@ export function ProgressBar({
     >
       <span
         className={styles.fill}
-        style={normalizedValue === null ? undefined : { width: `${normalizedValue * 100}%` }}
+        style={{ ...(normalizedValue === null ? {} : { width: `${normalizedValue * 100}%` }), ...(fillColor ? { backgroundColor: fillColor } : {}) }}
       />
     </div>
   );

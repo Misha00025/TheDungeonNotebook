@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef,
 import { isLosslessNumber } from 'lossless-json';
 import type { ComputedSheet, FieldReference, JsonValue } from './types';
 import { stringifyJson } from './json';
-import { duplicateNode, findNode, insertNode, makeNode, moveNode, patchNodeParams, readParams, removeTreeNode, updateNode, type FieldPart, type JsonFieldReference, type PresentationNode, type PresentationType } from './presentationModel';
+import { duplicateNode, findNode, insertNode, isValidResourceColorScale, makeNode, moveNode, patchNodeParams, readParams, removeTreeNode, updateNode, type FieldPart, type JsonFieldReference, type PresentationNode, type PresentationType, type ResourceColorScale } from './presentationModel';
 import PresentationRenderer, { type PresentationDropPlacement } from './PresentationRenderer';
 import styles from './Presentation.module.css';
 import Button from '@tdn/shared/ui/Buttons/Button';
@@ -67,6 +67,7 @@ const PresentationEditor: React.FC<PresentationEditorProps> = React.memo(({ root
   const [settingsDraft, setSettingsDraft] = useState<PresentationNode | null>(null);
   const [statSearch, setStatSearch] = useState('');
   const [catalogSettingsInvalid, setCatalogSettingsInvalid] = useState(false);
+  const [resourceDraftValues, setResourceDraftValues] = useState<Record<string, string>>({});
   const settingsDraftRef = useRef<PresentationNode | null>(null);
   const activeSettings = settingsDraft && findNode(roots, settingsDraft.nodeKey) ? settingsDraft : undefined;
   const settingsRead = activeSettings ? readParams(activeSettings.params) : undefined;
@@ -198,7 +199,7 @@ const PresentationEditor: React.FC<PresentationEditorProps> = React.memo(({ root
       const defaultsValue = makeNode(type).params;
       const defaults = isJsonObject(defaultsValue) ? defaultsValue : {};
       const source = isJsonObject(currentSettings.params) ? currentSettings.params : { legacyParams: currentSettings.params };
-      const reserved = new Set(['version', 'type', 'direction', 'columns', 'gap', 'appearance', 'parts', 'primary', 'current', 'maximum', 'showBar', 'size', 'entries', 'format', 'expressions', 'condition', 'kind', 'tableMode', 'attributeIds', 'source', 'mode', 'legacyFormatError']);
+      const reserved = new Set(['version', 'type', 'direction', 'columns', 'gap', 'appearance', 'parts', 'primary', 'current', 'maximum', 'showBar', 'size', 'colorScale', 'entries', 'format', 'expressions', 'condition', 'kind', 'tableMode', 'attributeIds', 'source', 'mode', 'legacyFormatError']);
       const unknown = Object.fromEntries(Object.entries(source).filter(([key]) => !reserved.has(key)));
       const size = source.size === 'compact' || source.size === 'medium' || source.size === 'large' ? source.size : undefined;
       updateSettingsDraft(node => ({ ...node, params: { ...unknown, ...defaults, ...((type === 'resource' || type === 'composite') && size ? { size } : {}) } }));
@@ -271,6 +272,19 @@ const PresentationEditor: React.FC<PresentationEditorProps> = React.memo(({ root
     patch({ parts: jsonParts, ...(stillPresent ? {} : { primary: null }) });
   };
   const updateEntries = (entries: { source: JsonFieldReference; label: string; [key: string]: JsonValue }[]) => patch({ entries });
+  const updateResourceScale = (scale: ResourceColorScale) => { if (isValidResourceColorScale(scale)) patch({ colorScale: scale }); };
+  const resourceScale = settingsRead?.status === 'supported' && settingsRead.type === 'resource' ? settingsRead.params.colorScale : undefined;
+  const clearResourceDrafts = (nodeKey: string, section?: 'threshold') => {
+    const prefix = `${nodeKey}:${section ? `${section}:` : ''}`;
+    setResourceDraftValues(current => Object.fromEntries(Object.entries(current).filter(([key]) => !key.startsWith(prefix))));
+  };
+  const updateResourceColor = (key: string, value: string, commit: (value: string) => void, clearOnCommit = false) => {
+    if (/^#[\da-fA-F]{6}$/.test(value)) {
+      commit(value);
+      if (clearOnCommit) setResourceDraftValues(current => { const next = { ...current }; delete next[key]; return next; });
+      else setResourceDraftValues(current => ({ ...current, [key]: value }));
+    } else setResourceDraftValues(current => ({ ...current, [key]: value }));
+  };
 
   return <section className={styles.editor}>
       <header className={styles.editorHeader}><h2>Конструктор отображения</h2><div className={styles.inlineActions}>{!preview && <Field className={styles.widthField} label="Ширина" htmlFor={widthFieldId}><Select variant="single-line" id={widthFieldId} value={widthMode} onChange={event => setWidthMode(event.target.value as 'desktop' | 'mobile')}><option value="desktop">ПК</option><option value="mobile">Мобильный</option></Select></Field>}<Button type="button" disabled={disabled || catalogSettingsInvalid} onClick={() => { setPreview(value => !value); settingsDraftRef.current = null; setSettingsDraft(null); }}>{preview ? 'Редактировать' : 'Предпросмотр'}</Button></div></header>
@@ -314,8 +328,53 @@ const PresentationEditor: React.FC<PresentationEditorProps> = React.memo(({ root
                <label>Размер<Select variant="single-line" disabled={disabled} value={settingsRead.params.size} onChange={event => patch({ size: event.target.value })}><option value="compact">Компактный</option><option value="medium">Средний</option><option value="large">Большой</option></Select></label>
               <label>Текущее значение<Select variant="single-line" disabled={disabled} value={referenceValue(settingsRead.params.current ?? undefined)} onChange={event => { const reference = parseReference(event.target.value); patch({ current: reference ? asJsonReference(reference) : null }); }}><option value="">Выберите характеристику</option>{settingsRead.params.current && !choices.some(option => option.numeric && option.value === referenceValue(settingsRead.params.current!)) && <option value={referenceValue(settingsRead.params.current)}>Сохранённый источник недоступен или имеет другой тип</option>}{choices.filter(option => option.numeric).map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</Select></label>
               <label>Максимум<Select variant="single-line" disabled={disabled} value={referenceValue(settingsRead.params.maximum ?? undefined)} onChange={event => patch({ maximum: event.target.value ? asJsonReference(parseReference(event.target.value)!) : null })}><option value="">Не задан</option>{settingsRead.params.maximum && !choices.some(option => option.numeric && option.value === referenceValue(settingsRead.params.maximum!)) && <option value={referenceValue(settingsRead.params.maximum)}>Сохранённый максимум недоступен</option>}{choices.filter(option => option.numeric).map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</Select></label>
-              <label><Checkbox disabled={disabled} checked={settingsRead.params.showBar} onChange={event => patch({ showBar: event.target.checked })} />Показывать шкалу</label>
-              </> : settingsRead.type === 'text-field' ? <>
+               <label><Checkbox disabled={disabled} checked={settingsRead.params.showBar} onChange={event => patch({ showBar: event.target.checked })} />Показывать шкалу</label>
+               <label><Checkbox disabled={disabled} checked={Boolean(resourceScale)} onChange={event => {
+                  if (!event.target.checked) { clearResourceDrafts(activeSettings.nodeKey); patch({ colorScale: null }); }
+                 else updateResourceScale({ mode: 'stepped', baseColor: '#66bb6a', thresholds: [{ value: 50, color: '#fb8c00' }, { value: 10, color: '#e53935' }] });
+               }} />Настраиваемая цветовая шкала</label>
+               {resourceScale && <>
+                 <label>Переход<Select variant="single-line" disabled={disabled} value={resourceScale.mode} onChange={event => updateResourceScale({ ...resourceScale, mode: event.target.value as ResourceColorScale['mode'] })}><option value="stepped">Ступенчатый</option><option value="smooth">Плавный</option></Select></label>
+                 <label htmlFor="resource-base-color">Основной цвет</label>
+                 <div className={styles.resourceColor}>
+                    <input id="resource-base-color" type="color" disabled={disabled} value={resourceScale.baseColor} onChange={event => updateResourceColor(`${activeSettings.nodeKey}:base`, event.target.value, baseColor => updateResourceScale({ ...resourceScale, baseColor }), true)} />
+                    <Input type="text" variant="single-line" aria-label="Основной цвет в HEX" disabled={disabled} value={resourceDraftValues[`${activeSettings.nodeKey}:base`] ?? resourceScale.baseColor} onChange={event => updateResourceColor(`${activeSettings.nodeKey}:base`, event.target.value, baseColor => updateResourceScale({ ...resourceScale, baseColor }))} />
+                  </div>
+                  {resourceDraftValues[`${activeSettings.nodeKey}:base`] !== undefined && !/^#[\da-fA-F]{6}$/.test(resourceDraftValues[`${activeSettings.nodeKey}:base`]) && <span role="alert">Введите цвет в формате #RRGGBB.</span>}
+                 <h4>Пороговые значения</h4>
+                 {resourceScale.thresholds.map((threshold, index) => {
+                   const valueKey = `${activeSettings.nodeKey}:threshold:${index}:value`;
+                   const colorKey = `${activeSettings.nodeKey}:threshold:${index}:color`;
+                   const valueDraft = resourceDraftValues[valueKey] ?? String(threshold.value);
+                   const valueNumber = Number(valueDraft);
+                   const valueValid = valueDraft.trim() !== '' && Number.isFinite(valueNumber) && valueNumber >= 0 && valueNumber <= 100 && resourceScale.thresholds.every((item, itemIndex) => itemIndex === index || item.value !== valueNumber);
+                   return <div className={styles.resourceThreshold} key={index}>
+                     <label htmlFor={`${valueKey}-input`}>Порог (%)</label>
+                     <Input id={`${valueKey}-input`} type="text" inputMode="decimal" variant="single-line" disabled={disabled} value={valueDraft} aria-invalid={!valueValid} onChange={event => {
+                       const value = event.target.value;
+                       setResourceDraftValues(current => ({ ...current, [valueKey]: value }));
+                       const parsed = Number(value);
+                       if (value.trim() !== '' && Number.isFinite(parsed) && parsed >= 0 && parsed <= 100 && resourceScale.thresholds.every((item, itemIndex) => itemIndex === index || item.value !== parsed)) {
+                         const thresholds = [...resourceScale.thresholds]; thresholds[index] = { ...threshold, value: parsed }; updateResourceScale({ ...resourceScale, thresholds });
+                       }
+                     }} />
+                     <label htmlFor={`${colorKey}-picker`}>Цвет</label>
+                     <div className={styles.resourceColor}>
+                        <input id={`${colorKey}-picker`} type="color" disabled={disabled} value={threshold.color} onChange={event => updateResourceColor(colorKey, event.target.value, color => { const thresholds = [...resourceScale.thresholds]; thresholds[index] = { ...threshold, color }; updateResourceScale({ ...resourceScale, thresholds }); }, true)} />
+                       <Input type="text" variant="single-line" aria-label={`Цвет порога ${index + 1} в HEX`} disabled={disabled} value={resourceDraftValues[colorKey] ?? threshold.color} onChange={event => updateResourceColor(colorKey, event.target.value, color => { const thresholds = [...resourceScale.thresholds]; thresholds[index] = { ...threshold, color }; updateResourceScale({ ...resourceScale, thresholds }); })} />
+                     </div>
+                      <Button type="button" disabled={disabled} onClick={() => { clearResourceDrafts(activeSettings.nodeKey, 'threshold'); updateResourceScale({ ...resourceScale, thresholds: resourceScale.thresholds.filter((_, itemIndex) => itemIndex !== index) }); }}>Удалить порог</Button>
+                     {(!valueValid || resourceDraftValues[colorKey] !== undefined && !/^#[\da-fA-F]{6}$/.test(resourceDraftValues[colorKey])) && <span role="alert">Введите уникальное значение от 0 до 100 и цвет в формате #RRGGBB.</span>}
+                   </div>;
+                  })}
+                  <Button type="button" disabled={disabled} onClick={() => {
+                    clearResourceDrafts(activeSettings.nodeKey, 'threshold');
+                    const used = new Set(resourceScale.thresholds.map(item => item.value));
+                   const value = Array.from({ length: 101 }, (_, index) => index).find(item => !used.has(item));
+                   if (value !== undefined) updateResourceScale({ ...resourceScale, thresholds: [...resourceScale.thresholds, { value, color: resourceScale.baseColor }] });
+                 }}>Добавить порог</Button>
+               </>}
+               </> : settingsRead.type === 'text-field' ? <>
               <label>Текстовое поле<Select variant="single-line" disabled={disabled} value={referenceValue(settingsRead.params.source ?? undefined)} onChange={event => { const reference = parseReference(event.target.value); patch({ source: reference?.kind === 'Base' ? asJsonReference(reference) : null }); }}><option value="">Выберите текстовое поле</option>{settingsRead.params.source && !textChoices.some(option => option.value === referenceValue(settingsRead.params.source!)) && <option value={referenceValue(settingsRead.params.source)}>Сохранённое текстовое поле недоступно или имеет другой тип</option>}{textChoices.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</Select></label>
               <label>Режим ввода<Select variant="single-line" disabled={disabled} value={settingsRead.params.mode} onChange={event => patch({ mode: event.target.value })}><option value="single-line">Однострочное</option><option value="multiline">Многострочное</option></Select></label>
             </> : settingsRead.type === 'catalog' ? <>
