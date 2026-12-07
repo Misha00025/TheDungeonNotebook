@@ -18,11 +18,12 @@ import { PresentationCatalogSettings } from './PresentationCatalog';
 import { useConfirmation } from './useConfirmation';
 
 export type PresentationEditorProps = { roots: PresentationNode[]; onChange: (roots: PresentationNode[]) => void; sheet?: ComputedSheet; choicesSheet?: ComputedSheet; sample?: boolean; disabled?: boolean; surface?: PresentationSurface; previewName?: string; previewDescription?: string; campaignId?: number };
-type FieldOption = { reference: FieldReference; value: string; label: string; numeric: boolean; text: boolean };
+type FieldOption = { reference: FieldReference; value: string; label: string; numeric: boolean; text: boolean; selectable: boolean; choice: boolean };
 const palette: { type: PresentationType; label: string }[] = [
   { type: 'group', label: 'Группа' },
   { type: 'composite', label: 'Составной показатель' },
   { type: 'text-field', label: 'Текстовое поле' },
+  { type: 'choice', label: 'Выбор' },
   { type: 'resource', label: 'Ресурс' },
   { type: 'catalog', label: 'Каталог' },
   { type: 'stat-list', label: 'Список характеристик' },
@@ -108,18 +109,21 @@ const PresentationEditor: React.FC<PresentationEditorProps> = React.memo(({ root
     for (const source of [choicesSheet, sheet]) {
       for (const field of source?.baseFields ?? []) {
         const key = `Base:${field.id}`;
-        if (!seen.has(key)) { seen.add(key); fields.push({ reference: { kind: 'Base', fieldId: field.id }, value: `Base:${encodeURIComponent(field.id)}`, label: `${field.title || field.key} — характеристика`, numeric: field.valueType === 'Integer' || field.valueType === 'Number', text: field.valueType === 'String' }); }
+        if (!seen.has(key)) { seen.add(key); fields.push({ reference: { kind: 'Base', fieldId: field.id }, value: `Base:${encodeURIComponent(field.id)}`, label: `${field.title || field.key} — характеристика`, numeric: field.valueType === 'Integer' || field.valueType === 'Number', text: field.valueType === 'String', selectable: ['Integer', 'Number', 'Boolean'].includes(field.valueType), choice: field.valueType === 'SingleChoice' || field.valueType === 'MultiChoice' }); }
       }
       for (const field of source?.virtualFields ?? []) {
         const key = `Virtual:${field.id}`;
-        if (!seen.has(key)) { seen.add(key); fields.push({ reference: { kind: 'Virtual', fieldId: field.id }, value: `Virtual:${encodeURIComponent(field.id)}`, label: `${field.title || field.key} — вычисляемая`, numeric: true, text: false }); }
+        if (!seen.has(key)) { seen.add(key); fields.push({ reference: { kind: 'Virtual', fieldId: field.id }, value: `Virtual:${encodeURIComponent(field.id)}`, label: `${field.title || field.key} — вычисляемая`, numeric: field.resultType === 'Integer' || field.resultType === 'Number', text: false, selectable: ['Integer', 'Number', 'Boolean'].includes(field.resultType), choice: false }); }
       }
     }
     return fields;
   }, [sheet, choicesSheet]);
   const refsFromParts = settingsRead?.status === 'supported' && settingsRead.type === 'composite' ? settingsRead.params.parts.flatMap(part => 'source' in part ? [part.source] : []) : [];
   const partBaseChoices = choices.filter(option => option.reference.kind === 'Base' && refsFromParts.some(reference => reference.kind === 'Base' && reference.fieldId === option.reference.fieldId));
+  const compositeChoices = choices.filter(option => option.selectable || refsFromParts.some(reference => reference.kind === option.reference.kind && reference.fieldId === option.reference.fieldId));
+  const statChoices = choices.filter(option => option.selectable || (settingsRead?.status === 'supported' && settingsRead.type === 'stat-list' && settingsRead.params.entries.some(entry => referenceValue(entry.source) === option.value)));
   const textChoices = choices.filter(option => option.reference.kind === 'Base' && option.text);
+  const choiceFields = choices.filter(option => option.reference.kind === 'Base' && option.choice);
 
   const updateSettingsDraft = (update: (node: PresentationNode) => PresentationNode) => {
     const current = settingsDraftRef.current;
@@ -258,7 +262,7 @@ const PresentationEditor: React.FC<PresentationEditorProps> = React.memo(({ root
        <IconButton icon="more" title="Настройки компонента" ariaLabel="Настройки компонента" size="small" variant="secondary" onClick={() => handleAction(node.nodeKey, 'more')} />
     </>;
   }, [disabled, handleAction]);
-  const newPart = (kind: 'text' | 'source'): FieldPart => kind === 'text' ? { text: '' } : { source: asJsonReference(choices[0]?.reference ?? { kind: 'Base', fieldId: '' }) };
+  const newPart = (kind: 'text' | 'source'): FieldPart => kind === 'text' ? { text: '' } : { source: asJsonReference(choices.find(option => option.selectable)?.reference ?? { kind: 'Base', fieldId: '' }) };
   const updateParts = (parts: FieldPart[]) => {
     const currentRead = settingsDraftRef.current ? readParams(settingsDraftRef.current.params) : undefined;
     const primary = currentRead?.status === 'supported' && currentRead.type === 'composite' ? currentRead.params.primary : null;
@@ -319,10 +323,10 @@ const PresentationEditor: React.FC<PresentationEditorProps> = React.memo(({ root
            </> : settingsRead.type === 'composite' ? <>
                <label>Размер<Select variant="single-line" disabled={disabled} value={settingsRead.params.size} onChange={event => patch({ size: event.target.value })}><option value="compact">Компактный</option><option value="medium">Средний</option><option value="large">Большой</option></Select></label>
             <h4>Состав</h4>{settingsRead.params.parts.map((part, index) => <div className={styles.partEditor} key={index}>
-                 {'text' in part ? <><span>Текст</span><Input variant="single-line" aria-label={`Текст, часть ${index + 1}`} disabled={disabled} value={part.text} onChange={event => { const parts = [...settingsRead.params.parts]; parts[index] = { text: event.target.value }; updateParts(parts); }} /></> : <><span>Характеристика</span><Select variant="single-line" aria-label={`Характеристика, часть ${index + 1}`} disabled={disabled} value={referenceValue(part.source)} onChange={event => { const reference = parseReference(event.target.value); if (!reference) return; const parts = [...settingsRead.params.parts]; parts[index] = { source: asJsonReference(reference), ...(part.signed ? { signed: true } : {}) }; updateParts(parts); }}><option value="">Выберите характеристику</option>{choices.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</Select><label><Checkbox disabled={disabled} checked={Boolean(part.signed)} onChange={event => { const parts = [...settingsRead.params.parts]; parts[index] = { source: part.source, ...(event.target.checked ? { signed: true } : {}) }; updateParts(parts); }} />Со знаком</label></>}
+                  {'text' in part ? <><span>Текст</span><Input variant="single-line" aria-label={`Текст, часть ${index + 1}`} disabled={disabled} value={part.text} onChange={event => { const parts = [...settingsRead.params.parts]; parts[index] = { text: event.target.value }; updateParts(parts); }} /></> : <><span>Характеристика</span><Select variant="single-line" aria-label={`Характеристика, часть ${index + 1}`} disabled={disabled} value={referenceValue(part.source)} onChange={event => { const reference = parseReference(event.target.value); if (!reference) return; const parts = [...settingsRead.params.parts]; parts[index] = { source: asJsonReference(reference), ...(part.signed ? { signed: true } : {}) }; updateParts(parts); }}><option value="">Выберите характеристику</option>{!compositeChoices.some(option => option.value === referenceValue(part.source)) && <option value={referenceValue(part.source)}>Сохранённый источник недоступен</option>}{compositeChoices.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</Select><label><Checkbox disabled={disabled} checked={Boolean(part.signed)} onChange={event => { const parts = [...settingsRead.params.parts]; parts[index] = { source: part.source, ...(event.target.checked ? { signed: true } : {}) }; updateParts(parts); }} />Со знаком</label></>}
                <div className={styles.partActions}><Button type="button" disabled={disabled || index === 0} onClick={() => updateParts(reorder(settingsRead.params.parts, index, -1))}>Выше</Button><Button type="button" disabled={disabled || index === settingsRead.params.parts.length - 1} onClick={() => updateParts(reorder(settingsRead.params.parts, index, 1))}>Ниже</Button><Button type="button" disabled={disabled} onClick={() => updateParts(settingsRead.params.parts.filter((_, partIndex) => partIndex !== index))}>Удалить</Button></div>
             </div>)}
-            <div className={styles.inlineActions}><Button type="button" disabled={disabled} onClick={() => updateParts([...settingsRead.params.parts, newPart('text')])}>Добавить текст</Button><Button type="button" disabled={disabled || choices.length === 0} onClick={() => updateParts([...settingsRead.params.parts, newPart('source')])}>Добавить характеристику</Button></div>
+            <div className={styles.inlineActions}><Button type="button" disabled={disabled} onClick={() => updateParts([...settingsRead.params.parts, newPart('text')])}>Добавить текст</Button><Button type="button" disabled={disabled || !choices.some(option => option.selectable)} onClick={() => updateParts([...settingsRead.params.parts, newPart('source')])}>Добавить характеристику</Button></div>
               <label>Основное значение<Select variant="single-line" disabled={disabled} value={referenceValue(settingsRead.params.primary ?? undefined)} onChange={event => { const reference = parseReference(event.target.value); patch({ primary: reference?.kind === 'Base' && partBaseChoices.some(option => option.reference.fieldId === reference.fieldId) ? asJsonReference(reference) : null }); }}><option value="">Только чтение</option>{partBaseChoices.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</Select></label>
             </> : settingsRead.type === 'resource' ? <>
                <label>Размер<Select variant="single-line" disabled={disabled} value={settingsRead.params.size} onChange={event => patch({ size: event.target.value })}><option value="compact">Компактный</option><option value="medium">Средний</option><option value="large">Большой</option></Select></label>
@@ -376,7 +380,9 @@ const PresentationEditor: React.FC<PresentationEditorProps> = React.memo(({ root
                </>}
                </> : settingsRead.type === 'text-field' ? <>
               <label>Текстовое поле<Select variant="single-line" disabled={disabled} value={referenceValue(settingsRead.params.source ?? undefined)} onChange={event => { const reference = parseReference(event.target.value); patch({ source: reference?.kind === 'Base' ? asJsonReference(reference) : null }); }}><option value="">Выберите текстовое поле</option>{settingsRead.params.source && !textChoices.some(option => option.value === referenceValue(settingsRead.params.source!)) && <option value={referenceValue(settingsRead.params.source)}>Сохранённое текстовое поле недоступно или имеет другой тип</option>}{textChoices.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</Select></label>
-              <label>Режим ввода<Select variant="single-line" disabled={disabled} value={settingsRead.params.mode} onChange={event => patch({ mode: event.target.value })}><option value="single-line">Однострочное</option><option value="multiline">Многострочное</option></Select></label>
+               <label>Режим ввода<Select variant="single-line" disabled={disabled} value={settingsRead.params.mode} onChange={event => patch({ mode: event.target.value })}><option value="single-line">Однострочное</option><option value="multiline">Многострочное</option></Select></label>
+             </> : settingsRead.type === 'choice' ? <>
+               <label>Источник<Select variant="single-line" disabled={disabled} value={referenceValue(settingsRead.params.source ?? undefined)} onChange={event => patch({ source: event.target.value ? asJsonReference(parseReference(event.target.value)!) : null })}><option value="">Выберите поле с вариантами</option>{settingsRead.params.source && !choiceFields.some(option => option.value === referenceValue(settingsRead.params.source!)) && <option value={referenceValue(settingsRead.params.source)}>Сохранённый источник недоступен или имеет другой тип</option>}{choiceFields.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</Select></label>
             </> : settingsRead.type === 'catalog' ? <>
                {campaignId !== undefined ? <PresentationCatalogSettings
                 campaignId={campaignId}
@@ -392,7 +398,7 @@ const PresentationEditor: React.FC<PresentationEditorProps> = React.memo(({ root
               <CampaignSearchToolbar search={{ searchTerm: statSearch, onSearchChange: setStatSearch, disabled, 'aria-label': 'Поиск характеристик' }} />
              <div className={styles.statChoices}>
                 {settingsRead.params.entries.filter(entry => !choices.some(option => referenceValue(option.reference) === referenceValue(entry.source))).map((entry, index) => <label key={`missing-${entry.source.kind}:${entry.source.fieldId}:${index}`}><Checkbox checked disabled={disabled} onChange={() => updateEntries(settingsRead.params.entries.filter(item => item.source.kind !== entry.source.kind || item.source.fieldId !== entry.source.fieldId))} />Характеристика недоступна</label>)}
-               {choices.filter(option => option.label.toLocaleLowerCase().includes(statSearch.toLocaleLowerCase())).map(option => {
+                {statChoices.filter(option => option.label.toLocaleLowerCase().includes(statSearch.toLocaleLowerCase())).map(option => {
                  const index = settingsRead.params.entries.findIndex(entry => referenceValue(entry.source) === option.value);
                   return <label key={option.value}><Checkbox disabled={disabled} checked={index >= 0} onChange={event => {
                    if (event.target.checked) { if (index < 0) updateEntries([...settingsRead.params.entries, { source: asJsonReference(option.reference), label: '' }]); }

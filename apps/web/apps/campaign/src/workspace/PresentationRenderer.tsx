@@ -206,6 +206,29 @@ const NodeContent: React.FC<{ node: PresentationNode; sheet?: ComputedSheet; con
         <h3 className={styles.nodeTitle}>{title}</h3>
         <div className={styles.textFieldValueArea} data-mode={hasStoredNewlines ? 'stored-multiline' : params.mode}>{value}</div>
       </DisplayComponent>;
+    } else if (params?.type === 'choice') {
+      const resolved = params.source ? resolveField(sheet, params.source, sample) : undefined;
+      const choiceField = resolved?.status === 'value' && resolved.reference.kind === 'Base' && (resolved.valueType === 'SingleChoice' || resolved.valueType === 'MultiChoice') ? resolved : undefined;
+      const title = node.title || resolved?.label || 'Выбор';
+      const text = choiceField
+        ? choiceField.valueType === 'SingleChoice'
+          ? choiceField.value === null || choiceField.value === '' ? 'Не выбрано' : typeof choiceField.value === 'string' ? choiceField.options?.find(option => option.optionKey === choiceField.value)?.title ?? 'Неизвестный вариант' : 'Неизвестный вариант'
+          : choiceField.value === null || choiceField.value === '' || Array.isArray(choiceField.value) && choiceField.value.length === 0
+            ? 'Не выбрано'
+            : Array.isArray(choiceField.value) ? choiceField.value.map(item => typeof item === 'string' ? choiceField.options?.find(option => option.optionKey === item)?.title ?? 'Неизвестный вариант' : 'Неизвестный вариант').join(', ') : 'Неизвестный вариант'
+        : '';
+      const display = text === 'Не выбрано' || text === 'Неизвестный вариант' ? <span className={styles.placeholder}>{text}</span> : <span className={styles.value}>{text}</span>;
+      const value = !params.source
+        ? <span className={styles.placeholder}>Выберите поле с вариантами.</span>
+        : !resolved || resolved.status !== 'value'
+          ? <span className={styles.diagnostic}>{resolved?.status === 'missing' || resolved?.status === 'diagnostic' ? resolved.message : 'Поле с вариантами недоступно.'}</span>
+          : !choiceField
+            ? <span className={styles.diagnostic}>Источник не является полем выбора.</span>
+            : !sample && renderValue ? renderValue(params.source, title, display) ?? display : display;
+      content = <DisplayComponent variant="surface">
+        <h3 className={styles.nodeTitle}>{title}</h3>
+        <div>{value}</div>
+      </DisplayComponent>;
     } else if (params?.type === 'catalog') {
         content = <DisplayComponent variant="surface" className={styles.catalogSurface}>
           {node.title && <h3 className={styles.nodeTitle}>{node.title}</h3>}
@@ -262,10 +285,10 @@ const NodeContent: React.FC<{ node: PresentationNode; sheet?: ComputedSheet; con
     const related = event.relatedTarget;
     if (!(related instanceof Node) || !event.currentTarget.contains(related)) onDropMarker?.(event.currentTarget, null);
   };
-    const sharedNode = params?.type === 'resource' || params?.type === 'composite' || params?.type === 'stat-list' || params?.type === 'catalog' || params?.type === 'text-field';
+    const sharedNode = params?.type === 'resource' || params?.type === 'composite' || params?.type === 'stat-list' || params?.type === 'catalog' || params?.type === 'text-field' || params?.type === 'choice';
     return <article className={`${styles.node} ${params?.type === 'group' ? styles.groupNode : ''} ${sharedNode ? styles.sharedNode : ''} ${invisibleGroup ? invisibleGroupEditor ? styles.invisibleGroupEditor : styles.invisibleGroup : ''} ${surface !== 'page' ? styles.compactSurface : ''}`} data-node-type={params?.type} data-drop-axis={orientation === 'row' ? 'x' : 'y'} tabIndex={renderNodeActions ? 0 : undefined} draggable={Boolean(onDropNode)} aria-label={node.title || 'Компонент отображения'} onDragStart={event => { event.stopPropagation(); if (onDropNode) event.dataTransfer.setData('application/x-tdn-presentation', JSON.stringify({ kind: 'node', nodeKey: node.nodeKey })); }} onDragOver={onDropOver} onDragLeave={handleDragLeave} onDrop={handleDrop}>
       {renderNodeActions && <div className={styles.nodeControls} role="group" aria-label="Действия компонента" onClick={event => event.stopPropagation()} onPointerDown={event => event.stopPropagation()} onPointerUp={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()} onKeyUp={event => event.stopPropagation()} onDragStart={event => { event.preventDefault(); event.stopPropagation(); }} onDragOver={event => event.stopPropagation()} onDragLeave={event => event.stopPropagation()} onDrop={event => { event.preventDefault(); event.stopPropagation(); const nodeElement = event.currentTarget.parentElement; if (nodeElement instanceof HTMLElement) onDropMarker?.(nodeElement, null); }} onDragEnd={event => event.stopPropagation()}>{renderNodeActions(node)}</div>}
-       {node.title && (invisibleGroup ? invisibleGroupEditor : params?.type !== 'group' && params?.type !== 'resource' && params?.type !== 'composite' && params?.type !== 'catalog' && params?.type !== 'text-field') && <h3 className={styles.nodeTitle}>{node.title}</h3>}
+       {node.title && (invisibleGroup ? invisibleGroupEditor : params?.type !== 'group' && params?.type !== 'resource' && params?.type !== 'composite' && params?.type !== 'catalog' && params?.type !== 'text-field' && params?.type !== 'choice') && <h3 className={styles.nodeTitle}>{node.title}</h3>}
       {read.status !== 'supported' ? <p className={styles.diagnostic} role="status">{read.message}</p> : <>{body}{nestedChildren}</>}
           {read.status !== 'supported' && node.children.length > 0 && <div className={styles.children}>{node.children.map(child => <NodeContent key={child.nodeKey} node={child} sheet={sheet} conditionSheet={conditionSheet} sample={sample} surface={surface} renderValue={renderValue} onDropNode={onDropNode} onDropMarker={onDropMarker} renderNodeActions={renderNodeActions} />)}</div>}
    </article>;

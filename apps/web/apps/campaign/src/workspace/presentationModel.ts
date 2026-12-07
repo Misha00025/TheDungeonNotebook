@@ -5,7 +5,7 @@ import { isCatalogCondition } from './catalogFilter';
 import type { CatalogGroupCondition, CatalogKind } from './catalogTypes';
 
 export type PresentationNode = { kind: 'layout'; nodeKey: string; title: string; params: JsonValue; children: PresentationNode[] };
-export type PresentationType = 'group' | 'composite' | 'resource' | 'stat-list' | 'catalog' | 'text-field';
+export type PresentationType = 'group' | 'composite' | 'resource' | 'stat-list' | 'catalog' | 'text-field' | 'choice';
 export type PresentationSurface = 'page' | 'header' | 'card';
 export type PresentationSize = 'compact' | 'medium' | 'large';
 export type PresentationTextMode = 'single-line' | 'multiline';
@@ -18,7 +18,8 @@ export type PresentationParams =
    | { version: 1; type: 'resource'; current: JsonFieldReference | null; maximum: JsonFieldReference | null; showBar: boolean; size: PresentationSize; colorScale: ResourceColorScale | null; [key: string]: JsonValue }
     | { version: 1; type: 'stat-list'; entries: { source: JsonFieldReference; label: string; [key: string]: JsonValue }[]; columns: number; format: string; expressions: (string | null)[]; condition: string; [key: string]: JsonValue }
     | { version: 1; type: 'catalog'; kind: CatalogKind; condition: CatalogGroupCondition | null; attributeIds: string[]; [key: string]: JsonValue }
-    | { version: 1; type: 'text-field'; source: JsonFieldReference | null; mode: PresentationTextMode; [key: string]: JsonValue };
+     | { version: 1; type: 'text-field'; source: JsonFieldReference | null; mode: PresentationTextMode; [key: string]: JsonValue }
+     | { version: 1; type: 'choice'; source: JsonFieldReference | null; [key: string]: JsonValue };
 export type ParamsRead = { [T in PresentationType]: { status: 'supported'; type: T; params: Extract<PresentationParams, { type: T }> } }[PresentationType] | { status: 'unsupported' | 'invalid'; message: string; params: JsonValue };
 
 const isRecord = (value: unknown): value is Record<string, JsonValue> => typeof value === 'object' && value !== null && !Array.isArray(value) && !isLosslessNumber(value);
@@ -81,7 +82,7 @@ export function readParams(params: JsonValue): ParamsRead {
   }
   if (params.legacyFormatError === true) return { status: 'invalid', message: 'Формат старого виджета не удалось распознать.', params };
   const type = params.type === undefined ? 'group' : params.type;
-  if (type !== 'group' && type !== 'composite' && type !== 'resource' && type !== 'stat-list' && type !== 'catalog' && type !== 'text-field') return { status: 'unsupported', message: 'Тип отображения не поддерживается.', params };
+   if (type !== 'group' && type !== 'composite' && type !== 'resource' && type !== 'stat-list' && type !== 'catalog' && type !== 'text-field' && type !== 'choice') return { status: 'unsupported', message: 'Тип отображения не поддерживается.', params };
   if (params.version !== undefined && params.version !== 1) return { status: 'unsupported', message: 'Версия настроек не поддерживается.', params };
   const valid = type === 'group'
     ? (params.direction === 'row' || params.direction === 'column') && positiveInteger(params.columns) && (params.gap === 'small' || params.gap === 'medium' || params.gap === 'large') && (params.appearance === 'plain' || params.appearance === 'panel' || params.appearance === 'invisible')
@@ -93,7 +94,9 @@ export function readParams(params: JsonValue): ParamsRead {
            ? Array.isArray(params.entries) && params.entries.every(entry => isRecord(entry) && validRef(entry.source) && typeof entry.label === 'string') && positiveInteger(params.columns) && (params.format === undefined || typeof params.format === 'string') && (params.condition === undefined || typeof params.condition === 'string') && (params.expressions === undefined || Array.isArray(params.expressions) && params.expressions.every(expression => expression === null || typeof expression === 'string'))
               : type === 'catalog'
                 ? (params.kind === 'Item' || params.kind === 'Skill') && (params.condition === null || isCatalogCondition(params.condition)) && (params.attributeIds === undefined || params.attributeIds === null || Array.isArray(params.attributeIds) && params.attributeIds.every(id => typeof id === 'string'))
-                : (params.source === null || validRef(params.source) && params.source.kind === 'Base') && (params.mode === 'single-line' || params.mode === 'multiline');
+                 : type === 'text-field'
+                   ? (params.source === null || validRef(params.source) && params.source.kind === 'Base') && (params.mode === 'single-line' || params.mode === 'multiline')
+                   : (params.source === null || validRef(params.source) && params.source.kind === 'Base');
       if (!valid) return { status: 'invalid', message: 'Настройки отображения заполнены некорректно.', params };
       const normalized: Record<string, JsonValue> = {
          ...params,
@@ -117,7 +120,7 @@ export const makeNode = (type: PresentationType, title = ''): PresentationNode =
         : type === 'resource' ? { version: 1, type, current: null, maximum: null, showBar: true, size: 'large', colorScale: initialResourceColorScale }
             : type === 'stat-list' ? { version: 1, type, entries: [], columns: 1, format: '$0', expressions: [], condition: '' }
                 : type === 'catalog' ? { version: 1, type, kind: 'Item', condition: null, attributeIds: [] }
-                  : { version: 1, type, source: null, mode: 'single-line' },
+                   : type === 'text-field' ? { version: 1, type, source: null, mode: 'single-line' } : { version: 1, type, source: null },
 });
 
 function parseWidgetFormat(format: string, sources: WidgetNode['sources']): FieldPart[] | null {

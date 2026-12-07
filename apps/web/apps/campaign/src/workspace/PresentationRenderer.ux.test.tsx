@@ -1,10 +1,11 @@
 import React from 'react';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { LosslessNumber } from 'lossless-json';
 import type { ComputedSheet, FieldReference } from './types';
 import { parseJson } from './json';
 import type { PresentationNode } from './presentationModel';
 import PresentationRenderer from './PresentationRenderer';
+import { ValueInput } from './ValueInput';
 
 const firstId = '11111111-1111-4111-8111-111111111111';
 const primaryId = '22222222-2222-4222-8222-222222222222';
@@ -22,6 +23,37 @@ const node = (title: string, params: string, nodeKey = title): PresentationNode 
 const reference = (fieldId: string, kind = 'Base') => ({ kind, fieldId });
 
 describe('PresentationRenderer UX contracts', () => {
+  it('updates a choice field with the selected option key through ValueInput', () => {
+    const choiceId = '44444444-4444-4444-8444-444444444444';
+    const choiceSheet: ComputedSheet = {
+      ...sheet,
+      baseFields: [{
+        ...baseField(choiceId, 'Архетип', 'String', 'archer'),
+        valueType: 'SingleChoice',
+        options: [{ optionKey: 'archer', title: 'Следопыт' }, { optionKey: 'mage-key', title: 'Боевой маг' }],
+      }],
+    };
+    const root = node('Класс', JSON.stringify({ version: 1, type: 'choice', source: reference(choiceId) }));
+    const ChoiceHarness: React.FC = () => {
+      const [value, setValue] = React.useState(choiceSheet.baseFields[0].effectiveValue);
+      return <>
+        <PresentationRenderer
+          roots={[root]}
+          sheet={choiceSheet}
+          renderValue={(_reference, label) => <ValueInput field={{ valueType: 'SingleChoice', options: choiceSheet.baseFields[0].options }} value={value} onChange={setValue} label={label} />}
+        />
+        <output aria-label="Результат поля">{String(value)}</output>
+      </>;
+    };
+
+    render(<ChoiceHarness />);
+    const select = screen.getByRole('combobox', { name: 'Класс' });
+    const secondOption = screen.getByRole('option', { name: 'Боевой маг' }) as HTMLOptionElement;
+    fireEvent.change(select, { target: { value: secondOption.value } });
+
+    expect(screen.getByLabelText('Результат поля')).toHaveTextContent('mage-key');
+  });
+
   it('renders a composite as one whole-record trigger without field names or an extra primary row', () => {
     const root = node('Уровень защиты', JSON.stringify({ version: 1, type: 'composite', parts: [{ source: reference(firstId) }, { text: ' (' }, { source: reference(primaryId), signed: true }, { text: ')' }], primary: reference(primaryId) }));
     const onRenderValue = vi.fn((_ref: FieldReference, _label: string, display?: React.ReactNode) => <button type="button">{display}</button>);
