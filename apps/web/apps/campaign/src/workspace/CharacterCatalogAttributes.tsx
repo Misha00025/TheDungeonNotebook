@@ -179,8 +179,7 @@ export const CharacterCatalogAttributes: React.FC<CharacterCatalogAttributesProp
       {currentField && canEditChoice
         ? <ValueInput variant="single-line" field={currentField} value={choiceDraft.value} label={`Значение: ${currentDefinition?.title ?? 'характеристика'}`} onChange={value => setChoiceDraft(current => current ? { ...current, value } : current)} onValidityChange={error => setChoiceDraft(current => current ? { ...current, error } : current)} />
         : <p>{currentDefinition?.typeKey === 'multiChoice' ? catalogValueLabel(choiceDraft.value, currentDefinition) : 'Выбор недоступен'}</p>}
-      {valueIssue && <p role="alert">{valueIssue}</p>}
-      {choiceDraft.error && <p role="alert">{choiceDraft.error}</p>}
+       {valueIssue && !(currentField && canEditChoice) && <p role="alert">{valueIssue}</p>}
     </ModalPortal>;
   };
 

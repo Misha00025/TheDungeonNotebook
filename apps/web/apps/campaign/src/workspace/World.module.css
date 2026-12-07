@@ -17,11 +17,6 @@
   min-width: 0;
 }
 
-.tagError {
-  flex-basis: 100%;
-  color: var(--notification-error-color);
-}
-
 .metadataFields {
   display: flex;
   flex-direction: column;

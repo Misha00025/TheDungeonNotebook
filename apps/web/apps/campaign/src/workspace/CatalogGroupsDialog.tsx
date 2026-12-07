@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActionRow, Button, DataTable, DataTableActions, DataTableCell, IconButton, Input, ModalPortal, StatePanel } from '@tdn/shared';
+import { ActionRow, Button, DataTable, DataTableActions, DataTableCell, FieldFeedback, IconButton, Input, ModalPortal, StatePanel } from '@tdn/shared';
 import { useDirtyDraft, useWorkspace } from './Workspace';
 import { CampaignApiError } from './api';
 import { ApiError } from './Feedback';
@@ -443,19 +443,20 @@ const CatalogGroupsDialog: React.FC<Props> = ({
             disabled={tableDisabled}
             onClick={() => toggleExpanded(row.clientKey)}
           ><span aria-hidden="true">{expanded ? '▾' : '▸'}</span></Button>
-          <Input
+          <FieldFeedback getError={() => !row.title.trim() ? 'Введите название.' : undefined}>{feedback => <Input
             variant="embedded"
             ref={element => {
               if (element) titleInputRefs.current.set(row.clientKey, element);
               else titleInputRefs.current.delete(row.clientKey);
+              feedback.ref(element);
             }}
             aria-label="Название группы"
             value={row.title}
             disabled={tableDisabled}
-            aria-invalid={!row.title.trim() || undefined}
-            title={!row.title.trim() ? 'Введите название.' : undefined}
+            aria-describedby={feedback['aria-describedby']}
+            aria-invalid={feedback['aria-invalid']}
             onChange={event => updateRow(row.clientKey, current => ({ ...current, title: event.target.value }))}
-          />
+          />}</FieldFeedback>
           {detached && <small className={styles.hierarchyWarning} aria-hidden="true" title={hierarchyError}>!</small>}
           {safeDiagnostics.length > 0 && <small className={styles.groupDiagnostic} role="status" aria-label={`Проблемы: ${safeDiagnostics.length}. ${diagnosticTitle}`} title={diagnosticTitle}>!</small>}
         </DataTableActions></DataTableCell>

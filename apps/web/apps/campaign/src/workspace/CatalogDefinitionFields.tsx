@@ -40,8 +40,8 @@ export const CatalogDefinitionBasics: React.FC<SharedFieldsProps & { onValidityC
   useEffect(() => callback.current?.(!readOnly && invalidName), [invalidName, readOnly]);
   const update = (patch: Partial<CatalogDefinitionDraft>) => onChange({ ...draft, ...patch });
   return <div className={styles.basics}>
-    <Field label="Название" htmlFor={`${idPrefix}-name`} error={!readOnly && invalidName ? 'Введите название.' : undefined}>
-      {readOnly ? <p>{draft.name}</p> : <Input variant="single-line" id={`${idPrefix}-name`} value={draft.name} disabled={disabled} autoFocus={autoFocusName} aria-invalid={invalidName || undefined} aria-describedby={invalidName ? `${idPrefix}-name-error` : undefined} onChange={event => update({ name: event.target.value })} />}
+    <Field label="Название" htmlFor={`${idPrefix}-name`} getError={() => !readOnly && invalidName ? 'Введите название.' : undefined}>
+      {({ id, 'aria-describedby': describedBy, 'aria-invalid': invalid }) => readOnly ? <p>{draft.name}</p> : <Input variant="single-line" id={id} value={draft.name} disabled={disabled} autoFocus={autoFocusName} aria-invalid={invalid} aria-describedby={describedBy} onChange={event => update({ name: event.target.value })} />}
     </Field>
     {afterName}
     <Field label="Описание" htmlFor={`${idPrefix}-description`}>

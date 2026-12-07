@@ -1,7 +1,8 @@
-import React, { forwardRef, useState } from 'react';
-import type { FocusEvent } from 'react';
+import React, { forwardRef, useCallback, useRef, useState } from 'react';
+import type { FocusEvent, RefCallback } from 'react';
 import Input from './Input';
 import type { InputProps } from './Input';
+import FieldFeedback from './FieldFeedback';
 
 export type NumberInputProps = Omit<
   InputProps,
@@ -47,6 +48,7 @@ const NumberInput = forwardRef<HTMLInputElement, NumberInputProps>(function Numb
     inputMode = 'decimal',
     onBlur,
     'aria-invalid': ariaInvalid,
+    'aria-describedby': ariaDescribedBy,
     ...inputProps
   },
   ref
@@ -55,6 +57,16 @@ const NumberInput = forwardRef<HTMLInputElement, NumberInputProps>(function Numb
   const parsed = parseNumber(value);
   const isValid = parsed !== null && isWithinConstraints(parsed, min, max, step);
   const showInvalid = hasBlurred && value.length > 0 && !isValid;
+  const suppressFeedback = ariaInvalid === false || ariaInvalid === 'false';
+  const error = showInvalid && !suppressFeedback
+    ? parsed === null ? 'Введите корректное число.' : 'Число не соответствует допустимому диапазону или шагу.'
+    : undefined;
+  const feedbackRef = useRef<RefCallback<HTMLElement> | undefined>(undefined);
+  const setInputRef = useCallback<RefCallback<HTMLInputElement>>(element => {
+    if (typeof ref === 'function') ref(element);
+    else if (ref) ref.current = element;
+    feedbackRef.current?.(element);
+  }, [ref]);
 
   const handleBlur = (event: FocusEvent<HTMLInputElement>) => {
     setHasBlurred(true);
@@ -69,16 +81,20 @@ const NumberInput = forwardRef<HTMLInputElement, NumberInputProps>(function Numb
   };
 
   return (
-    <Input
+    <FieldFeedback getError={() => error}>{feedback => {
+      feedbackRef.current = feedback.ref;
+      return <Input
       {...inputProps}
-      ref={ref}
+      ref={setInputRef}
       type="text"
       inputMode={inputMode}
       value={value}
-      aria-invalid={ariaInvalid ?? (showInvalid ? true : undefined)}
+      aria-invalid={ariaInvalid ?? feedback['aria-invalid']}
+      aria-describedby={[ariaDescribedBy, feedback['aria-describedby']].filter(Boolean).join(' ') || undefined}
       onChange={(event) => onValueChange(event.currentTarget.value)}
       onBlur={handleBlur}
-    />
+    />;
+    }}</FieldFeedback>
   );
 });
 

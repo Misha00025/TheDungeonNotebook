@@ -219,10 +219,10 @@ const AssignmentDialog: React.FC<{ member: Member; memberName: string; isOpen: b
   };
   return <ModalPortal isOpen={isOpen} onClose={close} dismissDisabled={access.isBusy} title={`Назначить персонажа ${memberName}`}>
     {access.pendingAssignmentAdds.map(([key, op]) => <PendingAdd key={key} op={op} access={access} memberName={op.userId === member.userId ? memberName : 'Участник'} characterName={access.characters.find(entry => entry.character.id === op.characterId)?.character.name} />)}
-    <Field label="Персонаж" htmlFor={selectId}>
-      <Select variant="single-line" id={selectId} value={characterId} disabled={access.isBusy || Boolean(addOp?.blocked)} onChange={event => setCharacterId(event.target.value)}>
+    <Field label="Персонаж" htmlFor={selectId} getError={() => characterId && assignedIds.has(characterId) ? 'Участнику уже назначен этот персонаж.' : undefined}>
+      {({ id, 'aria-describedby': describedBy, 'aria-invalid': invalid }) => <Select variant="single-line" id={id} aria-describedby={describedBy} aria-invalid={invalid} value={characterId} disabled={access.isBusy || Boolean(addOp?.blocked)} onChange={event => setCharacterId(event.target.value)}>
         <option value="">Выберите персонажа</option>{available.map(entry => <option key={entry.character.id} value={entry.character.id}>{entry.character.name}</option>)}
-      </Select>
+      </Select>}
     </Field>
     <Field label="Уровень доступа" htmlFor={`${selectId}-level`}>
       <Select variant="single-line" id={`${selectId}-level`} value={canWrite ? 'write' : 'read'} disabled={access.isBusy || Boolean(addOp?.blocked)} onChange={event => setCanWrite(event.target.value === 'write')}>
@@ -230,7 +230,6 @@ const AssignmentDialog: React.FC<{ member: Member; memberName: string; isOpen: b
       </Select>
     </Field>
     {!currentMemberPresent && <p role="alert">Участник больше не состоит в кампании.</p>}
-    {characterId && assignedIds.has(characterId) && <p role="alert">Участнику уже назначен этот персонаж.</p>}
     <ActionRow className={styles.dialogActions}>
       <Button type="button" variant="secondary" disabled={access.isBusy} onClick={close}>Отмена</Button>
       <Button type="button" disabled={participantsLoading || !currentMemberPresent || !characterId || assignedIds.has(characterId) || !selected || selected.loading || Boolean(access.charsError || selected.error || selected.unavailable) || !selected.permissions?.canManageAccess || !access.writable || access.isBusy || pendingAssignmentBlocked || access.pendingAssignmentAdds.length > 0 || Boolean(addOp?.blocked)} onClick={() => void submit()}>Назначить</Button>

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActionRow, Button, DataTable, DataTableCell, IconButton, Input, ModalPortal, Select, StatePanel } from '@tdn/shared';
+import { ActionRow, Button, DataTable, DataTableCell, FieldFeedback, IconButton, Input, ModalPortal, Select, StatePanel } from '@tdn/shared';
 import { useDirtyDraft, useWorkspace } from './Workspace';
 import { CampaignApiError } from './api';
 import { ApiError } from './Feedback';
@@ -402,7 +402,7 @@ const CatalogAttributesDialog: React.FC<Props> = ({
         <thead><tr><DataTableCell as="th" scope="col" sizing="editor">Название</DataTableCell><DataTableCell as="th" scope="col" sizing="editor">Тип значения</DataTableCell><DataTableCell as="th" scope="col" sizing="control">Варианты</DataTableCell><DataTableCell as="th" scope="col" sizing="control">Действия</DataTableCell></tr></thead>
         <tbody>{rows.map(row => <tr key={row.clientKey}>
           {row.removed ? <DataTableCell colSpan={4}><strong>{row.title || 'Новая характеристика'}</strong><p>Будет удалена после сохранения</p><Button type="button" size="small" variant="secondary" disabled={writesDisabled} onClick={() => setRows(current => current.map(item => item.clientKey === row.clientKey ? { ...item, removed: false } : item))}>Восстановить характеристику: {row.title || 'новая'}</Button></DataTableCell> : <>
-          <DataTableCell sizing="editor"><Input variant="embedded" aria-label={`Название атрибута ${row.title || 'новый'}`} value={row.title} disabled={writesDisabled} aria-invalid={!row.title.trim() || undefined} onChange={event => setRows(current => current.map(item => item.clientKey === row.clientKey ? { ...item, title: event.target.value } : item))} /></DataTableCell>
+          <DataTableCell sizing="editor"><FieldFeedback getError={() => !row.title.trim() ? 'Введите название атрибута.' : undefined}>{feedback => <Input ref={feedback.ref} variant="embedded" aria-label={`Название атрибута ${row.title || 'новый'}`} value={row.title} disabled={writesDisabled} aria-describedby={feedback['aria-describedby']} aria-invalid={feedback['aria-invalid']} onChange={event => setRows(current => current.map(item => item.clientKey === row.clientKey ? { ...item, title: event.target.value } : item))} />}</FieldFeedback></DataTableCell>
           <DataTableCell sizing="editor"><Select variant="embedded" aria-label={`Тип атрибута ${row.title || 'новый'}`} value={row.typeKey} disabled={writesDisabled} onChange={event => changeType(row, event.target.value as CatalogAttributeType)}>
             {schemaTypes.map(type => <option key={type} value={type}>{typeLabels[type]}</option>)}
           </Select></DataTableCell>

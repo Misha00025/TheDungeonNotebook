@@ -94,6 +94,8 @@ export { default as Statistic } from './ui/Statistic/Statistic';
 export type { StatisticProps } from './ui/Statistic/Statistic';
 export { default as Field } from './ui/Form/Field';
 export type { FieldProps } from './ui/Form/Field';
+export { default as FieldFeedback } from './ui/Form/FieldFeedback';
+export type { FieldFeedbackProps, FieldFeedbackControlProps } from './ui/Form/FieldFeedback';
 export { default as Checkbox } from './ui/Form/Checkbox';
 export type { CheckboxProps } from './ui/Form/Checkbox';
 export { RadioGroup } from './ui/RadioGroup/RadioGroup';

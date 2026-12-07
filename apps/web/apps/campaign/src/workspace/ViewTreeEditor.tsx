@@ -2,7 +2,7 @@ import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { isLosslessNumber } from 'lossless-json';
 import type { JsonValue, ViewNode, WidgetNode, WidgetSource } from './types';
 import { parseJson, stringifyJson } from './json';
-import { Button, FieldSet, Input, Select, Textarea } from '@tdn/shared';
+import { Button, FieldFeedback, FieldSet, Input, Select, Textarea } from '@tdn/shared';
 import commonStyles from '@tdn/shared/styles/common.module.css';
 import styles from './Workspace.module.css';
 import { useDirtyDraft } from './Workspace';
@@ -44,7 +44,18 @@ export const ViewTreeEditor: React.FC<Props> = ({ roots, onChange, disabled = fa
     baseline.current = makeRows(roots);
     setRows(next);
   }, [resetKey, roots]);
-  const duplicate = useMemo(() => { const seen = new Set<string>(); let found = false; walk(rows, row => { const key = row.node.nodeKey.trim(); if (key && seen.has(key)) found = true; seen.add(key); }); return found; }, [rows]);
+  const duplicateKeys = useMemo(() => {
+    const seen = new Set<string>();
+    const duplicates = new Set<string>();
+    walk(rows, row => {
+      const key = row.node.nodeKey.trim();
+      if (!key) return;
+      if (seen.has(key)) duplicates.add(key);
+      else seen.add(key);
+    });
+    return duplicates;
+  }, [rows]);
+  const duplicate = duplicateKeys.size > 0;
   const valid = !duplicate && (() => { let okay = true; walk(rows, row => { if (row.paramsError) okay = false; }); return okay; })();
   useEffect(() => { callback.current?.(valid); }, [valid, validityRevision]);
   useDirtyDraft(`view-tree-${owner}`, stringifyJson(semantic(rows)) !== stringifyJson(semantic(baseline.current)));
@@ -113,10 +124,9 @@ export const ViewTreeEditor: React.FC<Props> = ({ roots, onChange, disabled = fa
            }
            replaceNode(converted);
          }}><option value="layout">Layout</option><option value="widget">Widget</option></Select></label>
-         <label className={commonStyles.formGroup}>nodeKey<Input variant="single-line" value={node.nodeKey} onChange={event => update({ nodeKey: event.target.value })} /></label>
-         <label className={commonStyles.formGroup}>Заголовок<Input variant="single-line" value={node.title} onChange={event => update({ title: event.target.value })} /></label>
-         <label className={commonStyles.formGroup}>Параметры (JSON)<Textarea variant="multiline" value={row.paramsText} onChange={event => paramChange(event.target.value)} /></label>
-         {row.paramsError && <p role="alert">Некорректный JSON. Проверьте параметры.</p>}
+          <label className={commonStyles.formGroup}>nodeKey<FieldFeedback getError={() => duplicateKeys.has(node.nodeKey.trim()) ? 'Этот ключ уже используется.' : undefined}>{feedback => <Input ref={feedback.ref} variant="single-line" value={node.nodeKey} aria-describedby={feedback['aria-describedby']} aria-invalid={feedback['aria-invalid']} onChange={event => update({ nodeKey: event.target.value })} />}</FieldFeedback></label>
+          <label className={commonStyles.formGroup}>Заголовок<Input variant="single-line" value={node.title} onChange={event => update({ title: event.target.value })} /></label>
+          <label className={commonStyles.formGroup}>Параметры (JSON)<FieldFeedback getError={() => row.paramsError ? 'Некорректный JSON. Проверьте параметры.' : undefined}>{feedback => <Textarea ref={feedback.ref} variant="multiline" value={row.paramsText} aria-describedby={feedback['aria-describedby']} aria-invalid={feedback['aria-invalid']} onChange={event => paramChange(event.target.value)} />}</FieldFeedback></label>
           {node.params !== null && typeof node.params === 'object' && !Array.isArray(node.params) && !isLosslessNumber(node.params) && !row.paramsError && <label className={commonStyles.formGroup}>Направление<Select variant="single-line" value={(node.params as Record<string, JsonValue>).direction === 'row' ? 'row' : 'column'} onChange={event => { try { const current = parseJson(row.paramsText); if (!current || typeof current !== 'object' || Array.isArray(current) || isLosslessNumber(current)) return; paramChange(stringifyJson({ ...current, direction: event.target.value }, 2)); } catch { return; } }}><option value="column">Колонка</option><option value="row">Строка</option></Select></label>}
         {node.kind === 'widget' && <>
             <label className={commonStyles.formGroup}>Формат<Textarea variant="multiline" value={node.format} onChange={event => update({ format: event.target.value } as Partial<WidgetNode>)} /></label>

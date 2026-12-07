@@ -7,6 +7,8 @@ export type FieldSetProps = FieldsetHTMLAttributes<HTMLFieldSetElement> & {
   children?: ReactNode;
 };
 
-export default function FieldSet({ legend, children, className, ...props }: FieldSetProps) {
-  return <fieldset {...props} className={[styles.fieldSet, className].filter(Boolean).join(' ')}>{legend != null && <legend>{legend}</legend>}{children}</fieldset>;
-}
+const FieldSet = React.forwardRef<HTMLFieldSetElement, FieldSetProps>(function FieldSet({ legend, children, className, ...props }, ref) {
+  return <fieldset {...props} ref={ref} className={[styles.fieldSet, className].filter(Boolean).join(' ')}>{legend != null && <legend>{legend}</legend>}{children}</fieldset>;
+});
+
+export default FieldSet;

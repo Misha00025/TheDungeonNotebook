@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { Button, DataTableActions, DataTableNote, DataTableStack, IconButton, Input } from '@tdn/shared';
+import { Button, DataTableActions, DataTableNote, DataTableStack, FieldFeedback, IconButton, Input } from '@tdn/shared';
 import { compareNumber } from 'lossless-json';
 import type { JsonNumber } from './types';
 import type { CharacterCatalogEntryEnvelope } from './catalogTypes';
@@ -35,7 +35,6 @@ const CharacterCatalogQuantity: React.FC<CharacterCatalogQuantityProps> = ({ ent
   const catalog = useCharacterCatalog();
   const { api, sessionKey } = useWorkspace();
   const id = useId();
-  const inputRef = useRef<HTMLInputElement>(null);
   const editorRef = useRef<HTMLDivElement>(null);
   const mountedRef = useRef(false);
   const busyRef = useRef(false);
@@ -216,7 +215,8 @@ const CharacterCatalogQuantity: React.FC<CharacterCatalogQuantityProps> = ({ ent
     : entry.definition.quantityUnit === 'Fractional' ? styles.fractional : styles.single;
 
   const newPolicyCanEdit = canEditPolicy(policyEntry);
-  const errorMessage = quantityDirty && valid.issue ? issueMessages[valid.issue] : blocked ? 'Требуется сверка с сервером.' : failure ? failure instanceof CampaignApiError && failure.status === 403 ? 'Право записи недоступно.' : failure instanceof CampaignApiError && failure.status === 404 ? 'Запись недоступна.' : 'Не удалось сохранить количество.' : undefined;
+  const validationMessage = quantityDirty && valid.issue ? issueMessages[valid.issue] : undefined;
+  const operationMessage = validationMessage ? undefined : blocked ? 'Требуется сверка с сервером.' : failure ? failure instanceof CampaignApiError && failure.status === 403 ? 'Право записи недоступно.' : failure instanceof CampaignApiError && failure.status === 404 ? 'Запись недоступна.' : 'Не удалось сохранить количество.' : undefined;
 
   return <DataTableStack>
     <DataTableActions ref={editorRef} className={styles.quantityActions} onMouseDown={event => {
@@ -225,7 +225,7 @@ const CharacterCatalogQuantity: React.FC<CharacterCatalogQuantityProps> = ({ ent
       <EditableValue mode="control" touchCue className={`${styles.quantityControl} ${quantitySlotClass}`}>
         <div className={styles.quantityValue}>
           <span className={styles.measure} aria-hidden="true">{sizingDisplay}</span>
-          <Input className={styles.quantityInput} variant="embedded" ref={inputRef} aria-label={`Количество: ${entry.definition.name}`} aria-describedby={errorMessage ? statusId : undefined} inputMode="decimal" value={editing ? raw : characterQuantityToRaw(entry.record.quantity)} disabled={busy || !writable || !newPolicyCanEdit || blocked} aria-invalid={Boolean(errorMessage) || undefined} onFocus={() => {
+          <FieldFeedback getError={() => validationMessage}>{feedback => <Input className={styles.quantityInput} variant="embedded" ref={feedback.ref} aria-label={`Количество: ${entry.definition.name}`} aria-describedby={[feedback['aria-describedby'], operationMessage ? statusId : undefined].filter(Boolean).join(' ') || undefined} inputMode="decimal" value={editing ? raw : characterQuantityToRaw(entry.record.quantity)} disabled={busy || !writable || !newPolicyCanEdit || blocked} aria-invalid={Boolean(feedback['aria-invalid'] || operationMessage) || undefined} onFocus={() => {
         if (!editing) begin();
         else armedRef.current = true;
       }} onChange={event => {
@@ -243,14 +243,14 @@ const CharacterCatalogQuantity: React.FC<CharacterCatalogQuantityProps> = ({ ent
           setEditing(false);
           baselineRef.current = undefined;
         }
-      }} />
+      }} />}</FieldFeedback>
         </div>
       </EditableValue>
       {quantityDirty && !blocked
         ? <IconButton icon="close" size="small" variant="secondary" title="Отменить изменение количества" ariaLabel="Отменить изменение количества" disabled={busy} onClick={cancel} />
         : <span className={styles.cancelSpacer} aria-hidden="true" />}
     </DataTableActions>
-    {(busy || errorMessage) && <DataTableNote id={statusId} role="status">{busy ? 'Сохранение…' : errorMessage}</DataTableNote>}
+    {(busy || operationMessage) && <DataTableNote id={statusId} role="status">{busy ? 'Сохранение…' : operationMessage}</DataTableNote>}
     {!newPolicyCanEdit && <DataTableStack><DataTableNote>Формат количества изменился. Черновик нельзя сохранить.</DataTableNote><DataTableActions><Button type="button" size="small" variant="secondary" disabled={blocked || busy} onClick={cancel}>Отменить черновик</Button></DataTableActions></DataTableStack>}
     {blocked && <DataTableStack>
       {unavailable && <DataTableNote>Запись недоступна; черновик сохранён до отмены.</DataTableNote>}

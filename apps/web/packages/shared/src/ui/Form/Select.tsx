@@ -1,11 +1,13 @@
-import React, { forwardRef, useId, useRef, useState } from 'react';
-import type { ReactNode, SelectHTMLAttributes } from 'react';
+import React, { forwardRef, useCallback, useId, useRef, useState } from 'react';
+import type { ReactNode, RefCallback, SelectHTMLAttributes } from 'react';
 import { UiIcon } from '../Buttons/IconButton/IconButton';
 import type { FormControlVariant } from './Input';
 import Popover from '../Popover/Popover';
 import SelectOptions from './SelectOptions';
 import styles from './Select.module.css';
 import inputStyles from '../../styles/components/Input.module.css';
+import { ControlFeedback } from './FieldFeedback';
+import type { FieldFeedbackProps } from './FieldFeedback';
 
 export type SelectOption = {
   value: string;
@@ -30,6 +32,8 @@ export type CustomSelectProps = AccessibleName & {
   allowEmpty?: boolean;
   emptyLabel?: ReactNode;
   error?: ReactNode;
+  getError?: FieldFeedbackProps['getError'];
+  getHint?: FieldFeedbackProps['getHint'];
   disabled?: boolean;
   id?: string;
   className?: string;
@@ -59,6 +63,8 @@ function CustomSelect({
   allowEmpty = false,
   emptyLabel = 'Не выбрано',
   error,
+  getError,
+  getHint,
   disabled = false,
   id,
   className = '',
@@ -68,8 +74,12 @@ function CustomSelect({
   const generatedId = useId();
   const controlId = id ?? generatedId;
   const listId = `${controlId}-options`;
-  const errorId = `${controlId}-error`;
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const feedbackRef = useRef<RefCallback<HTMLElement> | undefined>(undefined);
+  const setTriggerRef = useCallback<RefCallback<HTMLButtonElement>>(element => {
+    triggerRef.current = element;
+    feedbackRef.current?.(element);
+  }, []);
   const [open, setOpen] = useState(false);
   const [activeValue, setActiveValue] = useState<string | null>(null);
   const selected = options.find(option => option.value === selectedValue);
@@ -127,10 +137,19 @@ function CustomSelect({
     if (event.key === 'Tab' && open) setOpen(false);
   };
 
-  const describedBy = error != null ? errorId : undefined;
+  const resolvedError = getError ? getError() : error;
+  const resolvedHint = getHint?.();
   const trigger = (
-    <button
-      ref={triggerRef}
+    <ControlFeedback
+      error={resolvedError}
+      hint={resolvedHint}
+      hasErrorSource={getError !== undefined || error != null}
+      hasHintSource={getHint !== undefined}
+      idPrefix={controlId}
+    >{feedback => {
+      feedbackRef.current = feedback.ref;
+      return <button
+      ref={setTriggerRef}
       id={controlId}
       type="button"
       className={`${inputStyles.textControl} ${styles.trigger} ${className}`.trim()}
@@ -142,8 +161,8 @@ function CustomSelect({
       aria-activedescendant={open && enabledValues.some(value => value === activeValue)
         ? activeValue === null ? `${listId}-empty` : `${listId}-option-${encodeURIComponent(activeValue)}`
         : undefined}
-      aria-describedby={describedBy}
-      aria-invalid={error != null ? true : undefined}
+      aria-describedby={feedback['aria-describedby']}
+      aria-invalid={feedback['aria-invalid']}
       onClick={() => open ? setOpen(false) : openList()}
       onKeyDown={handleKeyDown}
     >
@@ -151,14 +170,14 @@ function CustomSelect({
         {selected ? selected.label : selectedValue === null && allowEmpty ? emptyLabel : placeholder}
       </span>
       <span className={styles.chevron} aria-hidden="true"><UiIcon icon="arrow-down" /></span>
-    </button>
+    </button>;
+    }}</ControlFeedback>
   );
 
   return (
     <div className={styles.root}>
       {label != null && <label className={styles.label} htmlFor={controlId}>{label}</label>}
       {trigger}
-      {error != null && <div id={errorId} className={styles.error} role="alert">{error}</div>}
       <Popover
         open={open}
         anchor={triggerRef.current}

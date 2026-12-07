@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useProfile } from '@tdn/shared/auth/useProfile';
-import { Button, Notification, userAPI } from '@tdn/shared';
+import { Button, FieldFeedback, Notification, userAPI } from '@tdn/shared';
 import type { NotificationKind } from '@tdn/shared';
 import buttonStyles from '@tdn/shared/styles/components/Button.module.css';
 import inputStyles from '@tdn/shared/styles/components/Input.module.css';
@@ -20,6 +20,7 @@ const Profile: React.FC = () => {
   });
   const [saving, setSaving] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [fileError, setFileError] = useState<string>();
   const [loggingOut, setLoggingOut] = useState(false);
   const [notice, setNotice] = useState<{ message: string; kind: NotificationKind; event: number }>();
   const showNotice = (message: string, kind: NotificationKind = 'error') => setNotice(current => ({ message, kind, event: (current?.event ?? 0) + 1 }));
@@ -41,15 +42,16 @@ const Profile: React.FC = () => {
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setFileError(undefined);
 
     const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/bmp', 'image/webp'];
     if (!allowedTypes.includes(file.type)) {
-      showNotice('Недопустимый формат файла. Разрешены: JPEG, PNG, GIF, BMP, WebP.', 'warning');
+      setFileError('Недопустимый формат файла. Разрешены: JPEG, PNG, GIF, BMP, WebP.');
       return;
     }
 
     if (file.size > 5 * 1024 * 1024) {
-      showNotice('Файл слишком большой. Максимальный размер: 5MB.', 'warning');
+      setFileError('Файл слишком большой. Максимальный размер: 5MB.');
       return;
     }
 
@@ -57,6 +59,7 @@ const Profile: React.FC = () => {
     try {
       const uploadResult = await uploadAPI.uploadImage(file);
       setFormData(prev => ({ ...prev, imageLink: uploadResult.url }));
+      setFileError(undefined);
     } catch {
       showNotice('Ошибка загрузки изображения');
     } finally {
@@ -74,6 +77,7 @@ const Profile: React.FC = () => {
         imageLink: formData.imageLink || undefined
       });
       await fetchProfile();
+      setFileError(undefined);
       setEditMode(false);
       showNotice('Профиль сохранён.', 'success');
     } catch {
@@ -90,10 +94,12 @@ const Profile: React.FC = () => {
         imageLink: profile.imageLink || ''
       });
     }
+    setFileError(undefined);
     setEditMode(false);
   };
 
   const removeAvatar = () => {
+    setFileError(undefined);
     setFormData(prev => ({ ...prev, imageLink: 'none' }));
   };
 
@@ -134,13 +140,16 @@ const Profile: React.FC = () => {
             
             {editMode && (
               <div className={styles.uploadSection}>
-                <input
+                <FieldFeedback getError={() => fileError}>{feedback => <input
+                  ref={feedback.ref}
                   type="file"
                   accept="image/*"
                   onChange={handleFileChange}
                   disabled={uploadingImage}
                   className={styles.fileInput}
-                />
+                  aria-describedby={feedback['aria-describedby']}
+                  aria-invalid={feedback['aria-invalid']}
+                />}</FieldFeedback>
                 {formData.imageLink && (
                   <button 
                     type="button" 

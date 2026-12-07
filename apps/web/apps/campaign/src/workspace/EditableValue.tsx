@@ -1,6 +1,6 @@
 import React from 'react';
 import type { ReactNode } from 'react';
-import { Button, UiIcon } from '@tdn/shared';
+import { Button, FieldFeedback, UiIcon } from '@tdn/shared';
 import styles from './EditableValue.module.css';
 
 type EditableValueTriggerProps = {
@@ -33,16 +33,17 @@ export const EditableValue: React.FC<EditableValueProps> = props => {
 
   const { children, label, disabled, issue, title, onOpen, className, hidden, empty } = props;
   return (
-    <Button
+    <FieldFeedback getError={() => hidden ? undefined : issue}>{feedback => <Button
       variant="ghost"
       className={[styles.value, className].filter(Boolean).join(' ')}
+      ref={feedback.ref}
       aria-label={label}
-      aria-invalid={Boolean(issue)}
+      aria-invalid={feedback['aria-invalid']}
+      aria-describedby={feedback['aria-describedby']}
       aria-hidden={hidden || undefined}
       inert={hidden || undefined}
       tabIndex={hidden ? -1 : undefined}
       title={title}
-      aria-description={issue}
       disabled={disabled}
       onClick={event => {
         event.stopPropagation();
@@ -52,7 +53,7 @@ export const EditableValue: React.FC<EditableValueProps> = props => {
     >
       {empty ? <><span className={styles.empty}>Не заполнено</span>{children}</> : children}
       <span className={styles.touchCue} aria-hidden="true"><UiIcon icon="edit" /></span>
-    </Button>
+    </Button>}</FieldFeedback>
   );
 };
 

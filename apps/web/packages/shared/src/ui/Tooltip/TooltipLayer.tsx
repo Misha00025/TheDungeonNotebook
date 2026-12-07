@@ -10,19 +10,28 @@ type Props = {
   placement?: 'auto' | 'top' | 'bottom' | 'left' | 'right';
   portal?: boolean;
   clip?: boolean;
+  feedback?: boolean;
+  visible?: boolean;
+  role?: string;
+  'aria-live'?: 'polite' | 'assertive' | 'off';
 };
 
 export function getTooltipPortalTarget(anchor: HTMLElement) {
   return anchor.closest('dialog[open]') ?? anchor.ownerDocument.body;
 }
 
-export default function TooltipLayer({ anchor, children, id, placement = 'auto', portal = false, clip = false }: Props) {
+export default function TooltipLayer({ anchor, children, id, placement = 'auto', portal = false, clip = false, feedback = false, visible = true, role = 'tooltip', 'aria-live': ariaLive }: Props) {
   const tooltipRef = useRef<HTMLSpanElement>(null);
   const [position, setPosition] = useState<CSSProperties>();
+  const [clipped, setClipped] = useState(false);
   const ownerDocument = anchor.ownerDocument;
   const target = portal ? getTooltipPortalTarget(anchor) : null;
 
   useLayoutEffect(() => {
+    if (feedback && !visible) {
+      setPosition(undefined);
+      return;
+    }
     const view = ownerDocument.defaultView;
     const tooltip = tooltipRef.current;
     if (!view || !tooltip || !anchor.isConnected) return;
@@ -49,9 +58,10 @@ export default function TooltipLayer({ anchor, children, id, placement = 'auto',
         }
       }
       if (!visible) {
-        setPosition({ visibility: 'hidden' });
+        setClipped(true);
         return;
       }
+      setClipped(false);
       tooltip.style.maxWidth = '';
       tooltip.style.maxHeight = '';
       tooltip.style.maxWidth = `min(280px, ${Math.max(0, edges.right - edges.left)}px)`;
@@ -86,8 +96,9 @@ export default function TooltipLayer({ anchor, children, id, placement = 'auto',
       ownerDocument.removeEventListener('scroll', measure, true);
       view.removeEventListener('resize', measure);
     };
-  }, [anchor, ownerDocument, placement, children, clip]);
+  }, [anchor, ownerDocument, placement, children, clip, feedback, visible]);
 
-  const content = <span ref={tooltipRef} id={id} role="tooltip" className={styles.tooltip} style={position}>{children}</span>;
+  const visuallyHidden = feedback && (!visible || clipped);
+  const content = <span ref={tooltipRef} id={id} role={role} aria-live={ariaLive} className={`${styles.tooltip}${visuallyHidden ? ` ${styles.feedbackHidden}` : ''}`} style={visuallyHidden ? undefined : position}>{children}</span>;
   return target ? createPortal(content, target) : content;
 }

@@ -61,6 +61,7 @@ const Report: React.FC<{ report: LegacyDiscovery; attempted?: boolean }> = ({ re
 export const LegacyExportDiscoveryPage: React.FC<{ canAnalyze: boolean; campaignId: number; openPage?: WorkspacePageOpen }> = ({ canAnalyze, campaignId, openPage }) => {
   const [report, setReport] = useState<LegacyDiscovery>();
   const [error, setError] = useState<string>();
+  const [fieldError, setFieldError] = useState<string>();
   const [fileName, setFileName] = useState('');
   const [busy, setBusy] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
@@ -82,6 +83,7 @@ export const LegacyExportDiscoveryPage: React.FC<{ canAnalyze: boolean; campaign
     sequence.current += 1;
     setReport(undefined);
     setError(undefined);
+    setFieldError(undefined);
     setFileName('');
     setBusy(false);
     setImportOpen(false);
@@ -95,6 +97,7 @@ export const LegacyExportDiscoveryPage: React.FC<{ canAnalyze: boolean; campaign
     sequence.current += 1;
     setReport(undefined);
     setError(undefined);
+    setFieldError(undefined);
     setFileName('');
     setBusy(false);
     if (input.current) input.current.value = '';
@@ -105,6 +108,7 @@ export const LegacyExportDiscoveryPage: React.FC<{ canAnalyze: boolean; campaign
     const current = ++sequence.current;
     setReport(undefined);
     setError(undefined);
+    setFieldError(undefined);
     setFileName(file?.name ?? '');
     setBusy(Boolean(file));
     if (!file) return;
@@ -118,7 +122,8 @@ export const LegacyExportDiscoveryPage: React.FC<{ canAnalyze: boolean; campaign
     try {
       setReport(discoverLegacyExport(text));
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Не удалось прочитать файл.');
+      if (cause instanceof Error) setFieldError(cause.message);
+      else setError('Не удалось прочитать файл.');
     } finally {
       if (mounted.current && sequence.current === current) setBusy(false);
     }
@@ -127,7 +132,7 @@ export const LegacyExportDiscoveryPage: React.FC<{ canAnalyze: boolean; campaign
   return <section className={styles.page}>
     <p>Файл разбирается в браузере. Данные кампании изменяются только после подтверждения выбранного импорта.</p>
     <Field label="JSON старого экспорта" htmlFor="legacy-export-file">
-      <FileInput ref={input} id="legacy-export-file" accept=".json,application/json" disabled={!canAnalyze || importBusy} onChange={event => { void selectFile(event.currentTarget.files?.[0]); }} />
+      <FileInput ref={input} id="legacy-export-file" accept=".json,application/json" getError={() => fieldError} disabled={!canAnalyze || importBusy} onChange={event => { void selectFile(event.currentTarget.files?.[0]); }} />
     </Field>
     <ActionRow>
       <Button type="button" variant="secondary" disabled={!canAnalyze || importBusy} onClick={clear}>Очистить</Button>

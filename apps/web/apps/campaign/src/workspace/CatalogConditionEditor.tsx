@@ -323,7 +323,6 @@ const ConditionNodeEditor: React.FC<NodeProps> = ({
       {!choiceSnapshotMatches || disabled || stale
         ? <p role="status">Условие изменилось или редактирование больше недоступно. Закройте диалог и перечитайте данные.</p>
         : <ValueInput variant="single-line" field={currentField!} value={choiceDraft.value} label={`Значение: ${definition?.title ?? 'атрибут'}`} onChange={value => setChoiceDraft(current => current ? { ...current, value } : current)} />}
-      {choiceError && choiceSnapshotMatches && !disabled && !stale && <p role="alert">{choiceError}</p>}
       <ActionRow style={{ gap: '0.5rem' }}><Button type="button" disabled={!canApplyChoice} onClick={applyChoice}>Применить</Button><Button type="button" variant="secondary" onClick={() => setChoiceDraft(undefined)}>Отмена</Button></ActionRow>
     </ModalPortal>}
   </>;

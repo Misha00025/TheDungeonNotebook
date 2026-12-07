@@ -178,7 +178,6 @@ export const CatalogAttributeValuesEditor: React.FC<CatalogAttributeValuesEditor
           ? <ValueInput variant="single-line" field={currentField} value={choiceDraft.value} label={`Значение: ${currentDefinition?.title ?? 'характеристика'}`} onChange={value => setChoiceDraft(current => current ? { ...current, value } : current)} onValidityChange={value => setChoiceDraft(current => current ? { ...current, error: value } : current)} />
           : <p>{currentDefinition?.typeKey === 'multiChoice' ? catalogValueLabel(choiceDraft.value, currentDefinition) : 'Выбор недоступен'}</p>}
         {error && <p role="alert">{error}</p>}
-        {choiceDraft.error && <p role="alert">{choiceDraft.error}</p>}
         <ActionRow><Button type="button" disabled={!canApply || Boolean(choiceDraft.error)} onClick={() => {
           if (!canApply || !currentRow) return;
           updateRow(currentRow.id, { ...currentRow, value: choiceDraft.value });

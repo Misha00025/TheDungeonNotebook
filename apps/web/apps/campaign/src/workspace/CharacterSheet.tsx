@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ActionRow, Badge, Button, Checkbox, Field, FieldSet, IconButton, Input, List, ModalPortal, Notification, PageHeader, Select, StatePanel, Textarea } from '@tdn/shared';
+import { ActionRow, Badge, Button, Checkbox, Field, FieldFeedback, FieldSet, IconButton, Input, List, ModalPortal, Notification, PageHeader, Select, StatePanel, Textarea } from '@tdn/shared';
 import ConfirmationDialog from './ConfirmationDialog';
 import { useConfirmation } from './useConfirmation';
 import type { NotificationKind } from '@tdn/shared';
@@ -938,12 +938,13 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
     const inlineNumeric = inline && (inputFingerprint.valueType === 'Integer' || inputFingerprint.valueType === 'Number');
     const inlineString = inline && inputFingerprint.valueType === 'String';
     if (field.valueType === 'Boolean' && display !== undefined) {
-      return <Checkbox
+      return <FieldFeedback getError={() => fieldIssue}>{feedback => <Checkbox
+        ref={feedback.ref}
         aria-label={label}
+        aria-describedby={feedback['aria-describedby']}
+        aria-invalid={feedback['aria-invalid']}
         checked={field.effectiveValue === true}
         disabled={inlineDisabled}
-        aria-invalid={Boolean(fieldIssue)}
-        aria-description={fieldIssue}
         onChange={event => {
           if (inlineDisabled || !canWriteRef.current || blockedRef.current || contentBusyRef.current || computedReadBusyRef.current || snapshotBusyRef.current) return;
           captureFingerprint(field);
@@ -952,7 +953,7 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
           setWriteStatus('');
           saveField(field.id);
         }}
-      />;
+      />}</FieldFeedback>;
     }
     const editor = <div className={`${characterStyles.valueEditor} ${inline ? characterStyles.inlineValueEditor : ''}`} onKeyDown={event => {
       if (display !== undefined || event.key !== 'Enter' || event.nativeEvent.isComposing || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLButtonElement) return;

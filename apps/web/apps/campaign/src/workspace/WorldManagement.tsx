@@ -1,5 +1,5 @@
 import React, { useContext, useEffect, useId, useRef, useState } from 'react';
-import { ActionRow, Badge, Button, Checkbox, Field, FieldSet, IconButton, Input, List, MarkdownEditor, MarkdownViewer, Notification, PageHeader, Panel, StatePanel, Textarea, Toolbar } from '@tdn/shared';
+import { ActionRow, Badge, Button, Checkbox, Field, FieldFeedback, FieldSet, IconButton, Input, List, MarkdownEditor, MarkdownViewer, Notification, PageHeader, Panel, StatePanel, Textarea, Toolbar } from '@tdn/shared';
 import { useDirtyDraft, useWorkspace } from './Workspace';
 import { CampaignMobileNavigatorContext, CampaignNavigatorContext, useCampaignWorkspace } from './Shell';
 import { useResource } from './hooks';
@@ -40,11 +40,9 @@ const WorldTagsEditor: React.FC<{
   {tags.length > 0 && <List layout="vertical" gap="small" stretch className={styles.tagList}>
     {tags.map((tag, index) => {
       const id = `${idPrefix}-tag-${index}`;
-      const errorId = `${id}-error`;
       return <ActionRow key={index} className={styles.tagRow}>
-        <Input variant="single-line" id={id} aria-label={`Тег ${index + 1}`} aria-describedby={tag.length === 0 ? errorId : undefined} value={tag} disabled={disabled} aria-invalid={tag.length === 0 ? 'true' : undefined} onChange={event => onChange(tags.map((value, itemIndex) => itemIndex === index ? event.target.value : value))} />
+        <FieldFeedback getError={() => tag.length === 0 ? 'Тег не может быть пустым. Введите значение или удалите поле.' : undefined}>{feedback => <Input ref={feedback.ref} variant="single-line" id={id} aria-label={`Тег ${index + 1}`} aria-describedby={feedback['aria-describedby']} value={tag} disabled={disabled} aria-invalid={feedback['aria-invalid']} onChange={event => onChange(tags.map((value, itemIndex) => itemIndex === index ? event.target.value : value))} />}</FieldFeedback>
         <IconButton icon="delete" title={`Удалить тег ${index + 1}`} ariaLabel={`Удалить тег ${index + 1}`} size="small" variant="secondary" disabled={disabled} onClick={() => onChange(tags.filter((_, itemIndex) => itemIndex !== index))} />
-        {tag.length === 0 && <span id={errorId} className={styles.tagError} role="alert">Тег не может быть пустым. Введите значение или удалите поле.</span>}
       </ActionRow>;
     })}
   </List>}

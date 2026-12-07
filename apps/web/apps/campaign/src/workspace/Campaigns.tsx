@@ -6,7 +6,7 @@ import { runCreation, CampaignApiError } from './api';
 import { useConfirmation } from './useConfirmation';
 import type { Campaign, Permissions } from './types';
 import { ApiError } from './Feedback';
-import { Badge, Button, Input, List, Panel } from '@tdn/shared';
+import { Badge, Button, FieldFeedback, Input, List, Panel } from '@tdn/shared';
 import commonStyles from '@tdn/shared/styles/common.module.css';
 import styles from './Workspace.module.css';
 import cardStyles from './Campaigns.module.css';
@@ -31,6 +31,7 @@ const CampaignCreateForm: React.FC<{ onClose: () => void; requestId: string; onN
   const confirmation = useConfirmation();
   const [name, setName] = useState('');
   const [administratorUserId, setAdministratorUserId] = useState('');
+  const [administratorIdError, setAdministratorIdError] = useState<string>();
   const [createError, setCreateError] = useState<unknown>();
   const [checkError, setCheckError] = useState<unknown>();
   const [uncertain, setUncertain] = useState(false);
@@ -49,6 +50,7 @@ const CampaignCreateForm: React.FC<{ onClose: () => void; requestId: string; onN
     clearDirty();
     setName('');
     setAdministratorUserId('');
+    setAdministratorIdError(undefined);
     setUncertain(false);
     onClose();
     onNewRequest();
@@ -61,10 +63,11 @@ const CampaignCreateForm: React.FC<{ onClose: () => void; requestId: string; onN
     if (!cleanName || creation.busy || uncertain) return;
     let administratorId: number | undefined;
     if (administratorUserId.trim()) {
-      if (!/^-?\d+$/.test(administratorUserId.trim())) { setCreateError(new Error('Введите целое число для ID администратора.')); return; }
+      if (!/^-?\d+$/.test(administratorUserId.trim())) { setAdministratorIdError('Введите целое число для ID администратора.'); return; }
       administratorId = Number(administratorUserId);
-      if (!Number.isInteger(administratorId) || administratorId < -2147483648 || administratorId > 2147483647) { setCreateError(new Error('ID администратора должен быть целым числом int32.')); return; }
+      if (!Number.isInteger(administratorId) || administratorId < -2147483648 || administratorId > 2147483647) { setAdministratorIdError('ID администратора должен быть целым числом int32.'); return; }
     }
+    setAdministratorIdError(undefined);
     setCreateError(undefined);
     setCheckError(undefined);
     try {
@@ -88,6 +91,7 @@ const CampaignCreateForm: React.FC<{ onClose: () => void; requestId: string; onN
     clearDirty();
     setName('');
     setAdministratorUserId('');
+    setAdministratorIdError(undefined);
     onClose();
     onNewRequest();
   };
@@ -113,6 +117,7 @@ const CampaignCreateForm: React.FC<{ onClose: () => void; requestId: string; onN
         clearDirty();
         setName('');
         setAdministratorUserId('');
+        setAdministratorIdError(undefined);
         setUncertain(false);
         setCreateError(undefined);
         setCheckError(undefined);
@@ -125,7 +130,7 @@ const CampaignCreateForm: React.FC<{ onClose: () => void; requestId: string; onN
   return <form className={`${commonStyles.form} ${styles.page}`} onSubmit={submit}>
     <h2>Создать кампанию</h2>
     <label className={commonStyles.formGroup}>Название<Input variant="single-line" required value={name} disabled={uncertain || creation.busy} onChange={event => setName(event.target.value)} /></label>
-    <label className={commonStyles.formGroup}>ID администратора (необязательно)<Input variant="single-line" value={administratorUserId} disabled={uncertain || creation.busy} onChange={event => setAdministratorUserId(event.target.value)} inputMode="numeric" /></label>
+    <label className={commonStyles.formGroup}>ID администратора (необязательно)<FieldFeedback getError={() => administratorIdError}>{feedback => <Input ref={feedback.ref} variant="single-line" value={administratorUserId} aria-describedby={feedback['aria-describedby']} aria-invalid={feedback['aria-invalid']} disabled={uncertain || creation.busy} onChange={event => { setAdministratorUserId(event.target.value); setAdministratorIdError(undefined); }} inputMode="numeric" />}</FieldFeedback></label>
     {Boolean(createError) && <ApiError error={createError} />}
     {Boolean(checkError) && <ApiError error={checkError} />}
     <div className={commonStyles.formActions}>

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { ActionRow, Button, DataTable, DataTableActions, DataTableCell, DataTableNote, DataTableRow, DragHandle, FieldSet, IconButton, Input, Notification, PageHeader, Select } from '@tdn/shared';
+import { ActionRow, Button, DataTable, DataTableActions, DataTableCell, FieldFeedback, DataTableNote, DataTableRow, DragHandle, FieldSet, IconButton, Input, Notification, PageHeader, Select } from '@tdn/shared';
 import type { ChoiceOption, JsonValue, ValueType, VirtualFieldInput } from './types';
 import { useWorkspace } from './Workspace';
 import { useResource } from './hooks';
@@ -166,13 +166,11 @@ export const TemplateEditor: React.FC<{ campaignId: number }> = ({ campaignId })
             <DataTableCell sizing="editor">
               {row.field.valueType === 'MultiChoice'
                 ? <>
-                    <Button type="button" size="small" disabled={actionDisabled} onClick={() => setOpenDialog({ kind: 'base-choice', rowKey: row.rowKey })}>Выбрано: {Array.isArray(row.field.value) ? row.field.value.length : 0}</Button>
-                  {validationError && <DataTableNote tone="error" role="alert">{validationError}</DataTableNote>}
-                </>
+                    <FieldFeedback getError={() => validationError}>{feedback => <Button ref={feedback.ref} type="button" size="small" aria-describedby={feedback['aria-describedby']} aria-invalid={feedback['aria-invalid']} disabled={actionDisabled} onClick={() => setOpenDialog({ kind: 'base-choice', rowKey: row.rowKey })}>Выбрано: {Array.isArray(row.field.value) ? row.field.value.length : 0}</Button>}</FieldFeedback>
+                  </>
                 : <FieldSet disabled={actionDisabled}>
-                  <ValueInput variant="embedded" compact key={`${row.rowKey}:${row.resetKey}`} field={{ valueType: row.field.valueType, options: row.field.options }} value={row.field.value} label={`Значение по умолчанию ${label}`} onChange={value => fields.changeBase(row.rowKey, field => ({ ...field, value }))} onValidityChange={error => fields.setBaseValidity(row.rowKey, error)} />
-                </FieldSet>}
-              {row.field.valueType !== 'MultiChoice' && validationError && row.field.valueType !== 'Integer' && row.field.valueType !== 'Number' && <DataTableNote tone="error" role="alert">{validationError}</DataTableNote>}
+                    <ValueInput variant="embedded" compact key={`${row.rowKey}:${row.resetKey}`} field={{ valueType: row.field.valueType, options: row.field.options }} value={row.field.value} label={`Значение по умолчанию ${label}`} validationMessage={row.field.valueType !== 'Integer' && row.field.valueType !== 'Number' ? validationError : undefined} onChange={value => fields.changeBase(row.rowKey, field => ({ ...field, value }))} onValidityChange={error => fields.setBaseValidity(row.rowKey, error)} />
+                 </FieldSet>}
             </DataTableCell>
             <DataTableCell sizing="control"><DataTableActions>
                 <IconButton icon="edit" size="small" title={`Описание базового поля ${label}`} ariaLabel={`Описание базового поля ${label}`} disabled={actionDisabled} onClick={() => setOpenDialog({ kind: 'base-description', rowKey: row.rowKey })} />
