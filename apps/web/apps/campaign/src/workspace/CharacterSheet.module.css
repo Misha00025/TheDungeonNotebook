@@ -61,6 +61,13 @@
   min-inline-size: 0;
 }
 
+.sheetContent {
+  width: 100%;
+  max-width: 1280px;
+  min-inline-size: 0;
+  margin-inline: auto;
+}
+
 .cardSection {
   display: grid;
   gap: .5rem;

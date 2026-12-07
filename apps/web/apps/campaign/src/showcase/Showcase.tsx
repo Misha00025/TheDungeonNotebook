@@ -9,7 +9,7 @@ import InlineValueEditor from '../workspace/InlineValueEditor';
 import { ValueInput } from '../workspace/ValueInput';
 import { Characteristic } from '../workspace/character-display/Characteristic';
 import { CompositeIndicator } from '../workspace/character-display/CompositeIndicator';
-import CatalogView, { CatalogTableCell } from '../workspace/character-display/CatalogView';
+import CatalogView from '../workspace/character-display/CatalogView';
 import { Resource } from '../workspace/character-display/Resource';
 import { ResourceGroup } from '../workspace/character-display/ResourceGroup';
 import { ViewGroup } from '../workspace/character-display/ViewGroup';
@@ -265,6 +265,8 @@ function DemoInlineValue({
       if (event.key === 'Escape') resetDraft();
     }}>
       <ValueInput
+        validationPresentation="accessible"
+        validationMessage={issue}
         field={{ valueType: field.valueType, options: field.options }}
         value={value}
         compact
@@ -406,13 +408,13 @@ function CatalogShowcase() {
           onOpen={() => setOpenedEntry(entry)}
         />
        : <tr key={entry.id}>
-          <CatalogTableCell as="th" scope="row" sizing="fill">{entry.title}</CatalogTableCell>
+          <DataTableCell as="th" scope="row" sizing="fill">{entry.title}</DataTableCell>
           {showAdditionalColumns && <>
-            <CatalogTableCell>{entry.category}</CatalogTableCell>
-            <CatalogTableCell preserveWhitespace>{entry.properties.map(property => `${property.label}: ${property.value}`).join('\n')}</CatalogTableCell>
+            <DataTableCell>{entry.category}</DataTableCell>
+            <DataTableCell preserveWhitespace>{entry.properties.map(property => `${property.label}: ${property.value}`).join('\n')}</DataTableCell>
           </>}
-          <CatalogTableCell sizing="control" contentAlign="end">{entry.quantity}</CatalogTableCell>
-          <CatalogTableCell sizing="control"><Button size="small" onClick={() => setOpenedEntry(entry)}>Открыть образец</Button></CatalogTableCell>
+          <DataTableCell sizing="control" contentAlign="start">{entry.quantity}</DataTableCell>
+          <DataTableCell sizing="control"><Button size="small" onClick={() => setOpenedEntry(entry)}>Открыть образец</Button></DataTableCell>
         </tr>,
   }));
 
@@ -445,13 +447,13 @@ function CatalogShowcase() {
         {layout === 'table' && <Checkbox checked={showAdditionalColumns} onChange={event => setShowAdditionalColumns(event.target.checked)} label="Дополнительные колонки" />}
       </div>}
       header={layout === 'table' ? <thead><tr>
-        <CatalogTableCell as="th" scope="col" sizing="fill">Запись</CatalogTableCell>
+        <DataTableCell as="th" scope="col" sizing="fill">Запись</DataTableCell>
         {showAdditionalColumns && <>
-          <CatalogTableCell as="th" scope="col" sizing="fill">Категория</CatalogTableCell>
-          <CatalogTableCell as="th" scope="col" sizing="fill">Доступные свойства</CatalogTableCell>
+          <DataTableCell as="th" scope="col" sizing="fill">Категория</DataTableCell>
+          <DataTableCell as="th" scope="col" sizing="fill">Доступные свойства</DataTableCell>
         </>}
-        <CatalogTableCell as="th" scope="col" sizing="control" contentAlign="end">Количество</CatalogTableCell>
-        <CatalogTableCell as="th" scope="col" sizing="control">Действие</CatalogTableCell>
+        <DataTableCell as="th" scope="col" sizing="control" contentAlign="start">Количество</DataTableCell>
+        <DataTableCell as="th" scope="col" sizing="control">Действие</DataTableCell>
       </tr></thead> : undefined}
       emptyState={<StatePanel kind="empty" title={search ? 'Ничего не найдено' : 'Каталог пуст'}>Показаны только статические демонстрационные записи; реальные игровые данные не загружаются.</StatePanel>}
     />

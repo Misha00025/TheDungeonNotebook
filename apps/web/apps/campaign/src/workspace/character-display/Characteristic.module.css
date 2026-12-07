@@ -1,5 +1,7 @@
 .characteristic {
   display: flex;
+  width: 100%;
+  box-sizing: border-box;
   align-items: center;
   justify-content: space-between;
   gap: var(--tdn-space-2);
@@ -15,6 +17,7 @@
   align-items: baseline;
   gap: var(--tdn-space-1) var(--tdn-space-2);
   min-width: 0;
+  max-inline-size: 100%;
 }
 
 .primary {
@@ -23,6 +26,7 @@
   align-items: baseline;
   gap: var(--tdn-space-2);
   min-width: 0;
+  max-inline-size: 100%;
 }
 
 .label {
@@ -31,16 +35,19 @@
   font-size: var(--tdn-font-sm);
   line-height: var(--tdn-line-sm);
   overflow-wrap: anywhere;
+  text-align: start;
 }
 
 .value {
   min-width: 0;
+  max-inline-size: 100%;
   min-block-size: var(--tdn-line-base);
   font-size: var(--tdn-font-base);
   font-weight: var(--tdn-font-weight-semibold);
   line-height: var(--tdn-line-base);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
+  text-align: end;
 }
 
 .unit {
@@ -80,7 +87,6 @@
 
 .compact {
   min-block-size: 40px;
-  box-sizing: border-box;
   padding: var(--tdn-space-2) var(--tdn-space-3);
 }
 
@@ -93,6 +99,7 @@
 .compact .primary {
   display: grid;
   width: 100%;
+  max-inline-size: 100%;
   align-items: center;
 }
 
@@ -121,18 +128,23 @@
   text-align: end;
 }
 
-.compact .primary.valueLayout-text .value {
-  justify-content: flex-start;
-  text-align: start;
-}
-
 .standard .primary {
+  width: 100%;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: stretch;
   gap: var(--tdn-space-1);
 }
 
+.standard .value {
+  width: 100%;
+}
+
 .composite .primary {
+  width: 100%;
   flex-direction: row;
   flex-wrap: wrap;
+}
+
+.composite .value {
+  margin-inline-start: auto;
 }

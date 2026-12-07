@@ -5,6 +5,58 @@
   padding: 2px;
 }
 
+.embeddedWrapper {
+  box-sizing: border-box;
+  width: 100%;
+  overflow-x: auto;
+  padding: 0;
+}
+
+.table[data-appearance='embedded'] {
+  width: 100%;
+  table-layout: auto;
+  background: transparent;
+}
+
+.table[data-appearance='embedded'] th,
+.table[data-appearance='embedded'] td {
+  height: 36px;
+  padding: var(--tdn-space-2) var(--tdn-space-3);
+  border: 0;
+  border-block-end: 1px solid var(--tdn-border-subtle, var(--border-color));
+}
+
+.table[data-appearance='embedded'] thead th {
+  background: var(--tdn-surface-hover, var(--bg-hover));
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.table[data-appearance='embedded'] tbody td,
+.table[data-appearance='embedded'] tbody th {
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.table[data-appearance='embedded'] .fillCell {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.table[data-appearance='embedded'] .controlCell {
+  white-space: nowrap;
+}
+
+.table[data-appearance='embedded'] .content {
+  max-inline-size: none;
+}
+
+.table[data-appearance='embedded'] .note,
+.table[data-appearance='embedded'] .stack {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .table {
   width: 100%;
   border-collapse: collapse;
@@ -100,7 +152,7 @@
   z-index: 2;
 }
 
-.table .controlCell :global(input:not([type='checkbox']):not([type='radio'])) {
+.table:not([data-appearance='embedded']) .controlCell :global(input:not([type='checkbox']):not([type='radio'])) {
   width: 8ch;
   min-width: 4ch;
 }

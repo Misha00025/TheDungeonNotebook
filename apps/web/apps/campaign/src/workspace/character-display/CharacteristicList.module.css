@@ -9,13 +9,8 @@
 
 .grid {
   display: grid;
+  width: 100%;
   min-width: 0;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--characteristic-min-width, 8rem)), 1fr));
-  column-gap: var(--characteristic-column-gap, var(--tdn-space-2));
-  row-gap: var(--characteristic-row-gap, var(--tdn-space-2));
-}
-
-.grid.controlledColumns {
   grid-template-columns: repeat(
     auto-fit,
     minmax(
@@ -23,15 +18,14 @@
         100%,
         max(
           var(--characteristic-min-width, 8rem),
-          calc(
-            (100% - (var(--characteristic-max-columns, 999) - 1) * var(--characteristic-column-gap, var(--tdn-space-2))) /
-              var(--characteristic-max-columns, 999)
-          )
+          calc((100% - (var(--characteristic-effective-columns, 1) - 1) * var(--tdn-space-3)) / var(--characteristic-effective-columns, 1))
         )
       ),
       1fr
     )
   );
+  column-gap: var(--tdn-space-3);
+  row-gap: var(--tdn-space-2);
 }
 
 .group {

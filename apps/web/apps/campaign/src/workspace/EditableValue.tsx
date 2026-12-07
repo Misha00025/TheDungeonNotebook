@@ -41,7 +41,8 @@ export const EditableValue: React.FC<EditableValueProps> = props => {
       aria-hidden={hidden || undefined}
       inert={hidden || undefined}
       tabIndex={hidden ? -1 : undefined}
-      title={issue ?? title}
+      title={title}
+      aria-description={issue}
       disabled={disabled}
       onClick={event => {
         event.stopPropagation();

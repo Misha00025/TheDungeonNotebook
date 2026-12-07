@@ -51,13 +51,6 @@
   max-inline-size: 100%;
 }
 
-.issue {
-  margin-inline-start: .2em;
-  color: var(--danger-color);
-  font-size: .75em;
-  font-weight: 700;
-}
-
 @media (pointer: coarse) {
   .trigger.trigger {
     min-block-size: 44px;

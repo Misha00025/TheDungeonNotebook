@@ -5,9 +5,6 @@ import Characteristic from './Characteristic';
 import type { CharacteristicProps } from './Characteristic';
 import styles from './CharacteristicList.module.css';
 
-const normalizeColumns = (columns?: number): number =>
-  columns === undefined || !Number.isFinite(columns) ? 999 : Math.max(1, Math.floor(columns));
-
 export type CharacteristicListItem = CharacteristicProps & { id: string };
 export type CharacteristicGroup = {
   id: string;
@@ -22,9 +19,14 @@ export type CharacteristicListProps = {
   minItemWidth?: string;
   columns?: number;
   gap?: string;
-  columnGap?: string;
-  rowGap?: string;
   className?: string;
+};
+
+const effectiveColumns = (itemCount: number, columns?: number): number => {
+  const validColumns = columns !== undefined && Number.isFinite(columns)
+    ? Math.max(1, Math.floor(columns))
+    : itemCount;
+  return Math.max(1, Math.min(itemCount, validColumns));
 };
 
 function CharacteristicItems({
@@ -33,20 +35,16 @@ function CharacteristicItems({
   minItemWidth,
   columns,
   gap,
-  columnGap,
-  rowGap,
 }: {
   items: readonly CharacteristicListItem[];
   layout: 'list' | 'grid' | 'table';
   minItemWidth: string;
   columns?: number;
   gap: string;
-  columnGap: string;
-  rowGap: string;
 }) {
   if (layout === 'table') {
     return (
-      <DataTable density="compact" className={styles.table} aria-label="Характеристики">
+      <DataTable density="compact" appearance="embedded" className={styles.table} aria-label="Характеристики">
         <tbody>
           {items.map(({ id, ...item }) => (
             <DataTableRow key={id}>
@@ -63,12 +61,10 @@ function CharacteristicItems({
   return (
     layout === 'grid' ? (
       <div
-        className={`${styles.items} ${styles.grid} ${columns !== undefined ? styles.controlledColumns : ''}`}
+        className={`${styles.items} ${styles.grid}`}
         style={{
           '--characteristic-min-width': minItemWidth,
-          '--characteristic-max-columns': String(normalizeColumns(columns)),
-          '--characteristic-column-gap': columnGap,
-          '--characteristic-row-gap': rowGap,
+          '--characteristic-effective-columns': String(effectiveColumns(items.length, columns)),
         } as React.CSSProperties}
       >
         {items.map(({ id, ...item }) => <Characteristic key={id} {...item} />)}
@@ -88,19 +84,10 @@ export function CharacteristicList({
   minItemWidth = '8rem',
   columns,
   gap = 'var(--tdn-space-2)',
-  columnGap = gap,
-  rowGap = gap,
   className,
 }: CharacteristicListProps) {
-  const maxColumns = normalizeColumns(columns);
-  const style = {
-    '--characteristic-min-width': minItemWidth,
-    '--characteristic-max-columns': String(maxColumns),
-    '--characteristic-column-gap': columnGap,
-    '--characteristic-row-gap': rowGap,
-  } as React.CSSProperties;
   return (
-    <div className={[styles.characteristicList, className].filter(Boolean).join(' ')} style={style}>
+    <div className={[styles.characteristicList, className].filter(Boolean).join(' ')}>
       {layout === 'grouped'
         ? groups.map((group) => (
             <Section key={group.id} title={group.title} className={styles.group}>
@@ -108,14 +95,12 @@ export function CharacteristicList({
                 items={group.items}
                 layout="grid"
                 minItemWidth={minItemWidth}
-                columns={columns === undefined ? undefined : maxColumns}
+                columns={columns}
                 gap={gap}
-                columnGap={columnGap}
-                rowGap={rowGap}
               />
             </Section>
           ))
-        : <CharacteristicItems items={items} layout={layout} minItemWidth={minItemWidth} columns={columns === undefined ? undefined : maxColumns} gap={gap} columnGap={columnGap} rowGap={rowGap} />}
+        : <CharacteristicItems items={items} layout={layout} minItemWidth={minItemWidth} columns={columns} gap={gap} />}
     </div>
   );
 }

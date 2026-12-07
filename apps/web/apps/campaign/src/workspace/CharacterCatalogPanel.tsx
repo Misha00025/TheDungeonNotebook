@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActionRow, Button, DataTableCell, IconButton, StatePanel } from '@tdn/shared';
 import CampaignSearchToolbar from './CampaignSearchToolbar';
-import CatalogView, { CatalogTableCell } from './character-display/CatalogView';
+import CatalogView from './character-display/CatalogView';
 import styles from './CharacterCatalogPanel.module.css';
 import { ApiError } from './Feedback';
 import { useCharacterCatalog } from './CharacterCatalogContext';
@@ -63,16 +63,15 @@ const CharacterCatalogPanel: React.FC<CharacterCatalogPanelProps> = ({ canPublis
     .map(entry => [entry.record.id, entry])).values()]
     .sort((left, right) => left.definition.name.localeCompare(right.definition.name));
   const canAdd = catalog.canWrite && !readOnly && !preview;
-  const Cell = layout ? CatalogTableCell : DataTableCell;
   const tableItems = (items: readonly CharacterCatalogEntryEnvelope[]) => items.map(entry => ({ id: entry.record.id, content: null }));
   const tableHeader = <thead><tr>
-    <Cell as="th" scope="col" sizing={layout ? 'fill' : 'content'}>Имя</Cell>
+    <DataTableCell as="th" scope="col" sizing="fill">Имя</DataTableCell>
     {layout
-      ? layoutAttributeDefinitions.map(definition => <Cell key={definition.id} as="th" scope="col" {...getCatalogAttributeCellProps(definition)}>{definition.title}</Cell>)
-      : <Cell as="th" scope="col">Атрибуты</Cell>}
-    {kind === 'Item' && <Cell as="th" scope="col" sizing="control" contentAlign={layout ? 'end' : undefined}>Количество</Cell>}
+      ? layoutAttributeDefinitions.map(definition => <DataTableCell key={definition.id} as="th" scope="col" {...getCatalogAttributeCellProps(definition)}>{definition.title}</DataTableCell>)
+      : <DataTableCell as="th" scope="col">Атрибуты</DataTableCell>}
+    {kind === 'Item' && <DataTableCell as="th" scope="col" sizing="control">Количество</DataTableCell>}
   </tr></thead>;
-  const tableRows = (items: readonly CharacterCatalogEntryEnvelope[]) => <tbody>{items.map(entry => <CatalogEntryTableRow key={entry.record.id} name={entry.definition.name} nameSizing={layout ? 'fill' : 'content'} onOpen={() => openEntry(entry)} openDisabled={activeQuantityIds.has(entry.record.id)} note={activeQuantityIds.has(entry.record.id) && !entries.some(item => item.record.id === entry.record.id) ? 'Вне текущего отбора' : undefined} definitions={catalog.definitions} values={entry.effectiveAttributes} attributesLoading={catalog.schemaLoading} attributesError={catalog.schemaError} onRetryAttributes={catalog.reload} quantity={quantityFor(entry)} attributeIds={layout ? selectedAttributeIds : undefined} />)}</tbody>;
+  const tableRows = (items: readonly CharacterCatalogEntryEnvelope[]) => <tbody>{items.map(entry => <CatalogEntryTableRow key={entry.record.id} name={entry.definition.name} nameSizing="fill" onOpen={() => openEntry(entry)} openDisabled={activeQuantityIds.has(entry.record.id)} note={activeQuantityIds.has(entry.record.id) && !entries.some(item => item.record.id === entry.record.id) ? 'Вне текущего отбора' : undefined} definitions={catalog.definitions} values={entry.effectiveAttributes} attributesLoading={catalog.schemaLoading} attributesError={catalog.schemaError} onRetryAttributes={catalog.reload} quantity={quantityFor(entry)} attributeIds={layout ? selectedAttributeIds : undefined} />)}</tbody>;
 
   useEffect(() => {
     if (!selectedEntryId || !catalog.entries) return;
@@ -125,7 +124,7 @@ const CharacterCatalogPanel: React.FC<CharacterCatalogPanelProps> = ({ canPublis
     items={tableItems(mainEntries)}
     layout="table"
      tableLabel={kind === 'Item' ? 'Инвентарь персонажа' : 'Навыки персонажа'}
-     appearance={layout ? 'presentation' : undefined}
+      appearance={layout ? 'presentation' : undefined}
     tableHeader={tableHeader}
     tableBody={mainEntries.length ? tableRows(mainEntries) : undefined}
       toolbar={<CampaignSearchToolbar search={{ searchTerm: search, onSearchChange: setSearch, 'aria-label': 'Поиск по названию' }} searchMaxWidth={layout ? '22rem' : undefined} variant={layout ? 'presentation' : undefined} actions={canAdd && <IconButton className={layout ? styles.layoutAddButton : undefined} icon="add" title={kind === 'Item' ? 'Добавить предмет' : 'Добавить навык'} ariaLabel={kind === 'Item' ? 'Добавить предмет' : 'Добавить навык'} size={layout ? 'medium' : 'small'} variant="primary" onClick={() => setAdding(true)} />} />}

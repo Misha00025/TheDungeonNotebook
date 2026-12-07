@@ -7,7 +7,7 @@ import { diagnosticMessage } from './displayDiagnostics';
 import styles from './CharacterStatsTable.module.css';
 
 type Filter = 'all' | 'base' | 'virtual' | 'errors';
-type Row = { kind: 'Base'; id: string; label: string; value: React.ReactNode } | { kind: 'Virtual'; id: string; label: string; value: React.ReactNode };
+type Row = { kind: 'Base'; id: string; label: string; value: React.ReactNode; valueType: string } | { kind: 'Virtual'; id: string; label: string; value: React.ReactNode; valueType: string };
 type Props = {
   sheet: ComputedSheet;
   renderValue?: (reference: FieldReference, label: string, display?: React.ReactNode) => React.ReactNode;
@@ -36,10 +36,10 @@ const CharacterStatsTable: React.FC<Props> = ({ sheet, renderValue, onVisibleFie
     const term = searchTerm.trim().toLocaleLowerCase();
     const matches = (field: { title: string; key: string }) => !term || labelOf(field).toLocaleLowerCase().includes(term);
     const base: Row[] = filter === 'virtual' || filter === 'errors' ? [] : sheet.baseFields.filter(matches).map(field => ({
-      kind: 'Base', id: field.id, label: labelOf(field), value: baseDisplay(field, field.effectiveValue),
+      kind: 'Base', id: field.id, label: labelOf(field), value: baseDisplay(field, field.effectiveValue), valueType: field.valueType,
     }));
     const virtual: Row[] = filter === 'base' ? [] : sheet.virtualFields.filter(field => (filter !== 'errors' || Boolean(field.diagnostic)) && matches(field)).map(field => ({
-      kind: 'Virtual', id: field.id, label: labelOf(field), value: field.diagnostic ? diagnosticMessage(field.diagnostic.code) : displayValue(field.value),
+      kind: 'Virtual', id: field.id, label: labelOf(field), value: field.diagnostic ? diagnosticMessage(field.diagnostic.code) : displayValue(field.value), valueType: field.resultType,
     }));
     return [...base, ...virtual];
   }, [sheet, searchTerm, filter]);
@@ -56,12 +56,12 @@ const CharacterStatsTable: React.FC<Props> = ({ sheet, renderValue, onVisibleFie
     />
     {!hasFields ? <StatePanel kind="empty" title="Характеристики">Для персонажа пока нет характеристик.</StatePanel>
       : rows.length === 0 ? <StatePanel kind="empty" title="Характеристики не найдены">Измените поиск или фильтр.</StatePanel>
-        : <DataTable aria-label="Все характеристики">
-          <thead><tr><DataTableCell as="th" scope="col" sizing="content">Характеристика</DataTableCell><DataTableCell as="th" scope="col" sizing="content">Вид</DataTableCell><DataTableCell as="th" scope="col">Значение</DataTableCell></tr></thead>
+        : <DataTable appearance="embedded" aria-label="Все характеристики">
+          <thead><tr><DataTableCell as="th" scope="col" sizing="fill">Характеристика</DataTableCell><DataTableCell as="th" scope="col" sizing="fill">Вид</DataTableCell><DataTableCell as="th" scope="col" sizing="fill">Значение</DataTableCell></tr></thead>
           <tbody>{rows.map(row => <tr key={`${row.kind}:${row.id}`}>
-            <DataTableCell as="th" scope="row" sizing="content">{row.label}</DataTableCell>
-            <DataTableCell sizing="content">{row.kind === 'Base' ? 'Базовая' : 'Вычисляемая'}</DataTableCell>
-            <DataTableCell preserveWhitespace>{row.kind === 'Base' ? renderValue?.({ kind: 'Base', fieldId: row.id }, row.label, row.value) ?? row.value : row.value}</DataTableCell>
+            <DataTableCell as="th" scope="row" sizing="fill">{row.label}</DataTableCell>
+            <DataTableCell sizing="fill">{row.kind === 'Base' ? 'Базовая' : 'Вычисляемая'}</DataTableCell>
+            <DataTableCell sizing="fill" contentAlign={row.valueType === 'Integer' || row.valueType === 'Number' ? 'end' : row.valueType === 'Boolean' ? 'center' : 'start'} preserveWhitespace>{row.kind === 'Base' ? renderValue?.({ kind: 'Base', fieldId: row.id }, row.label, row.value) ?? row.value : row.value}</DataTableCell>
           </tr>)}</tbody>
         </DataTable>}
   </section>;

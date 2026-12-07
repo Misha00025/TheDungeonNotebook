@@ -223,8 +223,9 @@ const CharacterCatalogQuantity: React.FC<CharacterCatalogQuantityProps> = ({ ent
       if ((event.target as HTMLElement).closest('button[aria-label="Отменить изменение количества"]')) event.preventDefault();
     }}>
       <EditableValue mode="control" touchCue className={`${styles.quantityControl} ${quantitySlotClass}`}>
-        <span className={styles.measure} aria-hidden="true">{sizingDisplay}</span>
-        <Input className={styles.quantityInput} variant="embedded" ref={inputRef} aria-label={`Количество: ${entry.definition.name}`} aria-describedby={errorMessage ? statusId : undefined} inputMode="decimal" value={editing ? raw : characterQuantityToRaw(entry.record.quantity)} disabled={busy || !writable || !newPolicyCanEdit || blocked} aria-invalid={Boolean(errorMessage) || undefined} onFocus={() => {
+        <div className={styles.quantityValue}>
+          <span className={styles.measure} aria-hidden="true">{sizingDisplay}</span>
+          <Input className={styles.quantityInput} variant="embedded" ref={inputRef} aria-label={`Количество: ${entry.definition.name}`} aria-describedby={errorMessage ? statusId : undefined} inputMode="decimal" value={editing ? raw : characterQuantityToRaw(entry.record.quantity)} disabled={busy || !writable || !newPolicyCanEdit || blocked} aria-invalid={Boolean(errorMessage) || undefined} onFocus={() => {
         if (!editing) begin();
         else armedRef.current = true;
       }} onChange={event => {
@@ -243,9 +244,10 @@ const CharacterCatalogQuantity: React.FC<CharacterCatalogQuantityProps> = ({ ent
           baselineRef.current = undefined;
         }
       }} />
+        </div>
       </EditableValue>
       {quantityDirty && !blocked
-        ? <IconButton className={styles.cancelButton} icon="close" size="small" variant="secondary" title="Отменить изменение количества" ariaLabel="Отменить изменение количества" disabled={busy} onClick={cancel} />
+        ? <IconButton icon="close" size="small" variant="secondary" title="Отменить изменение количества" ariaLabel="Отменить изменение количества" disabled={busy} onClick={cancel} />
         : <span className={styles.cancelSpacer} aria-hidden="true" />}
     </DataTableActions>
     {(busy || errorMessage) && <DataTableNote id={statusId} role="status">{busy ? 'Сохранение…' : errorMessage}</DataTableNote>}

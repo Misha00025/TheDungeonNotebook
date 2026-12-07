@@ -1,7 +1,6 @@
 import React from 'react';
 import type { ReactNode } from 'react';
 import { DataTable, DataTableCell, List } from '@tdn/shared';
-import type { DataTableCellProps } from '@tdn/shared';
 import styles from './CatalogView.module.css';
 
 export type CatalogViewItem = {
@@ -23,11 +22,6 @@ export type CatalogViewProps = {
   appearance?: 'presentation';
 };
 
-export function CatalogTableCell({ as = 'td', scope, className, ...props }: DataTableCellProps) {
-  const roleClass = as === 'th' && scope === 'col' ? styles.columnHeader : styles.dataCell;
-  return <DataTableCell {...props} as={as} scope={scope} className={[styles.tableCell, roleClass, className].filter(Boolean).join(' ')} />;
-}
-
 export function CatalogView({
   items,
   layout = 'table',
@@ -46,7 +40,7 @@ export function CatalogView({
       {toolbar != null && <div className={styles.toolbar}>{toolbar}</div>}
       {items.length === 0 && emptyState != null ? <div>{emptyState}</div> : (
         layout === 'table' ? (
-          <DataTable minWidth="0" density="compact" aria-label={tableLabel} className={appearance === 'presentation' ? styles.presentationTable : undefined}>
+          <DataTable minWidth="0" density="compact" appearance="embedded" aria-label={tableLabel}>
             {tableHeader ?? header}
             {tableBody ?? <tbody>{items.map(({ id, content }) => <React.Fragment key={id}>{content}</React.Fragment>)}</tbody>}
           </DataTable>

@@ -943,7 +943,7 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
         checked={field.effectiveValue === true}
         disabled={inlineDisabled}
         aria-invalid={Boolean(fieldIssue)}
-        title={fieldIssue}
+        aria-description={fieldIssue}
         onChange={event => {
           if (inlineDisabled || !canWriteRef.current || blockedRef.current || contentBusyRef.current || computedReadBusyRef.current || snapshotBusyRef.current) return;
           captureFingerprint(field);
@@ -959,7 +959,7 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
       event.preventDefault(); saveField(field.id);
     }}>
       <FieldSet className={`${characterStyles.valueField} ${inline ? characterStyles.inlineValueField : ''}`} disabled={permissionPending || !canWrite || sheetBlocked || snapshotBusy || contentBusy || computedReadBusy}>
-        <ValueInput key={`${field.id}:${resetCounters[field.id] ?? 0}`} variant="embedded" label={label} compact inline={inline} inlineNumeric={inlineNumeric} inlineString={inlineString} numericPrefix={numericPrefix} onInlineNumericBlur={!inline ? () => { if (Object.prototype.hasOwnProperty.call(fieldDraftsRef.current, field.id) || Object.prototype.hasOwnProperty.call(rawDraftsRef.current, field.id)) saveField(field.id); } : undefined} onInlineStringBlur={!inline ? () => { if (Object.prototype.hasOwnProperty.call(fieldDraftsRef.current, field.id) || Object.prototype.hasOwnProperty.call(rawDraftsRef.current, field.id)) saveField(field.id); } : undefined} field={{ valueType: inputFingerprint.valueType, options: inputFingerprint.options }} value={value} controlledNumericDraft={raw} onRawChange={inputFingerprint.valueType === 'Integer' || inputFingerprint.valueType === 'Number' ? next => {
+         <ValueInput key={`${field.id}:${resetCounters[field.id] ?? 0}`} variant="embedded" label={label} compact inline={inline} inlineNumeric={inlineNumeric} inlineString={inlineString} numericPrefix={numericPrefix} validationPresentation="accessible" validationMessage={fieldIssue} onInlineNumericBlur={!inline ? () => { if (Object.prototype.hasOwnProperty.call(fieldDraftsRef.current, field.id) || Object.prototype.hasOwnProperty.call(rawDraftsRef.current, field.id)) saveField(field.id); } : undefined} onInlineStringBlur={!inline ? () => { if (Object.prototype.hasOwnProperty.call(fieldDraftsRef.current, field.id) || Object.prototype.hasOwnProperty.call(rawDraftsRef.current, field.id)) saveField(field.id); } : undefined} field={{ valueType: inputFingerprint.valueType, options: inputFingerprint.options }} value={value} controlledNumericDraft={raw} onRawChange={inputFingerprint.valueType === 'Integer' || inputFingerprint.valueType === 'Number' ? next => {
           captureFingerprint(field); updateRawDrafts(current => ({ ...current, [field.id]: next })); setWriteStatus('');
         } : undefined} onChange={next => { captureFingerprint(field); updateDrafts(current => ({ ...current, [field.id]: next })); setWriteStatus(''); }} onValidityChange={error => {
           if (validityRef.current[field.id] === error) return;
@@ -971,7 +971,6 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
           if (error) pendingFieldWritesRef.current.delete(field.id);
         }} />
       </FieldSet>
-      {fieldIssue && <span role="alert">{fieldIssue}</span>}
       {display === undefined && hasDraft && <ActionRow>
         <Button type="button" disabled={!canWrite || permissionPending || contentBusy || computedReadBusy || sheetBlocked || snapshotBusy || Boolean(fieldIssue)} onClick={() => saveField(field.id)}>Сохранить значение {label}</Button>
         <Button variant="secondary" type="button" disabled={contentBusy || computedReadBusy} onClick={() => cancelField(field.id)}>Отменить</Button>
@@ -1320,7 +1319,7 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
     {!(contentPage ? contentReadAllowed : gmCatalogPage ? catalogCanRead : readAllowed) ? <div className={characterStyles.accessState}>
        {Boolean(permissionError || snapshotError) ? <><ApiError error={permissionError ?? snapshotError} onRetry={() => void refreshAll()} /><Button variant="secondary" type="button" onClick={() => void refreshAll()}>Проверить доступ и данные</Button></> : <Notification kind="warning" eventKey={`${scope}:permission`}>Доступ к актуальным данным персонажа не подтверждён.</Notification>}
        {Boolean(writeError) && <ApiError error={writeError} onRetry={() => void refreshAll()} />}{Boolean(metadataError) && <ApiError error={metadataError} onRetry={() => void refreshAll()} />}
-      </div> : <List layout="vertical" gap="medium" stretch>
+       </div> : <List layout="vertical" gap="medium" stretch className={characterStyles.sheetContent}>
       <LocalCampaignTabbedScreen
         renderHeader={renderCharacterHeader}
         containerClassName={characterStyles.tabNavigation}

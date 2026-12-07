@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { isLosslessNumber, LosslessNumber } from 'lossless-json';
 import type { ChoiceOption, JsonValue, ValueType } from './types';
 import { displayValue } from './json';
@@ -46,7 +46,8 @@ export function validateFieldValue(field: Field, value: JsonValue, raw?: string)
   }
 }
 
-export const ValueInput: React.FC<{ field: Field; value: JsonValue; onChange: (value: JsonValue) => void; onValidityChange?: (error: string | undefined) => void; disabled?: boolean; label?: string; compact?: boolean; inline?: boolean; controlledNumericDraft?: string; onRawChange?: (raw: string) => void; variant?: FormControlVariant; inlineNumeric?: boolean; numericPrefix?: string; onInlineNumericBlur?: () => void; inlineString?: boolean; onInlineStringBlur?: () => void }> = ({ field, value, onChange, onValidityChange, disabled = false, label, compact = false, inline = false, controlledNumericDraft, onRawChange, variant, inlineNumeric = false, numericPrefix = '', onInlineNumericBlur, inlineString = false, onInlineStringBlur }) => {
+export const ValueInput: React.FC<{ field: Field; value: JsonValue; onChange: (value: JsonValue) => void; onValidityChange?: (error: string | undefined) => void; disabled?: boolean; label?: string; compact?: boolean; inline?: boolean; controlledNumericDraft?: string; onRawChange?: (raw: string) => void; variant?: FormControlVariant; inlineNumeric?: boolean; numericPrefix?: string; onInlineNumericBlur?: () => void; inlineString?: boolean; onInlineStringBlur?: () => void; validationPresentation?: 'default' | 'accessible'; validationMessage?: string }> = ({ field, value, onChange, onValidityChange, disabled = false, label, compact = false, inline = false, controlledNumericDraft, onRawChange, variant, inlineNumeric = false, numericPrefix = '', onInlineNumericBlur, inlineString = false, onInlineStringBlur, validationPresentation = 'default', validationMessage }) => {
+  const validationId = useId();
   const numeric = field.valueType === 'Integer' || field.valueType === 'Number';
   const [inlineEditing, setInlineEditing] = useState(false);
   const cancelInlineCommit = useRef(false);
@@ -57,27 +58,33 @@ export const ValueInput: React.FC<{ field: Field; value: JsonValue; onChange: (v
   validityCallback.current = onValidityChange;
   useEffect(() => { if (numeric && controlledNumericDraft === undefined) setLocalDraft(rawNumber(value)); }, [numeric, value, controlledNumericDraft]);
   const error = validateFieldValue(field, value, numeric ? draft : undefined);
+  const accessibleError = validationPresentation === 'accessible' ? validationMessage : undefined;
+  const accessibleErrorProps = validationPresentation === 'accessible' ? {
+    'aria-invalid': Boolean(accessibleError) || undefined,
+    'aria-describedby': accessibleError ? validationId : undefined,
+  } : {};
+  const validationFeedback = accessibleError ? <span id={validationId} role="alert" className={styles.visuallyHidden}>{accessibleError}</span> : null;
   useEffect(() => { validityCallback.current?.(error); }, [error]);
-  if (disabled && !inlineNumeric && !inlineString) return <output aria-label={label}>{displayValue(value)}</output>;
+  if (disabled && !inlineNumeric && !inlineString) return <>{<output aria-label={label} aria-describedby={accessibleError ? validationId : undefined}>{displayValue(value)}</output>}{validationFeedback}</>;
     if (field.valueType === 'String') {
-      const textarea = <Textarea variant={variant} className={[inline ? styles.inlineTextarea : undefined, inlineString ? styles.inlineControl : undefined].filter(Boolean).join(' ')} aria-label={label} rows={compact ? 1 : undefined} readOnly={inlineString && !inlineEditing} disabled={disabled} value={typeof value === 'string' ? value : ''} onFocus={() => { if (inlineString) setInlineEditing(true); }} onChange={event => onChange(event.target.value)} onKeyDown={event => {
-      if (inlineString && !inline && event.key === 'Escape') { event.preventDefault(); cancelStringCommit.current = true; setInlineEditing(false); event.currentTarget.blur(); }
-     }} onBlur={() => {
-       if (!inlineString || inline) return;
-      setInlineEditing(false);
-      if (cancelStringCommit.current) cancelStringCommit.current = false;
-      else onInlineStringBlur?.();
+      const textarea = <Textarea variant={variant} className={[inline ? styles.inlineTextarea : undefined, inlineString ? styles.inlineControl : undefined, accessibleError ? styles.invalidControl : undefined].filter(Boolean).join(' ')} aria-label={label} {...accessibleErrorProps} rows={compact ? 1 : undefined} readOnly={inlineString && !inlineEditing} disabled={disabled} value={typeof value === 'string' ? value : ''} onFocus={() => { if (inlineString) setInlineEditing(true); }} onChange={event => onChange(event.target.value)} onKeyDown={event => {
+        if (inlineString && !inline && event.key === 'Escape') { event.preventDefault(); cancelStringCommit.current = true; setInlineEditing(false); event.currentTarget.blur(); }
+      }} onBlur={() => {
+        if (!inlineString || inline) return;
+        setInlineEditing(false);
+        if (cancelStringCommit.current) cancelStringCommit.current = false;
+        else onInlineStringBlur?.();
       }} />;
-      return inlineString ? <div className={styles.inlineStringContainer}>{textarea}</div> : textarea;
+      return inlineString ? <div className={styles.inlineStringContainer}>{textarea}{validationFeedback}</div> : <>{textarea}{validationFeedback}</>;
     }
-   if (field.valueType === 'Boolean') return <Checkbox aria-label={label} checked={value === true} onChange={event => onChange(event.target.checked)} />;
-    if (field.valueType === 'SingleChoice') return <Select className={styles.choiceControl} variant={variant} aria-label={label} value={typeof value === 'string' ? value : ''} onChange={event => onChange(event.target.value)}><option value="">Выберите вариант</option>{field.options.map(option => <option key={option.optionKey} value={option.optionKey}>{option.title}</option>)}</Select>;
+    if (field.valueType === 'Boolean') return <><Checkbox aria-label={label} {...accessibleErrorProps} checked={value === true} onChange={event => onChange(event.target.checked)} />{validationFeedback}</>;
+     if (field.valueType === 'SingleChoice') return <><Select className={[styles.choiceControl, inline ? styles.inlineChoice : '', accessibleError ? styles.invalidControl : ''].filter(Boolean).join(' ')} variant={variant} aria-label={label} {...accessibleErrorProps} value={typeof value === 'string' ? value : ''} onChange={event => onChange(event.target.value)}><option value="">{validationPresentation === 'accessible' ? '' : 'Выберите вариант'}</option>{field.options.map(option => <option key={option.optionKey} value={option.optionKey}>{option.title}</option>)}</Select>{validationFeedback}</>;
   if (field.valueType === 'MultiChoice') {
     const selected = Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
-     return <FieldSet legend={label} className={inline ? styles.compactChoices : undefined}>{field.options.map(option => <label key={option.optionKey}><Checkbox checked={selected.includes(option.optionKey)} onChange={event => onChange(event.target.checked ? [...new Set([...selected, option.optionKey])] : selected.filter(item => item !== option.optionKey))} />{option.title}</label>)}</FieldSet>;
+       return <><FieldSet legend={label} {...accessibleErrorProps} className={inline ? styles.compactChoices : undefined}>{field.options.map(option => <label key={option.optionKey}><Checkbox checked={selected.includes(option.optionKey)} onChange={event => onChange(event.target.checked ? [...new Set([...selected, option.optionKey])] : selected.filter(item => item !== option.optionKey))} />{option.title}</label>)}</FieldSet>{validationFeedback}</>;
   }
     const shownNumeric = inlineNumeric && !inlineEditing ? rawNumber(value) : draft;
-    return <div className={inline ? styles.compactNumeric : undefined}>{inlineNumeric && numericPrefix && !shownNumeric.startsWith('-') && <span aria-hidden="true">{numericPrefix}</span>}<Input className={inlineNumeric ? styles.inlineControl : undefined} variant={variant} aria-label={label} inputMode="decimal" disabled={disabled} readOnly={inlineNumeric && !inlineEditing} value={shownNumeric} onFocus={() => {
+     return <div className={inline ? styles.compactNumeric : undefined}>{inlineNumeric && numericPrefix && !shownNumeric.startsWith('-') && <span className={styles.numericPrefix} aria-hidden="true">{numericPrefix}</span>}<Input className={[inlineNumeric ? styles.inlineControl : '', accessibleError ? styles.invalidControl : ''].filter(Boolean).join(' ')} variant={variant} aria-label={label} {...accessibleErrorProps} inputMode="decimal" disabled={disabled} readOnly={inlineNumeric && !inlineEditing} value={shownNumeric} onFocus={() => {
       if (!inlineNumeric || inlineEditing) return;
       setInlineEditing(true);
     }} onChange={event => { const next = event.target.value; if (controlledNumericDraft === undefined) setLocalDraft(next); onRawChange?.(next); try { const parsed = parseFieldValue(field, next); const issue = validateFieldValue(field, parsed, next); validityCallback.current?.(issue); if (!issue) onChange(parsed); } catch { validityCallback.current?.(field.valueType === 'Integer' ? 'Введите целое число.' : 'Введите конечное число.'); } }} onKeyDown={event => {
@@ -88,5 +95,5 @@ export const ValueInput: React.FC<{ field: Field; value: JsonValue; onChange: (v
       setInlineEditing(false);
       if (cancelInlineCommit.current) cancelInlineCommit.current = false;
       else onInlineNumericBlur?.();
-    }} />{error && <span role="alert">{error}</span>}</div>;
+      }} />{validationPresentation === 'default' && error && <span role="alert">{error}</span>}{validationFeedback}</div>;
 };

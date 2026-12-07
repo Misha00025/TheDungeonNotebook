@@ -216,13 +216,11 @@ const NodeContent: React.FC<{ node: PresentationNode; sheet?: ComputedSheet; con
       if (predicate?.matches === false) hiddenRows.push(row);
       else mainRows.push(row);
     });
-      const minItemWidth = '8rem';
-      const rowGap = surface === 'page' ? '.5rem' : '.3rem';
-      const columnGap = surface === 'page' ? '.75rem' : '.45rem';
-      content = <>
+       const minItemWidth = '8rem';
+       content = <>
         {statCondition?.error && <p className={styles.diagnostic} role="status">{statCondition.error}</p>}
-          <CharacteristicList items={mainRows.length ? mainRows : sample && params.entries.length === 0 ? [{ id: 'empty', label: '', value: <span className={styles.placeholder}>Выберите характеристику</span>, variant: 'compact', surface: 'subtle' }] : []} layout="grid" minItemWidth={minItemWidth} columns={params.columns} columnGap={columnGap} rowGap={rowGap} />
-         {hiddenRows.length > 0 && <details><summary>Остальные характеристики ({hiddenRows.length})</summary><CharacteristicList items={hiddenRows} layout="grid" minItemWidth={minItemWidth} columns={params.columns} columnGap={columnGap} rowGap={rowGap} /></details>}
+          <CharacteristicList items={mainRows.length ? mainRows : sample && params.entries.length === 0 ? [{ id: 'empty', label: '', value: <span className={styles.placeholder}>Выберите характеристику</span>, variant: 'compact', surface: 'subtle' }] : []} layout="grid" minItemWidth={minItemWidth} columns={params.columns} />
+         {hiddenRows.length > 0 && <details><summary>Остальные характеристики ({hiddenRows.length})</summary><CharacteristicList items={hiddenRows} layout="grid" minItemWidth={minItemWidth} columns={params.columns} /></details>}
     </>;
   }
   return content;

@@ -1,28 +1,26 @@
 .quantityControl.quantityControl {
   position: relative;
   display: block;
-  padding-block: var(--editable-value-padding-block);
-  padding-inline-start: var(--editable-value-padding-inline-start);
-  padding-inline-end: calc(var(--editable-value-padding-inline-end) + var(--editable-value-touch-inset, 0px));
   box-sizing: border-box;
   width: fit-content;
   inline-size: fit-content;
   max-inline-size: 100%;
   flex: 0 1 auto;
-  justify-self: end;
+  justify-self: start;
+}
+
+.quantityValue {
+  position: relative;
+  min-inline-size: 0;
+  max-inline-size: 100%;
 }
 
 .quantityActions.quantityActions {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: minmax(min-content, 1fr) auto;
   align-items: center;
   width: 100%;
   inline-size: 100%;
-}
-
-.cancelButton,
-.cancelSpacer {
-  order: -1;
 }
 
 .whole {
@@ -43,23 +41,35 @@
   max-inline-size: 100%;
   box-sizing: border-box;
   visibility: hidden;
-  text-align: end;
-  overflow-wrap: anywhere;
+  text-align: start;
+  white-space: nowrap;
+  overflow-wrap: normal;
 }
 
-.quantityInput.quantityInput {
+.quantityControl .quantityInput.quantityInput {
   position: absolute;
-  inset-block-start: var(--editable-value-padding-block);
-  inset-inline-start: var(--editable-value-padding-inline-start);
-  inset-inline-end: calc(var(--editable-value-padding-inline-end) + var(--editable-value-touch-inset, 0px));
-  block-size: calc(100% - var(--editable-value-padding-block) - var(--editable-value-padding-block));
-  width: auto;
-  min-width: 0;
-  min-inline-size: 0;
-  max-width: none;
-  max-inline-size: none;
+  inset-block-start: 0;
+  inset-inline-start: 0;
   box-sizing: border-box;
-  text-align: end;
+  inline-size: 100%;
+  block-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 0;
+  max-inline-size: 100%;
+  max-block-size: 100%;
+  text-align: start;
+}
+
+.quantityControl.quantityControl:focus-within {
+  outline-offset: -2px;
+}
+
+.quantityControl.quantityControl:has(> .quantityValue > .quantityInput[aria-invalid='true']) {
+  outline-color: var(--danger-color);
+}
+
+.quantityControl .quantityInput.quantityInput:focus-visible {
+  box-shadow: none;
 }
 
 .cancelSpacer {

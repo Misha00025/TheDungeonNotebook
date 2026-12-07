@@ -9,7 +9,7 @@ const InlineValueEditor: React.FC<{ display: React.ReactNode; label: string; dis
   const finishingRef = useRef(false);
   const [displaySnapshot, setDisplaySnapshot] = useState<React.ReactNode>();
   const [emptySnapshot, setEmptySnapshot] = useState(false);
-  const currentDisplay = <>{display}{issue && <span className={styles.issue} aria-hidden="true">!</span>}</>;
+  const currentDisplay = display;
   const displayContent = editing ? displaySnapshot : currentDisplay;
   const displayIsEmpty = editing ? emptySnapshot : empty;
 

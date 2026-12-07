@@ -16,6 +16,7 @@ export type DataTableProps = TableHTMLAttributes<HTMLTableElement> & {
   wrapperClassName?: string;
   density?: 'compact' | 'default';
   stickyHeader?: boolean;
+  appearance?: 'embedded';
 };
 
 export type DataTableCellProps = TdHTMLAttributes<HTMLTableCellElement>
@@ -55,6 +56,7 @@ export default function DataTable({
   minWidth = '0',
   density = 'default',
   stickyHeader = false,
+  appearance,
   wrapperClassName,
   className,
   style,
@@ -65,15 +67,17 @@ export default function DataTable({
     width: '100%',
     borderCollapse: 'collapse',
     minWidth: 'var(--table-min-width)',
+    ...(appearance === 'embedded' ? { tableLayout: 'auto' as const } : {}),
     ...style,
   } as CSSProperties;
 
   return (
-    <div className={[styles.wrapper, wrapperClassName].filter(Boolean).join(' ')}>
+    <div className={[styles.wrapper, appearance === 'embedded' && styles.embeddedWrapper, wrapperClassName].filter(Boolean).join(' ')}>
       <table
         {...props}
         data-density={density}
         data-sticky-header={stickyHeader || undefined}
+        data-appearance={appearance}
         className={[styles.table, className].filter(Boolean).join(' ')}
         style={tableStyle}
       >
