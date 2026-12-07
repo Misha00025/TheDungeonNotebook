@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ActionRow, Badge, Button, Checkbox, Field, FieldFeedback, FieldSet, IconButton, Input, List, ModalPortal, Notification, PageHeader, Select, StatePanel, Textarea } from '@tdn/shared';
+import { ActionRow, Badge, Button, Checkbox, Field, FieldFeedback, FieldSet, FocusIndicatorProvider, IconButton, Input, List, ModalPortal, Notification, PageHeader, Select, StatePanel, Textarea } from '@tdn/shared';
 import ConfirmationDialog from './ConfirmationDialog';
 import { useConfirmation } from './useConfirmation';
 import type { NotificationKind } from '@tdn/shared';
@@ -961,7 +961,7 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
       event.preventDefault(); saveField(field.id);
     }}>
       <FieldSet className={`${characterStyles.valueField} ${inline ? characterStyles.inlineValueField : ''}`} disabled={permissionPending || !canWrite || sheetBlocked || snapshotBusy || contentBusy || computedReadBusy}>
-          <ValueInput key={`${field.id}:${resetCounters[field.id] ?? 0}`} variant={inputTextMode ? 'single-line' : 'embedded'} textMode={inputTextMode} label={label} compact inline={inline} inlineNumeric={inlineNumeric} inlineString={inlineString} numericPrefix={numericPrefix} validationPresentation="accessible" validationMessage={fieldIssue} onInlineNumericBlur={!inline ? () => { if (Object.prototype.hasOwnProperty.call(fieldDraftsRef.current, field.id) || Object.prototype.hasOwnProperty.call(rawDraftsRef.current, field.id)) saveField(field.id); } : undefined} onInlineStringBlur={!inline ? () => { if (Object.prototype.hasOwnProperty.call(fieldDraftsRef.current, field.id) || Object.prototype.hasOwnProperty.call(rawDraftsRef.current, field.id)) saveField(field.id); } : undefined} field={{ valueType: inputFingerprint.valueType, options: inputFingerprint.options }} value={value} controlledNumericDraft={raw} onRawChange={inputFingerprint.valueType === 'Integer' || inputFingerprint.valueType === 'Number' ? next => {
+          <ValueInput key={`${field.id}:${resetCounters[field.id] ?? 0}`} variant={inputTextMode ? 'single-line' : 'embedded'} focusIndicator="underline" textMode={inputTextMode} label={label} compact inline={inline} inlineNumeric={inlineNumeric} inlineString={inlineString} numericPrefix={numericPrefix} validationPresentation="accessible" validationMessage={fieldIssue} onInlineNumericBlur={!inline ? () => { if (Object.prototype.hasOwnProperty.call(fieldDraftsRef.current, field.id) || Object.prototype.hasOwnProperty.call(rawDraftsRef.current, field.id)) saveField(field.id); } : undefined} onInlineStringBlur={!inline ? () => { if (Object.prototype.hasOwnProperty.call(fieldDraftsRef.current, field.id) || Object.prototype.hasOwnProperty.call(rawDraftsRef.current, field.id)) saveField(field.id); } : undefined} field={{ valueType: inputFingerprint.valueType, options: inputFingerprint.options }} value={value} controlledNumericDraft={raw} onRawChange={inputFingerprint.valueType === 'Integer' || inputFingerprint.valueType === 'Number' ? next => {
           captureFingerprint(field); updateRawDrafts(current => ({ ...current, [field.id]: next })); setWriteStatus('');
         } : undefined} onChange={next => { captureFingerprint(field); updateDrafts(current => ({ ...current, [field.id]: next })); setWriteStatus(''); }} onValidityChange={error => {
           if (validityRef.current[field.id] === error) return;
@@ -1317,7 +1317,7 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
     {!characterEditorOpen && Boolean(writeError) && <ApiError error={writeError} onRetry={() => void refreshAll()} />}{!characterEditorOpen && Boolean(metadataError) && <ApiError error={metadataError} onRetry={() => void refreshAll()} />}
     {writeStatus && <Notification kind={writeStatusKind} eventKey={writeStatusEvent}>{writeStatus}</Notification>}
   </>;
-  return withCatalogs(<section className={characterStyles.sheetSection} aria-busy={shellBusy}>
+  return <FocusIndicatorProvider focusIndicator="underline">{withCatalogs(<section className={characterStyles.sheetSection} aria-busy={shellBusy}>
     {!(contentPage ? contentReadAllowed : gmCatalogPage ? catalogCanRead : readAllowed) ? <div className={characterStyles.accessState}>
        {Boolean(permissionError || snapshotError) ? <><ApiError error={permissionError ?? snapshotError} onRetry={() => void refreshAll()} /><Button variant="secondary" type="button" onClick={() => void refreshAll()}>Проверить доступ и данные</Button></> : <Notification kind="warning" eventKey={`${scope}:permission`}>Доступ к актуальным данным персонажа не подтверждён.</Notification>}
        {Boolean(writeError) && <ApiError error={writeError} onRetry={() => void refreshAll()} />}{Boolean(metadataError) && <ApiError error={metadataError} onRetry={() => void refreshAll()} />}
@@ -1374,7 +1374,7 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
       {pendingDeletion?.warning ?? ''}
     </ConfirmationDialog>
     {confirmation.dialog}
-  </section>);
+  </section>)}</FocusIndicatorProvider>;
 };
 
 export default CharacterSheet;

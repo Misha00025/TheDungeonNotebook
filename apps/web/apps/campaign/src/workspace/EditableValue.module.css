@@ -35,6 +35,16 @@ button.value {
   outline-offset: 2px;
 }
 
+.value.underlineFocus.editing,
+.value.underlineFocus.control:focus-within {
+  outline: none;
+}
+
+.value.value.underlineFocus:focus-visible {
+  outline: none;
+  box-shadow: inset 0 -2px var(--accent-color);
+}
+
 .value.value:focus-visible {
   background: var(--tdn-surface-hover);
   outline: 2px solid var(--tdn-border-focus);

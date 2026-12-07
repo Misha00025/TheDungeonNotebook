@@ -60,18 +60,6 @@
   text-align: start;
 }
 
-.quantityControl.quantityControl:focus-within {
-  outline-offset: -2px;
-}
-
-.quantityControl.quantityControl:has(> .quantityValue > .quantityInput[aria-invalid='true']) {
-  outline-color: var(--danger-color);
-}
-
-.quantityControl .quantityInput.quantityInput:focus-visible {
-  box-shadow: none;
-}
-
 .cancelSpacer {
   display: block;
   flex: 0 0 28px;

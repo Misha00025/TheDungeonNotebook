@@ -22,7 +22,7 @@ textarea.inlineTextarea {
 .inlineControl.inlineControl.inlineControl {
   padding-block-end: .15em;
   border: 0;
-  border-block-end: 2px solid var(--accent-color);
+  border-block-end: 2px solid transparent;
   border-radius: 0;
   background: transparent;
   box-sizing: border-box;
@@ -40,11 +40,6 @@ textarea.inlineTextarea {
   min-inline-size: 0;
   max-inline-size: 100%;
   box-sizing: border-box;
-}
-
-.inlineControl:focus-visible {
-  box-shadow: none;
-  border-color: var(--accent-color);
 }
 
 .compactNumeric {

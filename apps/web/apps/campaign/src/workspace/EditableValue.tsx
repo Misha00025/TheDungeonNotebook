@@ -1,6 +1,6 @@
 import React from 'react';
 import type { ReactNode } from 'react';
-import { Button, FieldFeedback, UiIcon } from '@tdn/shared';
+import { Button, FieldFeedback, UiIcon, useFocusIndicator } from '@tdn/shared';
 import styles from './EditableValue.module.css';
 
 type EditableValueTriggerProps = {
@@ -27,15 +27,16 @@ type EditableValueControlProps = {
 export type EditableValueProps = EditableValueTriggerProps | EditableValueControlProps;
 
 export const EditableValue: React.FC<EditableValueProps> = props => {
+  const underlineFocus = useFocusIndicator() === 'underline';
   if (props.mode === 'control') {
-    return <div className={[styles.value, styles.control, props.editing ? styles.editing : '', props.className].filter(Boolean).join(' ')}>{props.children}{props.touchCue && <span className={styles.touchCue} aria-hidden="true"><UiIcon icon="edit" /></span>}</div>;
+    return <div className={[styles.value, styles.control, underlineFocus && styles.underlineFocus, props.editing ? styles.editing : '', props.className].filter(Boolean).join(' ')}>{props.children}{props.touchCue && <span className={styles.touchCue} aria-hidden="true"><UiIcon icon="edit" /></span>}</div>;
   }
 
   const { children, label, disabled, issue, title, onOpen, className, hidden, empty } = props;
   return (
     <FieldFeedback getError={() => hidden ? undefined : issue}>{feedback => <Button
       variant="ghost"
-      className={[styles.value, className].filter(Boolean).join(' ')}
+      className={[styles.value, underlineFocus && styles.underlineFocus, className].filter(Boolean).join(' ')}
       ref={feedback.ref}
       aria-label={label}
       aria-invalid={feedback['aria-invalid']}

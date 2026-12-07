@@ -1,7 +1,8 @@
 import React, { forwardRef, useCallback, useId, useRef, useState } from 'react';
 import type { ReactNode, RefCallback, SelectHTMLAttributes } from 'react';
 import { UiIcon } from '../Buttons/IconButton/IconButton';
-import type { FormControlVariant } from './Input';
+import type { FocusIndicator, FormControlVariant } from './Input';
+import { useFocusIndicator } from './FocusIndicatorContext';
 import Popover from '../Popover/Popover';
 import SelectOptions from './SelectOptions';
 import styles from './Select.module.css';
@@ -19,6 +20,7 @@ export type SelectOption = {
 type NativeSelectProps = SelectHTMLAttributes<HTMLSelectElement> & {
   options?: never;
   variant?: FormControlVariant;
+  focusIndicator?: FocusIndicator;
 };
 
 type AccessibleName =
@@ -38,18 +40,22 @@ export type CustomSelectProps = AccessibleName & {
   id?: string;
   className?: string;
   placeholder?: ReactNode;
+  focusIndicator?: FocusIndicator;
 };
 
 export type SelectProps = NativeSelectProps | CustomSelectProps;
 
 const NativeSelect = forwardRef<HTMLSelectElement, NativeSelectProps>(function NativeSelect(
-  { variant, className, ...props },
+  { variant, focusIndicator, className, ...props },
   ref
 ) {
+  const inheritedFocusIndicator = useFocusIndicator();
+  const resolvedFocusIndicator = focusIndicator ?? inheritedFocusIndicator;
   return <select {...props} ref={ref} className={[
     inputStyles.input,
     inputStyles.textControl,
     inputStyles['size-default'],
+    inputStyles[`focus-${resolvedFocusIndicator}`],
     variant && inputStyles[variant],
     className
   ].filter(Boolean).join(' ')} />;
@@ -66,11 +72,14 @@ function CustomSelect({
   getError,
   getHint,
   disabled = false,
+  focusIndicator,
   id,
   className = '',
   placeholder = 'Выберите значение',
   'aria-label': ariaLabel
 }: CustomSelectProps) {
+  const inheritedFocusIndicator = useFocusIndicator();
+  const resolvedFocusIndicator = focusIndicator ?? inheritedFocusIndicator;
   const generatedId = useId();
   const controlId = id ?? generatedId;
   const listId = `${controlId}-options`;
@@ -152,7 +161,7 @@ function CustomSelect({
       ref={setTriggerRef}
       id={controlId}
       type="button"
-      className={`${inputStyles.textControl} ${styles.trigger} ${className}`.trim()}
+        className={`${inputStyles.textControl} ${inputStyles[`focus-${resolvedFocusIndicator}`]} ${styles.trigger} ${className}`.trim()}
       disabled={disabled}
       aria-label={ariaLabel}
       aria-haspopup="listbox"
