@@ -15,6 +15,10 @@ textarea.inlineTextarea {
   box-sizing: border-box;
 }
 
+.multilineValue {
+  white-space: pre-wrap;
+}
+
 .inlineControl.inlineControl.inlineControl {
   padding-block-end: .15em;
   border: 0;

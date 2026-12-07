@@ -19,7 +19,7 @@ import CharacterPresentation from './CharacterPresentation';
 import PresentationRenderer from './PresentationRenderer';
 import PresentationSurfaceFrame from './PresentationSurfaceFrame';
 import characterStyles from './CharacterSheet.module.css';
-import { normalizeRoots, readPages, surfaceContextKeys } from './presentationModel';
+import { normalizeRoots, readPages, surfaceContextKeys, type PresentationTextMode } from './presentationModel';
 import { editableBaseFields } from './CharacterPresentation';
 import InlineValueEditor from './InlineValueEditor';
 import CharacterStatsTable from './CharacterStatsTable';
@@ -922,7 +922,7 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
   };
   const retrySnapshot = () => { if (!snapshotBusyRef.current) void refreshAll(); };
 
-  const renderValue = (reference: FieldReference, label: string, display?: React.ReactNode, numericPrefix = ''): React.ReactNode => {
+  const renderValue = (reference: FieldReference, label: string, display?: React.ReactNode, numericPrefix = '', textMode?: PresentationTextMode): React.ReactNode => {
     if (reference.kind !== 'Base' || !editorAllowed || permissionError) return undefined;
     const field = sheetRef.current?.baseFields.find(item => item.id === reference.fieldId);
     if (!field) return <span role="status">Характеристика недоступна.</span>;
@@ -934,6 +934,7 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
     const raw = Object.prototype.hasOwnProperty.call(rawDrafts, field.id) ? rawDrafts[field.id] : undefined;
     const fieldIssue = validity[field.id] ?? (fingerprintMismatch ? 'Тип характеристики изменился; проверьте или отмените черновик.' : undefined);
     const inputFingerprint = fingerprintMismatch ? fingerprint! : fingerprint ?? fieldFingerprint(field);
+    const inputTextMode = textMode ?? (inputFingerprint.valueType === 'String' && typeof value === 'string' && !/[\r\n]/.test(value) ? 'single-line' : undefined);
     const inline = display !== undefined;
     const inlineNumeric = inline && (inputFingerprint.valueType === 'Integer' || inputFingerprint.valueType === 'Number');
     const inlineString = inline && inputFingerprint.valueType === 'String';
@@ -960,7 +961,7 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
       event.preventDefault(); saveField(field.id);
     }}>
       <FieldSet className={`${characterStyles.valueField} ${inline ? characterStyles.inlineValueField : ''}`} disabled={permissionPending || !canWrite || sheetBlocked || snapshotBusy || contentBusy || computedReadBusy}>
-         <ValueInput key={`${field.id}:${resetCounters[field.id] ?? 0}`} variant="embedded" label={label} compact inline={inline} inlineNumeric={inlineNumeric} inlineString={inlineString} numericPrefix={numericPrefix} validationPresentation="accessible" validationMessage={fieldIssue} onInlineNumericBlur={!inline ? () => { if (Object.prototype.hasOwnProperty.call(fieldDraftsRef.current, field.id) || Object.prototype.hasOwnProperty.call(rawDraftsRef.current, field.id)) saveField(field.id); } : undefined} onInlineStringBlur={!inline ? () => { if (Object.prototype.hasOwnProperty.call(fieldDraftsRef.current, field.id) || Object.prototype.hasOwnProperty.call(rawDraftsRef.current, field.id)) saveField(field.id); } : undefined} field={{ valueType: inputFingerprint.valueType, options: inputFingerprint.options }} value={value} controlledNumericDraft={raw} onRawChange={inputFingerprint.valueType === 'Integer' || inputFingerprint.valueType === 'Number' ? next => {
+          <ValueInput key={`${field.id}:${resetCounters[field.id] ?? 0}`} variant={inputTextMode ? 'single-line' : 'embedded'} textMode={inputTextMode} label={label} compact inline={inline} inlineNumeric={inlineNumeric} inlineString={inlineString} numericPrefix={numericPrefix} validationPresentation="accessible" validationMessage={fieldIssue} onInlineNumericBlur={!inline ? () => { if (Object.prototype.hasOwnProperty.call(fieldDraftsRef.current, field.id) || Object.prototype.hasOwnProperty.call(rawDraftsRef.current, field.id)) saveField(field.id); } : undefined} onInlineStringBlur={!inline ? () => { if (Object.prototype.hasOwnProperty.call(fieldDraftsRef.current, field.id) || Object.prototype.hasOwnProperty.call(rawDraftsRef.current, field.id)) saveField(field.id); } : undefined} field={{ valueType: inputFingerprint.valueType, options: inputFingerprint.options }} value={value} controlledNumericDraft={raw} onRawChange={inputFingerprint.valueType === 'Integer' || inputFingerprint.valueType === 'Number' ? next => {
           captureFingerprint(field); updateRawDrafts(current => ({ ...current, [field.id]: next })); setWriteStatus('');
         } : undefined} onChange={next => { captureFingerprint(field); updateDrafts(current => ({ ...current, [field.id]: next })); setWriteStatus(''); }} onValidityChange={error => {
           if (validityRef.current[field.id] === error) return;

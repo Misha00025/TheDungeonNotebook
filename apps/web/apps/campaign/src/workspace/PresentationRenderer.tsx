@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 import { isLosslessNumber } from 'lossless-json';
 import type { ComputedSheet, FieldReference, JsonValue } from './types';
 import { displayValue } from './json';
-import { readParams, type FieldPart, type PresentationNode, type PresentationSurface } from './presentationModel';
+import { readParams, type FieldPart, type PresentationNode, type PresentationSurface, type PresentationTextMode } from './presentationModel';
 import styles from './Presentation.module.css';
 import { compileStatListCondition, compileStatListFormat } from './statListFormat';
 import { PresentationCatalog } from './PresentationCatalog';
@@ -26,7 +26,7 @@ export type PresentationRendererProps = {
   sheet?: ComputedSheet;
   conditionSheet?: ComputedSheet;
   sample?: boolean;
-  renderValue?: (reference: FieldReference, label: string, display?: React.ReactNode, numericPrefix?: string) => React.ReactNode;
+  renderValue?: (reference: FieldReference, label: string, display?: React.ReactNode, numericPrefix?: string, textMode?: PresentationTextMode) => React.ReactNode;
   onDropNode?: (targetKey: string, placement: PresentationDropPlacement, event: React.DragEvent) => void;
   renderNodeActions?: (node: PresentationNode) => React.ReactNode;
   surface?: PresentationSurface;
@@ -185,6 +185,27 @@ const NodeContent: React.FC<{ node: PresentationNode; sheet?: ComputedSheet; con
         secondaryValue={params.maximum ? maximum?.status === 'value' && !maximumNumeric ? <span className={styles.diagnostic}>Максимум должен быть числовым.</span> : hasMaximumEditor ? maximumEditor : maximum ? displayResolved(maximum, sample) : <span className={styles.placeholder}>Максимум недоступен</span> : undefined}
         progress={params.showBar && hasValidMaximum && barWidth !== undefined ? { value: barWidth / 100, label: sample ? 'Образец соотношения текущего значения и максимума' : 'Соотношение текущего значения и максимума', variant: 'default' } : undefined}
        />;
+    } else if (params?.type === 'text-field') {
+      const resolved = params.source ? resolveField(sheet, params.source, sample) : undefined;
+      const textField = resolved?.status === 'value' && resolved.valueType === 'String' ? resolved : undefined;
+      const text = textField ? sample && textField.reference.kind === 'Base' ? defaultValueText(textField) : displayValue(textField.value) : '';
+      const hasStoredNewlines = Boolean(params.mode === 'single-line' && textField && typeof textField.value === 'string' && /[\r\n]/.test(textField.value));
+      const title = node.title || resolved?.label || 'Текстовое поле';
+      const editable = !sample && params.source?.kind === 'Base' && Boolean(textField && renderValue) && !hasStoredNewlines;
+      const display = text === '' && params.mode === 'single-line' ? '' : <span className={params.mode === 'single-line' && !hasStoredNewlines ? styles.textFieldSingleLine : styles.textFieldMultiline}>{text}</span>;
+      const value = !params.source
+        ? <span className={styles.placeholder}>Выберите текстовое поле.</span>
+        : !resolved || resolved.status !== 'value'
+          ? <span className={styles.placeholder}>{resolved?.status === 'missing' || resolved?.status === 'diagnostic' ? resolved.message : 'Текстовое поле недоступно.'}</span>
+          : !textField
+            ? <span className={styles.placeholder}>Источник не является текстовым полем.</span>
+            : hasStoredNewlines
+              ? <><span className={styles.textFieldMultiline}>{text}</span><span className={styles.placeholder}>Для редактирования выберите многострочный режим.</span></>
+              : editable ? renderValue!(params.source!, title, display, '', params.mode) ?? display : display;
+      content = <DisplayComponent className={styles.textFieldSurface} variant="surface">
+        <h3 className={styles.nodeTitle}>{title}</h3>
+        <div className={styles.textFieldValueArea} data-mode={hasStoredNewlines ? 'stored-multiline' : params.mode}>{value}</div>
+      </DisplayComponent>;
     } else if (params?.type === 'catalog') {
         content = <DisplayComponent variant="surface" className={styles.catalogSurface}>
           {node.title && <h3 className={styles.nodeTitle}>{node.title}</h3>}
@@ -241,10 +262,10 @@ const NodeContent: React.FC<{ node: PresentationNode; sheet?: ComputedSheet; con
     const related = event.relatedTarget;
     if (!(related instanceof Node) || !event.currentTarget.contains(related)) onDropMarker?.(event.currentTarget, null);
   };
-    const sharedNode = params?.type === 'resource' || params?.type === 'composite' || params?.type === 'stat-list' || params?.type === 'catalog';
+    const sharedNode = params?.type === 'resource' || params?.type === 'composite' || params?.type === 'stat-list' || params?.type === 'catalog' || params?.type === 'text-field';
     return <article className={`${styles.node} ${params?.type === 'group' ? styles.groupNode : ''} ${sharedNode ? styles.sharedNode : ''} ${invisibleGroup ? invisibleGroupEditor ? styles.invisibleGroupEditor : styles.invisibleGroup : ''} ${surface !== 'page' ? styles.compactSurface : ''}`} data-node-type={params?.type} data-drop-axis={orientation === 'row' ? 'x' : 'y'} tabIndex={renderNodeActions ? 0 : undefined} draggable={Boolean(onDropNode)} aria-label={node.title || 'Компонент отображения'} onDragStart={event => { event.stopPropagation(); if (onDropNode) event.dataTransfer.setData('application/x-tdn-presentation', JSON.stringify({ kind: 'node', nodeKey: node.nodeKey })); }} onDragOver={onDropOver} onDragLeave={handleDragLeave} onDrop={handleDrop}>
       {renderNodeActions && <div className={styles.nodeControls} role="group" aria-label="Действия компонента" onClick={event => event.stopPropagation()} onPointerDown={event => event.stopPropagation()} onPointerUp={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()} onKeyUp={event => event.stopPropagation()} onDragStart={event => { event.preventDefault(); event.stopPropagation(); }} onDragOver={event => event.stopPropagation()} onDragLeave={event => event.stopPropagation()} onDrop={event => { event.preventDefault(); event.stopPropagation(); const nodeElement = event.currentTarget.parentElement; if (nodeElement instanceof HTMLElement) onDropMarker?.(nodeElement, null); }} onDragEnd={event => event.stopPropagation()}>{renderNodeActions(node)}</div>}
-       {node.title && (invisibleGroup ? invisibleGroupEditor : params?.type !== 'group' && params?.type !== 'resource' && params?.type !== 'composite' && params?.type !== 'catalog') && <h3 className={styles.nodeTitle}>{node.title}</h3>}
+       {node.title && (invisibleGroup ? invisibleGroupEditor : params?.type !== 'group' && params?.type !== 'resource' && params?.type !== 'composite' && params?.type !== 'catalog' && params?.type !== 'text-field') && <h3 className={styles.nodeTitle}>{node.title}</h3>}
       {read.status !== 'supported' ? <p className={styles.diagnostic} role="status">{read.message}</p> : <>{body}{nestedChildren}</>}
           {read.status !== 'supported' && node.children.length > 0 && <div className={styles.children}>{node.children.map(child => <NodeContent key={child.nodeKey} node={child} sheet={sheet} conditionSheet={conditionSheet} sample={sample} surface={surface} renderValue={renderValue} onDropNode={onDropNode} onDropMarker={onDropMarker} renderNodeActions={renderNodeActions} />)}</div>}
    </article>;

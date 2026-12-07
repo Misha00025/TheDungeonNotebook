@@ -46,7 +46,7 @@ export function validateFieldValue(field: Field, value: JsonValue, raw?: string)
   }
 }
 
-export const ValueInput: React.FC<{ field: Field; value: JsonValue; onChange: (value: JsonValue) => void; onValidityChange?: (error: string | undefined) => void; disabled?: boolean; label?: string; compact?: boolean; inline?: boolean; controlledNumericDraft?: string; onRawChange?: (raw: string) => void; variant?: FormControlVariant; inlineNumeric?: boolean; numericPrefix?: string; onInlineNumericBlur?: () => void; inlineString?: boolean; onInlineStringBlur?: () => void; validationPresentation?: 'default' | 'accessible'; validationMessage?: string }> = ({ field, value, onChange, onValidityChange, disabled = false, label, compact = false, inline = false, controlledNumericDraft, onRawChange, variant, inlineNumeric = false, numericPrefix = '', onInlineNumericBlur, inlineString = false, onInlineStringBlur, validationPresentation = 'default', validationMessage }) => {
+export const ValueInput: React.FC<{ field: Field; value: JsonValue; onChange: (value: JsonValue) => void; onValidityChange?: (error: string | undefined) => void; disabled?: boolean; label?: string; compact?: boolean; inline?: boolean; controlledNumericDraft?: string; onRawChange?: (raw: string) => void; variant?: FormControlVariant; inlineNumeric?: boolean; numericPrefix?: string; onInlineNumericBlur?: () => void; inlineString?: boolean; onInlineStringBlur?: () => void; textMode?: 'single-line' | 'multiline'; validationPresentation?: 'default' | 'accessible'; validationMessage?: string }> = ({ field, value, onChange, onValidityChange, disabled = false, label, compact = false, inline = false, controlledNumericDraft, onRawChange, variant, inlineNumeric = false, numericPrefix = '', onInlineNumericBlur, inlineString = false, onInlineStringBlur, textMode, validationPresentation = 'default', validationMessage }) => {
   const numeric = field.valueType === 'Integer' || field.valueType === 'Number';
   const [inlineEditing, setInlineEditing] = useState(false);
   const cancelInlineCommit = useRef(false);
@@ -60,8 +60,28 @@ export const ValueInput: React.FC<{ field: Field; value: JsonValue; onChange: (v
   const accessibleError = validationPresentation === 'accessible' ? validationMessage : undefined;
   const feedbackError = validationPresentation === 'accessible' ? validationMessage : validationMessage ?? error;
   useEffect(() => { validityCallback.current?.(error); }, [error]);
-  if (disabled && !inlineNumeric && !inlineString) return <FieldFeedback getError={() => feedbackError}>{feedback => <output ref={feedback.ref} aria-label={label} aria-describedby={feedback['aria-describedby']} aria-invalid={feedback['aria-invalid']}>{displayValue(value)}</output>}</FieldFeedback>;
+  if (disabled && !inlineNumeric && !inlineString) return <FieldFeedback getError={() => feedbackError}>{feedback => <output ref={feedback.ref} className={textMode === 'single-line' && typeof value === 'string' && /[\r\n]/.test(value) ? styles.multilineValue : undefined} aria-label={label} aria-describedby={feedback['aria-describedby']} aria-invalid={feedback['aria-invalid']}>{displayValue(value)}</output>}</FieldFeedback>;
     if (field.valueType === 'String') {
+      if (textMode) {
+        const text = typeof value === 'string' ? value : '';
+        if (textMode === 'single-line' && /[\r\n]/.test(text)) return <FieldFeedback getError={() => feedbackError}>{feedback => <output ref={feedback.ref} className={styles.multilineValue} aria-label={label} aria-describedby={feedback['aria-describedby']} aria-invalid={feedback['aria-invalid']}>{text}</output>}</FieldFeedback>;
+        if (textMode === 'single-line') return <FieldFeedback getError={() => feedbackError}>{feedback => <Input ref={feedback.ref} type="text" variant={variant} className={accessibleError ? styles.invalidControl : undefined} aria-label={label} aria-describedby={feedback['aria-describedby']} aria-invalid={feedback['aria-invalid']} disabled={disabled} readOnly={inlineString && !inlineEditing} value={text} onFocus={() => { if (inlineString) setInlineEditing(true); }} onChange={event => onChange(event.target.value)} onKeyDown={event => {
+          if (inlineString && !inline && event.key === 'Escape') { event.preventDefault(); cancelStringCommit.current = true; setInlineEditing(false); event.currentTarget.blur(); }
+        }} onBlur={() => {
+          if (!inlineString || inline) return;
+          setInlineEditing(false);
+          if (cancelStringCommit.current) cancelStringCommit.current = false;
+          else onInlineStringBlur?.();
+        }} />}</FieldFeedback>;
+        return <FieldFeedback getError={() => feedbackError}>{feedback => <Textarea ref={feedback.ref} variant="multiline" rows={4} className={accessibleError ? styles.invalidControl : undefined} aria-label={label} aria-describedby={feedback['aria-describedby']} aria-invalid={feedback['aria-invalid']} disabled={disabled} readOnly={inlineString && !inlineEditing} value={text} onFocus={() => { if (inlineString) setInlineEditing(true); }} onChange={event => onChange(event.target.value)} onKeyDown={event => {
+          if (inlineString && !inline && event.key === 'Escape') { event.preventDefault(); cancelStringCommit.current = true; setInlineEditing(false); event.currentTarget.blur(); }
+        }} onBlur={() => {
+          if (!inlineString || inline) return;
+          setInlineEditing(false);
+          if (cancelStringCommit.current) cancelStringCommit.current = false;
+          else onInlineStringBlur?.();
+        }} />}</FieldFeedback>;
+      }
       const textarea = <FieldFeedback getError={() => feedbackError}>{feedback => <Textarea ref={feedback.ref} variant={variant} className={[inline ? styles.inlineTextarea : undefined, inlineString ? styles.inlineControl : undefined, accessibleError ? styles.invalidControl : undefined].filter(Boolean).join(' ')} aria-label={label} aria-describedby={feedback['aria-describedby']} aria-invalid={feedback['aria-invalid']} rows={compact ? 1 : undefined} readOnly={inlineString && !inlineEditing} disabled={disabled} value={typeof value === 'string' ? value : ''} onFocus={() => { if (inlineString) setInlineEditing(true); }} onChange={event => onChange(event.target.value)} onKeyDown={event => {
         if (inlineString && !inline && event.key === 'Escape') { event.preventDefault(); cancelStringCommit.current = true; setInlineEditing(false); event.currentTarget.blur(); }
        }} onBlur={() => {

@@ -84,6 +84,49 @@
   padding: var(--tdn-space-3);
 }
 
+.textFieldSurface {
+  min-inline-size: 0;
+  padding: var(--tdn-space-3);
+}
+
+.textFieldValueArea {
+  min-inline-size: 0;
+  padding: .25rem;
+  border: 1px solid var(--tdn-border-default);
+  border-radius: var(--tdn-radius-sm);
+}
+
+.textFieldValueArea:has(.editing) {
+  padding: 0;
+  border: 0;
+}
+
+.textFieldValueArea[data-mode='single-line'] {
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.textFieldSingleLine {
+  display: block;
+  min-inline-size: 0;
+  white-space: nowrap;
+}
+
+.textFieldValueArea[data-mode='multiline'],
+.textFieldValueArea[data-mode='stored-multiline'] {
+  min-block-size: calc(5em + 26px);
+}
+
+.textFieldMultiline {
+  display: block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.textFieldValueArea[data-mode='stored-multiline'] {
+  overflow-wrap: anywhere;
+}
+
 .node.groupNode.invisibleGroupEditor {
   padding: .85rem;
   border: 1px dashed var(--border-color);

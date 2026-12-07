@@ -18,10 +18,11 @@ import { PresentationCatalogSettings } from './PresentationCatalog';
 import { useConfirmation } from './useConfirmation';
 
 export type PresentationEditorProps = { roots: PresentationNode[]; onChange: (roots: PresentationNode[]) => void; sheet?: ComputedSheet; choicesSheet?: ComputedSheet; sample?: boolean; disabled?: boolean; surface?: PresentationSurface; previewName?: string; previewDescription?: string; campaignId?: number };
-type FieldOption = { reference: FieldReference; value: string; label: string; numeric: boolean };
+type FieldOption = { reference: FieldReference; value: string; label: string; numeric: boolean; text: boolean };
 const palette: { type: PresentationType; label: string }[] = [
   { type: 'group', label: 'Группа' },
   { type: 'composite', label: 'Составной показатель' },
+  { type: 'text-field', label: 'Текстовое поле' },
   { type: 'resource', label: 'Ресурс' },
   { type: 'catalog', label: 'Каталог' },
   { type: 'stat-list', label: 'Список характеристик' },
@@ -106,17 +107,18 @@ const PresentationEditor: React.FC<PresentationEditorProps> = React.memo(({ root
     for (const source of [choicesSheet, sheet]) {
       for (const field of source?.baseFields ?? []) {
         const key = `Base:${field.id}`;
-        if (!seen.has(key)) { seen.add(key); fields.push({ reference: { kind: 'Base', fieldId: field.id }, value: `Base:${encodeURIComponent(field.id)}`, label: `${field.title || field.key} — характеристика`, numeric: field.valueType === 'Integer' || field.valueType === 'Number' }); }
+        if (!seen.has(key)) { seen.add(key); fields.push({ reference: { kind: 'Base', fieldId: field.id }, value: `Base:${encodeURIComponent(field.id)}`, label: `${field.title || field.key} — характеристика`, numeric: field.valueType === 'Integer' || field.valueType === 'Number', text: field.valueType === 'String' }); }
       }
       for (const field of source?.virtualFields ?? []) {
         const key = `Virtual:${field.id}`;
-        if (!seen.has(key)) { seen.add(key); fields.push({ reference: { kind: 'Virtual', fieldId: field.id }, value: `Virtual:${encodeURIComponent(field.id)}`, label: `${field.title || field.key} — вычисляемая`, numeric: true }); }
+        if (!seen.has(key)) { seen.add(key); fields.push({ reference: { kind: 'Virtual', fieldId: field.id }, value: `Virtual:${encodeURIComponent(field.id)}`, label: `${field.title || field.key} — вычисляемая`, numeric: true, text: false }); }
       }
     }
     return fields;
   }, [sheet, choicesSheet]);
   const refsFromParts = settingsRead?.status === 'supported' && settingsRead.type === 'composite' ? settingsRead.params.parts.flatMap(part => 'source' in part ? [part.source] : []) : [];
   const partBaseChoices = choices.filter(option => option.reference.kind === 'Base' && refsFromParts.some(reference => reference.kind === 'Base' && reference.fieldId === option.reference.fieldId));
+  const textChoices = choices.filter(option => option.reference.kind === 'Base' && option.text);
 
   const updateSettingsDraft = (update: (node: PresentationNode) => PresentationNode) => {
     const current = settingsDraftRef.current;
@@ -196,7 +198,7 @@ const PresentationEditor: React.FC<PresentationEditorProps> = React.memo(({ root
       const defaultsValue = makeNode(type).params;
       const defaults = isJsonObject(defaultsValue) ? defaultsValue : {};
       const source = isJsonObject(currentSettings.params) ? currentSettings.params : { legacyParams: currentSettings.params };
-      const reserved = new Set(['version', 'type', 'direction', 'columns', 'gap', 'appearance', 'parts', 'primary', 'current', 'maximum', 'showBar', 'size', 'entries', 'format', 'expressions', 'condition', 'kind', 'tableMode', 'attributeIds', 'legacyFormatError']);
+      const reserved = new Set(['version', 'type', 'direction', 'columns', 'gap', 'appearance', 'parts', 'primary', 'current', 'maximum', 'showBar', 'size', 'entries', 'format', 'expressions', 'condition', 'kind', 'tableMode', 'attributeIds', 'source', 'mode', 'legacyFormatError']);
       const unknown = Object.fromEntries(Object.entries(source).filter(([key]) => !reserved.has(key)));
       const size = source.size === 'compact' || source.size === 'medium' || source.size === 'large' ? source.size : undefined;
       updateSettingsDraft(node => ({ ...node, params: { ...unknown, ...defaults, ...((type === 'resource' || type === 'composite') && size ? { size } : {}) } }));
@@ -312,9 +314,12 @@ const PresentationEditor: React.FC<PresentationEditorProps> = React.memo(({ root
                <label>Размер<Select variant="single-line" disabled={disabled} value={settingsRead.params.size} onChange={event => patch({ size: event.target.value })}><option value="compact">Компактный</option><option value="medium">Средний</option><option value="large">Большой</option></Select></label>
               <label>Текущее значение<Select variant="single-line" disabled={disabled} value={referenceValue(settingsRead.params.current ?? undefined)} onChange={event => { const reference = parseReference(event.target.value); patch({ current: reference ? asJsonReference(reference) : null }); }}><option value="">Выберите характеристику</option>{settingsRead.params.current && !choices.some(option => option.numeric && option.value === referenceValue(settingsRead.params.current!)) && <option value={referenceValue(settingsRead.params.current)}>Сохранённый источник недоступен или имеет другой тип</option>}{choices.filter(option => option.numeric).map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</Select></label>
               <label>Максимум<Select variant="single-line" disabled={disabled} value={referenceValue(settingsRead.params.maximum ?? undefined)} onChange={event => patch({ maximum: event.target.value ? asJsonReference(parseReference(event.target.value)!) : null })}><option value="">Не задан</option>{settingsRead.params.maximum && !choices.some(option => option.numeric && option.value === referenceValue(settingsRead.params.maximum!)) && <option value={referenceValue(settingsRead.params.maximum)}>Сохранённый максимум недоступен</option>}{choices.filter(option => option.numeric).map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</Select></label>
-             <label><Checkbox disabled={disabled} checked={settingsRead.params.showBar} onChange={event => patch({ showBar: event.target.checked })} />Показывать шкалу</label>
+              <label><Checkbox disabled={disabled} checked={settingsRead.params.showBar} onChange={event => patch({ showBar: event.target.checked })} />Показывать шкалу</label>
+              </> : settingsRead.type === 'text-field' ? <>
+              <label>Текстовое поле<Select variant="single-line" disabled={disabled} value={referenceValue(settingsRead.params.source ?? undefined)} onChange={event => { const reference = parseReference(event.target.value); patch({ source: reference?.kind === 'Base' ? asJsonReference(reference) : null }); }}><option value="">Выберите текстовое поле</option>{settingsRead.params.source && !textChoices.some(option => option.value === referenceValue(settingsRead.params.source!)) && <option value={referenceValue(settingsRead.params.source)}>Сохранённое текстовое поле недоступно или имеет другой тип</option>}{textChoices.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</Select></label>
+              <label>Режим ввода<Select variant="single-line" disabled={disabled} value={settingsRead.params.mode} onChange={event => patch({ mode: event.target.value })}><option value="single-line">Однострочное</option><option value="multiline">Многострочное</option></Select></label>
             </> : settingsRead.type === 'catalog' ? <>
-              {campaignId !== undefined ? <PresentationCatalogSettings
+               {campaignId !== undefined ? <PresentationCatalogSettings
                 campaignId={campaignId}
                  kind={settingsRead.params.kind}
                  condition={settingsRead.params.condition}

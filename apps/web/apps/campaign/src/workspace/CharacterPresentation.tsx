@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import { Button, StatePanel } from '@tdn/shared';
-import type { ComputedSheet, FieldReference, ResolvedPresentation } from './types';
+import type { ComputedSheet, ResolvedPresentation } from './types';
 import { useWorkspace } from './Workspace';
 import { useResource } from './hooks';
 import { readParams, normalizeRoots, type PresentationNode, type PresentationSurface } from './presentationModel';
-import PresentationRenderer from './PresentationRenderer';
+import PresentationRenderer, { type PresentationRendererProps } from './PresentationRenderer';
 import { ApiError } from './Feedback';
 import styles from './CharacterPresentation.module.css';
 
@@ -18,7 +18,7 @@ type Props = {
   sheet: ComputedSheet;
   conditionSheet?: ComputedSheet;
   refreshKey?: number;
-  renderValue?: (reference: FieldReference, label: string, display?: React.ReactNode) => React.ReactNode;
+  renderValue?: PresentationRendererProps['renderValue'];
   onVisibleFieldsChange?: (fieldIds: string[]) => void;
 };
 
@@ -34,6 +34,10 @@ export function editableBaseFields(roots: PresentationNode[], sheet: ComputedShe
       }
       if (result.type === 'resource') [result.params.current, result.params.maximum].forEach(reference => { if (reference?.kind === 'Base' && known.has(reference.fieldId)) ids.add(reference.fieldId); });
       if (result.type === 'stat-list') result.params.entries.forEach(entry => { if (entry.source.kind === 'Base' && known.has(entry.source.fieldId)) ids.add(entry.source.fieldId); });
+      if (result.type === 'text-field' && result.params.source?.kind === 'Base') {
+        const field = sheet.baseFields.find(item => item.id === result.params.source?.fieldId);
+        if (field?.valueType === 'String' && (result.params.mode === 'multiline' || typeof field.effectiveValue !== 'string' || !/[\r\n]/.test(field.effectiveValue))) ids.add(field.id);
+      }
     }
     visit(node.children);
   });
