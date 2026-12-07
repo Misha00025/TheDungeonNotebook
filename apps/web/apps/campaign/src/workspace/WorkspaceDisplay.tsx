@@ -368,11 +368,13 @@ export function WorkspaceDisplaySurface({
   mobileNavigationMode,
   onShowWork,
   onShowSections,
+  modeSwitcher,
 }: {
   isMobile: boolean;
   mobileNavigationMode: 'sections' | 'work' | 'open';
   onShowWork: () => void;
   onShowSections: () => void;
+  modeSwitcher?: React.ReactNode;
 }) {
   const display = useContext(WorkspaceDisplayContext);
   if (!display) throw new Error('WorkspaceDisplaySurface requires WorkspaceDisplayProvider');
@@ -390,6 +392,7 @@ export function WorkspaceDisplaySurface({
         onResize={display.resize}
         onCloseAll={display.requestCloseAll}
         showCloseAll={!isMobile}
+        modeSwitcher={!isMobile ? modeSwitcher : null}
         isDirty={display.isDirty}
         renderPage={tab => (
           <DirtyScopeProvider scope={tabDirtyScope(display.sessionKey, display.campaignId, display.mode, tab.key)}>

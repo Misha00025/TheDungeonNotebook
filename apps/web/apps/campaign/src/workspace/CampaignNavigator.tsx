@@ -144,6 +144,7 @@ const CampaignNavigatorView: React.FC<{
   navigationSnapshot: CampaignNavigationSnapshot;
   isMobile: boolean;
   mobileNavigatorOpen: boolean;
+  mobileModeSwitcher?: React.ReactNode;
   onShowWork: () => void;
   width: number;
   collapsed: boolean;
@@ -152,7 +153,7 @@ const CampaignNavigatorView: React.FC<{
   children: React.ReactNode;
 }> = ({
   campaignId, mode, canWrite, permissionsLoading, sections, selectedSection, navigationSnapshot,
-  isMobile, mobileNavigatorOpen, width, collapsed, onWidthChange,
+  isMobile, mobileNavigatorOpen, mobileModeSwitcher, width, collapsed, onWidthChange,
   onCollapsedChange, children,
 }) => {
   const { api, sessionKey } = useWorkspace();
@@ -1083,7 +1084,9 @@ const CampaignNavigatorView: React.FC<{
           <div className={[styles.desktopNavigator, isMobile && !mobileNavigatorOpen && styles.navigatorHiddenMobile].filter(Boolean).join(' ')}>
         <NavigatorPanel
           title={selectedSection === 'characters' && mode === 'player' ? 'Мои персонажи' : sections.find(section => section.id === selectedSection)?.label ?? 'Навигатор'}
-          actions={selectedSection === 'characters' ? <>
+          actions={isMobile && mobileModeSwitcher || selectedSection === 'characters' ? <>
+            {isMobile && mobileModeSwitcher}
+            {selectedSection === 'characters' ? <>
              <DropdownMenu
               buttonTitle="Действия с персонажами"
               items={[mode === 'gm'
@@ -1112,6 +1115,7 @@ const CampaignNavigatorView: React.FC<{
               variant="ghost"
               onClick={() => setCharacterCreateOpen(true)}
             />}
+            </> : null}
           </> : undefined}
           width={width}
           collapsed={isMobile ? false : collapsed}
@@ -1203,6 +1207,7 @@ const CampaignNavigator: React.FC<{
   navigationSnapshot: CampaignNavigationSnapshot;
   isMobile: boolean;
   mobileNavigatorOpen: boolean;
+  mobileModeSwitcher?: React.ReactNode;
   onShowWork: () => void;
   width: number;
   collapsed: boolean;

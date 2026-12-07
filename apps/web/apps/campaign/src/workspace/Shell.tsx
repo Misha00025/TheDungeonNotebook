@@ -20,6 +20,7 @@ import { ViewDirectoryProvider } from './ViewDirectory';
 import { ViewDeletionProvider } from './ViewDeletion';
 import { WorkspaceDisplayProvider, WorkspaceDisplaySurface } from './WorkspaceDisplay';
 import { patchCampaignNavigation, readCampaignNavigation } from './CampaignNavigationStorage';
+import CampaignModeSwitcher from './CampaignModeSwitcher';
 import styles from './Shell.module.css';
 
 export type CampaignWorkspaceValue = { campaign: Campaign; permissions: Permissions; lastKnownPermissions: Permissions; permissionsLoading?: boolean; mode: 'gm' | 'player'; reloadCampaign: () => void; reloadPermissions: () => void; updateCampaign: (campaign: Campaign) => void };
@@ -42,7 +43,6 @@ const CampaignShell: React.FC<{ mode: 'gm' | 'player'; campaignHeaderTarget?: HT
   const [loadedStorageKey, setLoadedStorageKey] = useState('');
   const [isMobile, setIsMobile] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 768px)').matches);
   const campaignSelectId = React.useId();
-  const modeSelectId = React.useId();
   const [switchBusy, setSwitchBusy] = useState(false);
   const [switchError, setSwitchError] = useState<unknown>();
   const busy = useRef(false);
@@ -161,13 +161,10 @@ const CampaignShell: React.FC<{ mode: 'gm' | 'player'; campaignHeaderTarget?: HT
       </Select>
     </Field>
     {Boolean(campaigns.error) && <ApiError error={campaigns.error} onRetry={campaigns.reload} />}
-    {effective.canWrite && <Field label="Окружение" htmlFor={modeSelectId}>
-      <Select variant="single-line" id={modeSelectId} value={mode} disabled={switchBusy || permission.loading || Boolean(permission.error)} aria-busy={switchBusy || undefined} onChange={event => { void switchMode(event.target.value as 'gm' | 'player'); }}>
-        <option value="gm">Пространство мастера</option>
-        <option value="player">Пространство игрока</option>
-      </Select>
-    </Field>}
   </>;
+  const modeSwitcher = effective.canWrite
+    ? <CampaignModeSwitcher mode={mode} disabled={switchBusy || permission.loading || Boolean(permission.error)} busy={switchBusy} onChange={switchMode} />
+    : null;
   const campaignSelectorsInHeader = campaignHeaderTarget
     ? createPortal(campaignSelectors, campaignHeaderTarget)
     : null;
@@ -210,7 +207,8 @@ const CampaignShell: React.FC<{ mode: 'gm' | 'player'; campaignHeaderTarget?: HT
                  navigationSnapshot={navigationSnapshot}
                 isMobile={isMobile}
                  mobileNavigatorOpen={mobileNavigationMode === 'sections'}
-                onShowWork={showWork}
+                 onShowWork={showWork}
+                 mobileModeSwitcher={isMobile ? modeSwitcher : null}
                 width={navigatorWidth}
                 collapsed={navigatorCollapsed}
                 onWidthChange={setNavigatorWidth}
@@ -218,7 +216,7 @@ const CampaignShell: React.FC<{ mode: 'gm' | 'player'; campaignHeaderTarget?: HT
                >
                  {Boolean(permission.error) && <ApiError error={permission.error} onRetry={permission.reload} />}
                  {Boolean(switchError) && <ApiError error={switchError} />}
-                  <WorkspaceDisplaySurface isMobile={isMobile} mobileNavigationMode={mobileNavigationMode} onShowWork={showWork} onShowSections={showSections} />
+                  <WorkspaceDisplaySurface isMobile={isMobile} mobileNavigationMode={mobileNavigationMode} onShowWork={showWork} onShowSections={showSections} modeSwitcher={!isMobile ? modeSwitcher : null} />
                </CampaignNavigator>
                </WorkspaceDisplayProvider>
              </ViewDeletionProvider>

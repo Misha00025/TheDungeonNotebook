@@ -295,6 +295,7 @@ export type WorkTabsProps<T> = {
   isDirty?: (key: string) => boolean;
   onCloseAll?: () => void;
   showCloseAll?: boolean;
+  modeSwitcher?: ReactNode;
   renderPage: (tab: WorkTab<T>) => ReactNode;
 };
 
@@ -364,6 +365,7 @@ export function WorkTabs<T>({
   isDirty,
   onCloseAll,
   showCloseAll,
+  modeSwitcher,
   renderPage,
 }: WorkTabsProps<T>) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -568,7 +570,7 @@ export function WorkTabs<T>({
     <Panel
       workspace
       title="Рабочая область"
-      actions={showCloseAll && state.tabs.length > 0 ? <ActionRow><Button type="button" size="small" variant="secondary" onClick={onCloseAll}>Закрыть всё</Button></ActionRow> : undefined}
+      actions={modeSwitcher || showCloseAll && state.tabs.length > 0 ? <>{modeSwitcher}{showCloseAll && state.tabs.length > 0 && <ActionRow><Button type="button" size="small" variant="secondary" onClick={onCloseAll}>Закрыть всё</Button></ActionRow>}</> : undefined}
       className={[styles.workspace, !workVisible && styles.hidden].filter(Boolean).join(' ')}
     >
       <div ref={rootRef} className={styles.canvas}>
