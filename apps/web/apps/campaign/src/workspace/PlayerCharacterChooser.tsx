@@ -1,5 +1,5 @@
 import React from 'react';
-import { Field, Select } from '@tdn/shared';
+import { Field, Select } from './CampaignSheetUI';
 import type { PlayerCharacterOption } from './types';
 
 export const playerSelectionKey = (sessionKey: string, campaignId: number) => `tdn.player.character.${encodeURIComponent(sessionKey)}.${campaignId}`;

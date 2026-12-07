@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActionRow, Button, ModalPortal, StatePanel, useAuth } from '@tdn/shared';
+import { ActionRow, Button, ModalPortal, StatePanel } from './CampaignSheetUI';
+import { useAuth } from '@tdn/shared';
 import { compareNumber } from 'lossless-json';
 import type { JsonNumber } from './types';
 import type { CatalogAttributeDefinition, CatalogAttributeOccurrence, CatalogKind, CharacterCatalogEntryEnvelope } from './catalogTypes';
@@ -751,6 +752,7 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
       entryId={definition.id}
       initialMode="edit"
       initialKind={definition.kind}
+      sheetFocusStyle
       canAdmin={canAdminDefinition}
       audience={audience}
       permissionsPending={definitionPermissionsPending}

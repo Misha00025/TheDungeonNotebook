@@ -1,6 +1,6 @@
 import React from 'react';
 import type { ReactNode } from 'react';
-import { DataTable, DataTableCell, List } from '@tdn/shared';
+import { DataTable, DataTableCell, List } from '../CampaignSheetUI';
 import styles from './CatalogView.module.css';
 
 export type CatalogViewItem = {

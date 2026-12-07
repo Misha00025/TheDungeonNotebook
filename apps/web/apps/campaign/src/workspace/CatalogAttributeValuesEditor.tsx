@@ -1,10 +1,11 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ActionRow, Button, DataTable, DataTableActions, DataTableCell, DataTableNote, Field, IconButton, ModalPortal, Select } from '@tdn/shared';
+import { ActionRow, Button, DataTable, DataTableActions, DataTableCell, DataTableNote, Field, IconButton, ModalPortal, Select } from './CampaignSheetUI';
 import { useDirtyDraft } from './Workspace';
 import type { CatalogAttributeDefinition, CatalogAttributeOccurrence, CatalogEditLevel } from './catalogTypes';
 import { catalogAttributeField, catalogAttributeIssue, catalogValueLabel, createCatalogOccurrence, defaultTypedValue } from './catalogModel';
 import { stringifyJson } from './json';
 import { ValueInput } from './ValueInput';
+import { SheetSelect, sheetFocusClassName } from './CharacterSheetControls';
 import CatalogAttributeReadout from './CatalogAttributeReadout';
 import styles from './CatalogDefinitionFields.module.css';
 
@@ -20,6 +21,7 @@ export type CatalogAttributeValuesEditorProps = {
   savedValues?: CatalogAttributeOccurrence[];
   immutableBindingIds?: string[];
   lockedOccurrenceIds?: string[];
+  sheetFocusStyle?: boolean;
 };
 
 export const CatalogAttributeValuesEditor: React.FC<CatalogAttributeValuesEditorProps> = ({
@@ -34,6 +36,7 @@ export const CatalogAttributeValuesEditor: React.FC<CatalogAttributeValuesEditor
   savedValues,
   immutableBindingIds = [],
   lockedOccurrenceIds = [],
+  sheetFocusStyle = false,
 }) => {
   const idPrefix = useId();
   const baselineRef = useRef(savedValues ?? values);
@@ -48,6 +51,7 @@ export const CatalogAttributeValuesEditor: React.FC<CatalogAttributeValuesEditor
   const immutableBindings = useMemo(() => new Set(immutableBindingIds), [immutableBindingIds]);
   const lockedOccurrences = useMemo(() => new Set(lockedOccurrenceIds), [lockedOccurrenceIds]);
   const activeIds = useMemo(() => new Set(values.map(row => row.id)), [values]);
+  const SelectControl = sheetFocusStyle ? SheetSelect : Select;
   const editableIds = useMemo(() => new Set(values.filter(row => mode === 'definition' || row.editLevel === 'Character').map(row => row.id)), [values, mode]);
   const changedValueInvalid = values.some(row => {
     const baseline = baselineById.get(row.id);
@@ -112,14 +116,14 @@ export const CatalogAttributeValuesEditor: React.FC<CatalogAttributeValuesEditor
     const isMultiChoice = definition?.typeKey === 'multiChoice' && canEdit && field;
     return <tr key={`${source ? 'source-' : ''}${row.id}`}>
       <DataTableCell as="th" scope="row" sizing="editor">{canRebind && definition
-        ? <Select variant="embedded" aria-label={`Атрибут: ${definition.title}`} value={row.attributeId} disabled={disabled || immutableBindings.has(row.id)} onChange={event => {
+          ? <SelectControl variant="embedded" aria-label={`Атрибут: ${definition.title}`} value={row.attributeId} disabled={disabled || immutableBindings.has(row.id)} onChange={event => {
           const nextDefinition = definitionById.get(event.target.value);
           if (!nextDefinition) return;
           const next = createCatalogOccurrence(nextDefinition, row.editLevel);
           if (next) updateRow(row.id, { ...next, id: row.id });
         }}>
           {definitions.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
-        </Select>
+        </SelectControl>
         : definition?.title ?? 'Характеристика удалена'}
       </DataTableCell>
       <DataTableCell sizing="editor">{rowReadOnly || issue
@@ -127,15 +131,15 @@ export const CatalogAttributeValuesEditor: React.FC<CatalogAttributeValuesEditor
         : canEdit && isMultiChoice
           ? <><span>{catalogValueLabel(row.value, definition) || 'Не выбрано'}</span> <Button type="button" size="small" variant="secondary" disabled={disabled} onClick={() => setChoiceDraft({ row, value: row.value, definition: { typeKey: definition.typeKey, options: definition.options }, error: issue })}>Выбрать значения</Button></>
           : canEdit && field && definition
-            ? <ValueInput variant="embedded" field={field} value={row.value} label={`Значение: ${definition.title}`} compact disabled={disabled} onChange={value => updateRow(row.id, { ...row, value })} onValidityChange={error => setInputErrors(current => current[row.id] === Boolean(error) ? current : { ...current, [row.id]: Boolean(error) })} />
+             ? <ValueInput focusClassName={sheetFocusStyle ? sheetFocusClassName : undefined} variant="embedded" field={field} value={row.value} label={`Значение: ${definition.title}`} compact disabled={disabled} onChange={value => updateRow(row.id, { ...row, value })} onValidityChange={error => setInputErrors(current => current[row.id] === Boolean(error) ? current : { ...current, [row.id]: Boolean(error) })} />
             : catalogValueLabel(row.value, definition)}
         {issue && <DataTableNote role="status" tone="error">{definition ? 'Значение не соответствует текущей характеристике.' : 'Характеристика удалена.'}</DataTableNote>}
       </DataTableCell>
       <DataTableCell sizing="editor">{mode === 'definition' && !rowReadOnly && definition && field
-        ? <Select variant="embedded" aria-label={`Где разрешено менять: ${definition.title}`} value={row.editLevel} disabled={disabled} onChange={event => updateRow(row.id, { ...row, editLevel: event.target.value as CatalogEditLevel })}>
+        ? <SelectControl variant="embedded" aria-label={`Где разрешено менять: ${definition.title}`} value={row.editLevel} disabled={disabled} onChange={event => updateRow(row.id, { ...row, editLevel: event.target.value as CatalogEditLevel })}>
           <option value="Definition">Только в каталоге</option>
           <option value="Character">Можно менять у персонажа</option>
-        </Select>
+        </SelectControl>
         : row.editLevel === 'Character' ? 'Можно менять у персонажа' : 'Только в каталоге'}</DataTableCell>
       <DataTableCell sizing="control"><DataTableActions wrap>
         {issue && definition && canEdit && <Button type="button" size="small" disabled={disabled} onClick={replaceInvalid}>Заменить некорректное значение</Button>}
@@ -154,10 +158,10 @@ export const CatalogAttributeValuesEditor: React.FC<CatalogAttributeValuesEditor
     </DataTable>
     {!disabled && <ActionRow className={styles.addAttributeRow}>
       <Field label="Новая характеристика" htmlFor={`${idPrefix}-catalog-new-attribute`}>
-        <Select variant="single-line" id={`${idPrefix}-catalog-new-attribute`} value={newAttributeId} onChange={event => setNewAttributeId(event.target.value)}>
+        <SelectControl variant="single-line" id={`${idPrefix}-catalog-new-attribute`} value={newAttributeId} onChange={event => setNewAttributeId(event.target.value)}>
           <option value="">Выберите характеристику</option>
           {definitions.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
-        </Select>
+        </SelectControl>
       </Field>
       <Button type="button" onClick={addOccurrence} disabled={!definitions.length}>Добавить характеристику</Button>
     </ActionRow>}
@@ -175,7 +179,7 @@ export const CatalogAttributeValuesEditor: React.FC<CatalogAttributeValuesEditor
       return <ModalPortal isOpen onClose={() => setChoiceDraft(undefined)} title={`Значения: ${currentDefinition?.title ?? 'характеристика'}`}>
         {!editable && <p role="status">Характеристика или право редактирования изменились. Черновик выбора сохранён.</p>}
         {currentField && editable
-          ? <ValueInput variant="single-line" field={currentField} value={choiceDraft.value} label={`Значение: ${currentDefinition?.title ?? 'характеристика'}`} onChange={value => setChoiceDraft(current => current ? { ...current, value } : current)} onValidityChange={value => setChoiceDraft(current => current ? { ...current, error: value } : current)} />
+          ? <ValueInput focusClassName={sheetFocusStyle ? sheetFocusClassName : undefined} variant="single-line" field={currentField} value={choiceDraft.value} label={`Значение: ${currentDefinition?.title ?? 'характеристика'}`} onChange={value => setChoiceDraft(current => current ? { ...current, value } : current)} onValidityChange={value => setChoiceDraft(current => current ? { ...current, error: value } : current)} />
           : <p>{currentDefinition?.typeKey === 'multiChoice' ? catalogValueLabel(choiceDraft.value, currentDefinition) : 'Выбор недоступен'}</p>}
         {error && <p role="alert">{error}</p>}
         <ActionRow><Button type="button" disabled={!canApply || Boolean(choiceDraft.error)} onClick={() => {

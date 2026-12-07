@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActionRow, Button, FieldSet, ModalPortal, StatePanel, useAuth } from '@tdn/shared';
+import { ActionRow, Button, FieldSet, ModalPortal, StatePanel } from './CampaignSheetUI';
+import { useAuth } from '@tdn/shared';
 import { compareNumber } from 'lossless-json';
 import { useResource } from './hooks';
 import { useWorkspace, useDirtyDraft } from './Workspace';
@@ -25,6 +26,7 @@ import type { JsonNumber } from './types';
 type Mode = 'catalog' | 'own';
 export type CharacterCatalogAddDialogProps = {
   kind: CatalogKind;
+  sheetFocusStyle?: boolean;
   canPublishDefinition?: boolean;
   characterName?: string;
   definitionPermissionsPending?: boolean;
@@ -75,6 +77,7 @@ function sameNumericValue(left: JsonNumber | null | undefined, right: JsonNumber
 }
 
 const CharacterCatalogAddDialog: React.FC<CharacterCatalogAddDialogProps> = ({
+  sheetFocusStyle = false,
   canPublishDefinition = false,
   characterName,
   definitionPermissionsPending = false,
@@ -478,7 +481,7 @@ const CharacterCatalogAddDialog: React.FC<CharacterCatalogAddDialogProps> = ({
         </>}
 
         {mode === 'catalog' && catalog.canRead && !blocked && <div style={{ display: choosing && !previewEntryId ? undefined : 'none' }}>
-          <CatalogBrowser campaignId={catalog.campaignId} kind={kind} audience={audience} canManage={false} permissionsPending={definitionPermissionsPending} onForbidden={() => onDefinitionForbidden?.()} onSelectEntry={selectFromBrowser} selectionDisabled={fieldsDisabled || !schemaReady} />
+          <CatalogBrowser campaignId={catalog.campaignId} kind={kind} audience={audience} canManage={false} permissionsPending={definitionPermissionsPending} onForbidden={() => onDefinitionForbidden?.()} onSelectEntry={selectFromBrowser} selectionDisabled={fieldsDisabled || !schemaReady} sheetFocusStyle={sheetFocusStyle} />
         </div>}
 
         {previewEntryId && <section className={styles.section}>
@@ -535,7 +538,7 @@ const CharacterCatalogAddDialog: React.FC<CharacterCatalogAddDialogProps> = ({
               ? <p role="alert">Схема характеристик недоступна. Создание невозможно.</p>
               : <StatePanel kind="loading">Загрузка {kind === 'Item' ? 'предмета' : 'навыка'}…</StatePanel>
             : <>
-              <CatalogDefinitionBasics draft={ownDraft} onChange={setOwnDraft} readOnly={!catalog.canWrite} disabled={fieldsDisabled} onValidityChange={setSourceFieldsInvalid} />
+              <CatalogDefinitionBasics draft={ownDraft} onChange={setOwnDraft} readOnly={!catalog.canWrite} disabled={fieldsDisabled} onValidityChange={setSourceFieldsInvalid} sheetFocusStyle={sheetFocusStyle} />
                {kind === 'Item' && <CharacterQuantityInput metadata={ownDraft} raw={quantityRaw} onRawChange={setQuantityRaw} required readOnly={!quantityEditable} disabled={fieldsDisabled} serverError={isQuantityServerError(failure) ? failure : undefined} />}
               {!canPublishDefinition && <p className={styles.context}>Не публикуется в общем каталоге</p>}
               <section className={styles.section}>
@@ -563,9 +566,9 @@ const CharacterCatalogAddDialog: React.FC<CharacterCatalogAddDialogProps> = ({
                 <summary>Настройки {kind === 'Item' ? 'предмета' : 'навыка'}</summary>
                 <div className={styles.advancedBody}>
                   <p>{kind === 'Item' ? 'Базовые характеристики относятся к самому предмету; личные значения выше — к этому персонажу.' : 'Базовые характеристики относятся к самому навыку; личные значения выше — к этому персонажу.'}</p>
-                  <CatalogDefinitionSettings draft={ownDraft} onChange={setOwnDraft} canPublish={canPublish} readOnly={!catalog.canWrite} disabled={fieldsDisabled} />
+                   <CatalogDefinitionSettings draft={ownDraft} onChange={setOwnDraft} canPublish={canPublish} readOnly={!catalog.canWrite} disabled={fieldsDisabled} sheetFocusStyle={sheetFocusStyle} />
                   <FieldSet legend="Базовые характеристики">
-                     <CatalogAttributeValuesEditor definitions={definitions} values={ownDraft.attributes} savedValues={[]} onChange={attributes => setOwnDraft(current => ({ ...current, attributes }))} onValidityChange={setOwnBaseInvalid} disabled={fieldsDisabled} readOnly={!catalog.canWrite} />
+                      <CatalogAttributeValuesEditor definitions={definitions} values={ownDraft.attributes} savedValues={[]} onChange={attributes => setOwnDraft(current => ({ ...current, attributes }))} onValidityChange={setOwnBaseInvalid} disabled={fieldsDisabled} readOnly={!catalog.canWrite} sheetFocusStyle={sheetFocusStyle} />
                   </FieldSet>
                 </div>
               </details>

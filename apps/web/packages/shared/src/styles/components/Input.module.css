@@ -32,15 +32,20 @@
 }
 
 .input:focus-visible {
-  outline: none;
-  box-shadow: inset 0 -2px var(--accent-color);
+  outline: 2px solid var(--accent-color);
+  outline-offset: 1px;
+  box-shadow: none;
   border-color: var(--accent-color);
 }
 
 .input[aria-invalid='true'],
 .input[aria-invalid='true']:focus-visible {
-  box-shadow: inset 0 -2px var(--danger-color);
+  box-shadow: none;
   border-color: var(--danger-color);
+}
+
+.input[aria-invalid='true']:focus-visible {
+  outline-color: var(--danger-color);
 }
 
 .input:disabled {
@@ -140,53 +145,14 @@
 }
 
 .textControl.embedded:focus-visible {
-  outline: none;
-  box-shadow: inset 0 -2px var(--accent-color);
-}
-
-.textControl.embedded[aria-invalid='true'],
-.textControl.embedded[aria-invalid='true']:focus-visible {
-  box-shadow: inset 0 -2px var(--danger-color);
-}
-
-.input.focus-outline:focus-visible {
   outline: 2px solid var(--accent-color);
   outline-offset: 1px;
   box-shadow: none;
 }
 
-.input.focus-outline[aria-invalid='true']:focus-visible {
+.textControl.embedded[aria-invalid='true']:focus-visible {
   outline-color: var(--danger-color);
-}
-
-.input.focus-underline:focus-visible {
-  outline: none;
-  box-shadow: inset 0 -2px var(--accent-color);
-}
-
-.textControl.focus-underline:not(:disabled):not(:read-only):focus-visible {
-  outline: none;
-  box-shadow: inset 0 -2px var(--accent-color);
-  border-color: transparent;
-}
-
-.textControl.focus-underline[aria-invalid='true'],
-.textControl.focus-underline[aria-invalid='true']:not(:disabled):not(:read-only):focus-visible {
-  box-shadow: inset 0 -2px var(--danger-color);
-  border-color: var(--danger-color);
-}
-
-.textControl.focus-underline[aria-invalid='true']:focus-visible {
-  border-color: transparent;
-}
-
-.input.focus-underline[aria-invalid='true'],
-.input.focus-underline[aria-invalid='true']:focus-visible {
-  box-shadow: inset 0 -2px var(--danger-color);
-}
-
-.input.focus-underline:focus-visible {
-  border-color: transparent;
+  box-shadow: none;
 }
 
 .textarea {

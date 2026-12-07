@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { FieldSet } from '@tdn/shared';
+import { FieldSet } from './CampaignSheetUI';
 import { CatalogDefinitionBasics, CatalogDefinitionSettings } from './CatalogDefinitionFields';
 import type { CatalogDefinitionDraft } from './CatalogDefinitionFields';
 import type { CatalogAttributeDefinition, CatalogAttributeOccurrence } from './catalogTypes';
@@ -15,18 +15,19 @@ export type OwnCatalogDefinitionFieldsProps = {
   readOnly?: boolean;
   onValidityChange?: (invalid: boolean) => void;
   autoFocusName?: boolean;
+  sheetFocusStyle?: boolean;
 };
 
-export const OwnCatalogDefinitionFields: React.FC<OwnCatalogDefinitionFieldsProps> = ({ draft, onChange, definitions, savedAttributes, disabled = false, readOnly = false, onValidityChange, autoFocusName = false }) => {
+export const OwnCatalogDefinitionFields: React.FC<OwnCatalogDefinitionFieldsProps> = ({ draft, onChange, definitions, savedAttributes, disabled = false, readOnly = false, onValidityChange, autoFocusName = false, sheetFocusStyle = false }) => {
   const [invalidAttributes, setInvalidAttributes] = useState(false);
   const invalid = !readOnly && (!draft.name.trim() || invalidAttributes);
   const callback = useRef(onValidityChange);
   callback.current = onValidityChange;
   useEffect(() => callback.current?.(invalid), [invalid]);
   return <div className={styles.ownEditor}>
-  <CatalogDefinitionBasics draft={draft} onChange={onChange} disabled={disabled} readOnly={readOnly} autoFocusName={autoFocusName} afterName={draft.kind === 'Item' ? <CatalogDefinitionSettings draft={draft} onChange={onChange} canPublish={false} disabled={disabled} readOnly={readOnly} /> : null} />
+  <CatalogDefinitionBasics draft={draft} onChange={onChange} disabled={disabled} readOnly={readOnly} autoFocusName={autoFocusName} sheetFocusStyle={sheetFocusStyle} afterName={draft.kind === 'Item' ? <CatalogDefinitionSettings draft={draft} onChange={onChange} canPublish={false} disabled={disabled} readOnly={readOnly} sheetFocusStyle={sheetFocusStyle} /> : null} />
   <FieldSet className={styles.attributes} legend="Характеристики">
-     <CatalogAttributeValuesEditor definitions={definitions} values={draft.attributes} savedValues={savedAttributes} onChange={attributes => onChange({ ...draft, attributes })} onValidityChange={setInvalidAttributes} disabled={disabled} readOnly={readOnly} />
+      <CatalogAttributeValuesEditor definitions={definitions} values={draft.attributes} savedValues={savedAttributes} onChange={attributes => onChange({ ...draft, attributes })} onValidityChange={setInvalidAttributes} disabled={disabled} readOnly={readOnly} sheetFocusStyle={sheetFocusStyle} />
   </FieldSet>
   {invalid && <p role="alert">Проверьте название и значения характеристик.</p>}
 </div>;

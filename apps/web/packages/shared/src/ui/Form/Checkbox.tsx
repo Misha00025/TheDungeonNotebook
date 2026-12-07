@@ -1,18 +1,13 @@
 import React, { forwardRef, useCallback, useRef } from 'react';
 import type { InputHTMLAttributes, ReactNode } from 'react';
 import styles from './Checkbox.module.css';
-import type { FocusIndicator } from './Input';
-import { useFocusIndicator } from './FocusIndicatorContext';
 
 export type CheckboxProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> & {
   indeterminate?: boolean;
   label?: ReactNode;
-  focusIndicator?: FocusIndicator;
 };
 
-const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(function Checkbox({ className, indeterminate = false, label, focusIndicator, ...props }, ref) {
-  const inheritedFocusIndicator = useFocusIndicator();
-  const resolvedFocusIndicator = focusIndicator ?? inheritedFocusIndicator;
+const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(function Checkbox({ className, indeterminate = false, label, ...props }, ref) {
   const inputRef = useRef<HTMLInputElement>(null);
   const setRef = useCallback((element: HTMLInputElement | null) => {
     inputRef.current = element;
@@ -29,7 +24,7 @@ const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(function Checkbox({
       {...props}
       ref={setRef}
       type="checkbox"
-        className={[styles.checkbox, styles[`focus-${resolvedFocusIndicator}`], className].filter(Boolean).join(' ')}
+        className={[styles.checkbox, className].filter(Boolean).join(' ')}
     />
   );
 

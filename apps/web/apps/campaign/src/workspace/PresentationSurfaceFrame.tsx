@@ -1,5 +1,5 @@
 import React from 'react';
-import { PageHeader, Panel } from '@tdn/shared';
+import { PageHeader, Panel } from './CampaignSheetUI';
 import type { PresentationSurface } from './presentationModel';
 import styles from './PresentationSurfaceFrame.module.css';
 

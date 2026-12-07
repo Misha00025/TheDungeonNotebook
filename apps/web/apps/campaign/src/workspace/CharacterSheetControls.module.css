@@ -1,0 +1,24 @@
+.focusUnderline.focusUnderline:focus-visible {
+  outline: none;
+  border-color: transparent;
+  box-shadow: inset 0 -2px var(--accent-color);
+}
+
+.focusUnderline.focusUnderline[aria-invalid='true'],
+.focusUnderline.focusUnderline[aria-invalid='true']:focus-visible {
+  box-shadow: inset 0 -2px var(--danger-color);
+  border-color: var(--danger-color);
+}
+
+.focusUnderline.focusUnderline[aria-invalid='true']:focus-visible {
+  border-color: transparent;
+}
+
+.checkboxFocusUnderline.checkboxFocusUnderline:focus-visible {
+  outline: none;
+  box-shadow: inset 0 -2px var(--accent-color);
+}
+
+.checkboxFocusUnderline.checkboxFocusUnderline[aria-invalid='true']:focus-visible {
+  box-shadow: inset 0 -2px var(--danger-color);
+}

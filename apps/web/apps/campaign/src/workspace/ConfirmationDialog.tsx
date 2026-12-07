@@ -1,2 +1,2 @@
-export { ConfirmationDialog, ConfirmationDialog as default } from '@tdn/shared';
-export type { ConfirmationDialogProps } from '@tdn/shared';
+export { ConfirmationDialog, ConfirmationDialog as default } from './CampaignSheetUI';
+export type { ConfirmationDialogProps } from './CampaignSheetUI';

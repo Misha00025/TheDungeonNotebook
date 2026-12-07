@@ -1,6 +1,6 @@
 import React from 'react';
 import type { ReactNode } from 'react';
-import { DataTable, DataTableCell, DataTableRow, List, Section } from '@tdn/shared';
+import { DataTable, DataTableCell, DataTableRow, List, Section } from '../CampaignSheetUI';
 import Characteristic from './Characteristic';
 import type { CharacteristicProps } from './Characteristic';
 import styles from './CharacteristicList.module.css';

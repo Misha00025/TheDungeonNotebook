@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef } from 'react';
-import { Button, StatePanel } from '@tdn/shared';
+import { Button, StatePanel } from './CampaignSheetUI';
 import type { ComputedSheet, ResolvedPresentation } from './types';
 import { useWorkspace } from './Workspace';
 import { useResource } from './hooks';

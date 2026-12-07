@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Badge, Button, DisclosureListItem, IconButton, List, StatePanel } from '@tdn/shared';
+import { Badge, Button, DisclosureListItem, IconButton, List, StatePanel } from './CampaignSheetUI';
 import { CampaignApiError } from './api';
 import { ApiError } from './Feedback';
 import { useResource } from './hooks';

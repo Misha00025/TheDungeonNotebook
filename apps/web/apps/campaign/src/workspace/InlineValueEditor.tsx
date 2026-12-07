@@ -2,7 +2,7 @@ import React, { useLayoutEffect, useRef, useState } from 'react';
 import styles from './InlineValueEditor.module.css';
 import EditableValue from './EditableValue';
 
-const InlineValueEditor: React.FC<{ display: React.ReactNode; label: string; disabled: boolean; issue?: string; onCommit: () => void; children: React.ReactNode; compactNumeric?: boolean; empty?: boolean }> = ({ display, label, disabled, issue, onCommit, children, compactNumeric = false, empty = false }) => {
+const InlineValueEditor: React.FC<{ display: React.ReactNode; label: string; disabled: boolean; issue?: string; onCommit: () => void; children: React.ReactNode; compactNumeric?: boolean; empty?: boolean; focusStyle?: boolean }> = ({ display, label, disabled, issue, onCommit, children, compactNumeric = false, empty = false, focusStyle = false }) => {
   const [editing, setEditing] = useState(false);
   const editingRef = useRef(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -41,11 +41,12 @@ const InlineValueEditor: React.FC<{ display: React.ReactNode; label: string; dis
       event.preventDefault(); event.stopPropagation(); finish(true);
     }
   }}>
-      {editing && <EditableValue mode="control" editing className={styles.inputLayer}>{children}</EditableValue>}
+      {editing && <EditableValue mode="control" editing focusStyle={focusStyle} className={styles.inputLayer}>{children}</EditableValue>}
       <EditableValue
         className={[styles.trigger, compactNumeric ? styles.compactNumericTrigger : '', editing ? styles.hiddenTrigger : ''].filter(Boolean).join(' ')}
         label={`Изменить показатель ${label}`}
         issue={issue}
+        focusStyle={focusStyle}
         disabled={disabled}
         hidden={editing}
         empty={displayIsEmpty}

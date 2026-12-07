@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ActionRow, Badge, Button, Checkbox, Field, FieldFeedback, FieldSet, FocusIndicatorProvider, IconButton, Input, List, ModalPortal, Notification, PageHeader, Select, StatePanel, Textarea } from '@tdn/shared';
+import { ActionRow, Badge, Button, Field, FieldFeedback, FieldSet, IconButton, List, ModalPortal, Notification, PageHeader, StatePanel } from './CampaignSheetUI';
 import ConfirmationDialog from './ConfirmationDialog';
 import { useConfirmation } from './useConfirmation';
 import type { NotificationKind } from '@tdn/shared';
@@ -31,6 +31,7 @@ import { PlayerCharacterChooser } from './PlayerCharacterChooser';
 import { LocalCampaignTabbedScreen } from './TabbedScreen';
 import type { LocalCampaignTabItem, LocalCampaignTabGroup } from './TabbedScreen';
 import type { WorkspacePageOpen } from './WorkspacePageRequest';
+import { SheetCheckbox, SheetInput, SheetSelect, SheetTextarea, sheetFocusClassName } from './CharacterSheetControls';
 
 const importanceLabel: Record<string, string> = { Background: 'Фоновый', Secondary: 'Второстепенный', Key: 'Ключевой' };
 type MetadataDraft = { name: string; importance: CharacterMetadata['importance'] };
@@ -939,7 +940,7 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
     const inlineNumeric = inline && (inputFingerprint.valueType === 'Integer' || inputFingerprint.valueType === 'Number');
     const inlineString = inline && inputFingerprint.valueType === 'String';
     if (field.valueType === 'Boolean' && display !== undefined) {
-      return <FieldFeedback getError={() => fieldIssue}>{feedback => <Checkbox
+      return <FieldFeedback getError={() => fieldIssue}>{feedback => <SheetCheckbox
         ref={feedback.ref}
         aria-label={label}
         aria-describedby={feedback['aria-describedby']}
@@ -961,7 +962,7 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
       event.preventDefault(); saveField(field.id);
     }}>
       <FieldSet className={`${characterStyles.valueField} ${inline ? characterStyles.inlineValueField : ''}`} disabled={permissionPending || !canWrite || sheetBlocked || snapshotBusy || contentBusy || computedReadBusy}>
-          <ValueInput key={`${field.id}:${resetCounters[field.id] ?? 0}`} variant={inputTextMode ? 'single-line' : 'embedded'} focusIndicator="underline" textMode={inputTextMode} label={label} compact inline={inline} inlineNumeric={inlineNumeric} inlineString={inlineString} numericPrefix={numericPrefix} validationPresentation="accessible" validationMessage={fieldIssue} onInlineNumericBlur={!inline ? () => { if (Object.prototype.hasOwnProperty.call(fieldDraftsRef.current, field.id) || Object.prototype.hasOwnProperty.call(rawDraftsRef.current, field.id)) saveField(field.id); } : undefined} onInlineStringBlur={!inline ? () => { if (Object.prototype.hasOwnProperty.call(fieldDraftsRef.current, field.id) || Object.prototype.hasOwnProperty.call(rawDraftsRef.current, field.id)) saveField(field.id); } : undefined} field={{ valueType: inputFingerprint.valueType, options: inputFingerprint.options }} value={value} controlledNumericDraft={raw} onRawChange={inputFingerprint.valueType === 'Integer' || inputFingerprint.valueType === 'Number' ? next => {
+          <ValueInput focusClassName={sheetFocusClassName} key={`${field.id}:${resetCounters[field.id] ?? 0}`} variant={inputTextMode ? 'single-line' : 'embedded'} textMode={inputTextMode} label={label} compact inline={inline} inlineNumeric={inlineNumeric} inlineString={inlineString} numericPrefix={numericPrefix} validationPresentation="accessible" validationMessage={fieldIssue} onInlineNumericBlur={!inline ? () => { if (Object.prototype.hasOwnProperty.call(fieldDraftsRef.current, field.id) || Object.prototype.hasOwnProperty.call(rawDraftsRef.current, field.id)) saveField(field.id); } : undefined} onInlineStringBlur={!inline ? () => { if (Object.prototype.hasOwnProperty.call(fieldDraftsRef.current, field.id) || Object.prototype.hasOwnProperty.call(rawDraftsRef.current, field.id)) saveField(field.id); } : undefined} field={{ valueType: inputFingerprint.valueType, options: inputFingerprint.options }} value={value} controlledNumericDraft={raw} onRawChange={inputFingerprint.valueType === 'Integer' || inputFingerprint.valueType === 'Number' ? next => {
           captureFingerprint(field); updateRawDrafts(current => ({ ...current, [field.id]: next })); setWriteStatus('');
         } : undefined} onChange={next => { captureFingerprint(field); updateDrafts(current => ({ ...current, [field.id]: next })); setWriteStatus(''); }} onValidityChange={error => {
           if (validityRef.current[field.id] === error) return;
@@ -978,7 +979,7 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
         <Button variant="secondary" type="button" disabled={contentBusy || computedReadBusy} onClick={() => cancelField(field.id)}>Отменить</Button>
       </ActionRow>}
     </div>;
-    if (display !== undefined) return <InlineValueEditor display={display} label={label} disabled={inlineDisabled} issue={fieldIssue} compactNumeric={inlineNumeric} empty={inlineString && display === ''} onCommit={() => { if (Object.prototype.hasOwnProperty.call(fieldDraftsRef.current, field.id) || Object.prototype.hasOwnProperty.call(rawDraftsRef.current, field.id)) saveField(field.id); }}>{editor}</InlineValueEditor>;
+    if (display !== undefined) return <InlineValueEditor focusStyle display={display} label={label} disabled={inlineDisabled} issue={fieldIssue} compactNumeric={inlineNumeric} empty={inlineString && display === ''} onCommit={() => { if (Object.prototype.hasOwnProperty.call(fieldDraftsRef.current, field.id) || Object.prototype.hasOwnProperty.call(rawDraftsRef.current, field.id)) saveField(field.id); }}>{editor}</InlineValueEditor>;
     return editor;
   };
   const onPageVisibleFieldsChange = useCallback((next: string[]) => {
@@ -1300,7 +1301,7 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
     onLoadServer={loadContentSnapshot}
   />;
   const activePageContent = <>
-    {gmCatalogPage && catalogCanRead && <CharacterCatalogScope kind={selectedTabId === 'inventory' ? 'Item' : 'Skill'}><CharacterCatalogPanel kind={selectedTabId === 'inventory' ? 'Item' : 'Skill'} canPublishDefinition={canManageViews} audience="gm" characterName={metadata.name} definitionPermissionsPending={campaignWorkspace?.permissionsLoading ?? false} onDefinitionForbidden={() => campaignWorkspace?.reloadPermissions()} /></CharacterCatalogScope>}
+    {gmCatalogPage && catalogCanRead && <CharacterCatalogScope kind={selectedTabId === 'inventory' ? 'Item' : 'Skill'}><CharacterCatalogPanel kind={selectedTabId === 'inventory' ? 'Item' : 'Skill'} sheetFocusStyle canPublishDefinition={canManageViews} audience="gm" characterName={metadata.name} definitionPermissionsPending={campaignWorkspace?.permissionsLoading ?? false} onDefinitionForbidden={() => campaignWorkspace?.reloadPermissions()} /></CharacterCatalogScope>}
     {gmCatalogPage && Boolean(sheetResource.error) && <ApiError error={sheetResource.error} onRetry={sheetResource.reload} />}
     {gmCatalogPage && !sheet && !sheetResource.error && <StatePanel kind="loading">Загрузка характеристик…</StatePanel>}
     {baseEntryWithDraft && pages.length > 0 && <div className={characterStyles.pageConflict}><Notification kind="info" eventKey={`${scope}:base-entry`}>Черновые значения сохранены. Сейчас показана первая доступная страница без смены адреса.</Notification><Button variant="secondary" type="button" onClick={() => goToPage(pages[0].key)}>Открыть страницу «{pages[0].title}»</Button></div>}
@@ -1317,7 +1318,7 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
     {!characterEditorOpen && Boolean(writeError) && <ApiError error={writeError} onRetry={() => void refreshAll()} />}{!characterEditorOpen && Boolean(metadataError) && <ApiError error={metadataError} onRetry={() => void refreshAll()} />}
     {writeStatus && <Notification kind={writeStatusKind} eventKey={writeStatusEvent}>{writeStatus}</Notification>}
   </>;
-  return <FocusIndicatorProvider focusIndicator="underline">{withCatalogs(<section className={characterStyles.sheetSection} aria-busy={shellBusy}>
+  return withCatalogs(<section className={characterStyles.sheetSection} aria-busy={shellBusy}>
     {!(contentPage ? contentReadAllowed : gmCatalogPage ? catalogCanRead : readAllowed) ? <div className={characterStyles.accessState}>
        {Boolean(permissionError || snapshotError) ? <><ApiError error={permissionError ?? snapshotError} onRetry={() => void refreshAll()} /><Button variant="secondary" type="button" onClick={() => void refreshAll()}>Проверить доступ и данные</Button></> : <Notification kind="warning" eventKey={`${scope}:permission`}>Доступ к актуальным данным персонажа не подтверждён.</Notification>}
        {Boolean(writeError) && <ApiError error={writeError} onRetry={() => void refreshAll()} />}{Boolean(metadataError) && <ApiError error={metadataError} onRetry={() => void refreshAll()} />}
@@ -1339,15 +1340,15 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
       <>
       {metadataDraft && <List layout="vertical" stretch>
         <Field label="Имя" htmlFor={`${scope}-character-name`}>
-          <Input variant="single-line" id={`${scope}-character-name`} autoFocus value={metadataDraft.name} disabled={!editorCanWrite || editorBusy || permissionPending || metadataBlocked} onChange={event => { setCharacterEditorStatus(''); setMetadataDraft(current => current ? { ...current, name: event.target.value } : current); }} />
+          <SheetInput variant="single-line" id={`${scope}-character-name`} autoFocus value={metadataDraft.name} disabled={!editorCanWrite || editorBusy || permissionPending || metadataBlocked} onChange={event => { setCharacterEditorStatus(''); setMetadataDraft(current => current ? { ...current, name: event.target.value } : current); }} />
         </Field>
         <Field label="Важность" htmlFor={`${scope}-character-importance`}>
-          <Select variant="single-line" id={`${scope}-character-importance`} value={metadataDraft.importance} disabled={!editorCanWrite || editorBusy || permissionPending || metadataBlocked} onChange={event => { setCharacterEditorStatus(''); setMetadataDraft(current => current ? { ...current, importance: event.target.value as CharacterMetadata['importance'] } : current); }}>
+          <SheetSelect variant="single-line" id={`${scope}-character-importance`} value={metadataDraft.importance} disabled={!editorCanWrite || editorBusy || permissionPending || metadataBlocked} onChange={event => { setCharacterEditorStatus(''); setMetadataDraft(current => current ? { ...current, importance: event.target.value as CharacterMetadata['importance'] } : current); }}>
             <option value="Background">Фоновый</option><option value="Secondary">Второстепенный</option><option value="Key">Ключевой</option>
-          </Select>
+          </SheetSelect>
         </Field>
         <Field label="Описание" htmlFor={`${scope}-character-description`}>
-          <Textarea variant="multiline" id={`${scope}-character-description`} rows={4} value={descriptionDraft ?? ''} disabled={!editorCanWrite || editorBusy || !editorSheetReady || sheetBlocked} onChange={event => { setCharacterEditorStatus(''); setDescriptionDraft(event.target.value); }} />
+          <SheetTextarea variant="multiline" id={`${scope}-character-description`} rows={4} value={descriptionDraft ?? ''} disabled={!editorCanWrite || editorBusy || !editorSheetReady || sheetBlocked} onChange={event => { setCharacterEditorStatus(''); setDescriptionDraft(event.target.value); }} />
         </Field>
       </List>}
       {!editorSheetReady && sheetResource.error && <><ApiError error={sheetResource.error} /><Button type="button" variant="secondary" disabled={editorBusy} onClick={() => void refreshComputedSheet()}>Повторить загрузку описания</Button></>}
@@ -1374,7 +1375,7 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
       {pendingDeletion?.warning ?? ''}
     </ConfirmationDialog>
     {confirmation.dialog}
-  </section>)}</FocusIndicatorProvider>;
+  </section>);
 };
 
 export default CharacterSheet;

@@ -1,5 +1,5 @@
 import React from 'react';
-import { ActionRow, Button, MarkdownEditor, MarkdownViewer, Notification, Panel, StatePanel } from '@tdn/shared';
+import { ActionRow, Button, MarkdownEditor, MarkdownViewer, Notification, Panel, StatePanel } from './CampaignSheetUI';
 import type { CharacterContentEnvelope, Revision } from './types';
 import { ApiError } from './Feedback';
 

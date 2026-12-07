@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useId, useRef } from 'react';
-import { Checkbox, DataTableCell, Field, FieldSet, Select, StatePanel } from '@tdn/shared';
+import { Checkbox, DataTableCell, Field, FieldSet, Select, StatePanel } from './CampaignSheetUI';
 import type { CatalogGroupCondition, CatalogKind } from './catalogTypes';
 import CatalogView from './character-display/CatalogView';
 import { getCatalogAttributeCellProps } from './CatalogEntryTable';

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Button } from '@tdn/shared';
+import { Button } from './CampaignSheetUI';
 import type { CatalogGroupSummary } from './catalogTypes';
 
 export type CatalogGroupTreeProps = {

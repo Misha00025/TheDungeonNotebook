@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef } from 'react';
-import { Field, Input } from '@tdn/shared';
+import { Field } from './CampaignSheetUI';
+import { SheetInput as Input } from './CharacterSheetControls';
 import type { JsonNumber } from './types';
 import type { CatalogMetadata } from './catalogTypes';
 import { CampaignApiError } from './api';

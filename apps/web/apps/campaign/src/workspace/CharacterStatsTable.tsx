@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { DataTable, DataTableCell, Select, StatePanel } from '@tdn/shared';
+import { DataTable, DataTableCell, SheetSelect as Select, StatePanel } from './CampaignSheetUI';
 import CampaignSearchToolbar from './CampaignSearchToolbar';
 import type { ComputedSheet, FieldReference, JsonValue } from './types';
 import { displayValue } from './json';
@@ -50,6 +50,7 @@ const CharacterStatsTable: React.FC<Props> = ({ sheet, renderValue, onVisibleFie
   return <section className={styles.section} aria-label="Все характеристики">
     <CampaignSearchToolbar
       search={{ searchTerm, onSearchChange: setSearchTerm, 'aria-label': 'Поиск характеристик' }}
+      sheetFocusStyle
       actions={<Select style={{ minWidth: 0, width: 'min(10rem, 40vw)' }} variant="single-line" aria-label="Фильтр характеристик" value={filter} onChange={event => setFilter(event.target.value as Filter)}>
         <option value="all">Все</option><option value="base">Базовые</option><option value="virtual">Вычисляемые</option><option value="errors">С ошибками расчёта</option>
       </Select>}

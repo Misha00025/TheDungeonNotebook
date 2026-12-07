@@ -1,6 +1,6 @@
 import React from 'react';
 import type { ReactNode } from 'react';
-import { Accordion, Section, Panel } from '@tdn/shared';
+import { Accordion, Section, Panel } from '../CampaignSheetUI';
 import styles from './ViewGroup.module.css';
 
 export type ViewGroupProps = {

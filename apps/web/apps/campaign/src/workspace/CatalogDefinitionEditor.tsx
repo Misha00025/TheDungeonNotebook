@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActionRow, Button, ModalPortal, Notification, PageHeader, Panel, StatePanel, useAuth } from '@tdn/shared';
+import { ActionRow, Button, ModalPortal, Notification, PageHeader, Panel, StatePanel } from './CampaignSheetUI';
+import { useAuth } from '@tdn/shared';
 import type { CatalogAttributeSchemaEnvelope, CatalogContentEnvelope, CatalogCreateRequest, CatalogCreateResult, CatalogKind, CatalogMetadata } from './catalogTypes';
 import type { Revision } from './types';
 import { CampaignApiError } from './api';
@@ -35,6 +36,7 @@ export type CatalogDefinitionEditorProps = {
   onForbidden: () => void;
   presentation?: 'modal' | 'page';
   hidePageBack?: boolean;
+  sheetFocusStyle?: boolean;
 };
 
 function draftFromServer(metadata: CatalogMetadata, content: CatalogContentEnvelope): CatalogDefinitionDraft {
@@ -101,6 +103,7 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
   onForbidden,
   presentation = 'modal',
   hidePageBack = false,
+  sheetFocusStyle = false,
 }) => {
   const { api, sessionKey } = useWorkspace();
   const { publishMetadataChanged } = useMaterialMetadataChanges();
@@ -661,8 +664,8 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
       {(!entryId || editing) && <>
         {entryId && isOwner && !canAdmin && <p>Изменения затрагивают {entryKind === 'Item' ? 'предмет' : 'навык'} в каталоге, а не только запись у персонажа.</p>}
         {entryId && isOwner && !canAdmin
-          ? <OwnCatalogDefinitionFields key={fieldsGeneration} draft={draft} onChange={setDraft} definitions={schema.data.definitions} savedAttributes={contentBaseline?.data.attributes ?? []} readOnly={fieldReadOnly} disabled={fieldDisabled} onValidityChange={setInvalid} autoFocusName={autoFocusName} />
-          : <CatalogDefinitionFields key={fieldsGeneration} draft={draft} onChange={setDraft} definitions={schema.data.definitions} canPublish={canPublish} savedAttributes={contentBaseline?.data.attributes ?? []} readOnly={fieldReadOnly} disabled={fieldDisabled} onValidityChange={setInvalid} autoFocusName={autoFocusName} />}
+          ? <OwnCatalogDefinitionFields key={fieldsGeneration} draft={draft} onChange={setDraft} definitions={schema.data.definitions} savedAttributes={contentBaseline?.data.attributes ?? []} readOnly={fieldReadOnly} disabled={fieldDisabled} onValidityChange={setInvalid} autoFocusName={autoFocusName} sheetFocusStyle={sheetFocusStyle} />
+          : <CatalogDefinitionFields key={fieldsGeneration} draft={draft} onChange={setDraft} definitions={schema.data.definitions} canPublish={canPublish} savedAttributes={contentBaseline?.data.attributes ?? []} readOnly={fieldReadOnly} disabled={fieldDisabled} onValidityChange={setInvalid} autoFocusName={autoFocusName} sheetFocusStyle={sheetFocusStyle} />}
       </>}
       {Boolean(failure) && <>
         <ApiError error={failure} />

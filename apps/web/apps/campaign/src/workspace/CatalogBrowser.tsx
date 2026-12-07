@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActionRow, Button, IconButton, StatePanel, useAuth } from '@tdn/shared';
+import { ActionRow, Button, IconButton, StatePanel } from './CampaignSheetUI';
+import { useAuth } from '@tdn/shared';
 import { useWorkspace } from './Workspace';
 import { ApiError } from './Feedback';
 import { CampaignApiError } from './api';
@@ -28,9 +29,10 @@ export type CatalogBrowserProps = {
   onForbidden: () => void;
   onSelectEntry?: (metadata: CatalogMetadata) => void;
   selectionDisabled?: boolean;
+  sheetFocusStyle?: boolean;
 };
 
-const CatalogBrowser: React.FC<CatalogBrowserProps> = ({ campaignId, kind, audience, canManage: canManageProp = false, permissionsPending = false, onForbidden, onSelectEntry, selectionDisabled = false }) => {
+const CatalogBrowser: React.FC<CatalogBrowserProps> = ({ campaignId, kind, audience, canManage: canManageProp = false, permissionsPending = false, onForbidden, onSelectEntry, selectionDisabled = false, sheetFocusStyle = false }) => {
   const { sessionKey } = useWorkspace();
   const auth = useAuth();
   const identity = `${sessionKey}:${campaignId}:${kind}`;
@@ -141,6 +143,7 @@ const CatalogBrowser: React.FC<CatalogBrowserProps> = ({ campaignId, kind, audie
     <CampaignSearchToolbar
       sticky={!onSelectEntry}
       search={{ searchTerm: search, onSearchChange: changeSearch, 'aria-label': 'Поиск по названию' }}
+      sheetFocusStyle={sheetFocusStyle}
       actions={<>
         <IconButton icon={allSectionsOpen ? 'collapse-all' : 'expand-all'} size="small" variant="secondary" title={allSectionsOpen ? 'Свернуть всё' : 'Развернуть всё'} ariaLabel={allSectionsOpen ? 'Свернуть всё' : 'Развернуть всё'} disabled={!model?.sectionKeys.length} onClick={toggleAll} />
         {canManage && <>

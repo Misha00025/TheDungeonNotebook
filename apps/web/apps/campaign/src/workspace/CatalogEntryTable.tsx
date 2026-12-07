@@ -1,5 +1,5 @@
 import React from 'react';
-import { Badge, DataTable, DataTableActions, DataTableCell, DataTableControl, DataTableNote, DataTableRow, DataTableRowAction, IconButton } from '@tdn/shared';
+import { Badge, DataTable, DataTableActions, DataTableCell, DataTableControl, DataTableNote, DataTableRow, DataTableRowAction, IconButton } from './CampaignSheetUI';
 import type { ReactNode } from 'react';
 import type { CatalogAttributeDefinition, CatalogAttributeOccurrence } from './catalogTypes';
 import { catalogAttributeTags } from './catalogAttributeTags';

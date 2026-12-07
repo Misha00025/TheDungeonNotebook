@@ -1,5 +1,5 @@
 import React from 'react';
-import { Button, Notification } from '@tdn/shared';
+import { Button, Notification } from './CampaignSheetUI';
 import { CampaignApiError } from './api';
 
 export const ApiError: React.FC<{ error: unknown; onRetry?: () => void }> = ({ error, onRetry }) => {

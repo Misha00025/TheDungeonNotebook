@@ -2,7 +2,7 @@ import React from 'react';
 import { matchRoutes, Outlet, Route, useLocation } from 'react-router-dom';
 import type { ComponentType, PropsWithChildren, ReactElement, ReactNode } from 'react';
 import type { RouteObject } from 'react-router-dom';
-import { TabBar } from '@tdn/shared';
+import { TabBar } from './CampaignSheetUI';
 import styles from './TabbedScreen.module.css';
 
 export type CampaignTabItem = {

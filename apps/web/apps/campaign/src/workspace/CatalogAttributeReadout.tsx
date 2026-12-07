@@ -1,5 +1,5 @@
 import React from 'react';
-import { DataTable, DataTableCell, DataTableNote } from '@tdn/shared';
+import { DataTable, DataTableCell, DataTableNote } from './CampaignSheetUI';
 import type { CatalogAttributeDefinition, CatalogAttributeOccurrence } from './catalogTypes';
 import { catalogAttributeTags } from './catalogAttributeTags';
 import { catalogAttributeIssue } from './catalogModel';

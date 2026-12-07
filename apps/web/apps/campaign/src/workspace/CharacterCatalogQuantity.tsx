@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { Button, DataTableActions, DataTableNote, DataTableStack, FieldFeedback, IconButton, Input } from '@tdn/shared';
+import { Button, DataTableActions, DataTableNote, DataTableStack, FieldFeedback, IconButton } from './CampaignSheetUI';
+import { SheetInput as Input } from './CharacterSheetControls';
 import { compareNumber } from 'lossless-json';
 import type { JsonNumber } from './types';
 import type { CharacterCatalogEntryEnvelope } from './catalogTypes';
@@ -222,7 +223,7 @@ const CharacterCatalogQuantity: React.FC<CharacterCatalogQuantityProps> = ({ ent
     <DataTableActions ref={editorRef} className={styles.quantityActions} onMouseDown={event => {
       if ((event.target as HTMLElement).closest('button[aria-label="Отменить изменение количества"]')) event.preventDefault();
     }}>
-      <EditableValue mode="control" touchCue className={`${styles.quantityControl} ${quantitySlotClass}`}>
+      <EditableValue mode="control" focusStyle touchCue className={`${styles.quantityControl} ${quantitySlotClass}`}>
         <div className={styles.quantityValue}>
           <span className={styles.measure} aria-hidden="true">{sizingDisplay}</span>
           <FieldFeedback getError={() => validationMessage}>{feedback => <Input className={styles.quantityInput} variant="embedded" ref={feedback.ref} aria-label={`Количество: ${entry.definition.name}`} aria-describedby={[feedback['aria-describedby'], operationMessage ? statusId : undefined].filter(Boolean).join(' ') || undefined} inputMode="decimal" value={editing ? raw : characterQuantityToRaw(entry.record.quantity)} disabled={busy || !writable || !newPolicyCanEdit || blocked} aria-invalid={Boolean(feedback['aria-invalid'] || operationMessage) || undefined} onFocus={() => {

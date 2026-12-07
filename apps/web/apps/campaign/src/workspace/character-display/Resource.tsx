@@ -1,6 +1,6 @@
 import React from 'react';
 import type { ReactNode } from 'react';
-import { ProgressBar } from '@tdn/shared';
+import { ProgressBar } from '../CampaignSheetUI';
 import DisplayComponent from './DisplayComponent';
 import styles from './Resource.module.css';
 

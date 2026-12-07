@@ -1,5 +1,5 @@
 import React from 'react';
-import { List } from '@tdn/shared';
+import { List } from '../CampaignSheetUI';
 import Resource from './Resource';
 import type { ResourceProps } from './Resource';
 import styles from './ResourceGroup.module.css';

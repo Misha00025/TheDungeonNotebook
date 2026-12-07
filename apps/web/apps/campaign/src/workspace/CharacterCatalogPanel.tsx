@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActionRow, Button, DataTableCell, IconButton, StatePanel } from '@tdn/shared';
+import { ActionRow, Button, DataTableCell, IconButton, StatePanel } from './CampaignSheetUI';
 import CampaignSearchToolbar from './CampaignSearchToolbar';
 import CatalogView from './character-display/CatalogView';
 import styles from './CharacterCatalogPanel.module.css';
@@ -24,9 +24,10 @@ export type CharacterCatalogPanelProps = {
   condition?: CatalogGroupCondition | null;
   preview?: boolean;
   attributeIds?: string[] | null;
+  sheetFocusStyle?: boolean;
 };
 
-const CharacterCatalogPanel: React.FC<CharacterCatalogPanelProps> = ({ canPublishDefinition = false, readOnly = false, characterName, audience = 'player', definitionPermissionsPending = false, onDefinitionForbidden, layout = false, condition = null, preview = false, attributeIds }) => {
+const CharacterCatalogPanel: React.FC<CharacterCatalogPanelProps> = ({ canPublishDefinition = false, readOnly = false, characterName, audience = 'player', definitionPermissionsPending = false, onDefinitionForbidden, layout = false, condition = null, preview = false, attributeIds, sheetFocusStyle = false }) => {
   const catalog = useCharacterCatalog();
   const kind = catalog.kind;
   const [search, setSearch] = useState('');
@@ -127,7 +128,7 @@ const CharacterCatalogPanel: React.FC<CharacterCatalogPanelProps> = ({ canPublis
       appearance={layout ? 'presentation' : undefined}
     tableHeader={tableHeader}
     tableBody={mainEntries.length ? tableRows(mainEntries) : undefined}
-      toolbar={<CampaignSearchToolbar search={{ searchTerm: search, onSearchChange: setSearch, 'aria-label': 'Поиск по названию' }} searchMaxWidth={layout ? '22rem' : undefined} variant={layout ? 'presentation' : undefined} actions={canAdd && <IconButton className={layout ? styles.layoutAddButton : undefined} icon="add" title={kind === 'Item' ? 'Добавить предмет' : 'Добавить навык'} ariaLabel={kind === 'Item' ? 'Добавить предмет' : 'Добавить навык'} size={layout ? 'medium' : 'small'} variant="primary" onClick={() => setAdding(true)} />} />}
+      toolbar={<CampaignSearchToolbar search={{ searchTerm: search, onSearchChange: setSearch, 'aria-label': 'Поиск по названию' }} sheetFocusStyle={sheetFocusStyle} searchMaxWidth={layout ? '22rem' : undefined} variant={layout ? 'presentation' : undefined} actions={canAdd && <IconButton className={layout ? styles.layoutAddButton : undefined} icon="add" title={kind === 'Item' ? 'Добавить предмет' : 'Добавить навык'} ariaLabel={kind === 'Item' ? 'Добавить предмет' : 'Добавить навык'} size={layout ? 'medium' : 'small'} variant="primary" onClick={() => setAdding(true)} />} />}
     emptyState={catalog.entries && !catalog.entriesLoading && !catalog.entriesError
       ? (layout && sourceEntries.length > 0 && incompatibleEntries.length > 0 && mainEntries.length === 0 ? <></>
         : <StatePanel kind="empty">{layout && sourceEntries.length === 0 ? `У персонажа пока нет ${kind === 'Item' ? 'предметов' : 'навыков'}.` : layout && filterApplied && sourceEntries.length > 0 && !search ? 'Нет записей, соответствующих этому разделу' : 'Ничего не найдено'}</StatePanel>)
@@ -152,8 +153,8 @@ const CharacterCatalogPanel: React.FC<CharacterCatalogPanelProps> = ({ canPublis
         <IconButton icon="close" title="Закрыть уведомление" ariaLabel="Закрыть уведомление" size="small" variant="secondary" onClick={() => setNotice(undefined)} />
       </ActionRow>
     </div>}
-    {selectedEntryId && <CharacterCatalogEntryDialog key={kind} entryId={selectedEntryId} readOnly={preview || readOnly || !catalog.canWrite} preview={preview} characterName={characterName} audience={audience} canAdminDefinition={canPublishDefinition} definitionPermissionsPending={definitionPermissionsPending} onDefinitionForbidden={onDefinitionForbidden} onClose={closeEntry} />}
-    {adding && <CharacterCatalogAddDialog kind={kind} canPublishDefinition={canPublishDefinition} characterName={characterName} definitionPermissionsPending={definitionPermissionsPending} audience={audience} onDefinitionForbidden={onDefinitionForbidden} onAdded={entry => setNotice({ recordId: entry.record.id, action: 'added' })} onClose={() => setAdding(false)} />}
+     {selectedEntryId && <CharacterCatalogEntryDialog key={kind} entryId={selectedEntryId} readOnly={preview || readOnly || !catalog.canWrite} preview={preview} characterName={characterName} audience={audience} canAdminDefinition={canPublishDefinition} definitionPermissionsPending={definitionPermissionsPending} onDefinitionForbidden={onDefinitionForbidden} onClose={closeEntry} />}
+     {adding && <CharacterCatalogAddDialog kind={kind} sheetFocusStyle={sheetFocusStyle} canPublishDefinition={canPublishDefinition} characterName={characterName} definitionPermissionsPending={definitionPermissionsPending} audience={audience} onDefinitionForbidden={onDefinitionForbidden} onAdded={entry => setNotice({ recordId: entry.record.id, action: 'added' })} onClose={() => setAdding(false)} />}
   </section>;
 
   return <section aria-busy={catalog.loading}>
@@ -165,7 +166,7 @@ const CharacterCatalogPanel: React.FC<CharacterCatalogPanelProps> = ({ canPublis
     {Boolean(catalog.schemaError) && <ApiError error={catalog.schemaError} onRetry={catalog.reload} />}
     {filterNotApplied && <p role="status">Фильтр раздела не применён. Показаны все доступные записи.</p>}
     {selectedEntryId && <CharacterCatalogEntryDialog entryId={selectedEntryId} readOnly={readOnly || !catalog.canWrite} characterName={characterName} audience={audience} canAdminDefinition={canPublishDefinition} definitionPermissionsPending={definitionPermissionsPending} onDefinitionForbidden={onDefinitionForbidden} onClose={() => setSelectedEntryId(undefined)} />}
-    {adding && <CharacterCatalogAddDialog kind={kind} canPublishDefinition={canPublishDefinition} characterName={characterName} definitionPermissionsPending={definitionPermissionsPending} audience={audience} onDefinitionForbidden={onDefinitionForbidden} onClose={() => setAdding(false)} />}
+    {adding && <CharacterCatalogAddDialog kind={kind} sheetFocusStyle={sheetFocusStyle} canPublishDefinition={canPublishDefinition} characterName={characterName} definitionPermissionsPending={definitionPermissionsPending} audience={audience} onDefinitionForbidden={onDefinitionForbidden} onClose={() => setAdding(false)} />}
   </section>;
 };
 
