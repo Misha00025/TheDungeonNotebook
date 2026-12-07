@@ -28,6 +28,10 @@ button.value {
   vertical-align: baseline;
 }
 
+.value.fullBleed {
+  padding: 0;
+}
+
 .value.editing,
 .value.control:focus-within {
   background: var(--tdn-surface-hover);

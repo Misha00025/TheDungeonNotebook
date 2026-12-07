@@ -77,7 +77,7 @@ export const ValueInput: React.FC<{ field: Field; value: JsonValue; onChange: (v
           if (cancelStringCommit.current) cancelStringCommit.current = false;
           else onInlineStringBlur?.();
         }} />}</FieldFeedback>;
-        return <FieldFeedback getError={() => feedbackError}>{feedback => <Textarea ref={feedback.ref} variant="multiline" rows={4} className={[focusClassName, accessibleError && !focusClassName ? styles.invalidControl : undefined].filter(Boolean).join(' ') || undefined} aria-label={label} aria-describedby={feedback['aria-describedby']} aria-invalid={feedback['aria-invalid']} disabled={disabled} readOnly={inlineString && !inlineEditing} value={text} onFocus={() => { if (inlineString) setInlineEditing(true); }} onChange={event => onChange(event.target.value)} onKeyDown={event => {
+        return <FieldFeedback getError={() => feedbackError}>{feedback => <Textarea ref={feedback.ref} variant="multiline" rows={4} className={accessibleError ? styles.invalidControl : undefined} aria-label={label} aria-describedby={feedback['aria-describedby']} aria-invalid={feedback['aria-invalid']} disabled={disabled} readOnly={inlineString && !inlineEditing} value={text} onFocus={() => { if (inlineString) setInlineEditing(true); }} onChange={event => onChange(event.target.value)} onKeyDown={event => {
           if (inlineString && !inline && event.key === 'Escape') { event.preventDefault(); cancelStringCommit.current = true; setInlineEditing(false); event.currentTarget.blur(); }
         }} onBlur={() => {
           if (!inlineString || inline) return;
@@ -86,7 +86,7 @@ export const ValueInput: React.FC<{ field: Field; value: JsonValue; onChange: (v
           else onInlineStringBlur?.();
         }} />}</FieldFeedback>;
       }
-      const textarea = <FieldFeedback getError={() => feedbackError}>{feedback => <Textarea ref={feedback.ref} variant={variant} className={[inline ? styles.inlineTextarea : undefined, inlineString ? styles.inlineControl : undefined, focusClassName, accessibleError && !focusClassName ? styles.invalidControl : undefined].filter(Boolean).join(' ')} aria-label={label} aria-describedby={feedback['aria-describedby']} aria-invalid={feedback['aria-invalid']} rows={compact ? 1 : undefined} readOnly={inlineString && !inlineEditing} disabled={disabled} value={typeof value === 'string' ? value : ''} onFocus={() => { if (inlineString) setInlineEditing(true); }} onChange={event => onChange(event.target.value)} onKeyDown={event => {
+      const textarea = <FieldFeedback getError={() => feedbackError}>{feedback => <Textarea ref={feedback.ref} variant={variant} className={[inline ? styles.inlineTextarea : undefined, inlineString ? styles.inlineControl : undefined, accessibleError ? styles.invalidControl : undefined].filter(Boolean).join(' ')} aria-label={label} aria-describedby={feedback['aria-describedby']} aria-invalid={feedback['aria-invalid']} rows={compact ? 1 : undefined} readOnly={inlineString && !inlineEditing} disabled={disabled} value={typeof value === 'string' ? value : ''} onFocus={() => { if (inlineString) setInlineEditing(true); }} onChange={event => onChange(event.target.value)} onKeyDown={event => {
         if (inlineString && !inline && event.key === 'Escape') { event.preventDefault(); cancelStringCommit.current = true; setInlineEditing(false); event.currentTarget.blur(); }
        }} onBlur={() => {
          if (!inlineString || inline) return;

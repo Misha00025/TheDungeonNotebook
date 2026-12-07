@@ -979,7 +979,7 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
         <Button variant="secondary" type="button" disabled={contentBusy || computedReadBusy} onClick={() => cancelField(field.id)}>Отменить</Button>
       </ActionRow>}
     </div>;
-    if (display !== undefined) return <InlineValueEditor focusStyle display={display} label={label} disabled={inlineDisabled} issue={fieldIssue} compactNumeric={inlineNumeric} empty={inlineString && display === ''} onCommit={() => { if (Object.prototype.hasOwnProperty.call(fieldDraftsRef.current, field.id) || Object.prototype.hasOwnProperty.call(rawDraftsRef.current, field.id)) saveField(field.id); }}>{editor}</InlineValueEditor>;
+    if (display !== undefined) return <InlineValueEditor focusStyle fullBleed={inlineString && inputTextMode !== 'single-line'} fillArea={inlineString && inputTextMode === 'multiline'} display={display} label={label} disabled={inlineDisabled} issue={fieldIssue} compactNumeric={inlineNumeric} empty={inlineString && display === ''} onCommit={() => { if (Object.prototype.hasOwnProperty.call(fieldDraftsRef.current, field.id) || Object.prototype.hasOwnProperty.call(rawDraftsRef.current, field.id)) saveField(field.id); }}>{editor}</InlineValueEditor>;
     return editor;
   };
   const onPageVisibleFieldsChange = useCallback((next: string[]) => {

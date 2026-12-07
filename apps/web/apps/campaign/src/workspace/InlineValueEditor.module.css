@@ -21,6 +21,16 @@
   min-inline-size: 0;
 }
 
+.editor.fillArea {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  height: 100%;
+}
+
+.fillAreaTrigger {
+  height: 100%;
+}
+
 .trigger.compactNumericTrigger {
   width: 100%;
   max-inline-size: 100%;

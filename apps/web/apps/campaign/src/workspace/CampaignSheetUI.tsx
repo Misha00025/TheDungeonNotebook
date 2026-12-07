@@ -82,7 +82,7 @@ export const TabBar = (props: Props<typeof SdkTabBar>) => <SdkTabBar {...props} 
 export const SheetInput = forwardRef<HTMLInputElement, InputProps>((props, ref) =>
   <Input {...props} ref={ref} className={[props.className, styles.focusUnderline].filter(Boolean).join(' ')} />);
 export const SheetTextarea = forwardRef<HTMLTextAreaElement, TextareaProps>((props, ref) =>
-  <Textarea {...props} ref={ref} className={[props.className, styles.focusUnderline].filter(Boolean).join(' ')} />);
+  <Textarea {...props} ref={ref} />);
 export const SheetSelect = forwardRef<HTMLSelectElement, SelectProps>((props, ref) =>
   <Select {...props} ref={ref} className={[props.className, styles.focusUnderline].filter(Boolean).join(' ')} />);
 export const SheetCheckbox = forwardRef<HTMLInputElement, CheckboxProps>((props, ref) =>

@@ -96,11 +96,6 @@
   border-radius: var(--tdn-radius-sm);
 }
 
-.textFieldValueArea:has(.editing) {
-  padding: 0;
-  border: 0;
-}
-
 .textFieldValueArea[data-mode='single-line'] {
   overflow-x: auto;
   white-space: nowrap;
@@ -115,6 +110,11 @@
 .textFieldValueArea[data-mode='multiline'],
 .textFieldValueArea[data-mode='stored-multiline'] {
   min-block-size: calc(5em + 26px);
+}
+
+.textFieldValueArea[data-mode='multiline'] {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
 }
 
 .textFieldMultiline {

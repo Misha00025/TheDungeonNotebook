@@ -24,13 +24,14 @@ type EditableValueControlProps = {
   editing?: boolean;
   touchCue?: boolean;
   focusStyle?: boolean;
+  fullBleed?: boolean;
 };
 
 export type EditableValueProps = EditableValueTriggerProps | EditableValueControlProps;
 
 export const EditableValue: React.FC<EditableValueProps> = props => {
   if (props.mode === 'control') {
-    return <div className={[styles.value, styles.control, props.focusStyle && styles.underlineFocus, props.editing ? styles.editing : '', props.className].filter(Boolean).join(' ')}>{props.children}{props.touchCue && <span className={styles.touchCue} aria-hidden="true"><UiIcon icon="edit" /></span>}</div>;
+    return <div className={[styles.value, styles.control, props.focusStyle && styles.underlineFocus, props.fullBleed && styles.fullBleed, props.editing ? styles.editing : '', props.className].filter(Boolean).join(' ')}>{props.children}{props.touchCue && <span className={styles.touchCue} aria-hidden="true"><UiIcon icon="edit" /></span>}</div>;
   }
 
   const { children, label, disabled, issue, title, onOpen, className, hidden, empty, focusStyle } = props;
