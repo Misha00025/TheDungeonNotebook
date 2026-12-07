@@ -18,7 +18,7 @@ export type PresentationParams =
    | { version: 1; type: 'resource'; current: JsonFieldReference | null; maximum: JsonFieldReference | null; showBar: boolean; size: PresentationSize; colorScale: ResourceColorScale | null; [key: string]: JsonValue }
     | { version: 1; type: 'stat-list'; entries: { source: JsonFieldReference; label: string; [key: string]: JsonValue }[]; columns: number; format: string; expressions: (string | null)[]; condition: string; [key: string]: JsonValue }
     | { version: 1; type: 'catalog'; kind: CatalogKind; condition: CatalogGroupCondition | null; attributeIds: string[]; [key: string]: JsonValue }
-     | { version: 1; type: 'text-field'; source: JsonFieldReference | null; mode: PresentationTextMode; [key: string]: JsonValue }
+      | { version: 1; type: 'text-field'; source: JsonFieldReference | null; mode: PresentationTextMode; fontSize: number; visibleLines: number; [key: string]: JsonValue }
      | { version: 1; type: 'choice'; source: JsonFieldReference | null; [key: string]: JsonValue };
 export type ParamsRead = { [T in PresentationType]: { status: 'supported'; type: T; params: Extract<PresentationParams, { type: T }> } }[PresentationType] | { status: 'unsupported' | 'invalid'; message: string; params: JsonValue };
 
@@ -95,7 +95,7 @@ export function readParams(params: JsonValue): ParamsRead {
               : type === 'catalog'
                 ? (params.kind === 'Item' || params.kind === 'Skill') && (params.condition === null || isCatalogCondition(params.condition)) && (params.attributeIds === undefined || params.attributeIds === null || Array.isArray(params.attributeIds) && params.attributeIds.every(id => typeof id === 'string'))
                  : type === 'text-field'
-                   ? (params.source === null || validRef(params.source) && params.source.kind === 'Base') && (params.mode === 'single-line' || params.mode === 'multiline')
+                    ? (params.source === null || validRef(params.source) && params.source.kind === 'Base') && (params.mode === 'single-line' || params.mode === 'multiline') && (params.fontSize === undefined || typeof params.fontSize === 'number' && Number.isFinite(params.fontSize) && params.fontSize > 0) && (params.visibleLines === undefined || positiveInteger(params.visibleLines))
                    : (params.source === null || validRef(params.source) && params.source.kind === 'Base');
       if (!valid) return { status: 'invalid', message: 'Настройки отображения заполнены некорректно.', params };
       const normalized: Record<string, JsonValue> = {
@@ -105,7 +105,8 @@ export function readParams(params: JsonValue): ParamsRead {
          ...(type === 'resource' ? { colorScale: params.colorScale === undefined ? null : params.colorScale } : {}),
          ...((type === 'composite' || type === 'resource') ? { size: validSize(params.size) ? params.size : 'large' } : {}),
         ...(type === 'stat-list' ? { format: typeof params.format === 'string' ? params.format : '$0', expressions: Array.isArray(params.expressions) ? params.expressions as (string | null)[] : [], condition: typeof params.condition === 'string' ? params.condition : '' } : {}),
-        ...(type === 'catalog' ? { attributeIds: Array.isArray(params.attributeIds) ? params.attributeIds as string[] : [] } : {}),
+         ...(type === 'catalog' ? { attributeIds: Array.isArray(params.attributeIds) ? params.attributeIds as string[] : [] } : {}),
+         ...(type === 'text-field' ? { fontSize: typeof params.fontSize === 'number' ? params.fontSize : 16, visibleLines: positiveInteger(params.visibleLines) ? params.visibleLines : 3 } : {}),
       };
       if (type === 'catalog') delete normalized.tableMode;
       return { status: 'supported', type, params: normalized as PresentationParams } as ParamsRead;
@@ -120,7 +121,7 @@ export const makeNode = (type: PresentationType, title = ''): PresentationNode =
         : type === 'resource' ? { version: 1, type, current: null, maximum: null, showBar: true, size: 'large', colorScale: initialResourceColorScale }
             : type === 'stat-list' ? { version: 1, type, entries: [], columns: 1, format: '$0', expressions: [], condition: '' }
                 : type === 'catalog' ? { version: 1, type, kind: 'Item', condition: null, attributeIds: [] }
-                   : type === 'text-field' ? { version: 1, type, source: null, mode: 'single-line' } : { version: 1, type, source: null },
+                    : type === 'text-field' ? { version: 1, type, source: null, mode: 'single-line', fontSize: 16, visibleLines: 3 } : { version: 1, type, source: null },
 });
 
 function parseWidgetFormat(format: string, sources: WidgetNode['sources']): FieldPart[] | null {

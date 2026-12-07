@@ -68,10 +68,15 @@ const PresentationEditor: React.FC<PresentationEditorProps> = React.memo(({ root
   const [settingsDraft, setSettingsDraft] = useState<PresentationNode | null>(null);
   const [statSearch, setStatSearch] = useState('');
   const [catalogSettingsInvalid, setCatalogSettingsInvalid] = useState(false);
+  const [textFieldDraft, setTextFieldDraft] = useState<{ nodeKey: string; fontSize: string; visibleLines: string } | null>(null);
   const [resourceDraftValues, setResourceDraftValues] = useState<Record<string, string>>({});
   const settingsDraftRef = useRef<PresentationNode | null>(null);
   const activeSettings = settingsDraft && findNode(roots, settingsDraft.nodeKey) ? settingsDraft : undefined;
   const settingsRead = activeSettings ? readParams(activeSettings.params) : undefined;
+  const textFieldSettingsInvalid = Boolean(textFieldDraft && (
+    !textFieldDraft.fontSize.trim() || !Number.isFinite(Number(textFieldDraft.fontSize)) || Number(textFieldDraft.fontSize) <= 0 ||
+    !textFieldDraft.visibleLines.trim() || !Number.isInteger(Number(textFieldDraft.visibleLines)) || Number(textFieldDraft.visibleLines) <= 0
+  ));
   const statFormat = useMemo(() => {
     const current = activeSettings ? readParams(activeSettings.params) : undefined;
     return current?.status === 'supported' && current.type === 'stat-list'
@@ -136,16 +141,18 @@ const PresentationEditor: React.FC<PresentationEditorProps> = React.memo(({ root
     const draft = settingsDraftRef.current;
     const draftRead = draft ? readParams(draft.params) : undefined;
     if (draftRead?.status === 'supported' && draftRead.type === 'catalog' && latest.current.catalogSettingsInvalid) return;
+    if (draft && draftRead?.status === 'supported' && draftRead.type === 'text-field' && textFieldDraft?.nodeKey === draft.nodeKey && textFieldSettingsInvalid) return;
     settingsDraftRef.current = null;
     setSettingsDraft(null);
     setCatalogSettingsInvalid(false);
+    setTextFieldDraft(null);
     const latestState = latest.current;
     if (!draft || latestState.disabled) return;
     const current = findNode(latestState.roots, draft.nodeKey);
     if (!current || (draft.title === current.title && stringifyJson(draft.params) === stringifyJson(current.params))) return;
     const next = updateNode(latestState.roots, draft.nodeKey, node => ({ ...node, title: draft.title, params: draft.params }));
     if (next !== latestState.roots) latestState.onChange(next);
-  }, []);
+  }, [textFieldDraft, textFieldSettingsInvalid]);
   const patch = (changes: Record<string, JsonValue>) => {
     const current = settingsDraftRef.current;
     if (!current) return;
@@ -203,7 +210,7 @@ const PresentationEditor: React.FC<PresentationEditorProps> = React.memo(({ root
       const defaultsValue = makeNode(type).params;
       const defaults = isJsonObject(defaultsValue) ? defaultsValue : {};
       const source = isJsonObject(currentSettings.params) ? currentSettings.params : { legacyParams: currentSettings.params };
-      const reserved = new Set(['version', 'type', 'direction', 'columns', 'gap', 'appearance', 'parts', 'primary', 'current', 'maximum', 'showBar', 'size', 'colorScale', 'entries', 'format', 'expressions', 'condition', 'kind', 'tableMode', 'attributeIds', 'source', 'mode', 'legacyFormatError']);
+      const reserved = new Set(['version', 'type', 'direction', 'columns', 'gap', 'appearance', 'parts', 'primary', 'current', 'maximum', 'showBar', 'size', 'colorScale', 'entries', 'format', 'expressions', 'condition', 'kind', 'tableMode', 'attributeIds', 'source', 'mode', 'fontSize', 'visibleLines', 'legacyFormatError']);
       const unknown = Object.fromEntries(Object.entries(source).filter(([key]) => !reserved.has(key)));
       const size = source.size === 'compact' || source.size === 'medium' || source.size === 'large' ? source.size : undefined;
       updateSettingsDraft(node => ({ ...node, params: { ...unknown, ...defaults, ...((type === 'resource' || type === 'composite') && size ? { size } : {}) } }));
@@ -226,6 +233,10 @@ const PresentationEditor: React.FC<PresentationEditorProps> = React.memo(({ root
       setCatalogSettingsInvalid(false);
       settingsDraftRef.current = node;
       setSettingsDraft(node);
+      const nodeRead = readParams(node.params);
+      setTextFieldDraft(nodeRead.status === 'supported' && nodeRead.type === 'text-field'
+        ? { nodeKey: node.nodeKey, fontSize: String(nodeRead.params.fontSize), visibleLines: String(nodeRead.params.visibleLines) }
+        : null);
       return;
     }
     if (current.disabled) return;
@@ -291,7 +302,7 @@ const PresentationEditor: React.FC<PresentationEditorProps> = React.memo(({ root
   };
 
   return <section className={styles.editor}>
-      <header className={styles.editorHeader}><h2>Конструктор отображения</h2><div className={styles.inlineActions}>{!preview && <Field className={styles.widthField} label="Ширина" htmlFor={widthFieldId}><Select variant="single-line" id={widthFieldId} value={widthMode} onChange={event => setWidthMode(event.target.value as 'desktop' | 'mobile')}><option value="desktop">ПК</option><option value="mobile">Мобильный</option></Select></Field>}<Button type="button" disabled={disabled || catalogSettingsInvalid} onClick={() => { setPreview(value => !value); settingsDraftRef.current = null; setSettingsDraft(null); }}>{preview ? 'Редактировать' : 'Предпросмотр'}</Button></div></header>
+      <header className={styles.editorHeader}><h2>Конструктор отображения</h2><div className={styles.inlineActions}>{!preview && <Field className={styles.widthField} label="Ширина" htmlFor={widthFieldId}><Select variant="single-line" id={widthFieldId} value={widthMode} onChange={event => setWidthMode(event.target.value as 'desktop' | 'mobile')}><option value="desktop">ПК</option><option value="mobile">Мобильный</option></Select></Field>}<Button type="button" disabled={disabled || catalogSettingsInvalid || textFieldSettingsInvalid} onClick={() => { setPreview(value => !value); settingsDraftRef.current = null; setSettingsDraft(null); }}>{preview ? 'Редактировать' : 'Предпросмотр'}</Button></div></header>
     {!preview && <div className={styles.palette} role="group" aria-label="Компоненты">
       <h3>Компоненты</h3>
           {palette.map(item => <Button key={item.type} type="button" draggable={!disabled} disabled={disabled} onClick={() => add(item.type)} onDragStart={event => event.dataTransfer.setData('application/x-tdn-presentation', JSON.stringify({ kind: 'palette', type: item.type }))}>{item.label}</Button>)}
@@ -312,7 +323,7 @@ const PresentationEditor: React.FC<PresentationEditorProps> = React.memo(({ root
           {surface === 'page' && roots.length > 0 && !preview && <div ref={rootDropRef} className={styles.rootDrop} aria-label="Добавить в конец холста" onDragEnter={event => { if (!disabled && !latest.current.preview && Array.from(event.dataTransfer.types).includes('application/x-tdn-presentation')) event.currentTarget.setAttribute('data-active', 'true'); }} onDragOver={event => { if (!disabled && !event.defaultPrevented && Array.from(event.dataTransfer.types).includes('application/x-tdn-presentation')) event.preventDefault(); }} onDragLeave={event => event.currentTarget.removeAttribute('data-active')} onDrop={event => { event.currentTarget.removeAttribute('data-active'); handleRootDrop(event); }} />}
         </div>
       </main>
-      <ModalPortal isOpen={!preview && Boolean(activeSettings)} title="Настройки компонента" size="wide" onClose={closeSettings} dismissDisabled={confirmation.pending || settingsRead?.status === 'supported' && settingsRead.type === 'catalog' && catalogSettingsInvalid}>
+      <ModalPortal isOpen={!preview && Boolean(activeSettings)} title="Настройки компонента" size="wide" onClose={closeSettings} dismissDisabled={confirmation.pending || textFieldSettingsInvalid || settingsRead?.status === 'supported' && settingsRead.type === 'catalog' && catalogSettingsInvalid}>
         {activeSettings && settingsRead && <div className={styles.properties}>
           <label>Название<Input variant="single-line" value={activeSettings.title} disabled={disabled} onChange={event => patchTitle(event.target.value)} /></label>
            {settingsRead.status !== 'supported' ? <div className={styles.unsupported} role="status"><p>{settingsRead.message}</p><span>Настроить как:</span>{palette.map(item => <Button key={item.type} type="button" disabled={disabled} onClick={() => configureAs(item.type)}>{item.label}</Button>)}</div> : settingsRead.type === 'group' ? <>
@@ -380,7 +391,29 @@ const PresentationEditor: React.FC<PresentationEditorProps> = React.memo(({ root
                </>}
                </> : settingsRead.type === 'text-field' ? <>
               <label>Текстовое поле<Select variant="single-line" disabled={disabled} value={referenceValue(settingsRead.params.source ?? undefined)} onChange={event => { const reference = parseReference(event.target.value); patch({ source: reference?.kind === 'Base' ? asJsonReference(reference) : null }); }}><option value="">Выберите текстовое поле</option>{settingsRead.params.source && !textChoices.some(option => option.value === referenceValue(settingsRead.params.source!)) && <option value={referenceValue(settingsRead.params.source)}>Сохранённое текстовое поле недоступно или имеет другой тип</option>}{textChoices.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</Select></label>
-               <label>Режим ввода<Select variant="single-line" disabled={disabled} value={settingsRead.params.mode} onChange={event => patch({ mode: event.target.value })}><option value="single-line">Однострочное</option><option value="multiline">Многострочное</option></Select></label>
+                <label>Режим ввода<Select variant="single-line" disabled={disabled} value={settingsRead.params.mode} onChange={event => patch({ mode: event.target.value })}><option value="single-line">Однострочное</option><option value="multiline">Многострочное</option></Select></label>
+                {(() => {
+                  const draft = textFieldDraft?.nodeKey === activeSettings.nodeKey ? textFieldDraft : { nodeKey: activeSettings.nodeKey, fontSize: String(settingsRead.params.fontSize), visibleLines: String(settingsRead.params.visibleLines) };
+                  const fontSize = Number(draft.fontSize);
+                  const visibleLines = Number(draft.visibleLines);
+                  const fontSizeValid = draft.fontSize.trim() !== '' && Number.isFinite(fontSize) && fontSize > 0;
+                  const visibleLinesValid = draft.visibleLines.trim() !== '' && Number.isInteger(visibleLines) && visibleLines > 0;
+                  return <>
+                    <label>Размер шрифта (px)<Input variant="single-line" type="text" inputMode="decimal" disabled={disabled} value={draft.fontSize} aria-invalid={!fontSizeValid} onChange={event => {
+                      const value = event.target.value;
+                      setTextFieldDraft({ ...draft, fontSize: value });
+                      const parsed = Number(value);
+                      if (value.trim() !== '' && Number.isFinite(parsed) && parsed > 0) patch({ fontSize: parsed });
+                    }} /></label>
+                    <label>Видимые строки<Input variant="single-line" type="text" inputMode="numeric" disabled={disabled} value={draft.visibleLines} aria-invalid={!visibleLinesValid} onChange={event => {
+                      const value = event.target.value;
+                      setTextFieldDraft({ ...draft, visibleLines: value });
+                      const parsed = Number(value);
+                      if (value.trim() !== '' && Number.isInteger(parsed) && parsed > 0) patch({ visibleLines: parsed });
+                    }} /></label>
+                    {(!fontSizeValid || !visibleLinesValid) && <span role="alert">Укажите положительный размер шрифта и положительное целое число строк.</span>}
+                  </>;
+                })()}
              </> : settingsRead.type === 'choice' ? <>
                <label>Источник<Select variant="single-line" disabled={disabled} value={referenceValue(settingsRead.params.source ?? undefined)} onChange={event => patch({ source: event.target.value ? asJsonReference(parseReference(event.target.value)!) : null })}><option value="">Выберите поле с вариантами</option>{settingsRead.params.source && !choiceFields.some(option => option.value === referenceValue(settingsRead.params.source!)) && <option value={referenceValue(settingsRead.params.source)}>Сохранённый источник недоступен или имеет другой тип</option>}{choiceFields.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</Select></label>
             </> : settingsRead.type === 'catalog' ? <>

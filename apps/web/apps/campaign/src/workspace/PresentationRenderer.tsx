@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isLosslessNumber } from 'lossless-json';
 import type { ComputedSheet, FieldReference, JsonValue } from './types';
 import { displayValue } from './json';
@@ -13,6 +13,7 @@ import { Resource } from './character-display/Resource';
 import DisplayComponent from './character-display/DisplayComponent';
 import { ViewGroup } from './character-display/ViewGroup';
 import DisplayValue from './character-display/DisplayValue';
+import { Button } from './CampaignSheetUI';
 
 export type ResolvedField =
   | { status: 'value'; reference: FieldReference; label: string; value: JsonValue; valueType: string; options?: ComputedSheet['baseFields'][number]['options'] }
@@ -36,6 +37,42 @@ const isNumeric = (value: JsonValue): boolean => typeof value === 'number' ? Num
 const numericType = (type: string | undefined): boolean => type === 'Integer' || type === 'Number';
 const valueLayoutForType = (type: string | undefined): CharacteristicListItem['valueLayout'] => numericType(type) ? 'numeric' : type === 'Boolean' ? 'boolean' : 'text';
 const fieldTitle = (field: { title: string; key: string }) => field.title || field.key;
+
+const TextFieldDisplay: React.FC<{
+  text: string;
+  mode: PresentationTextMode;
+  fontSize: number;
+  visibleLines: number;
+  renderValue?: PresentationRendererProps['renderValue'];
+  reference?: FieldReference;
+  title: string;
+  editable: boolean;
+  storedNewlines: boolean;
+}> = ({ text, mode, fontSize, visibleLines, renderValue, reference, title, editable, storedNewlines }) => {
+  const probeRef = useRef<HTMLSpanElement>(null);
+  const [overflow, setOverflow] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const multiline = mode === 'multiline' || storedNewlines;
+  const display = text === '' && mode === 'single-line' ? '' : <span className={`${multiline ? styles.textFieldMultiline : styles.textFieldSingleLine} ${multiline && !expanded ? styles.textFieldClamped : ''}`} style={multiline ? { fontSize, '--visible-lines': visibleLines } as React.CSSProperties : { fontSize }}>{text}</span>;
+  useEffect(() => {
+    setExpanded(false);
+  }, [text, fontSize, visibleLines, mode]);
+  useEffect(() => {
+    const probe = probeRef.current;
+    if (!probe || !multiline) { setOverflow(false); return; }
+    const measure = () => setOverflow(probe.scrollHeight > probe.clientHeight + 1);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(probe);
+    return () => observer.disconnect();
+  }, [text, fontSize, visibleLines, multiline]);
+  const visible = editable && reference && renderValue ? renderValue(reference, title, display, '', mode) ?? display : display;
+  return <div className={styles.textFieldDisplay}>
+    {visible}
+    {multiline && <span ref={probeRef} aria-hidden="true" className={`${styles.textFieldMultiline} ${styles.textFieldClampProbe}`} style={{ fontSize, '--visible-lines': visibleLines } as React.CSSProperties}>{text}</span>}
+    {overflow && <Button type="button" className={styles.textFieldExpand} onClick={() => setExpanded(value => !value)}>{expanded ? 'Свернуть' : 'Показать полностью'}</Button>}
+  </div>;
+};
 
 function defaultValueText(resolved: Extract<ResolvedField, { status: 'value' }>): string {
   const { value, valueType, options } = resolved;
@@ -192,7 +229,7 @@ const NodeContent: React.FC<{ node: PresentationNode; sheet?: ComputedSheet; con
       const hasStoredNewlines = Boolean(params.mode === 'single-line' && textField && typeof textField.value === 'string' && /[\r\n]/.test(textField.value));
       const title = node.title || resolved?.label || 'Текстовое поле';
       const editable = !sample && params.source?.kind === 'Base' && Boolean(textField && renderValue) && !hasStoredNewlines;
-      const display = text === '' && params.mode === 'single-line' ? '' : <span className={params.mode === 'single-line' && !hasStoredNewlines ? styles.textFieldSingleLine : styles.textFieldMultiline}>{text}</span>;
+       const display = <TextFieldDisplay text={text} mode={params.mode} fontSize={params.fontSize} visibleLines={params.visibleLines} renderValue={renderValue} reference={params.source ?? undefined} title={title} editable={editable} storedNewlines={hasStoredNewlines} />;
       const value = !params.source
         ? <span className={styles.placeholder}>Выберите текстовое поле.</span>
         : !resolved || resolved.status !== 'value'
@@ -200,8 +237,8 @@ const NodeContent: React.FC<{ node: PresentationNode; sheet?: ComputedSheet; con
           : !textField
             ? <span className={styles.placeholder}>Источник не является текстовым полем.</span>
             : hasStoredNewlines
-              ? <><span className={styles.textFieldMultiline}>{text}</span><span className={styles.placeholder}>Для редактирования выберите многострочный режим.</span></>
-              : editable ? renderValue!(params.source!, title, display, '', params.mode) ?? display : display;
+              ? <>{display}<span className={styles.placeholder}>Для редактирования выберите многострочный режим.</span></>
+              : display;
       content = <DisplayComponent className={styles.textFieldSurface} variant="surface">
         <h3 className={styles.nodeTitle}>{title}</h3>
         <div className={styles.textFieldValueArea} data-mode={hasStoredNewlines ? 'stored-multiline' : params.mode}>{value}</div>

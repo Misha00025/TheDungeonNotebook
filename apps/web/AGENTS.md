@@ -4,6 +4,7 @@
 - Read `CONTRIBUTING.md` before making changes. It documents component ownership, shared SDK APIs, current UI conventions, and relevant commands.
 - Keep reusable UI controls and shared styles in `packages/shared`; screen-specific components own API integration, loading state, and permissions.
 - Use project SDK components for UI elements when a suitable component exists. Check its public API and established usage before implementing; do not replace it with custom markup/styles or a third-party component.
+- In the Campaign character sheet, use the existing local wrappers in `workspace/CampaignSheetUI.tsx` and `workspace/CharacterSheetControls.tsx` instead of importing `@tdn/shared` components directly. Before adding a control, check whether these wrappers already provide it and reuse them when suitable.
 - If the SDK has no suitable component or cannot meet the requirement, explain the limitation and ask the user rather than introducing a workaround without approval.
 - Do not override SDK component internals or styles outside their public API. Keep SDK changes backwards compatible unless the task explicitly permits a breaking change.
 - Hub owns global navigation, authentication, and theme. Remotes must not add competing global navigation or their own theme palette.
