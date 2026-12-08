@@ -2,6 +2,7 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import { Button, DataTableActions, DataTableNote, DataTableStack, FieldFeedback, IconButton } from './CampaignSheetUI';
 import { SheetInput as Input } from './CharacterSheetControls';
 import { compareNumber } from 'lossless-json';
+import Decimal from 'decimal.js';
 import type { JsonNumber } from './types';
 import type { CharacterCatalogEntryEnvelope } from './catalogTypes';
 import { CampaignApiError } from './api';
@@ -17,6 +18,7 @@ export type CharacterCatalogQuantityProps = {
   entry: CharacterCatalogEntryEnvelope;
   readOnly?: boolean;
   preview?: boolean;
+  presentation?: 'table' | 'card';
   onStateChange: (id: string, active: boolean) => void;
   onSaved?: (updated: CharacterCatalogEntryEnvelope) => void;
 };
@@ -32,7 +34,7 @@ const issueMessages: Record<CharacterQuantityIssue, string> = {
 const canEditPolicy = (entry: CharacterCatalogEntryEnvelope) => entry.definition.kind === 'Item'
   && (entry.definition.quantityUnit === 'Whole' || entry.definition.quantityUnit === 'Fractional');
 
-const CharacterCatalogQuantity: React.FC<CharacterCatalogQuantityProps> = ({ entry, readOnly = false, preview = false, onStateChange, onSaved }) => {
+const CharacterCatalogQuantity: React.FC<CharacterCatalogQuantityProps> = ({ entry, readOnly = false, preview = false, presentation = 'table', onStateChange, onSaved }) => {
   const catalog = useCharacterCatalog();
   const { api, sessionKey } = useWorkspace();
   const id = useId();
@@ -115,16 +117,28 @@ const CharacterCatalogQuantity: React.FC<CharacterCatalogQuantityProps> = ({ ent
     return compareNumber(String(valid.value), String(baseline.record.quantity)) === 0;
   };
 
-  const save = async () => {
+  const save = async (nextRaw?: string) => {
     const baseline = baselineRef.current;
-    if (!baseline || busyRef.current || blockedRef.current || !editing || !writable || !canEditPolicy(baseline)) return;
-    if (!quantityDirty) {
+    if (!baseline || busyRef.current || blockedRef.current || !writable || !canEditPolicy(baseline)) return;
+    const saveRaw = nextRaw ?? raw;
+    const saveValidation = nextRaw === undefined ? valid : validateCharacterQuantity(saveRaw, {
+      kind: 'Item',
+      quantityUnit: baseline.definition.quantityUnit,
+      allowNegative: baseline.definition.allowNegative,
+    });
+    const saveDirty = saveValidation.issue || saveValidation.value === undefined
+      ? saveRaw !== characterQuantityToRaw(baseline.record.quantity)
+      : saveValidation.value === null
+        ? baseline.record.quantity !== null
+        : baseline.record.quantity === null
+          || compareNumber(String(saveValidation.value), String(baseline.record.quantity)) !== 0;
+    if (!saveDirty) {
       setEditing(false);
       baselineRef.current = undefined;
       return;
     }
-    if (valid.issue || valid.value === undefined || valid.value === null) return;
-    if (unchanged()) {
+    if (saveValidation.issue || saveValidation.value === undefined || saveValidation.value === null) return;
+    if (nextRaw === undefined && unchanged()) {
       setEditing(false);
       baselineRef.current = undefined;
       return;
@@ -135,7 +149,7 @@ const CharacterCatalogQuantity: React.FC<CharacterCatalogQuantityProps> = ({ ent
     try {
       const updated = await catalog.runWrite(() => api.putCharacterEntryQuantity(catalog.campaignId, catalog.characterId, baseline.record.id, {
         expectedRevision: baseline.record.metadataRevision,
-        quantity: valid.value as JsonNumber,
+        quantity: saveValidation.value as JsonNumber,
       }));
       if (!mountedRef.current) return;
       catalog.upsert(updated);
@@ -208,8 +222,26 @@ const CharacterCatalogQuantity: React.FC<CharacterCatalogQuantityProps> = ({ ent
     armedRef.current = false;
   };
 
+  const adjust = (delta: -1 | 1) => {
+    if (busyRef.current || blockedRef.current || !writable || !canEditPolicy(entry)) return;
+    const currentRaw = editing ? raw : characterQuantityToRaw(entry.record.quantity);
+    const current = validateCharacterQuantity(currentRaw, {
+      kind: 'Item',
+      quantityUnit: entry.definition.quantityUnit,
+      allowNegative: entry.definition.allowNegative,
+    });
+    if (current.issue || current.value === undefined || current.value === null) return;
+    const nextRaw = new Decimal(String(current.value)).plus(delta).toString();
+    if (!entry.definition.allowNegative && new Decimal(nextRaw).isNegative()) return;
+    if (!baselineRef.current) baselineRef.current = entry;
+    setRaw(nextRaw);
+    setEditing(true);
+    armedRef.current = true;
+    void save(nextRaw);
+  };
+
   const displayed = entry.definition.quantityUnit === 'Single' ? '1' : characterQuantityToRaw(entry.record.quantity) || '—';
-  if (!editing && (!writable || !canEditPolicy(entry))) return <span>{displayed}</span>;
+  if (!editing && ((!writable && presentation !== 'card') || !canEditPolicy(entry))) return <span>{displayed}</span>;
   const sizingEntry = baselineRef.current ?? entry;
   const sizingDisplay = sizingEntry.definition.quantityUnit === 'Single' ? '1' : characterQuantityToRaw(sizingEntry.record.quantity) || '—';
   const quantitySlotClass = entry.definition.quantityUnit === 'Whole' ? styles.whole
@@ -219,11 +251,7 @@ const CharacterCatalogQuantity: React.FC<CharacterCatalogQuantityProps> = ({ ent
   const validationMessage = quantityDirty && valid.issue ? issueMessages[valid.issue] : undefined;
   const operationMessage = validationMessage ? undefined : blocked ? 'Требуется сверка с сервером.' : failure ? failure instanceof CampaignApiError && failure.status === 403 ? 'Право записи недоступно.' : failure instanceof CampaignApiError && failure.status === 404 ? 'Запись недоступна.' : 'Не удалось сохранить количество.' : undefined;
 
-  return <DataTableStack>
-    <DataTableActions ref={editorRef} className={styles.quantityActions} onMouseDown={event => {
-      if ((event.target as HTMLElement).closest('button[aria-label="Отменить изменение количества"]')) event.preventDefault();
-    }}>
-      <EditableValue mode="control" focusStyle touchCue className={`${styles.quantityControl} ${quantitySlotClass}`}>
+  const input = <EditableValue mode="control" focusStyle touchCue className={`${styles.quantityControl} ${quantitySlotClass}`}>
         <div className={styles.quantityValue}>
           <span className={styles.measure} aria-hidden="true">{sizingDisplay}</span>
           <FieldFeedback getError={() => validationMessage}>{feedback => <Input className={styles.quantityInput} variant="embedded" ref={feedback.ref} aria-label={`Количество: ${entry.definition.name}`} aria-describedby={[feedback['aria-describedby'], operationMessage ? statusId : undefined].filter(Boolean).join(' ') || undefined} inputMode="decimal" value={editing ? raw : characterQuantityToRaw(entry.record.quantity)} disabled={busy || !writable || !newPolicyCanEdit || blocked} aria-invalid={Boolean(feedback['aria-invalid'] || operationMessage) || undefined} onFocus={() => {
@@ -246,10 +274,18 @@ const CharacterCatalogQuantity: React.FC<CharacterCatalogQuantityProps> = ({ ent
         }
       }} />}</FieldFeedback>
         </div>
-      </EditableValue>
-      {quantityDirty && !blocked
+      </EditableValue>;
+
+  return <DataTableStack>
+    <DataTableActions ref={editorRef} className={`${styles.quantityActions} ${presentation === 'card' ? styles.cardQuantityActions : ''}`} onMouseDown={event => {
+      if ((event.target as HTMLElement).closest(presentation === 'card' ? 'button' : 'button[aria-label="Отменить изменение количества"]')) event.preventDefault();
+    }}>
+      {presentation === 'card' && canEditPolicy(entry) && <Button type="button" size="small" variant="secondary" aria-label={`Уменьшить количество: ${entry.definition.name}`} disabled={!writable || busy || blocked || Boolean(validateCharacterQuantity(editing ? raw : characterQuantityToRaw(entry.record.quantity), { kind: 'Item', quantityUnit: entry.definition.quantityUnit, allowNegative: entry.definition.allowNegative }).issue) || (!entry.definition.allowNegative && new Decimal(editing ? raw : characterQuantityToRaw(entry.record.quantity) || '0').isZero())} onClick={() => adjust(-1)}>−</Button>}
+      {input}
+      {presentation === 'card' && canEditPolicy(entry) && <Button type="button" size="small" variant="secondary" aria-label={`Увеличить количество: ${entry.definition.name}`} disabled={!writable || busy || blocked || Boolean(validateCharacterQuantity(editing ? raw : characterQuantityToRaw(entry.record.quantity), { kind: 'Item', quantityUnit: entry.definition.quantityUnit, allowNegative: entry.definition.allowNegative }).issue)} onClick={() => adjust(1)}>+</Button>}
+      {presentation !== 'card' && quantityDirty && !blocked
         ? <IconButton icon="close" size="small" variant="secondary" title="Отменить изменение количества" ariaLabel="Отменить изменение количества" disabled={busy} onClick={cancel} />
-        : <span className={styles.cancelSpacer} aria-hidden="true" />}
+        : presentation !== 'card' && <span className={styles.cancelSpacer} aria-hidden="true" />}
     </DataTableActions>
     {(busy || operationMessage) && <DataTableNote id={statusId} role="status">{busy ? 'Сохранение…' : operationMessage}</DataTableNote>}
     {!newPolicyCanEdit && <DataTableStack><DataTableNote>Формат количества изменился. Черновик нельзя сохранить.</DataTableNote><DataTableActions><Button type="button" size="small" variant="secondary" disabled={blocked || busy} onClick={cancel}>Отменить черновик</Button></DataTableActions></DataTableStack>}

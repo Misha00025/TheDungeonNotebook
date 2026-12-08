@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CharacterCatalogEntryEnvelope } from './catalogTypes';
@@ -11,11 +11,13 @@ const { api } = vi.hoisted(() => ({
     listPlayerScreenCharacters: vi.fn(),
     listCharacterEntries: vi.fn(),
     getCatalogAttributes: vi.fn(),
+    putCharacterEntryQuantity: vi.fn(),
   },
 }));
 
 vi.mock('./Workspace', () => ({
   useWorkspace: () => ({ api, sessionKey: '4' }),
+  useDirtyDraft: () => {},
 }));
 
 vi.mock('./Shell', () => ({
@@ -66,6 +68,10 @@ describe('player character catalog', () => {
         : [entry(otherId, 'other-item', 'Other item', 9)],
     );
     api.getCatalogAttributes.mockResolvedValue({ campaignId: 12, contentRevision: 1, data: { definitions: [] } });
+    api.putCharacterEntryQuantity.mockImplementation(async (_campaignId: number, characterId: string, recordId: string, request: { quantity: number }) => ({
+      ...entry(characterId, 'chosen-item', 'Chosen item', request.quantity),
+      record: { ...entry(characterId, 'chosen-item', 'Chosen item', request.quantity).record, id: recordId, metadataRevision: 2 },
+    }));
   });
 
   afterEach(() => {
@@ -73,7 +79,7 @@ describe('player character catalog', () => {
     window.localStorage.clear();
   });
 
-  it('provides only the stored selected character’s assigned item and quantity', async () => {
+  it('updates the stored selected character’s assigned item quantity without writing to another character', async () => {
     window.localStorage.setItem(playerSelectionKey('4', 12), chosenId);
 
     render(
@@ -84,9 +90,19 @@ describe('player character catalog', () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByRole('button', { name: /Chosen item/ })).toBeInTheDocument();
-    expect(await screen.findByText('Количество: 3')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Увеличить количество: Chosen item' })).toBeInTheDocument();
     expect(screen.queryByText('Other item')).not.toBeInTheDocument();
-    expect(screen.queryByText('Количество: 9')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Увеличить количество: Chosen item' }));
+
+    await waitFor(() => {
+      expect(api.putCharacterEntryQuantity).toHaveBeenCalledTimes(1);
+      const [campaignId, characterId, recordId, request] = api.putCharacterEntryQuantity.mock.calls[0];
+      expect([campaignId, characterId, recordId]).toEqual([12, chosenId, 'chosen-item-record']);
+      expect(request.expectedRevision).toBe(1);
+      expect(String(request.quantity)).toBe('4');
+    });
+    expect(api.putCharacterEntryQuantity).toHaveBeenCalledTimes(1);
+    expect(await screen.findByLabelText('Количество: Chosen item')).toHaveValue('4');
   });
 });

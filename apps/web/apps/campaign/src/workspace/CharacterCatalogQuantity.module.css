@@ -23,6 +23,23 @@
   inline-size: 100%;
 }
 
+.cardQuantityActions.cardQuantityActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.25rem;
+  width: auto;
+  inline-size: auto;
+}
+
+.cardQuantityActions .quantityControl {
+  width: 5ch;
+  inline-size: 5ch;
+}
+
+.cardQuantityActions .quantityValue {
+  min-inline-size: 0;
+}
+
 .whole {
   --quantity-min-width: 4ch;
 }

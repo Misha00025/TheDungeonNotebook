@@ -1,10 +1,10 @@
 import React from 'react';
 import { useParams } from 'react-router-dom';
-import { Badge, DisclosureListItem, List, StatePanel } from './CampaignSheetUI';
+import { DisclosureListItem, List, StatePanel } from './CampaignSheetUI';
 import { CharacterCatalogProvider, useCharacterCatalog } from './CharacterCatalogContext';
 import type { CatalogAttributeDefinition, CatalogKind, CharacterCatalogEntryEnvelope } from './catalogTypes';
-import { characterQuantityToRaw } from './characterCatalogModel';
 import { catalogAttributeTags } from './catalogAttributeTags';
+import CharacterCatalogQuantity from './CharacterCatalogQuantity';
 import { ApiError } from './Feedback';
 import { playerSelectionKey } from './PlayerCharacterChooser';
 import { usePlayerLinkedDetails } from './WorkspaceDisplay';
@@ -13,15 +13,14 @@ import { useResource } from './hooks';
 import type { PlayerCharactersResponse } from './types';
 import { useCampaignWorkspace } from './Shell';
 
+const noop = () => {};
+
 const EntryCard: React.FC<{ entry: CharacterCatalogEntryEnvelope; definitions: CatalogAttributeDefinition[] }> = ({ entry, definitions }) => {
   const linked = usePlayerLinkedDetails();
-  const quantity = entry.definition.kind === 'Item'
-    ? entry.definition.quantityUnit === 'Single' ? '1' : characterQuantityToRaw(entry.record.quantity) || '—'
-    : undefined;
   const tags = catalogAttributeTags(definitions, entry.effectiveAttributes);
   return <DisclosureListItem
     title={entry.definition.name}
-    titleAside={quantity !== undefined ? <Badge>Количество: {quantity}</Badge> : undefined}
+    actions={entry.definition.kind === 'Item' ? <CharacterCatalogQuantity entry={entry} presentation="card" onStateChange={noop} /> : undefined}
     description={entry.definitionDescription}
     tags={tags.map(tag => ({ key: tag.attributeId, label: `${tag.title}: ${tag.values.join('; ')}` }))}
     expanded={false}
@@ -39,13 +38,13 @@ const CatalogEntries: React.FC<{ kind: CatalogKind }> = ({ kind }) => {
   if (catalog.loading && !catalog.entries) return <StatePanel kind="loading">Загрузка записей персонажа…</StatePanel>;
   if (catalog.schemaLoading && !catalog.definitions) return <StatePanel kind="loading">Загрузка характеристик…</StatePanel>;
   if (!entries.length) return <StatePanel kind="empty">{kind === 'Item' ? 'У персонажа пока нет предметов.' : 'У персонажа пока нет навыков.'}</StatePanel>;
-  return <List aria-label={kind === 'Item' ? 'Инвентарь' : 'Навыки'} layout="vertical" gap="small" stretch>
+  return <List aria-label={kind === 'Item' ? 'Инвентарь' : 'Навыки'} layout="vertical" gap="small" stretch style={{ width: '100%', minWidth: 0 }}>
     {entries.map(entry => <EntryCard key={entry.record.id} entry={entry} definitions={definitions} />)}
   </List>;
 };
 
-const SelectedCharacterCatalog: React.FC<{ campaignId: number; characterId: string; kind: CatalogKind; onForbidden: () => void }> = ({ campaignId, characterId, kind, onForbidden }) => (
-  <CharacterCatalogProvider campaignId={campaignId} characterId={characterId} kind={kind} canRead canWrite={false} onForbidden={onForbidden}>
+const SelectedCharacterCatalog: React.FC<{ campaignId: number; characterId: string; kind: CatalogKind; canWrite: boolean; onForbidden: () => void }> = ({ campaignId, characterId, kind, canWrite, onForbidden }) => (
+  <CharacterCatalogProvider campaignId={campaignId} characterId={characterId} kind={kind} canRead canWrite={canWrite} onForbidden={onForbidden}>
     <CatalogEntries kind={kind} />
   </CharacterCatalogProvider>
 );
@@ -67,5 +66,5 @@ export default function PlayerCharacterCatalog({ kind }: { kind: CatalogKind }) 
   if (characters.error && !characters.data) return <ApiError error={characters.error} onRetry={characters.reload} />;
   if (eligible.length === 0) return <StatePanel kind="empty">В этой кампании пока нет персонажей, которыми вы можете управлять.</StatePanel>;
   if (!selected) return <StatePanel kind="empty">Выберите персонажа в разделе «Мой персонаж».</StatePanel>;
-  return <SelectedCharacterCatalog campaignId={campaignId} characterId={selected.id} kind={kind} onForbidden={characters.reload} />;
+  return <SelectedCharacterCatalog campaignId={campaignId} characterId={selected.id} kind={kind} canWrite={selected.canWrite} onForbidden={characters.reload} />;
 }
