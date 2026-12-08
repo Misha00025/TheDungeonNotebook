@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { PropsWithChildren } from 'react';
-import { Button, ModalPortal, NavigationIcon, OpenMaterialsList } from '@tdn/shared';
+import { IconButton, ModalPortal, NavigationIcon, OpenMaterialsList } from '@tdn/shared';
 import type { DockPlacement } from '@tdn/shared';
 import { WorkTabs } from './WorkTabs';
 import type { WorkTabsCommand, WorkTabsState } from './WorkTabs';
@@ -417,11 +417,16 @@ const WorkspaceDisplayController: React.FC<WorkspaceDisplayProviderProps & { res
     });
   }, [apply, campaignId, mode]);
 
+  const resolvePlayerDetailTitle = useCallback((key: string, title: string) => {
+    setPlayerDetail(item => {
+      if (!item || item.key !== key || !title || item.request.title === title) return item;
+      return { ...item, request: { ...item.request, title } };
+    });
+  }, []);
   const playerLinkedDetails: PlayerLinkedDetailsValue = {
     show: showPlayerDetail,
     close: requestClosePlayerDetail,
-    resolveTitle: (key, title) => setPlayerDetail(item =>
-      item?.key === key ? { ...item, request: { ...item.request, title } } : item),
+    resolveTitle: resolvePlayerDetailTitle,
     current: playerDetail?.request ?? null,
     hasDetail: playerDetail !== null,
     section: playerSection,
@@ -573,8 +578,7 @@ export function WorkspacePlayerLinkedDetail({ isMobile }: { isMobile: boolean })
   if (!display) throw new Error('WorkspacePlayerLinkedDetail requires WorkspaceDisplayProvider');
   const detail = playerDetailFrom(display, linked.current);
   if (!detail) return null;
-  const content = <div className={styles.playerDetail} aria-label={workspacePageTitle(detail.request)}>
-      {isMobile && detail.request.type !== 'character' && <Button type="button" variant="secondary" onClick={linked.close}>Назад</Button>}
+  const content = <div className={styles.playerDetailContent} aria-label={workspacePageTitle(detail.request)}>
       <DirtyScopeProvider scope={tabDirtyScope(display.sessionKey, display.campaignId, display.mode, detail.key)}>
         <WorkspacePage
           campaignId={display.campaignId}
@@ -589,8 +593,11 @@ export function WorkspacePlayerLinkedDetail({ isMobile }: { isMobile: boolean })
       </DirtyScopeProvider>
     </div>;
   return isMobile
-    ? <ModalPortal isOpen onClose={linked.close} title={workspacePageTitle(detail.request)} mobilePresentation="fullscreen" showCloseButton={false}>{content}</ModalPortal>
-    : <aside className={styles.playerDetail}>{content}</aside>;
+    ? <ModalPortal isOpen onClose={linked.close} title={workspacePageTitle(detail.request)} mobilePresentation="fullscreen">{content}</ModalPortal>
+    : <aside className={styles.playerDetail}>
+        <header><span>{workspacePageTitle(detail.request)}</span><IconButton icon="close" title="Закрыть" ariaLabel="Закрыть" onClick={linked.close} /></header>
+        {content}
+      </aside>;
 }
 
 function playerDetailFrom(display: WorkspaceDisplayContextValue, request: WorkspacePageRequest | null) {

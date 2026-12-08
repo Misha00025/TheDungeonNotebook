@@ -8,6 +8,7 @@ import { useWorkspace } from './Workspace';
 import { useWorldMaterialList } from './World';
 import { useResource } from './hooks';
 import type { CharacterMetadata, WorldKind, WorldMaterial } from './types';
+import { usePlayerLinkedDetails } from './WorkspaceDisplay';
 
 type WorldTab = WorldKind | 'characters';
 const tabs = [
@@ -21,27 +22,29 @@ const importanceLabel: Record<CharacterMetadata['importance'], string> = { Backg
 
 const PlayerWorldCharacter: React.FC<{ character: CharacterMetadata; campaignId: number; sessionKey: string }> = ({ character, campaignId, sessionKey }) => {
   const { api } = useWorkspace();
+  const linked = usePlayerLinkedDetails();
   const description = useResource(`${sessionKey}:${campaignId}:player-world-character:${character.id}`, async () => (await api.getSheet(campaignId, character.id)).description);
   return <DisclosureListItem
     title={character.name}
     titleAside={<Badge>{importanceLabel[character.importance] ?? character.importance}</Badge>}
     description={description.data?.trim() || (description.error ? 'Описание недоступно.' : 'Загрузка описания…')}
     expanded={false}
-    expandable={false}
-    onExpandedChange={() => {}}
+    onExpandedChange={() => linked.show({ type: 'character', characterId: character.id })}
     aria-busy={description.loading || undefined}
   />;
 };
 
-const PlayerWorldMaterial: React.FC<{ material: WorldMaterial; kind: WorldKind }> = ({ material, kind }) => <DisclosureListItem
+const PlayerWorldMaterial: React.FC<{ material: WorldMaterial; kind: WorldKind }> = ({ material, kind }) => {
+  const linked = usePlayerLinkedDetails();
+  return <DisclosureListItem
   title={material.title}
   description={material.description}
   tags={material.tags.map((label, index) => ({ key: `${index}:${label}`, label }))}
   titleAside={<Badge>{{ lore: 'Лор', locations: 'Место', organizations: 'Организация' }[kind]}</Badge>}
   expanded={false}
-  expandable={false}
-  onExpandedChange={() => {}}
-/>;
+  onExpandedChange={() => linked.show({ type: 'material', kind, materialId: material.id, seedMaterial: material })}
+  />;
+};
 
 export default function PlayerWorld() {
   const { groupId = '' } = useParams();

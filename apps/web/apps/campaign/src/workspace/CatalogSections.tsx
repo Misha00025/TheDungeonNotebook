@@ -63,7 +63,8 @@ const EntryRow: React.FC<EntryRowProps> = ({ entry, sectionKey, props, expanded,
   const knownAttributeIds = new Set(tags.map(tag => tag.key));
   const attributesUnavailable = Boolean(occurrences?.some(occurrence => !knownAttributeIds.has(occurrence.attributeId)));
   const schemaUnavailable = !props.definitions && Boolean(occurrences?.length);
-  const actions = props.presentationOnly ? undefined : <>
+  const actions = <>
+    {props.presentationOnly ? null : <>
     {Boolean(content.error) && <IconButton
       icon="undo"
       size="small"
@@ -90,7 +91,8 @@ const EntryRow: React.FC<EntryRowProps> = ({ entry, sectionKey, props, expanded,
       busy={props.deletingEntryId === entry.id}
       onClick={() => props.onDeleteEntry?.(entry)}
     />}
-    {props.onSelectEntry && <IconButton
+    </>}
+    {props.onSelectEntry && !props.presentationOnly && <IconButton
       icon="check"
       size="small"
       variant="ghost"
@@ -104,12 +106,16 @@ const EntryRow: React.FC<EntryRowProps> = ({ entry, sectionKey, props, expanded,
   return <DisclosureListItem
     role="listitem"
     title={entry.name}
-    expandable={!props.presentationOnly}
+    expandable={!props.presentationOnly || Boolean(props.onSelectEntry)}
     titleAside={props.showVisibility && entry.isHidden ? <Badge>Скрытая запись</Badge> : undefined}
     description={visibleContent?.data.description}
     tags={tags}
     expanded={props.presentationOnly ? false : expanded}
-    onExpandedChange={props.presentationOnly ? () => {} : value => onExpandedChange(itemKey, value)}
+    onExpandedChange={props.presentationOnly
+      ? () => {
+        if (!props.selectionDisabled) props.onSelectEntry?.(entry);
+      }
+      : value => onExpandedChange(itemKey, value)}
     actions={actions}
     summaryStatus={summaryStatus}
     aria-busy={content.loading || props.attributeSchemaLoading || undefined}

@@ -14,11 +14,27 @@
 
 .playerDetail {
   display: flex;
-  flex: 0 0 min(420px, 42%);
+  flex-direction: column;
+  flex: 0 0 50%;
   min-width: 0;
   min-height: 0;
   overflow: auto;
   border-inline-start: 1px solid var(--color-border, currentColor);
+}
+
+.playerDetail > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.75rem;
+}
+
+.playerDetailContent {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
 }
 
 @media (max-width: 768px) {

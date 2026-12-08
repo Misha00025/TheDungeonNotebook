@@ -8,6 +8,7 @@ import CampaignSearchToolbar from './CampaignSearchToolbar';
 import { useWorldMaterialList } from './World';
 import { ApiError } from './Feedback';
 import styles from './PlayerReference.module.css';
+import { usePlayerLinkedDetails } from './WorkspaceDisplay';
 
 type ReferenceTab = 'rules' | 'items' | 'skills';
 const tabs = [
@@ -21,6 +22,7 @@ export default function PlayerReference() {
   const campaignId = Number(groupId);
   const { sessionKey } = useWorkspace();
   const { campaign, reloadPermissions } = useCampaignWorkspace();
+  const linked = usePlayerLinkedDetails();
   const [tab, setTab] = useState<ReferenceTab>('rules');
   const [search, setSearch] = useState('');
   const rules = useWorldMaterialList({
@@ -56,8 +58,7 @@ export default function PlayerReference() {
               tags={rule.tags.map((label, index) => ({ key: `${index}:${label}`, label }))}
               titleAside={<Badge>Правило</Badge>}
               expanded={false}
-              expandable={false}
-              onExpandedChange={() => {}}
+              onExpandedChange={() => linked.show({ type: 'material', kind: 'rules', materialId: rule.id, seedMaterial: rule })}
             />)}
           </List>}
         </> : <CatalogBrowser
@@ -65,6 +66,7 @@ export default function PlayerReference() {
           kind={tab === 'items' ? 'Item' : 'Skill'}
           audience="player"
           presentationOnly
+          onSelectEntry={entry => linked.show({ type: 'catalog-entry', kind: tab === 'items' ? 'Item' : 'Skill', entryId: entry.id })}
           onForbidden={reloadPermissions}
         />}
       </div>
