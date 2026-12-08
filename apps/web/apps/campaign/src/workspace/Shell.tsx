@@ -71,11 +71,17 @@ const CampaignShell: React.FC<{ mode: 'gm' | 'player'; campaignHeaderTarget?: HT
   }), [navigationScope]);
   const sections = getCampaignSections(mode, permission.data?.canWrite ?? false);
   const initialSection: CampaignSectionId = mode === 'gm' ? 'overview' : 'characters';
+  const savedSection = readCampaignNavigation(sessionKey, id, mode).lastSection;
+  const normalizedSavedSection = mode === 'player'
+    ? savedSection === 'diary' ? 'world' : savedSection === 'adventure' ? 'characters' : savedSection
+    : savedSection;
+  const restoredSection = mode === 'player'
+    ? sections.some(section => section.id === normalizedSavedSection) ? normalizedSavedSection! : initialSection
+    : savedSection ?? initialSection;
   const [sectionState, setSectionState] = useState<{ scope: string; section: CampaignSectionId }>(() => {
-    const saved = readCampaignNavigation(sessionKey, id, mode).lastSection;
-    return { scope: navigationScope, section: saved ?? initialSection };
+    return { scope: navigationScope, section: restoredSection };
   });
-  const selectedSection = sectionState.scope === navigationScope ? sectionState.section : initialSection;
+  const selectedSection = sectionState.scope === navigationScope ? sectionState.section : restoredSection;
   const navigationSnapshot = readCampaignNavigation(sessionKey, id, mode);
   const storageKey = `tdn:campaign-navigator:${sessionKey}:${id}:${mode}`;
   useEffect(() => {
@@ -105,16 +111,22 @@ const CampaignShell: React.FC<{ mode: 'gm' | 'player'; campaignHeaderTarget?: HT
     try { window.localStorage.setItem(storageKey, JSON.stringify({ width: navigatorWidth, collapsed: navigatorCollapsed })); } catch {}
   }, [loadedStorageKey, storageKey, navigatorWidth, navigatorCollapsed]);
   useEffect(() => {
+    if (mode === 'player' && savedSection && savedSection !== restoredSection) {
+      patchCampaignNavigation(sessionKey, id, mode, { lastSection: restoredSection });
+    }
     if (sectionState.scope !== navigationScope) {
-      const saved = readCampaignNavigation(sessionKey, id, mode).lastSection;
-      setSectionState({ scope: navigationScope, section: saved ?? initialSection });
+      setSectionState({ scope: navigationScope, section: restoredSection });
+      if (mode === 'player' && savedSection !== restoredSection) {
+        patchCampaignNavigation(sessionKey, id, mode, { lastSection: restoredSection });
+      }
     } else if (!permission.loading && !permission.error && permission.data) {
       const available = getCampaignSections(mode, permission.data.canWrite);
       if (!available.some(section => section.id === sectionState.section)) {
         setSectionState({ scope: navigationScope, section: initialSection });
+        if (mode === 'player') patchCampaignNavigation(sessionKey, id, mode, { lastSection: initialSection });
       }
     }
-  }, [sectionState.scope, sectionState.section, navigationScope, initialSection, sessionKey, id, mode, permission.loading, permission.error, permission.data]);
+  }, [sectionState.scope, sectionState.section, navigationScope, initialSection, restoredSection, savedSection, sessionKey, id, mode, permission.loading, permission.error, permission.data]);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; sequence.current += 1; busy.current = false; }; }, []);
   useLayoutEffect(() => { if (route.current !== location.pathname) { route.current = location.pathname; sequence.current += 1; busy.current = false; setSwitchBusy(false); setSwitchError(undefined); } }, [location.pathname]);
   useLayoutEffect(() => { const next = `${sessionKey}:${id}`; if (scope.current !== next) { scope.current = next; sequence.current += 1; busy.current = false; setSwitchBusy(false); setSwitchError(undefined); } }, [sessionKey, id]);
@@ -203,7 +215,7 @@ const CampaignShell: React.FC<{ mode: 'gm' | 'player'; campaignHeaderTarget?: HT
                 onClick: () => selectSection(section.id),
               }))} />
           } mobileNavigationLayout={mode === 'player' ? undefined : 'row'} mobileNavigationVisible={mode === 'player' ? undefined : mobileNavigationMode === 'sections'} mobileNavigation={mode === 'player'
-             ? !(isMobile && playerDetailOpen && (selectedSection === 'characters' || selectedSection === 'reference')) && <BottomNavigation aria-label="Разделы игрока" items={sections.map(section => ({
+             ? !(isMobile && playerDetailOpen && (selectedSection === 'characters' || selectedSection === 'world' || selectedSection === 'reference')) && <BottomNavigation aria-label="Разделы игрока" items={sections.map(section => ({
                  id: section.id,
                  label: section.label,
                  icon: <NavigationIcon name={section.icon as NavigationIconName} />,
@@ -225,7 +237,7 @@ const CampaignShell: React.FC<{ mode: 'gm' | 'player'; campaignHeaderTarget?: HT
                        selectedSection={selectedSection}
                        modeSwitcher={modeSwitcher}
                        isMobile={isMobile}
-                       onReferenceDetailChange={setPlayerDetailOpen}
+                        onPlayerDetailChange={setPlayerDetailOpen}
                      />
                   </>
                 ) : (

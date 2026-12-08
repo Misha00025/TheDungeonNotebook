@@ -298,7 +298,7 @@ const WorkspaceDisplayController: React.FC<WorkspaceDisplayProviderProps & { res
   }, [apply, campaignId, mode, onShowWork]);
 
   const showPlayerDetail = useCallback((request: WorkspacePageRequest) => {
-    if (mode !== 'player' || (request.type !== 'material' && request.type !== 'catalog-entry')
+    if (mode !== 'player' || (request.type !== 'material' && request.type !== 'catalog-entry' && request.type !== 'character')
       || !isWorkspacePageRequestAllowed(request, mode)) return;
     const key = workspacePageKey(campaignId, request);
     setPlayerDetail({ key, request });
@@ -594,6 +594,6 @@ export function WorkspacePlayerLinkedDetail({ isMobile }: { isMobile: boolean })
 }
 
 function playerDetailFrom(display: WorkspaceDisplayContextValue, request: WorkspacePageRequest | null) {
-  if (!request || (request.type !== 'material' && request.type !== 'catalog-entry')) return null;
+  if (!request || (request.type !== 'material' && request.type !== 'catalog-entry' && request.type !== 'character')) return null;
   return { key: workspacePageKey(display.campaignId, request), request };
 }

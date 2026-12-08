@@ -4,24 +4,25 @@ import { WorkspacePlayerLinkedDetail, WorkspacePlayerSurface, usePlayerLinkedDet
 import type { CampaignSection, CampaignSectionId } from './CampaignNavigator';
 import styles from './PlayerWorkspace.module.css';
 import PlayerReference from './PlayerReference';
+import PlayerWorld from './PlayerDiary';
 
 export default function PlayerWorkspace({
   sections,
   selectedSection,
   modeSwitcher,
   isMobile,
-  onReferenceDetailChange,
+  onPlayerDetailChange,
 }: {
   sections: CampaignSection[];
   selectedSection: CampaignSectionId;
   modeSwitcher: React.ReactNode;
   isMobile: boolean;
-  onReferenceDetailChange: (open: boolean) => void;
+  onPlayerDetailChange: (open: boolean) => void;
 }) {
   const { hasDetail, section, reset } = usePlayerLinkedDetails();
-  const detailOpen = hasDetail && section === selectedSection && (selectedSection === 'characters' || selectedSection === 'reference');
+  const detailOpen = hasDetail && section === selectedSection && (selectedSection === 'characters' || selectedSection === 'world' || selectedSection === 'reference');
   React.useLayoutEffect(() => reset(selectedSection), [reset, selectedSection]);
-  React.useEffect(() => onReferenceDetailChange(detailOpen), [detailOpen, onReferenceDetailChange]);
+  React.useEffect(() => onPlayerDetailChange(detailOpen), [detailOpen, onPlayerDetailChange]);
   return (
       <div className={styles.content}>
         {modeSwitcher && <header className={styles.header}>{modeSwitcher}</header>}
@@ -32,7 +33,10 @@ export default function PlayerWorkspace({
           {selectedSection === 'reference' && <section key={selectedSection} className={styles.reference}>
             <PlayerReference />
           </section>}
-          {selectedSection !== 'characters' && selectedSection !== 'reference' && (
+          {selectedSection === 'world' && <section key={selectedSection} className={styles.world}>
+            <PlayerWorld />
+          </section>}
+          {selectedSection !== 'characters' && selectedSection !== 'world' && selectedSection !== 'reference' && (
             <StatePanel kind="empty">
               Раздел «{sections.find(section => section.id === selectedSection)?.label}» пока не реализован.
             </StatePanel>

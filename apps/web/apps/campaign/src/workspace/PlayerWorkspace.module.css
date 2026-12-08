@@ -42,6 +42,15 @@
   min-height: 0;
 }
 
+.world {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+
 @media (max-width: 768px) {
   .header {
     padding: 0.5rem 0.75rem;
