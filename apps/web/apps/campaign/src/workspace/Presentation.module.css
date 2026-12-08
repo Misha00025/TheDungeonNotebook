@@ -157,6 +157,13 @@
   border: 1px dashed var(--border-color);
 }
 
+.node.groupNode.emptyGroupEditor {
+  min-inline-size: min(100%, 8rem);
+  min-block-size: 3rem;
+  padding: .85rem;
+  border: 1px dashed var(--border-color);
+}
+
 .value {
   font-weight: 650;
 }
