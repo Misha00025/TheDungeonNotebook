@@ -11,3 +11,23 @@
   min-height: 0;
   overflow: auto;
 }
+
+.playerDetail {
+  display: flex;
+  flex: 0 0 min(420px, 42%);
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  border-inline-start: 1px solid var(--color-border, currentColor);
+}
+
+@media (max-width: 768px) {
+  .playerDetail {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    width: 100%;
+    background: var(--color-surface, Canvas);
+    border: 0;
+  }
+}

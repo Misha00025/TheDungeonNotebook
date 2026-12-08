@@ -23,6 +23,21 @@ import type { OpenMaterialItem } from '@tdn/shared';
 import styles from './WorkspaceDisplay.module.css';
 
 type DisplayState = WorkTabsState<WorkspacePageRequest>;
+type PlayerDetail = { key: string; request: WorkspacePageRequest };
+type PlayerLinkedDetailsValue = {
+  show: (request: WorkspacePageRequest) => void;
+  close: () => void;
+  resolveTitle: (key: string, title: string) => void;
+  current: WorkspacePageRequest | null;
+  hasDetail: boolean;
+};
+const PlayerLinkedDetailsContext = createContext<PlayerLinkedDetailsValue | null>(null);
+
+export function usePlayerLinkedDetails() {
+  const value = useContext(PlayerLinkedDetailsContext);
+  if (!value) throw new Error('usePlayerLinkedDetails requires WorkspaceDisplayProvider');
+  return value;
+}
 
 type WorkspaceDisplayContextValue = {
   campaignId: number;
@@ -128,6 +143,9 @@ const WorkspaceDisplayController: React.FC<WorkspaceDisplayProviderProps & { res
       tab: { key: workspacePageKey(campaignId, landing), title: workspacePageTitle(landing), payload: landing },
     });
   });
+  const [playerDetails, setPlayerDetails] = useState<PlayerDetail[]>([]);
+  const playerDetailsRef = useRef(playerDetails);
+  playerDetailsRef.current = playerDetails;
   const stateRef = useRef(state);
   stateRef.current = state;
   const apply = useCallback((command: WorkTabsCommand<WorkspacePageRequest>) => {
@@ -239,7 +257,7 @@ const WorkspaceDisplayController: React.FC<WorkspaceDisplayProviderProps & { res
   const isDirtyRef = useRef(isDirty);
   isDirtyRef.current = isDirty;
 
-  const show = useCallback((request: WorkspacePageRequest) => {
+  const showWorkPage = useCallback((request: WorkspacePageRequest) => {
     if (!isWorkspacePageRequestAllowed(request, mode)) return;
     const key = workspacePageKey(campaignId, request);
     const existing = stateRef.current.tabs.find(tab => tab.key === key);
@@ -262,6 +280,36 @@ const WorkspaceDisplayController: React.FC<WorkspaceDisplayProviderProps & { res
     }
     onShowWork?.();
   }, [apply, campaignId, mode, onShowWork]);
+
+  const showPlayerDetail = useCallback((request: WorkspacePageRequest) => {
+    if (mode !== 'player' || (request.type !== 'material' && request.type !== 'catalog-entry')
+      || !isWorkspacePageRequestAllowed(request, mode)) return;
+    const key = workspacePageKey(campaignId, request);
+    setPlayerDetails(current => {
+      const existing = current.find(item => item.key === key);
+      const next = current.filter(item => item.key !== key);
+      return [...next, existing ?? { key, request }];
+    });
+  }, [campaignId, mode]);
+  const show = useCallback((request: WorkspacePageRequest) => {
+    if (mode === 'player' && (request.type === 'material' || request.type === 'catalog-entry')) showPlayerDetail(request);
+    else showWorkPage(request);
+  }, [mode, showPlayerDetail, showWorkPage]);
+  const requestClosePlayerDetail = useCallback(() => {
+    const current = playerDetailsRef.current[playerDetailsRef.current.length - 1];
+    if (!current) return;
+    if (!isDirtyRef.current(current.key)) {
+      setPlayerDetails(items => items.at(-1)?.key === current.key ? items.slice(0, -1) : items);
+      return;
+    }
+    confirmation.confirm({
+      title: 'Закрыть страницу?',
+      message: 'Есть несохранённые изменения. Закрыть эту страницу?',
+      confirmLabel: 'Закрыть страницу',
+      confirmVariant: 'danger',
+      onConfirm: () => setPlayerDetails(items => items.at(-1)?.key === current.key ? items.slice(0, -1) : items),
+    });
+  }, [confirmation.confirm]);
 
   const activate = useCallback((key: string) => apply({ type: 'activate', key }), [apply]);
   const activateGroup = useCallback((groupId: string) => apply({ type: 'activate-group', groupId }), [apply]);
@@ -317,6 +365,14 @@ const WorkspaceDisplayController: React.FC<WorkspaceDisplayProviderProps & { res
     if (!hasWorkspaceEditIntent(consumed)) return;
     const key = workspacePageKey(campaignId, consumed);
     const current = stateRef.current.tabs.find(tab => tab.key === key);
+    const detail = playerDetailsRef.current.find(item => item.key === key);
+    if (detail && isWorkspaceEditablePageRequest(detail.request)
+      && detail.request.type === consumed.type
+      && detail.request.editIntent?.token === consumed.editIntent.token) {
+      const { editIntent: _consumedIntent, ...remainingRequest } = detail.request;
+      setPlayerDetails(items => items.map(item => item.key === key ? { ...item, request: remainingRequest } : item));
+      return;
+    }
     if (
       !current
       || !isWorkspaceEditablePageRequest(current.payload)
@@ -330,6 +386,14 @@ const WorkspaceDisplayController: React.FC<WorkspaceDisplayProviderProps & { res
     });
   }, [apply, campaignId]);
 
+  const playerLinkedDetails: PlayerLinkedDetailsValue = {
+    show: showPlayerDetail,
+    close: requestClosePlayerDetail,
+    resolveTitle: (key, title) => setPlayerDetails(items => items.map(item =>
+      item.key === key ? { ...item, request: { ...item.request, title } } : item)),
+    current: playerDetails[playerDetails.length - 1]?.request ?? null,
+    hasDetail: playerDetails.length > 0,
+  };
   const value: WorkspaceDisplayContextValue = {
     campaignId,
     mode,
@@ -351,7 +415,9 @@ const WorkspaceDisplayController: React.FC<WorkspaceDisplayProviderProps & { res
 
   return (
     <WorkspaceDisplayContext.Provider value={value}>
-      <WorkspaceShowProvider show={show}>{children}</WorkspaceShowProvider>
+      <PlayerLinkedDetailsContext.Provider value={playerLinkedDetails}>
+        <WorkspaceShowProvider show={show}>{children}</WorkspaceShowProvider>
+      </PlayerLinkedDetailsContext.Provider>
       {confirmation.dialog}
     </WorkspaceDisplayContext.Provider>
   );
@@ -464,4 +530,33 @@ export function WorkspacePlayerSurface() {
       ))}
     </div>
   );
+}
+
+export function WorkspacePlayerLinkedDetail() {
+  const display = useContext(WorkspaceDisplayContext);
+  const linked = usePlayerLinkedDetails();
+  if (!display) throw new Error('WorkspacePlayerLinkedDetail requires WorkspaceDisplayProvider');
+  const detail = playerDetailFrom(display, linked.current);
+  if (!detail) return null;
+  return (
+    <aside className={styles.playerDetail} aria-label={workspacePageTitle(detail.request)}>
+      <DirtyScopeProvider scope={tabDirtyScope(display.sessionKey, display.campaignId, display.mode, detail.key)}>
+        <WorkspacePage
+          campaignId={display.campaignId}
+          mode="player"
+          request={detail.request}
+          openPage={linked.show}
+          closePage={linked.close}
+          leaveCampaign={display.leaveCampaign}
+          onTitleResolved={title => linked.resolveTitle(detail.key, title)}
+          onEditIntentConsumed={display.consumeWorkspaceEditIntent}
+        />
+      </DirtyScopeProvider>
+    </aside>
+  );
+}
+
+function playerDetailFrom(display: WorkspaceDisplayContextValue, request: WorkspacePageRequest | null) {
+  if (!request || (request.type !== 'material' && request.type !== 'catalog-entry')) return null;
+  return { key: workspacePageKey(display.campaignId, request), request };
 }

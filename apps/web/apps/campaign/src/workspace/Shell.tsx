@@ -47,6 +47,7 @@ const CampaignShell: React.FC<{ mode: 'gm' | 'player'; campaignHeaderTarget?: HT
   const campaignSelectId = React.useId();
   const [switchBusy, setSwitchBusy] = useState(false);
   const [switchError, setSwitchError] = useState<unknown>();
+  const [playerDetailOpen, setPlayerDetailOpen] = useState(false);
   const busy = useRef(false);
   const sequence = useRef(0);
   const mounted = useRef(true);
@@ -202,13 +203,13 @@ const CampaignShell: React.FC<{ mode: 'gm' | 'player'; campaignHeaderTarget?: HT
                 onClick: () => selectSection(section.id),
               }))} />
           } mobileNavigationLayout={mode === 'player' ? undefined : 'row'} mobileNavigationVisible={mode === 'player' ? undefined : mobileNavigationMode === 'sections'} mobileNavigation={mode === 'player'
-            ? <BottomNavigation aria-label="Разделы игрока" items={sections.map(section => ({
-                id: section.id,
-                label: section.label,
-                icon: <NavigationIcon name={section.icon as NavigationIconName} />,
-                active: section.id === selectedSection,
-                onClick: () => selectSection(section.id),
-              } satisfies BottomNavigationItem))} />
+             ? !(isMobile && playerDetailOpen && (selectedSection === 'characters' || selectedSection === 'reference')) && <BottomNavigation aria-label="Разделы игрока" items={sections.map(section => ({
+                 id: section.id,
+                 label: section.label,
+                 icon: <NavigationIcon name={section.icon as NavigationIconName} />,
+                 active: section.id === selectedSection,
+                 onClick: () => selectSection(section.id),
+               } satisfies BottomNavigationItem))} />
             : <CampaignMobileNavigation mobileNavigationMode={mobileNavigationMode} onShowSections={showSections} onShowWork={showWork} onShowOpen={showOpen} />}>
        <CampaignLocationNavigatorContext.Provider value={selectedSection === 'world'}>
           {campaignHeaderTarget && campaignSelectorsInHeader && <div className={styles.campaignSelectors}>{campaignSelectorsInHeader}</div>}
@@ -220,10 +221,12 @@ const CampaignShell: React.FC<{ mode: 'gm' | 'player'; campaignHeaderTarget?: HT
                      {Boolean(permission.error) && <ApiError error={permission.error} onRetry={permission.reload} />}
                     {Boolean(switchError) && <ApiError error={switchError} />}
                     <PlayerWorkspace
-                      sections={sections}
-                      selectedSection={selectedSection}
-                      modeSwitcher={modeSwitcher}
-                    />
+                       sections={sections}
+                       selectedSection={selectedSection}
+                       modeSwitcher={modeSwitcher}
+                       isMobile={isMobile}
+                       onReferenceDetailChange={setPlayerDetailOpen}
+                     />
                   </>
                 ) : (
                   <CampaignNavigator
