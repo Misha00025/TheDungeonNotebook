@@ -1,10 +1,12 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { DisclosureListItem, List, StatePanel } from './CampaignSheetUI';
+import { DisclosureListItem, IconButton, List, StatePanel } from './CampaignSheetUI';
 import { CharacterCatalogProvider, useCharacterCatalog } from './CharacterCatalogContext';
 import type { CatalogAttributeDefinition, CatalogKind, CharacterCatalogEntryEnvelope } from './catalogTypes';
 import { catalogAttributeTags } from './catalogAttributeTags';
 import CharacterCatalogQuantity from './CharacterCatalogQuantity';
+import CampaignSearchToolbar from './CampaignSearchToolbar';
+import CharacterCatalogAddDialog from './CharacterCatalogAddDialog';
 import { ApiError } from './Feedback';
 import { playerSelectionKey } from './PlayerCharacterChooser';
 import { usePlayerLinkedDetails } from './WorkspaceDisplay';
@@ -28,24 +30,46 @@ const EntryCard: React.FC<{ entry: CharacterCatalogEntryEnvelope; definitions: C
   />;
 };
 
-const CatalogEntries: React.FC<{ kind: CatalogKind }> = ({ kind }) => {
+const CatalogEntries: React.FC<{ kind: CatalogKind; characterName: string }> = ({ kind, characterName }) => {
   const catalog = useCharacterCatalog();
+  const [search, setSearch] = useState('');
+  const [adding, setAdding] = useState(false);
   const definitions = catalog.definitions ?? [];
-  const entries = (catalog.entries ?? []).filter(entry => entry.definition.kind === kind);
+  const assignedEntries = (catalog.entries ?? []).filter(entry => entry.definition.kind === kind);
+  const entries = assignedEntries
+    .filter(entry => entry.definition.name.toLocaleLowerCase().includes(search.toLocaleLowerCase()))
+    .sort((left, right) => left.definition.name.localeCompare(right.definition.name));
   if (catalog.entriesError) return <ApiError error={catalog.entriesError} onRetry={catalog.reload} />;
   if (catalog.schemaError) return <ApiError error={catalog.schemaError} onRetry={catalog.reload} />;
   if (!catalog.canRead && !catalog.permissionsPending) return <StatePanel kind="error">Доступ к записям этого персонажа не подтверждён.</StatePanel>;
   if (catalog.loading && !catalog.entries) return <StatePanel kind="loading">Загрузка записей персонажа…</StatePanel>;
   if (catalog.schemaLoading && !catalog.definitions) return <StatePanel kind="loading">Загрузка характеристик…</StatePanel>;
-  if (!entries.length) return <StatePanel kind="empty">{kind === 'Item' ? 'У персонажа пока нет предметов.' : 'У персонажа пока нет навыков.'}</StatePanel>;
-  return <List aria-label={kind === 'Item' ? 'Инвентарь' : 'Навыки'} layout="vertical" gap="small" stretch style={{ width: '100%', minWidth: 0 }}>
-    {entries.map(entry => <EntryCard key={entry.record.id} entry={entry} definitions={definitions} />)}
-  </List>;
+  return <>
+    <CampaignSearchToolbar
+      search={{ searchTerm: search, onSearchChange: setSearch, 'aria-label': 'Поиск по названию' }}
+      actions={catalog.canWrite && !catalog.permissionsPending && <IconButton
+        icon="add"
+        title={kind === 'Item' ? 'Добавить предмет' : 'Добавить навык'}
+        ariaLabel={kind === 'Item' ? 'Добавить предмет' : 'Добавить навык'}
+        size="small"
+        variant="primary"
+        onClick={() => setAdding(true)}
+      />}
+    />
+    {!entries.length
+      ? <StatePanel kind="empty">{assignedEntries.length
+        ? 'Ничего не найдено'
+        : kind === 'Item' ? 'У персонажа пока нет предметов.' : 'У персонажа пока нет навыков.'}</StatePanel>
+      : <List aria-label={kind === 'Item' ? 'Инвентарь' : 'Навыки'} layout="vertical" gap="small" stretch style={{ width: '100%', minWidth: 0 }}>
+        {entries.map(entry => <EntryCard key={entry.record.id} entry={entry} definitions={definitions} />)}
+      </List>}
+    {adding && <CharacterCatalogAddDialog kind={kind} audience="player" characterName={characterName} onClose={() => setAdding(false)} />}
+  </>;
 };
 
-const SelectedCharacterCatalog: React.FC<{ campaignId: number; characterId: string; kind: CatalogKind; canWrite: boolean; onForbidden: () => void }> = ({ campaignId, characterId, kind, canWrite, onForbidden }) => (
+const SelectedCharacterCatalog: React.FC<{ campaignId: number; characterId: string; characterName: string; kind: CatalogKind; canWrite: boolean; onForbidden: () => void }> = ({ campaignId, characterId, characterName, kind, canWrite, onForbidden }) => (
   <CharacterCatalogProvider campaignId={campaignId} characterId={characterId} kind={kind} canRead canWrite={canWrite} onForbidden={onForbidden}>
-    <CatalogEntries kind={kind} />
+    <CatalogEntries kind={kind} characterName={characterName} />
   </CharacterCatalogProvider>
 );
 
@@ -66,5 +90,5 @@ export default function PlayerCharacterCatalog({ kind }: { kind: CatalogKind }) 
   if (characters.error && !characters.data) return <ApiError error={characters.error} onRetry={characters.reload} />;
   if (eligible.length === 0) return <StatePanel kind="empty">В этой кампании пока нет персонажей, которыми вы можете управлять.</StatePanel>;
   if (!selected) return <StatePanel kind="empty">Выберите персонажа в разделе «Мой персонаж».</StatePanel>;
-  return <SelectedCharacterCatalog campaignId={campaignId} characterId={selected.id} kind={kind} canWrite={selected.canWrite} onForbidden={characters.reload} />;
+  return <SelectedCharacterCatalog campaignId={campaignId} characterId={selected.id} characterName={selected.name} kind={kind} canWrite={selected.canWrite} onForbidden={characters.reload} />;
 }

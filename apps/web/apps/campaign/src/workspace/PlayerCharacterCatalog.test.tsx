@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CharacterCatalogEntryEnvelope } from './catalogTypes';
@@ -12,7 +12,17 @@ const { api } = vi.hoisted(() => ({
     listCharacterEntries: vi.fn(),
     getCatalogAttributes: vi.fn(),
     putCharacterEntryQuantity: vi.fn(),
+    listCatalog: vi.fn(),
+    getCatalogGroups: vi.fn(),
+    getCatalogEntry: vi.fn(),
+    getCatalogContent: vi.fn(),
+    addCharacterEntry: vi.fn(),
   },
+}));
+
+vi.mock('@tdn/shared', async importOriginal => ({
+  ...await importOriginal<typeof import('@tdn/shared')>(),
+  useAuth: () => ({ userId: 4 }),
 }));
 
 vi.mock('./Workspace', () => ({
@@ -68,6 +78,35 @@ describe('player character catalog', () => {
         : [entry(otherId, 'other-item', 'Other item', 9)],
     );
     api.getCatalogAttributes.mockResolvedValue({ campaignId: 12, contentRevision: 1, data: { definitions: [] } });
+    api.listCatalog.mockResolvedValue([{
+      id: 'catalog-item',
+      campaignId: 12,
+      name: 'Полевой набор',
+      kind: 'Item',
+      creatorUserId: 9,
+      isHidden: false,
+      quantityUnit: 'Whole',
+      allowNegative: false,
+      metadataRevision: 1,
+    }]);
+    api.getCatalogGroups.mockResolvedValue({ campaignId: 12, contentRevision: 1, groups: [] });
+    api.getCatalogEntry.mockResolvedValue({
+      id: 'catalog-item',
+      campaignId: 12,
+      name: 'Полевой набор',
+      kind: 'Item',
+      creatorUserId: 9,
+      isHidden: false,
+      quantityUnit: 'Whole',
+      allowNegative: false,
+      metadataRevision: 1,
+    });
+    api.getCatalogContent.mockResolvedValue({
+      campaignId: 12,
+      resourceId: 'catalog-item',
+      contentRevision: 1,
+      data: { description: 'Набор в дорогу.', attributes: [] },
+    });
     api.putCharacterEntryQuantity.mockImplementation(async (_campaignId: number, characterId: string, recordId: string, request: { quantity: number }) => ({
       ...entry(characterId, 'chosen-item', 'Chosen item', request.quantity),
       record: { ...entry(characterId, 'chosen-item', 'Chosen item', request.quantity).record, id: recordId, metadataRevision: 2 },
@@ -104,5 +143,45 @@ describe('player character catalog', () => {
     });
     expect(api.putCharacterEntryQuantity).toHaveBeenCalledTimes(1);
     expect(await screen.findByLabelText('Количество: Chosen item')).toHaveValue('4');
+  });
+
+  it('adds a catalog item to the stored selected player character', async () => {
+    window.localStorage.setItem(playerSelectionKey('4', 12), chosenId);
+    api.addCharacterEntry.mockImplementation(async (campaignId: number, kind: string, characterId: string, request: { requestId: string; quantity: number }) => ({
+      requestId: request.requestId,
+      entry: entry(characterId, 'catalog-item', 'Полевой набор', request.quantity),
+    }));
+
+    render(
+      <MemoryRouter initialEntries={['/groups/12/player/characters']}>
+        <Routes>
+          <Route path="/groups/:groupId/player/characters" element={<PlayerCharacterCatalog kind="Item" />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Добавить предмет' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Добавить предмет' });
+    const expandAll = await within(dialog).findByRole('button', { name: 'Развернуть всё' });
+    await waitFor(() => expect(expandAll).toBeEnabled());
+    fireEvent.click(expandAll);
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Выбрать Полевой набор' }));
+    const quantity = await within(dialog).findByLabelText('Количество');
+    fireEvent.change(quantity, { target: { value: '4' } });
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Добавить персонажу' }));
+
+    await waitFor(() => expect(api.addCharacterEntry).toHaveBeenCalledTimes(1));
+    const [campaignId, kind, characterId, request] = api.addCharacterEntry.mock.calls[0];
+    expect([campaignId, kind, characterId]).toEqual([12, 'Item', chosenId]);
+    expect(request.catalogEntryId).toBe('catalog-item');
+    expect(String(request.quantity)).toBe('4');
+    expect(api.addCharacterEntry).not.toHaveBeenCalledWith(
+      12,
+      'Item',
+      otherId,
+      expect.anything(),
+    );
+    expect(await screen.findByRole('button', { name: 'Увеличить количество: Полевой набор' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Добавить предмет' })).not.toBeInTheDocument();
   });
 });
