@@ -18,25 +18,26 @@ export default function PlayerWorkspace({
   isMobile: boolean;
   onReferenceDetailChange: (open: boolean) => void;
 }) {
-  const { hasDetail } = usePlayerLinkedDetails();
-  const detailOpen = hasDetail && (selectedSection === 'characters' || selectedSection === 'reference');
+  const { hasDetail, section, reset } = usePlayerLinkedDetails();
+  const detailOpen = hasDetail && section === selectedSection && (selectedSection === 'characters' || selectedSection === 'reference');
+  React.useLayoutEffect(() => reset(selectedSection), [reset, selectedSection]);
   React.useEffect(() => onReferenceDetailChange(detailOpen), [detailOpen, onReferenceDetailChange]);
   return (
       <div className={styles.content}>
         {modeSwitcher && <header className={styles.header}>{modeSwitcher}</header>}
         <main className={styles.main}>
-          <section className={`${styles.character} ${isMobile && hasDetail ? styles.sourceHidden : ''}`} hidden={selectedSection !== 'characters'}>
-            <WorkspacePlayerSurface />
-          </section>
-          <section className={`${styles.reference} ${isMobile && hasDetail ? styles.sourceHidden : ''}`} hidden={selectedSection !== 'reference'}>
+          {selectedSection === 'characters' && <section key={selectedSection} className={styles.character}>
+            <WorkspacePlayerSurface selectedSection={selectedSection} />
+          </section>}
+          {selectedSection === 'reference' && <section key={selectedSection} className={styles.reference}>
             <PlayerReference />
-          </section>
+          </section>}
           {selectedSection !== 'characters' && selectedSection !== 'reference' && (
             <StatePanel kind="empty">
               Раздел «{sections.find(section => section.id === selectedSection)?.label}» пока не реализован.
             </StatePanel>
           )}
-          {detailOpen && <WorkspacePlayerLinkedDetail />}
+          {detailOpen && <WorkspacePlayerLinkedDetail isMobile={isMobile} />}
         </main>
       </div>
   );

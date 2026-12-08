@@ -23,11 +23,7 @@
 
 @media (max-width: 768px) {
   .playerDetail {
-    position: absolute;
-    inset: 0;
-    z-index: 1;
     width: 100%;
-    background: var(--color-surface, Canvas);
     border: 0;
   }
 }
