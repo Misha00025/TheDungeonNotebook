@@ -46,7 +46,7 @@ import styles from './Shell.module.css';
 import { patchCampaignNavigation } from './CampaignNavigationStorage';
 import type { CampaignNavigationSnapshot } from './CampaignNavigationStorage';
 
-export type CampaignSectionId = 'overview' | 'characters' | 'world' | 'catalog' | 'system' | 'management' | 'adventure' | 'diary' | 'reference';
+export type CampaignSectionId = 'overview' | 'characters' | 'world' | 'catalog' | 'system' | 'management' | 'adventure' | 'diary' | 'reference' | 'inventory' | 'skills';
 export type CampaignSection = { id: CampaignSectionId; label: string; icon: NavigationIconName };
 type ExpansionMap = Partial<Record<CampaignSectionId, string[]>>;
 type ExpansionState = { scope: string; values: ExpansionMap };
@@ -54,6 +54,8 @@ type ExpansionState = { scope: string; values: ExpansionMap };
 export const getCampaignSections = (mode: 'gm' | 'player', canWrite: boolean): CampaignSection[] => {
   if (mode === 'player') return [
     { id: 'characters', label: 'Мой персонаж', icon: 'people' },
+    { id: 'inventory', label: 'Инвентарь', icon: 'archive' },
+    { id: 'skills', label: 'Навыки', icon: 'document' },
     { id: 'world', label: 'Мир', icon: 'globe' },
     { id: 'reference', label: 'Справочник', icon: 'archive' },
   ];
@@ -789,6 +791,8 @@ const CampaignNavigatorView: React.FC<{
       case 'adventure':
       case 'diary':
       case 'reference':
+      case 'inventory':
+      case 'skills':
         return [];
     }
   })();
