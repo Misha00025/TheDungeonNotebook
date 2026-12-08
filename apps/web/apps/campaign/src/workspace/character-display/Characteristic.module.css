@@ -97,35 +97,28 @@
 }
 
 .compact .primary {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   width: 100%;
   max-inline-size: 100%;
-  align-items: center;
-}
-
-.compact .primary.valueLayout-text {
-  grid-template-columns: minmax(0, min(40%, 14ch)) minmax(0, 1fr);
-}
-
-.compact .primary.valueLayout-numeric {
-  grid-template-columns: minmax(0, 1fr) fit-content(65%);
-}
-
-.compact .primary.valueLayout-boolean {
-  grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: stretch;
 }
 
 .compact .label {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 .compact .value {
   min-inline-size: 0;
+  width: 100%;
+  overflow-wrap: break-word;
+  word-break: normal;
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: flex-start;
   font-size: 18px;
-  text-align: end;
+  text-align: start;
 }
 
 .standard .primary {

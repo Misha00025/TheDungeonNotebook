@@ -37,6 +37,14 @@ const isNumeric = (value: JsonValue): boolean => typeof value === 'number' ? Num
 const numericType = (type: string | undefined): boolean => type === 'Integer' || type === 'Number';
 const valueLayoutForType = (type: string | undefined): CharacteristicListItem['valueLayout'] => numericType(type) ? 'numeric' : type === 'Boolean' ? 'boolean' : 'text';
 const fieldTitle = (field: { title: string; key: string }) => field.title || field.key;
+const longestWordLength = (text: string): number => Math.max(0, ...text.split(/\s+/).map(word => word.length));
+const characteristicMinWidth = (values: readonly { label: string; value: string }[]): string => {
+  const contentWidth = values.reduce((widest, item) => Math.max(
+    widest,
+    longestWordLength(item.label) + longestWordLength(item.value) + 1,
+  ), 0);
+  return `max(8rem, calc(${contentWidth}ch + var(--tdn-space-2) + var(--tdn-space-3) + var(--tdn-space-3)))`;
+};
 
 const TextFieldDisplay: React.FC<{
   text: string;
@@ -196,7 +204,7 @@ const NodeContent: React.FC<{ node: PresentationNode; sheet?: ComputedSheet; con
           value: content,
         };
       });
-        content = <CompositeIndicator label={node.title || 'Показатель'} parts={compositeParts} size={params.size} layout="inline" surface="subtle" />;
+        content = <CompositeIndicator label={node.title || 'Показатель'} parts={compositeParts} size={params.size} layout="inline" surface={params.size === 'compact' ? 'plain' : 'subtle'} />;
   } else if (params?.type === 'resource') {
     const current = params.current ? resolveField(sheet, params.current, sample) : undefined;
     const maximum = params.maximum ? resolveField(sheet, params.maximum, sample) : undefined;
@@ -217,7 +225,7 @@ const NodeContent: React.FC<{ node: PresentationNode; sheet?: ComputedSheet; con
         content = <Resource
           label={node.title || 'Ресурс'}
           size={params.size}
-           surface="subtle"
+           surface={params.size === 'compact' ? 'plain' : 'subtle'}
         value={current?.status === 'value' && !currentNumeric ? <span className={styles.diagnostic}>Для ресурса нужна числовая характеристика.</span> : hasCurrentEditor ? currentEditor : current ? displayResolved(current, sample) : <span className={styles.placeholder}>Выберите характеристику</span>}
         secondaryValue={params.maximum ? maximum?.status === 'value' && !maximumNumeric ? <span className={styles.diagnostic}>Максимум должен быть числовым.</span> : hasMaximumEditor ? maximumEditor : maximum ? displayResolved(maximum, sample) : <span className={styles.placeholder}>Максимум недоступен</span> : undefined}
          progress={params.showBar && hasValidMaximum && barWidth !== undefined ? { value: barWidth / 100, label: sample ? 'Образец соотношения текущего значения и максимума' : 'Соотношение текущего значения и максимума', variant: 'default', ...(params.colorScale ? { fillColor: resourceColor(params.colorScale, barWidth / 100) } : {}) } : undefined}
@@ -272,20 +280,26 @@ const NodeContent: React.FC<{ node: PresentationNode; sheet?: ComputedSheet; con
           <PresentationCatalog kind={params.kind} condition={params.condition} sample={sample} attributeIds={params.attributeIds} />
         </DisplayComponent>;
    } else if (params?.type === 'stat-list') {
-     const mainRows: CharacteristicListItem[] = [];
-     const hiddenRows: CharacteristicListItem[] = [];
-    params.entries.forEach((entry, index) => {
+      const mainRows: CharacteristicListItem[] = [];
+      const hiddenRows: CharacteristicListItem[] = [];
+      const widthValues: { label: string; value: string }[] = [];
+     params.entries.forEach((entry, index) => {
       const field = resolveField(sheet, entry.source, sample);
       const conditionField = resolveField(conditionSheet ?? sheet, entry.source, sample);
       const label = entry.label || field.label;
-      const key = `${entry.source.kind}:${entry.source.fieldId}:${index}`;
-       if (field.status !== 'value') {
-             mainRows.push({ id: key, label, value: displayResolved(field, sample), variant: 'compact', surface: 'subtle', valueLayout: valueLayoutForType(field.valueType) });
+        const key = `${entry.source.kind}:${entry.source.fieldId}:${index}`;
+        if (field.status !== 'value') {
+              const plainValue = field.status === 'missing' || field.status === 'diagnostic'
+                ? sample ? field.status === 'diagnostic' ? 'Недоступно' : 'Выберите характеристику' : field.message
+                : '—';
+              widthValues.push({ label, value: plainValue });
+              mainRows.push({ id: key, label, value: displayResolved(field, sample), variant: 'compact', surface: 'subtle', valueLayout: valueLayoutForType(field.valueType) });
         return;
       }
        const sourceValue = field.value;
         const displayText = sample && field.reference.kind === 'Base' ? defaultValueText(field) : field.valueType === 'String' && field.value === '' ? '' : displayValue(field.value);
-       const formatted = statFormat?.render(sourceValue, displayText) ?? { text: displayText };
+        const formatted = statFormat?.render(sourceValue, displayText) ?? { text: displayText };
+        widthValues.push({ label, value: 'error' in formatted ? formatted.error : formatted.text });
         const valueDisplay = 'error' in formatted ? <span className={styles.diagnostic}>{formatted.error}</span> : formatted.text === '' ? '' : <DisplayValue>{formatted.text}</DisplayValue>;
        const predicate = sample
          ? statCondition?.test(sourceValue)
@@ -297,7 +311,7 @@ const NodeContent: React.FC<{ node: PresentationNode; sheet?: ComputedSheet; con
       if (predicate?.matches === false) hiddenRows.push(row);
       else mainRows.push(row);
     });
-       const minItemWidth = '8rem';
+         const minItemWidth = characteristicMinWidth(widthValues);
        content = <>
         {statCondition?.error && <p className={styles.diagnostic} role="status">{statCondition.error}</p>}
           <CharacteristicList items={mainRows.length ? mainRows : sample && params.entries.length === 0 ? [{ id: 'empty', label: '', value: <span className={styles.placeholder}>Выберите характеристику</span>, variant: 'compact', surface: 'subtle' }] : []} layout="grid" minItemWidth={minItemWidth} columns={params.columns} />

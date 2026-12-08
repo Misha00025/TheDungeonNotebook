@@ -11,6 +11,7 @@
   display: grid;
   width: 100%;
   min-width: 0;
+  font-size: 18px;
   grid-template-columns: repeat(
     auto-fit,
     minmax(

@@ -12,6 +12,8 @@
 
 .size-compact {
   padding: var(--tdn-space-2);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, max-content);
+  align-items: center;
   --resource-label-size: var(--tdn-font-sm);
   --resource-value-size: var(--tdn-font-heading-md);
   --resource-value-line: var(--tdn-line-lg);
@@ -19,12 +21,14 @@
 }
 
 .size-medium {
+  grid-template-columns: minmax(0, 1fr) auto;
   --resource-value-size: var(--tdn-font-heading-md);
   --resource-value-line: var(--tdn-line-lg);
   --resource-secondary-size: var(--tdn-font-base);
 }
 
 .size-large {
+  grid-template-columns: minmax(0, 1fr) auto;
   --resource-label-size: var(--display-indicator-label-size, var(--tdn-font-base));
   --resource-value-size: var(--display-indicator-value-size, var(--tdn-font-heading-lg));
   --resource-value-line: var(--display-indicator-value-line, var(--tdn-line-heading-lg));
@@ -39,11 +43,49 @@
   gap: var(--tdn-space-2);
 }
 
+.size-compact .header {
+  display: contents;
+}
+
+.size-medium .header,
+.size-large .header {
+  grid-column: 1 / -1;
+}
+
 .values {
   display: grid;
   min-width: 0;
   gap: var(--tdn-space-2);
   margin: 0;
+}
+
+.size-compact .values {
+  display: contents;
+}
+
+.size-compact .label {
+  grid-column: 1;
+}
+
+.size-compact .value {
+  grid-column: 3;
+}
+
+.size-medium .values {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--tdn-space-2);
+}
+
+.size-medium .value {
+  color: var(--tdn-text-secondary);
+  font-size: var(--tdn-font-base);
+  font-weight: var(--tdn-font-weight-medium);
+}
+
+.size-large .values {
+  gap: var(--tdn-space-1);
 }
 
 .label {
@@ -52,7 +94,8 @@
   font-size: var(--resource-label-size, var(--display-indicator-label-size, var(--tdn-font-base)));
   font-weight: var(--tdn-font-weight-regular);
   line-height: var(--display-indicator-label-line, var(--tdn-line-base));
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 .value {
@@ -63,14 +106,15 @@
 .valueRow {
   display: flex;
   min-width: 0;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: baseline;
   gap: var(--tdn-space-1);
   font-size: var(--resource-value-size, var(--tdn-font-numeric-primary));
   font-weight: var(--tdn-font-weight-semibold);
   line-height: var(--resource-value-line, var(--display-indicator-value-line, var(--tdn-line-heading-lg)));
   font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 .compact .valueRow {
@@ -81,7 +125,8 @@
 .secondaryValue {
   min-inline-size: 0;
   max-inline-size: 100%;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 .currentValue {
@@ -124,6 +169,21 @@
   width: 100%;
   min-width: 0;
   background: var(--tdn-border-subtle);
+}
+
+.size-compact .progress {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.size-medium .progress,
+.size-large .progress,
+.description {
+  grid-column: 1 / -1;
+}
+
+.size-compact .actions {
+  grid-column: 1 / -1;
 }
 
 .resource .progress.progressDefault {
