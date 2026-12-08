@@ -28,6 +28,7 @@ export type CatalogEntryTableRowProps = {
   attributesError?: unknown;
   onRetryAttributes?: () => void;
   quantity?: ReactNode;
+  action?: ReactNode;
   selection?: ReactNode;
   openDisabled?: boolean;
   note?: ReactNode;
@@ -42,7 +43,7 @@ export const CatalogEntryTable: React.FC<CatalogEntryTableProps> = ({ children, 
   <tbody>{children}</tbody>
 </DataTable>;
 
-export const CatalogEntryTableRow: React.FC<CatalogEntryTableRowProps> = ({ name, onOpen, definitions, values, attributesLoading = false, attributesError, onRetryAttributes, quantity, selection, openDisabled = false, note, attributeIds, nameSizing = 'content' }) => {
+export const CatalogEntryTableRow: React.FC<CatalogEntryTableRowProps> = ({ name, onOpen, definitions, values, attributesLoading = false, attributesError, onRetryAttributes, quantity, action, selection, openDisabled = false, note, attributeIds, nameSizing = 'content' }) => {
   const allTags = definitions && values ? catalogAttributeTags(definitions, values) : [];
   const tags = attributeIds !== undefined ? allTags.filter(tag => (attributeIds ?? []).includes(tag.attributeId)) : allTags;
   return <DataTableRow>
@@ -61,6 +62,7 @@ export const CatalogEntryTableRow: React.FC<CatalogEntryTableRowProps> = ({ name
     </DataTableCell>
     }
     {quantity !== undefined && <DataTableCell sizing="control" contentAlign={nameSizing === 'fill' ? 'start' : undefined} independent>{quantity}</DataTableCell>}
+    {action !== undefined && <DataTableCell sizing="control" independent>{action}</DataTableCell>}
     {selection !== undefined && <DataTableCell sizing="control" independent>{selection}</DataTableCell>}
   </DataTableRow>;
 };

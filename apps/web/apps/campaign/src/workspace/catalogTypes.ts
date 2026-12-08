@@ -7,10 +7,18 @@ export type CatalogAttributeType = 'integer' | 'number' | 'string' | 'boolean' |
 export type CatalogAttributeDefinition = { id: string; title: string; typeKey: CatalogAttributeType; options: { optionKey: string; title: string }[] };
 export type CatalogAttributeInput = { id?: string; title: string; typeKey: CatalogAttributeType; options: { optionKey: string; title: string }[] };
 export type CatalogAttributeOccurrence = { id: string; attributeId: string; value: JsonValue; editLevel: CatalogEditLevel };
+export type SkillActivationReference = { kind: 'Base' | 'Virtual'; fieldId: string };
+export type SkillActivationModifier = {
+  target: SkillActivationReference;
+  operation: 'Add' | 'Multiply';
+  formulaId: string;
+  bindings: Record<string, SkillActivationReference>;
+};
+export type SkillActivation = { isSwitchable: boolean; modifiers: SkillActivationModifier[] };
 export type CatalogMetadataDto = { id: string; campaignId: number; name: string; creatorUserId: number | null; isHidden: boolean; quantityUnit: QuantityUnit | null; allowNegative: boolean; metadataRevision: Revision };
 export type CatalogMetadata = CatalogMetadataDto & { kind: CatalogKind };
-export type CatalogContentEnvelope = { campaignId: number; resourceId: string; contentRevision: Revision; data: { description: string; attributes: CatalogAttributeOccurrence[] } };
-export type CatalogCreateRequest = { requestId: string; name: string; isHidden: boolean; quantityUnit?: QuantityUnit | null; allowNegative: boolean; description: string; attributes: CatalogAttributeOccurrence[] };
+export type CatalogContentEnvelope = { campaignId: number; resourceId: string; contentRevision: Revision; data: { description: string; attributes: CatalogAttributeOccurrence[]; skillActivation?: SkillActivation } };
+export type CatalogCreateRequest = { requestId: string; name: string; isHidden: boolean; quantityUnit?: QuantityUnit | null; allowNegative: boolean; description: string; attributes: CatalogAttributeOccurrence[]; skillActivation?: SkillActivation };
 export type CatalogCreateResult = { entry: CatalogMetadata; content: CatalogContentEnvelope };
 export type CatalogCreateResultDto = { entry: CatalogMetadataDto; content: CatalogContentEnvelope };
 export type CatalogAttributeSchemaEnvelope = { campaignId: number; contentRevision: Revision; data: { definitions: CatalogAttributeDefinition[] } };
@@ -32,6 +40,7 @@ export type CharacterCatalogEntryEnvelope = {
   explicitAttributes: CatalogAttributeOccurrence[];
   definitionContentRevision: Revision;
   localContentRevision: Revision;
+  isActive?: boolean;
 };
 export type CharacterCatalogAddResponse = { requestId: string; entry: CharacterCatalogEntryEnvelope };
 export type CharacterCatalogAddRequest = { requestId: string; catalogEntryId: string; quantity?: JsonNumber | null; attributes: CatalogAttributeOccurrence[] };
@@ -39,3 +48,5 @@ export type CharacterCatalogDefinitionInput = { name: string; isHidden: boolean;
 export type CharacterCatalogCreateRequest = { requestId: string; definition: CharacterCatalogDefinitionInput; quantity?: JsonNumber | null; attributes: CatalogAttributeOccurrence[] };
 export type CharacterCatalogQuantityUpdateRequest = { expectedRevision: Revision; quantity: JsonNumber };
 export type CharacterCatalogAttributesUpdateRequest = { expectedRevision: Revision; attributes: CatalogAttributeOccurrence[] };
+export type SetSkillActiveRequest = { command: 'SetSkillActive'; skillEntryId: string; active: boolean; expectedContentRevision: Revision };
+export type SetSkillActiveResponse = { skillEntryId: string; isActive: boolean; localContentRevision: Revision };

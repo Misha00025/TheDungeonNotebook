@@ -13,6 +13,7 @@ export type CharacterCatalogProviderProps = React.PropsWithChildren<{
   canWrite: boolean;
   permissionsPending?: boolean;
   onForbidden?: () => void;
+  onSkillActivationChanged?: () => void;
 }>;
 
 export type CharacterCatalogContextValue = {
@@ -36,6 +37,7 @@ export type CharacterCatalogContextValue = {
   remove: (recordId: string) => void;
   runWrite: <T>(operation: () => Promise<T>) => Promise<T>;
   reportAccessFailure: (error: unknown) => void;
+  onSkillActivationChanged?: () => void;
 };
 
 type InternalCharacterCatalogContextValue = CharacterCatalogContextValue & { activate: () => void };
@@ -53,6 +55,7 @@ const ScopedCharacterCatalogProvider: React.FC<CharacterCatalogProviderProps & {
   canWrite,
   permissionsPending = false,
   onForbidden,
+  onSkillActivationChanged,
   sessionKey,
   children,
 }) => {
@@ -201,8 +204,9 @@ const ScopedCharacterCatalogProvider: React.FC<CharacterCatalogProviderProps & {
     remove,
     runWrite,
     reportAccessFailure,
+    onSkillActivationChanged,
     activate,
-  }), [campaignId, characterId, kind, entries, definitions, entriesLoading, schemaLoading, requested, readEnabled, entriesResource.loading, schemaResource.loading, entriesResource.error, schemaResource.error, effectiveCanRead, effectiveCanWrite, permissionsPending, reload, upsert, remove, runWrite, reportAccessFailure, activate]);
+  }), [campaignId, characterId, kind, entries, definitions, entriesLoading, schemaLoading, requested, readEnabled, entriesResource.loading, schemaResource.loading, entriesResource.error, schemaResource.error, effectiveCanRead, effectiveCanWrite, permissionsPending, reload, upsert, remove, runWrite, reportAccessFailure, onSkillActivationChanged, activate]);
 
   const registry = useMemo(() => ({ ...inheritedRegistry, [kind]: value }), [inheritedRegistry, kind, value]);
   return <CharacterCatalogRegistryContext.Provider value={registry}><CharacterCatalogContext.Provider value={value}>{children}</CharacterCatalogContext.Provider></CharacterCatalogRegistryContext.Provider>;

@@ -486,6 +486,7 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
       }
     }
   }, [api, campaignId, characterId, campaignWorkspace, permissionResource.reload, sheetResource.setData, playerScreenMode]);
+  const refreshAfterSkillActivation = useCallback(() => { void refreshComputedSheet(); }, [refreshComputedSheet]);
   const refreshAll = useCallback(async () => {
     if (!initializedRef.current || !activeRef.current) return;
     if (refreshBusyRef.current || contentBusyRef.current || processorBusyRef.current || metadataBusyRef.current || characterEditorBusyRef.current) { refreshQueuedRef.current = true; return; }
@@ -1138,6 +1139,7 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
     canWrite={gmCatalogPage ? catalogCanWrite : canWrite && !permissionPending}
     permissionsPending={gmCatalogPage ? catalogAccessPending : permissionPending}
     onForbidden={refreshPermissions}
+    onSkillActivationChanged={refreshAfterSkillActivation}
     characterName={metadata?.name}
     audience={mode}
     canPublishDefinition={Boolean(campaignWorkspace?.permissions.canWrite && !campaignWorkspace.permissionsLoading)}

@@ -14,6 +14,7 @@ import { useWorkspace } from './Workspace';
 import { useResource } from './hooks';
 import type { PlayerCharactersResponse } from './types';
 import { useCampaignWorkspace } from './Shell';
+import CharacterSkillActivation from './CharacterSkillActivation';
 
 const noop = () => {};
 
@@ -22,7 +23,9 @@ const EntryCard: React.FC<{ entry: CharacterCatalogEntryEnvelope; definitions: C
   const tags = catalogAttributeTags(definitions, entry.effectiveAttributes);
   return <DisclosureListItem
     title={entry.definition.name}
-    actions={entry.definition.kind === 'Item' ? <CharacterCatalogQuantity entry={entry} presentation="card" onStateChange={noop} /> : undefined}
+    actions={entry.definition.kind === 'Item'
+      ? <CharacterCatalogQuantity entry={entry} presentation="card" onStateChange={noop} />
+      : entry.definition.isHidden ? undefined : <CharacterSkillActivation entry={entry} audience="player" />}
     description={entry.definitionDescription}
     tags={tags.map(tag => ({ key: tag.attributeId, label: `${tag.title}: ${tag.values.join('; ')}` }))}
     expanded={false}

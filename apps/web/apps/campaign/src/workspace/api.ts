@@ -2,7 +2,7 @@ import { makeAuthenticatedRequest } from '@tdn/shared';
 import type { AuthenticatedRequest } from '@tdn/shared';
 import { parseJson, stringifyJson } from './json';
 import type { Assignment, BaseFieldInput, Campaign, CharacterContentEnvelope, CharacterMetadata, CharacterSheetEnvelope, ComputedSheet, ContentRevisionDto, DefinitionCreate, DefinitionMetadata, FormulaContent, FormulaContentEnvelope, FormulaMetadata, Importance, JsonValue, MaterialKind, Member, OverridesEnvelope, Permissions, PlayerCharacterScreen, PlayerCharactersResponse, PresentationEnvelope, ResolvedPresentation, TemplateContentEnvelope, TemplateMetadata, User, ViewContentEnvelope, ViewMetadata, ViewNode, ViewSourcesResponse, VirtualFieldInput, VirtualFieldsEnvelope, WorldKind, WorldMaterial, WorldMaterialBody, WorldMaterialBodyUpdateRequest, WorldMaterialCreateRequest, WorldMaterialCreateResult, WorldMaterialSecret, WorldMaterialSecretUpdateRequest, WorldMaterialUpdateRequest } from './types';
-import type { CatalogAttributeSchemaEnvelope, CatalogContentEnvelope, CatalogCreateRequest, CatalogCreateResult, CatalogCreateResultDto, CatalogGroupConfigurationEnvelope, CatalogGroupEntriesDto, CatalogGroupInput, CatalogGroupsEnvelope, CatalogKind, CatalogMetadata, CatalogMetadataDto, CharacterCatalogAddRequest, CharacterCatalogAddResponse, CharacterCatalogAttributesUpdateRequest, CharacterCatalogCreateRequest, CharacterCatalogEntryDto, CharacterCatalogEntryEnvelope, CharacterCatalogQuantityUpdateRequest } from './catalogTypes';
+import type { CatalogAttributeSchemaEnvelope, CatalogContentEnvelope, CatalogCreateRequest, CatalogCreateResult, CatalogCreateResultDto, CatalogGroupConfigurationEnvelope, CatalogGroupEntriesDto, CatalogGroupInput, CatalogGroupsEnvelope, CatalogKind, CatalogMetadata, CatalogMetadataDto, CharacterCatalogAddRequest, CharacterCatalogAddResponse, CharacterCatalogAttributesUpdateRequest, CharacterCatalogCreateRequest, CharacterCatalogEntryDto, CharacterCatalogEntryEnvelope, CharacterCatalogQuantityUpdateRequest, SetSkillActiveRequest, SetSkillActiveResponse } from './catalogTypes';
 
 export interface Problem { code: string; title: string; detail: string; errors?: Record<string, string[]>; resourceId?: string; requestId?: string }
 export class CampaignApiError extends Error {
@@ -184,6 +184,7 @@ export function createCampaignApi(request: AuthenticatedRequest) {
         allowNegative: body.allowNegative,
         description: body.description,
         attributes: wireOccurrences(body.attributes),
+        ...(kind === 'Skill' && body.skillActivation ? { skillActivation: body.skillActivation } : {}),
       });
       return { ...result, entry: enrichMetadata(result.entry, kind) };
     },
@@ -195,7 +196,7 @@ export function createCampaignApi(request: AuthenticatedRequest) {
       ...(body.allowNegative === undefined ? {} : { allowNegative: body.allowNegative }),
      }), kind),
     deleteCatalogDefinition: (id: number, kind: CatalogKind, entryId: Id, expectedRevision: RevisionPayload['expectedRevision']) => send<void>(`${catalog(id, kind)}/${enc(entryId)}`, 'DELETE', undefined, revQuery(expectedRevision)),
-    putCatalogContent: (id: number, kind: CatalogKind, entryId: Id, body: { expectedRevision: RevisionPayload['expectedRevision']; description: string; attributes: import('./catalogTypes').CatalogAttributeOccurrence[] }) => put<CatalogContentEnvelope>(`${catalog(id, kind)}/${enc(entryId)}/content`, { expectedRevision: body.expectedRevision, description: body.description, attributes: wireOccurrences(body.attributes) }),
+     putCatalogContent: (id: number, kind: CatalogKind, entryId: Id, body: { expectedRevision: RevisionPayload['expectedRevision']; description: string; attributes: import('./catalogTypes').CatalogAttributeOccurrence[]; skillActivation?: import('./catalogTypes').SkillActivation }) => put<CatalogContentEnvelope>(`${catalog(id, kind)}/${enc(entryId)}/content`, { expectedRevision: body.expectedRevision, description: body.description, attributes: wireOccurrences(body.attributes), ...(kind === 'Skill' && body.skillActivation ? { skillActivation: body.skillActivation } : {}) }),
     getCatalogAttributes: (id: number, kind: CatalogKind) => send<CatalogAttributeSchemaEnvelope>(`${catalog(id, kind)}/attributes`),
     putCatalogAttributes: (id: number, kind: CatalogKind, body: { expectedRevision: RevisionPayload['expectedRevision']; definitions: import('./catalogTypes').CatalogAttributeInput[] }) => put<CatalogAttributeSchemaEnvelope>(`${catalog(id, kind)}/attributes`, { expectedRevision: body.expectedRevision, definitions: body.definitions.map(({ id: attributeId, title, typeKey, options }) => ({ ...(attributeId ? { id: attributeId } : {}), title, typeKey, options })) }),
     getCatalogGroups: (id: number, kind: CatalogKind) => send<CatalogGroupsEnvelope>(`${catalog(id, kind)}/groups`),
@@ -248,6 +249,7 @@ export function createCampaignApi(request: AuthenticatedRequest) {
     }), kind),
     putCharacterEntryQuantity: async (id: number, characterId: Id, entryId: Id, body: CharacterCatalogQuantityUpdateRequest) => enrichCharacterEntry(await put<CharacterCatalogEntryDto>(`${characters(id)}/${enc(characterId)}/items/${enc(entryId)}/quantity`, body), 'Item'),
     putCharacterEntryAttributes: async (id: number, kind: CatalogKind, characterId: Id, entryId: Id, body: CharacterCatalogAttributesUpdateRequest) => enrichCharacterEntry(await put<CharacterCatalogEntryDto>(`${characterEntries(id, characterId, kind)}/${enc(entryId)}/attributes`, { expectedRevision: body.expectedRevision, attributes: wireOccurrences(body.attributes) }), kind),
+    setSkillActive: (id: number, characterId: Id, body: SetSkillActiveRequest) => create<SetSkillActiveResponse>(`${characters(id)}/${enc(characterId)}/commands`, body),
     deleteCharacterEntry: (id: number, kind: CatalogKind, characterId: Id, entryId: Id, expectedRevision: RevisionPayload['expectedRevision']) => send<void>(`${characterEntries(id, characterId, kind)}/${enc(entryId)}`, 'DELETE', undefined, revQuery(expectedRevision)),
     searchUsers: async (nickname: string) => {
       const r = await request(`/users?nickname=${encodeURIComponent(nickname)}`);

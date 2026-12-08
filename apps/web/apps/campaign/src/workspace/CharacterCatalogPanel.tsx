@@ -11,6 +11,7 @@ import CharacterCatalogEntryDialog from './CharacterCatalogEntryDialog';
 import { compileCatalogFilter } from './catalogFilter';
 import { CatalogEntryTableRow, getCatalogAttributeCellProps } from './CatalogEntryTable';
 import CharacterCatalogQuantity from './CharacterCatalogQuantity';
+import CharacterSkillActivation from './CharacterSkillActivation';
 
 export type CharacterCatalogPanelProps = {
   kind: CatalogKind;
@@ -71,8 +72,9 @@ const CharacterCatalogPanel: React.FC<CharacterCatalogPanelProps> = ({ canPublis
       ? layoutAttributeDefinitions.map(definition => <DataTableCell key={definition.id} as="th" scope="col" {...getCatalogAttributeCellProps(definition)}>{definition.title}</DataTableCell>)
       : <DataTableCell as="th" scope="col">Атрибуты</DataTableCell>}
     {kind === 'Item' && <DataTableCell as="th" scope="col" sizing="control">Количество</DataTableCell>}
+    {kind === 'Skill' && <DataTableCell as="th" scope="col" sizing="control">Действие</DataTableCell>}
   </tr></thead>;
-  const tableRows = (items: readonly CharacterCatalogEntryEnvelope[]) => <tbody>{items.map(entry => <CatalogEntryTableRow key={entry.record.id} name={entry.definition.name} nameSizing="fill" onOpen={() => openEntry(entry)} openDisabled={activeQuantityIds.has(entry.record.id)} note={activeQuantityIds.has(entry.record.id) && !entries.some(item => item.record.id === entry.record.id) ? 'Вне текущего отбора' : undefined} definitions={catalog.definitions} values={entry.effectiveAttributes} attributesLoading={catalog.schemaLoading} attributesError={catalog.schemaError} onRetryAttributes={catalog.reload} quantity={quantityFor(entry)} attributeIds={layout ? selectedAttributeIds : undefined} />)}</tbody>;
+  const tableRows = (items: readonly CharacterCatalogEntryEnvelope[]) => <tbody>{items.map(entry => <CatalogEntryTableRow key={entry.record.id} name={entry.definition.name} nameSizing="fill" onOpen={() => openEntry(entry)} openDisabled={activeQuantityIds.has(entry.record.id)} note={activeQuantityIds.has(entry.record.id) && !entries.some(item => item.record.id === entry.record.id) ? 'Вне текущего отбора' : undefined} definitions={catalog.definitions} values={entry.effectiveAttributes} attributesLoading={catalog.schemaLoading} attributesError={catalog.schemaError} onRetryAttributes={catalog.reload} quantity={quantityFor(entry)} action={kind === 'Skill' ? <CharacterSkillActivation entry={entry} audience={audience} readOnly={readOnly} preview={preview} /> : undefined} attributeIds={layout ? selectedAttributeIds : undefined} />)}</tbody>;
 
   useEffect(() => {
     if (!selectedEntryId || !catalog.entries) return;

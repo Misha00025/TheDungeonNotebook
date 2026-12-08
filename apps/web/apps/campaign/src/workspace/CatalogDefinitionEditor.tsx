@@ -48,6 +48,7 @@ function draftFromServer(metadata: CatalogMetadata, content: CatalogContentEnvel
     allowNegative: metadata.allowNegative,
     description: content.data.description,
     attributes: content.data.attributes,
+    skillActivation: content.data.skillActivation ?? { isSwitchable: false, modifiers: [] },
   };
 }
 
@@ -79,8 +80,24 @@ function metadataDraftEqual(draft: CatalogDefinitionDraft, metadata: CatalogMeta
 }
 
 function contentDraftEqual(draft: CatalogDefinitionDraft, content: CatalogContentEnvelope): boolean {
-  return stringifyJson({ description: draft.description, attributes: draft.attributes })
-    === stringifyJson(content.data);
+  return stringifyJson({
+    description: draft.description,
+    attributes: draft.attributes,
+    ...(draft.kind === 'Skill' ? { skillActivation: draft.skillActivation } : {}),
+  }) === stringifyJson({
+    description: content.data.description,
+    attributes: content.data.attributes,
+    ...(draft.kind === 'Skill' ? { skillActivation: content.data.skillActivation ?? { isSwitchable: false, modifiers: [] } } : {}),
+  });
+}
+
+function contentDataEqual(kind: CatalogKind, left: CatalogContentEnvelope, right: CatalogContentEnvelope): boolean {
+  const normalize = (content: CatalogContentEnvelope) => ({
+    description: content.data.description,
+    attributes: content.data.attributes,
+    ...(kind === 'Skill' ? { skillActivation: content.data.skillActivation ?? { isSwitchable: false, modifiers: [] } } : {}),
+  });
+  return stringifyJson(normalize(left)) === stringifyJson(normalize(right));
 }
 
 function getExpectedRevision(value: Revision): number | import('lossless-json').LosslessNumber {
@@ -168,7 +185,8 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
   }, [entryId, loading, loadingError, metadataBaseline, onTitleResolved, presentation, revoked]);
   const contentDirty = Boolean(contentBaseline && !contentDraftEqual(draft, contentBaseline));
   const creationDirty = !entryId && (draft.name !== '' || draft.isHidden || draft.description !== '' || draft.attributes.length > 0
-    || draft.quantityUnit !== (initialKind === 'Item' ? 'Whole' : null) || draft.allowNegative);
+    || draft.quantityUnit !== (initialKind === 'Item' ? 'Whole' : null) || draft.allowNegative
+    || initialKind === 'Skill' && (draft.skillActivation.isSwitchable || draft.skillActivation.modifiers.length > 0));
   const dirty = entryId
     ? metadataDirty || contentDirty || invalid
     : creationDirty || (invalid && draft.attributes.length > 0) || creationBlocked;
@@ -343,6 +361,7 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
       allowNegative: initialKind === 'Item' && draft.allowNegative,
       description: draft.description,
       attributes: draft.attributes,
+      ...(initialKind === 'Skill' ? { skillActivation: draft.skillActivation } : {}),
     };
     retryRequestRef.current ??= request;
     busyRef.current = true;
@@ -423,10 +442,10 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
         if (!mountedRef.current) return;
         setSchema(freshSchema);
         const contentChanged = String(freshContent.contentRevision) !== String(contentBaseline.contentRevision)
-          || stringifyJson(freshContent.data) !== stringifyJson(contentBaseline.data);
+          || !contentDataEqual(initialKind, freshContent, contentBaseline);
         if (!contentDirty) {
           setContentBaseline(freshContent);
-          setDraft(current => ({ ...current, description: freshContent.data.description, attributes: freshContent.data.attributes }));
+          setDraft(current => ({ ...current, description: freshContent.data.description, attributes: freshContent.data.attributes, skillActivation: freshContent.data.skillActivation ?? { isSwitchable: false, modifiers: [] } }));
           setFieldsGeneration(value => value + 1);
           setBlockedDomains(new Set());
           onSavedRef.current?.(savedMetadataBaseline, freshContent);
@@ -467,10 +486,11 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
           expectedRevision: getExpectedRevision(contentBaseline.contentRevision),
           description: draft.description,
           attributes: draft.attributes,
+          ...(initialKind === 'Skill' ? { skillActivation: draft.skillActivation } : {}),
         });
         if (!mountedRef.current) return;
         setContentBaseline(result);
-        setDraft(current => ({ ...current, description: result.data.description, attributes: result.data.attributes }));
+        setDraft(current => ({ ...current, description: result.data.description, attributes: result.data.attributes, skillActivation: result.data.skillActivation ?? { isSwitchable: false, modifiers: [] } }));
         setFieldsGeneration(value => value + 1);
         onSavedRef.current?.(savedMetadataBaseline, result);
         setStatus(metadataSaved ? 'Изменения сохранены.' : 'Описание и характеристики сохранены.');
@@ -543,7 +563,7 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
       setContentBaseline(snapshot.content);
       setSchema(snapshot.schema);
       if (action === 'accept') {
-        setDraft(current => ({ ...current, description: snapshot.content.data.description, attributes: snapshot.content.data.attributes }));
+        setDraft(current => ({ ...current, description: snapshot.content.data.description, attributes: snapshot.content.data.attributes, skillActivation: snapshot.content.data.skillActivation ?? { isSwitchable: false, modifiers: [] } }));
         setFieldsGeneration(value => value + 1);
       } else {
         const validIds = new Set(snapshot.schema.data.definitions.map(definition => definition.id));
@@ -664,8 +684,8 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
       {(!entryId || editing) && <>
         {entryId && isOwner && !canAdmin && <p>Изменения затрагивают {entryKind === 'Item' ? 'предмет' : 'навык'} в каталоге, а не только запись у персонажа.</p>}
         {entryId && isOwner && !canAdmin
-          ? <OwnCatalogDefinitionFields key={fieldsGeneration} draft={draft} onChange={setDraft} definitions={schema.data.definitions} savedAttributes={contentBaseline?.data.attributes ?? []} readOnly={fieldReadOnly} disabled={fieldDisabled} onValidityChange={setInvalid} autoFocusName={autoFocusName} sheetFocusStyle={sheetFocusStyle} />
-          : <CatalogDefinitionFields key={fieldsGeneration} draft={draft} onChange={setDraft} definitions={schema.data.definitions} canPublish={canPublish} savedAttributes={contentBaseline?.data.attributes ?? []} readOnly={fieldReadOnly} disabled={fieldDisabled} onValidityChange={setInvalid} autoFocusName={autoFocusName} sheetFocusStyle={sheetFocusStyle} />}
+          ? <OwnCatalogDefinitionFields key={fieldsGeneration} campaignId={campaignId} draft={draft} onChange={setDraft} definitions={schema.data.definitions} savedAttributes={contentBaseline?.data.attributes ?? []} readOnly={fieldReadOnly} disabled={fieldDisabled} onValidityChange={setInvalid} autoFocusName={autoFocusName} sheetFocusStyle={sheetFocusStyle} />
+          : <CatalogDefinitionFields key={fieldsGeneration} campaignId={campaignId} draft={draft} onChange={setDraft} definitions={schema.data.definitions} canPublish={canPublish} savedAttributes={contentBaseline?.data.attributes ?? []} readOnly={fieldReadOnly} disabled={fieldDisabled} onValidityChange={setInvalid} autoFocusName={autoFocusName} sheetFocusStyle={sheetFocusStyle} />}
       </>}
       {Boolean(failure) && <>
         <ApiError error={failure} />
