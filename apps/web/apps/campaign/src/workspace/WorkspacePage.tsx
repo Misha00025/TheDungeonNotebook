@@ -35,6 +35,7 @@ export type WorkspacePageProps = {
   leaveCampaign: () => void;
   onEditIntentConsumed?: (request: WorkspaceEditIntentRequest) => void;
   disableMountAutoSelection?: boolean;
+  hidePageBack?: boolean;
 };
 
 export function WorkspacePage({
@@ -47,6 +48,7 @@ export function WorkspacePage({
   leaveCampaign,
   onEditIntentConsumed,
   disableMountAutoSelection,
+  hidePageBack = false,
 }: WorkspacePageProps) {
   const { sessionKey } = useWorkspace();
   const campaign = useCampaignWorkspace();
@@ -105,6 +107,7 @@ export function WorkspacePage({
           canWrite={canWrite}
           permissionsLoading={Boolean(campaign.permissionsLoading)}
           onBack={closePage}
+          hidePageBack={hidePageBack}
           initialMaterial={seedMaterial}
           initialBody={seedMaterial ? request.seedBody : undefined}
           editIntent={mode === 'gm' && hasWorkspaceEditIntent(request) ? request.editIntent : undefined}
@@ -132,6 +135,7 @@ export function WorkspacePage({
           entryId={request.entryId}
           kind={request.kind}
           mode={mode}
+          hidePageBack={hidePageBack}
           initialMode="view"
           editIntent={hasWorkspaceEditIntent(request) ? request.editIntent : undefined}
           onEditIntentConsumed={consumeEditIntent(request)}

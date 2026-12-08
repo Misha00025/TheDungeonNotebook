@@ -9,6 +9,7 @@ export type ModalPortalProps = {
   onClose: () => void;
   children: React.ReactNode;
   title?: string;
+  showTitle?: boolean;
   'aria-label'?: string;
   subtitle?: React.ReactNode;
   footer?: React.ReactNode;
@@ -22,7 +23,7 @@ export type ModalPortalProps = {
   swipeToDismiss?: boolean;
 };
 
-function NativeModal({ title, 'aria-label': ariaLabel, subtitle, footer, size = 'default', mobilePresentation, presentation = 'dialog', drawerSide = 'end', headerLeading, dismissDisabled = false, showCloseButton = true, swipeToDismiss = false, onClose, children }: Omit<ModalPortalProps, 'isOpen'>) {
+function NativeModal({ title, showTitle = true, 'aria-label': ariaLabel, subtitle, footer, size = 'default', mobilePresentation, presentation = 'dialog', drawerSide = 'end', headerLeading, dismissDisabled = false, showCloseButton = true, swipeToDismiss = false, onClose, children }: Omit<ModalPortalProps, 'isOpen'>) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const onCloseRef = useRef(onClose);
   const dismissDisabledRef = useRef(dismissDisabled);
@@ -93,8 +94,8 @@ function NativeModal({ title, 'aria-label': ariaLabel, subtitle, footer, size = 
       className={`${styles.dialog} ${styles[resolvedSize]}${presentationClass ? ` ${styles[presentationClass]}` : ''}${presentationClass === 'drawer' ? ` ${styles[`drawer-${drawerSide}`]}` : ''}${title === undefined ? ` ${modalStyles.modal}` : ''}`}
       role="dialog"
       aria-modal="true"
-      aria-labelledby={title !== undefined ? titleId : undefined}
-      aria-label={title === undefined ? ariaLabel : undefined}
+      aria-labelledby={title !== undefined && showTitle ? titleId : undefined}
+      aria-label={title !== undefined && !showTitle ? title : title === undefined ? ariaLabel : undefined}
       onCancel={handleCancel}
       onClick={handleClick}
     >
@@ -112,7 +113,7 @@ function NativeModal({ title, 'aria-label': ariaLabel, subtitle, footer, size = 
           )}
           <header className={styles.header}>
             {headerLeading != null && <div className={styles.headerLeading}>{headerLeading}</div>}
-            <div className={styles.heading}><h2 id={titleId} className={styles.title}>{title}</h2>{subtitle != null && <div className={styles.subtitle}>{subtitle}</div>}</div>
+            <div className={styles.heading}>{showTitle && <h2 id={titleId} className={styles.title}>{title}</h2>}{subtitle != null && <div className={styles.subtitle}>{subtitle}</div>}</div>
             {showCloseButton && !dismissDisabled && <IconButton icon="close" title="Закрыть" ariaLabel="Закрыть" size="small" onClick={requestClose} />}
           </header>
           <div className={styles.body}>{children}</div>
@@ -126,9 +127,9 @@ function NativeModal({ title, 'aria-label': ariaLabel, subtitle, footer, size = 
   );
 }
 
-const ModalPortal: React.FC<ModalPortalProps> = ({ isOpen, onClose, children, title, 'aria-label': ariaLabel, subtitle, footer, size, mobilePresentation, presentation, drawerSide, headerLeading, dismissDisabled, showCloseButton, swipeToDismiss }) => {
+const ModalPortal: React.FC<ModalPortalProps> = ({ isOpen, onClose, children, title, showTitle, 'aria-label': ariaLabel, subtitle, footer, size, mobilePresentation, presentation, drawerSide, headerLeading, dismissDisabled, showCloseButton, swipeToDismiss }) => {
   if (!isOpen) return null;
-  return <NativeModal title={title} aria-label={ariaLabel} subtitle={subtitle} footer={footer} size={size} mobilePresentation={mobilePresentation} presentation={presentation} drawerSide={drawerSide} headerLeading={headerLeading} dismissDisabled={dismissDisabled} showCloseButton={showCloseButton} swipeToDismiss={swipeToDismiss} onClose={onClose}>{children}</NativeModal>;
+  return <NativeModal title={title} showTitle={showTitle} aria-label={ariaLabel} subtitle={subtitle} footer={footer} size={size} mobilePresentation={mobilePresentation} presentation={presentation} drawerSide={drawerSide} headerLeading={headerLeading} dismissDisabled={dismissDisabled} showCloseButton={showCloseButton} swipeToDismiss={swipeToDismiss} onClose={onClose}>{children}</NativeModal>;
 };
 
 export default ModalPortal;

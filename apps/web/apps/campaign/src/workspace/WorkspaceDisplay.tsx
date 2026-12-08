@@ -589,13 +589,14 @@ export function WorkspacePlayerLinkedDetail({ isMobile }: { isMobile: boolean })
           leaveCampaign={display.leaveCampaign}
           onTitleResolved={title => linked.resolveTitle(detail.key, title)}
           onEditIntentConsumed={display.consumeWorkspaceEditIntent}
+          hidePageBack
         />
       </DirtyScopeProvider>
     </div>;
   return isMobile
-    ? <ModalPortal isOpen onClose={linked.close} title={workspacePageTitle(detail.request)} mobilePresentation="fullscreen">{content}</ModalPortal>
+    ? <ModalPortal isOpen onClose={linked.close} title={workspacePageTitle(detail.request)} showTitle={false} mobilePresentation="fullscreen">{content}</ModalPortal>
     : <aside className={styles.playerDetail}>
-        <header><span>{workspacePageTitle(detail.request)}</span><IconButton icon="close" title="Закрыть" ariaLabel="Закрыть" onClick={linked.close} /></header>
+        <header><IconButton icon="close" title="Закрыть" ariaLabel="Закрыть" onClick={linked.close} /></header>
         {content}
       </aside>;
 }

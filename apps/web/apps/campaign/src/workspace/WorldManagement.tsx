@@ -335,13 +335,14 @@ export const WorldMaterialDetail: React.FC<{
   canWrite: boolean;
   permissionsLoading: boolean;
   onBack: () => void;
+  hidePageBack?: boolean;
   initialMaterial?: WorldMaterial;
   initialBody?: WorldMaterialBody;
   initialEditRequested?: boolean;
   editIntent?: WorkspaceEditIntent;
   onEditIntentConsumed?: (intent: WorkspaceEditIntent) => void;
   onTitleResolved?: (title: string) => void;
-}> = ({ material, mode, scope, canWrite, permissionsLoading, onBack, initialMaterial, initialBody, initialEditRequested = false, editIntent, onEditIntentConsumed, onTitleResolved }) => {
+}> = ({ material, mode, scope, canWrite, permissionsLoading, onBack, hidePageBack = false, initialMaterial, initialBody, initialEditRequested = false, editIntent, onEditIntentConsumed, onTitleResolved }) => {
   const { campaignId, kind, materialId } = material;
   const campaignNavigatorActive = useContext(CampaignNavigatorContext);
   const mobileCampaignNavigatorActive = useContext(CampaignMobileNavigatorContext);
@@ -688,7 +689,7 @@ export const WorldMaterialDetail: React.FC<{
   };
   useEffect(() => deletion.registerOpenRequest(material, openDeleteConfirmation), [campaignId, kind, materialId, deletion.registerOpenRequest, openDeleteConfirmation]);
 
-  const backAction = campaignNavigatorActive && (kind !== 'rules' || mobileCampaignNavigatorActive) ? null : <Button type="button" size="small" variant="secondary" onClick={onBack}>К списку</Button>;
+  const backAction = hidePageBack || (campaignNavigatorActive && (kind !== 'rules' || mobileCampaignNavigatorActive)) ? null : <Button type="button" size="small" variant="secondary" onClick={onBack}>К списку</Button>;
   if (metadata.loading && !item) return <StatePanel kind="loading" actions={<ActionRow>{backAction}</ActionRow>}>Загрузка {materialLabels[kind].entityLabel}…</StatePanel>;
   if (metadata.error && !item) return <WorldErrorPanel error={metadata.error} onRetry={metadata.reload} />;
   if (!item || unavailableToPlayer) return <StatePanel kind="empty" actions={<ActionRow>{backAction}</ActionRow>}>{materialLabels[kind].createLabel} недоступно или не найдено</StatePanel>;
@@ -703,7 +704,10 @@ export const WorldMaterialDetail: React.FC<{
       title={item.title}
       headingLevel={2}
       subtitle={item.description}
-      titleAside={<Badge>{item.isPublished ? 'Открыт игрокам' : 'Закрыт'}</Badge>}
+      titleAside={<ActionRow>
+        <Badge>{materialLabels[kind].createLabel}</Badge>
+        <Badge>{item.isPublished ? 'Открыт игрокам' : 'Закрыт'}</Badge>
+      </ActionRow>}
       actions={<ActionRow justify="end">
         {mode === 'gm' && <>
           <IconButton icon="edit" title={`Изменить ${materialLabels[kind].entityLabel}`} ariaLabel={`Изменить ${materialLabels[kind].entityLabel}`} size="small" variant="secondary" disabled={!writeAllowed || body.loading || !bodyData} onClick={startEditing} />
@@ -712,7 +716,7 @@ export const WorldMaterialDetail: React.FC<{
         {backAction}
       </ActionRow>}
     />}
-    <Panel key="campaign-material-detail-content" title={editing ? undefined : `Текст: ${materialLabels[kind].createLabel}`} headingLevel={3} actions={editing ? detailActions : undefined}>
+    <Panel key="campaign-material-detail-content" actions={editing ? detailActions : undefined}>
     <>
       {!editing && <WorldTagsDisplay tags={item.tags} />}
       {mode === 'gm' && permissionsLoading && <StatePanel kind="info">Проверяются права записи. Команды управления временно заблокированы.</StatePanel>}

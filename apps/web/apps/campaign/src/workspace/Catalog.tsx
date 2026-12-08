@@ -55,15 +55,17 @@ export const CatalogEntryPage: React.FC<{
   entryId: string;
   kind: CatalogKind;
   mode: 'gm' | 'player';
+  hidePageBack?: boolean;
   initialMode: 'view' | 'edit';
   editIntent?: WorkspaceEditIntent;
   onEditIntentConsumed?: (intent: WorkspaceEditIntent) => void;
   onClose: () => void;
   onTitleResolved?: (title: string) => void;
-}> = ({ campaignId, entryId, kind, mode, initialMode, editIntent, onEditIntentConsumed, onClose, onTitleResolved }) => {
+}> = ({ campaignId, entryId, kind, mode, hidePageBack = false, initialMode, editIntent, onEditIntentConsumed, onClose, onTitleResolved }) => {
   const { sessionKey } = useWorkspace();
   const { permissions, permissionsLoading, reloadPermissions } = useCampaignWorkspace();
-  const hidePageBack = React.useContext(CampaignMobileNavigatorContext);
+  const mobileNavigatorHidesPageBack = React.useContext(CampaignMobileNavigatorContext);
+  const pageBackHidden = hidePageBack || mobileNavigatorHidesPageBack;
   const directory = useCatalogDirectory({ scope: `${sessionKey}:${campaignId}:${mode}:${kind}`, campaignId, kind });
   const canAdmin = mode === 'gm' && !permissionsLoading && permissions.canWrite;
   return <CatalogDefinitionEditor
@@ -78,7 +80,7 @@ export const CatalogEntryPage: React.FC<{
     audience={mode}
     permissionsPending={permissionsLoading}
     presentation="page"
-    hidePageBack={hidePageBack}
+    hidePageBack={pageBackHidden}
     onClose={onClose}
     onSaved={directory.acceptMetadata}
     onTitleResolved={onTitleResolved}
