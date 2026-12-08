@@ -38,7 +38,9 @@ export default function PlayerWorkspace({
             <PlayerWorld />
           </section>}
           {(selectedSection === 'inventory' || selectedSection === 'skills') && <section key={selectedSection} className={styles.reference}>
-            <PlayerCharacterCatalog kind={selectedSection === 'inventory' ? 'Item' : 'Skill'} />
+            <div className={styles.characterCatalog}>
+              <PlayerCharacterCatalog kind={selectedSection === 'inventory' ? 'Item' : 'Skill'} />
+            </div>
           </section>}
           {selectedSection !== 'characters' && selectedSection !== 'world' && selectedSection !== 'reference' && selectedSection !== 'inventory' && selectedSection !== 'skills' && (
             <StatePanel kind="empty">
