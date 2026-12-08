@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Tdn.Campaigns.Sheets;
+using Tdn.Campaigns.Computation;
 
 namespace Tdn.Campaigns.Catalog;
 
@@ -79,14 +80,61 @@ public sealed record CatalogAttributeValue(
     [property: JsonRequired] Guid AttributeId,
     [property: JsonRequired] JsonElement Value,
     [property: JsonRequired] AttributeEditLevel EditLevel);
-public sealed record CatalogContent(string Description, CatalogAttributeValue[] Attributes);
+public sealed record CatalogContent(string Description, CatalogAttributeValue[] Attributes)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SkillActivation? SkillActivation { get; init; }
+}
+public sealed record SkillActivationModifier(
+    [property: JsonRequired] FieldReference Target,
+    [property: JsonRequired] SkillModifierOperation Operation,
+    [property: JsonRequired] Guid FormulaId,
+    [property: JsonRequired] Dictionary<string, FieldReference> Bindings);
+public sealed record SkillActivation(
+    [property: JsonRequired] bool IsSwitchable,
+    [property: JsonRequired] SkillActivationModifier[] Modifiers);
 public sealed record CatalogContentEnvelope(int CampaignId, Guid ResourceId, long ContentRevision, CatalogContent Data);
 public sealed record CatalogCreateResult(CatalogEntryDto Entry, CatalogContentEnvelope Content);
 public sealed record CatalogDefinitionPreparation<TCatalog>(CatalogEntry<TCatalog> Entry, CatalogContent Content, CatalogAttributeSchemaEnvelope Schema) where TCatalog : ICatalogType;
-public sealed record CharacterCatalogContent(CatalogAttributeValue[] Attributes);
+public sealed record CharacterCatalogContent(CatalogAttributeValue[] Attributes)
+{
+    private bool isActive;
+    private AppliedModifier[] appliedModifiers = [];
+
+    [JsonIgnore]
+    public bool IsActive { get => isActive; init => isActive = value; }
+
+    [JsonPropertyName("isActive"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool SerializedIsActive { get => isActive; init => isActive = value; }
+
+    [JsonIgnore]
+    public AppliedModifier[] AppliedModifiers { get => appliedModifiers; init => appliedModifiers = value ?? []; }
+
+    [JsonPropertyName("appliedModifiers"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AppliedModifier[]? SerializedAppliedModifiers
+    {
+        get => appliedModifiers.Length == 0 ? null : appliedModifiers;
+        init => appliedModifiers = value ?? [];
+    }
+}
 public sealed record CharacterCatalogEntryDto(Guid Id, int CampaignId, Guid CharacterId, Guid CatalogEntryId, decimal? Quantity, long MetadataRevision);
-public sealed record CharacterCatalogEntryEnvelope(CharacterCatalogEntryDto Record, CatalogEntryDto Definition, string DefinitionDescription, CatalogAttributeValue[] EffectiveAttributes, CatalogAttributeValue[] ExplicitAttributes, long DefinitionContentRevision, long LocalContentRevision);
+public sealed record CharacterCatalogEntryEnvelope(CharacterCatalogEntryDto Record, CatalogEntryDto Definition, string DefinitionDescription, CatalogAttributeValue[] EffectiveAttributes, CatalogAttributeValue[] ExplicitAttributes, long DefinitionContentRevision, long LocalContentRevision)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? IsActive { get; init; }
+}
 public sealed record CharacterCatalogAddResponse(Guid RequestId, CharacterCatalogEntryEnvelope Entry);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record SetSkillActiveRequest
+{
+    [Required] public string? Command { get; init; }
+    [Required] public Guid? SkillEntryId { get; init; }
+    [Required] public bool? Active { get; init; }
+    [Required, Range(1, long.MaxValue)] public long? ExpectedContentRevision { get; init; }
+}
+
+public sealed record SetSkillActiveResponse(Guid SkillEntryId, bool IsActive, long LocalContentRevision);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed class CharacterCatalogAddRequest
@@ -115,6 +163,7 @@ public sealed class CharacterCatalogDefinitionInput
     [Required] public bool? AllowNegative { get; init; }
     [Required(AllowEmptyStrings = true)] public string? Description { get; init; }
     [Required] public CatalogAttributeValue[]? Attributes { get; init; }
+    public SkillActivation? SkillActivation { get; init; }
 }
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
@@ -141,6 +190,7 @@ public sealed class CatalogCreateRequest
     [Required] public bool? AllowNegative { get; init; }
     [Required(AllowEmptyStrings = true)] public string? Description { get; init; }
     [Required] public CatalogAttributeValue[]? Attributes { get; init; }
+    public SkillActivation? SkillActivation { get; init; }
 }
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
@@ -159,6 +209,7 @@ public sealed class CatalogContentUpdateRequest
     [Required, Range(1, long.MaxValue)] public long? ExpectedRevision { get; init; }
     [Required(AllowEmptyStrings = true)] public string? Description { get; init; }
     [Required] public CatalogAttributeValue[]? Attributes { get; init; }
+    public SkillActivation? SkillActivation { get; init; }
 }
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]

@@ -47,6 +47,26 @@ Occurrence `id` is unique within the values array; several occurrences may refer
 
 Creating a shared definition is administrator-only. `POST /catalog/items` and `POST /catalog/skills` require `requestId`, `name`, `isHidden`, `allowNegative`, `description`, and `attributes`; items also require a defined `quantityUnit` (`Whole`, `Fractional`, or `Single`). Skills require `quantityUnit: null` and `allowNegative: false`. Unknown request fields are rejected. `creatorUserId` is derived from a User subject, not supplied by the client. A server-generated GUID independent of `requestId` identifies the shared definition and its Mongo content.
 
+Skill definition content may include `skillActivation`:
+
+```json
+{
+  "isSwitchable": true,
+  "modifiers": [
+    {
+      "target": {"kind": "Base", "fieldId": "<field-guid>"},
+      "operation": "Add",
+      "formulaId": "<published-formula-guid>",
+      "bindings": {"strength": {"kind": "Base", "fieldId": "<field-guid>"}}
+    }
+  ]
+}
+```
+
+`isSwitchable` is required and `modifiers` is an array. Each modifier has a `target`, `operation` (`Add` or `Multiply`), `formulaId`, and `bindings`. Targets must identify active numeric base fields or active template virtual fields. Bindings may identify active base or template virtual fields. Formula IDs must identify published formulas in the same campaign; each used formula parameter must be bound, and every supplied binding must name a declared parameter. `skillActivation` is not part of the item contract: items may omit it or send the empty/default configuration, but a non-empty skill configuration is rejected.
+
+On skill content PUT, omitting `skillActivation` or sending it as `null` preserves the current configuration. To explicitly disable activation, send `{"isSwitchable":false,"modifiers":[]}`.
+
 The definition content is prepared in its scope's Mongo collection before SQL metadata is published. POST keeps its existing `201` `CatalogCreateResult` shape and `Location`; a matching retry returns the original create response and resource ID. An atomic Redis operation is scoped by item/skill family, campaign, verified administrator subject, and `requestId`. Its fingerprint covers the complete accepted payload (`name`, `isHidden`, `quantityUnit`, `allowNegative`, `description`, and ordered `attributes`, including occurrence IDs and native values); object property order is canonicalized without converting native JSON values or losing integer precision. The input request body, credentials, and tokens are not stored. Redis retains the original `CatalogCreateResult` response snapshot—including its content envelope, description, attributes, and revisions—for the configured operation retention (default five minutes).
 
 Changed payload under an existing request ID returns `409 already_published`; a matching in-progress operation returns `409 content_already_prepared`; an unconfirmed publication returns `503 publication_outcome_unknown`. Operation errors keep server `resourceId` separate from `requestId` and omit the resource ID when unknown. Redis failure before reservation returns `503 dependency_unavailable`. Mongo and SQL do not share a transaction; automatic takeover or publication retry is not performed.
@@ -54,6 +74,8 @@ Changed payload under an existing request ID returns `409 already_published`; a 
 Visible definitions can be read by campaign members; hidden definitions are visible only to an administrator or their creator User. Administrators and the creator User may update metadata/content, subject to the existing visibility and ownership checks. A metadata update uses `expectedRevision` from `metadataRevision`; content PUT uses `expectedRevision` from `contentRevision`. Successful conditional writes increment the corresponding revision. Stale writes return `409`.
 
 Definition deletion is available at `DELETE /api/campaigns/{campaignId}/catalog/items/{entryId}?expectedRevision={revision}` and the equivalent skill path. It is admin-only and requires a positive metadata revision. Success is `204`; absent definition is `404`; stale revision is `409`. While holding the definition row lock, deletion removes each attached instance's local content, removes explicit references from group configurations while preserving groups and conditions, removes the shared definition content, and then deletes its instance rows and definition metadata in one SQL transaction. Other definitions and characters are preserved. SQL and MongoDB do not share a transaction; an unconfirmed write outcome returns `503 deletion_outcome_unknown`, and a retry treats already-absent Mongo documents as cleaned.
+
+Deleting a formula referenced by a skill definition's `skillActivation.modifiers` returns `409 formula_in_use`, just as for virtual-field formula references.
 
 For content PUT, `description` and the complete `attributes` array are supplied. Omitting an occurrence removes it. An unchanged stored occurrence is allowed even if it is invalid under the current schema; a changed occurrence must be valid under the current schema. Unknown new attribute references return `400`. Public content reads return only occurrences whose `attributeId` remains in the current schema; reads do not mutate Mongo documents.
 

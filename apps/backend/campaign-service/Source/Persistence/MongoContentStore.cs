@@ -18,6 +18,20 @@ public sealed class MongoContentStore(IMongoDatabase database) : IContentStore
         return document is null ? null : ToEnvelope<T>(document);
     }
 
+    public async Task<IReadOnlyList<ContentEnvelope<T>>> ListAsync<T>(string collection, int campaignId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var documents = await database.GetCollection<BsonDocument>(collection)
+                .Find(Builders<BsonDocument>.Filter.Eq("campaignId", campaignId))
+                .ToListAsync(cancellationToken);
+            return documents.Select(ToEnvelope<T>).ToArray();
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (MongoException) when (cancellationToken.IsCancellationRequested) { throw new OperationCanceledException(cancellationToken); }
+        catch (MongoException) { throw new ContentStoreException(false); }
+    }
+
     public async Task<ContentEnvelope<T>> CreateAsync<T>(string collection, int campaignId, Guid resourceId, T data, CancellationToken cancellationToken)
     {
         var envelope = new ContentEnvelope<T>(campaignId, resourceId, 1, data);

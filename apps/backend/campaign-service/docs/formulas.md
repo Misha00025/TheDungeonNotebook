@@ -19,7 +19,7 @@ Metadata is `{id,key,campaignId,name,metadataRevision}`. `key` is derived from t
 | `POST /system/formulas` | `{requestId: GUID, name: string, expression: string, parameters: string[]}` | admin | `201` metadata plus `contentRevision:1`; `Location: /api/campaigns/{campaignId}/system/formulas/{id}` |
 | `GET /system/formulas/{formulaId:guid}` | none | definition read | `200` metadata |
 | `PUT /system/formulas/{formulaId:guid}` | `{name: string, expectedRevision: int64 >= 1}` | admin | `200` metadata with incremented metadata revision; SQL only |
-| `DELETE /system/formulas/{formulaId:guid}?expectedRevision={revision}` | required query `expectedRevision:int64 >= 1` | admin | `204`; formula must not be referenced by template or custom virtual fields |
+| `DELETE /system/formulas/{formulaId:guid}?expectedRevision={revision}` | required query `expectedRevision:int64 >= 1` | admin | `204`; formula must not be referenced by template/custom virtual fields or skill definitions |
 | `GET /system/formulas/{formulaId:guid}/content` | none | definition read | `200` formula content envelope |
 | `PUT /system/formulas/{formulaId:guid}/content` | `{expression: string, parameters: string[], expectedRevision: int64 >= 1}` | admin | `200` updated envelope with incremented content revision; Mongo CAS only |
 
@@ -27,7 +27,7 @@ Metadata is `{id,key,campaignId,name,metadataRevision}`. `key` is derived from t
 
 An explicit repeat of the same accepted POST with the same `requestId` and payload replays its original response within the configured Redis retention without another publication. The request ID is not a resource ID. A published formula whose content document is unavailable returns `503 content_unavailable`. SQL metadata rename never changes formula content.
 
-Formula deletion requires administrators to remove or replace every reference in template virtual fields and character custom virtual fields first. While any such field references the formula, DELETE returns `409 formula_in_use` without changing formula content or fields. Overrides alone are not formula references for this check. After references are removed, successful deletion removes formula content and metadata; it does not alter any virtual fields or unrelated formulas. Mongo and SQL do not share a transaction; an unconfirmed deletion write returns `503 deletion_outcome_unknown`.
+Formula deletion requires administrators to remove or replace every reference in template virtual fields, character custom virtual fields, and skill definition activation modifiers first. While any such reference exists, DELETE returns `409 formula_in_use` without changing formula content or fields. Overrides alone are not formula references for this check. After references are removed, successful deletion removes formula content and metadata; it does not alter any virtual fields or unrelated formulas. Mongo and SQL do not share a transaction; an unconfirmed deletion write returns `503 deletion_outcome_unknown`.
 
 `expression` must be non-whitespace and parse as NCalc; `parameters` is a required array (empty is valid) of unique, non-empty, case-sensitive names. Every parameter referenced by the expression must be declared. Saving validates syntax and declarations but does not evaluate the expression. Invalid formula input returns `400 invalid_formula` with a safe message. Formula contents have no application value-size limits.
 
@@ -77,6 +77,10 @@ Overrides only target active template virtual fields. The override expression is
 ```
 
 Only active effective base fields are included; hidden/deleted saved base values and raw formula expressions are not exposed. The calculation reads each relevant formula metadata/content at most once per request, then evaluates without writes. Each returned formula revision identifies the content version observed for that formula; the set is not a global cross-document snapshot. The existing `/characters/{characterId}/sheet` remains base-fields-only.
+
+For active skills, modifier formula contents saved in the character's local skill content are evaluated at each computed-sheet request against current field values. Modifier results are transient: they do not update stored base values, virtual fields, or skill content. For each target, successful `Add` results are summed and added to the original value, then successful `Multiply` results are multiplied into it. Integer targets use nearest-integer rounding with midpoint values away from zero. The response includes `modifierResults`, with each result carrying source kind/ID, target, operation, numeric value or a diagnostic. Modifier formula revisions are not included in `formulaContentRevisions`; that list continues to report observed content revisions only for virtual-field formulas.
+
+Cycles and calculation errors are reported locally through field diagnostics and modifier results; independent calculations continue. The regular `/characters/{characterId:guid}/sheet` response and behavior are unaffected by modifiers.
 
 NCalc is used as a parser/evaluator, never C#, JavaScript, or `eval`. Standard NCalc math functions are available. Built-in function names are case-insensitive; formula parameter names are case-sensitive. One outer `{...}` around a whole expression is accepted. String-to-number coercion and boolean arithmetic are disabled. Numeric results are only `Integer` or `Number`: integers are int64; a fractional integer result is rounded to nearest with half values away from zero (`2.5`→`3`, `-2.5`→`-3`). Number results are finite IEEE-754 doubles and are not rounded. Boolean, string, and null final results are errors.
 

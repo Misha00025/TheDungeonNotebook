@@ -8,6 +8,7 @@ using Tdn.Campaigns.Campaigns;
 using Tdn.Campaigns.Persistence;
 using Tdn.Campaigns.Sheets;
 using Tdn.Campaigns.Operations;
+using Tdn.Campaigns.Catalog;
 
 namespace Tdn.Campaigns.Computation;
 
@@ -120,6 +121,14 @@ public sealed class FormulaService(
                 var template = await sheets.GetTemplateDocumentAsync(campaignId, cancellationToken);
                 if (template.Data.VirtualFields.Any(x => x.FormulaId == formulaId))
                     throw FormulaInUse(formulaId);
+                IReadOnlyList<ContentEnvelope<CatalogContent>> skillDefinitions;
+                try { skillDefinitions = await content.ListAsync<CatalogContent>("skillContents", campaignId, cancellationToken); }
+                catch (ContentStoreException exception) when (!exception.WriteOutcomeUnknown)
+                {
+                    throw new DomainException(503, "content_unavailable", "Skill definitions could not be checked for formula references.", formulaId);
+                }
+                if (skillDefinitions.Any(x => x.Data.SkillActivation?.Modifiers.Any(m => m.FormulaId == formulaId) == true))
+                    throw FormulaInUse(formulaId);
                 foreach (var character in await resources.ListCharactersAsync(campaignId, cancellationToken))
                 {
                     var sheet = await content.GetAsync<CharacterSheet>("characterSheets", campaignId, character.Id, cancellationToken);
@@ -210,7 +219,7 @@ public sealed class FormulaService(
     private static DomainException BadRequest(string code, string message) => new(400, code, message);
     private static DomainException NotFound() => new(404, "not_found", "The requested resource was not found.");
     private static DomainException RevisionConflict(Guid id, string code = "revision_conflict") => new(409, code, "The resource revision no longer matches.", id);
-    private static DomainException FormulaInUse(Guid id) => new(409, "formula_in_use", "The formula is still referenced by virtual fields.", id);
+    private static DomainException FormulaInUse(Guid id) => new(409, "formula_in_use", "The formula is still referenced by definitions.", id);
 
     private sealed record FormulaCreationCommand(Guid RequestId, string Name, FormulaContent Content);
 }

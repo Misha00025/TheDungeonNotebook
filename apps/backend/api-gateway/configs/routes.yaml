@@ -209,6 +209,17 @@ routes:
     auth: required
     methods: [GET]
 
+  - path: /api/campaigns/{campaignId}/characters/{characterId}/commands
+    proxy:
+      service: campaign
+      path: /api/campaigns/{campaignId}/characters/{characterId}/commands
+      headers:
+        X-Subject: "{state.x_subject}"
+    pre_request_handler: campaign_upstream
+    response_handler: campaign_response
+    auth: required
+    methods: [POST]
+
   - path: /api/campaigns/{campaignId}/characters/{characterId}/virtual-overrides
     proxy:
       service: campaign

@@ -107,6 +107,23 @@ class CampaignRouteTests(unittest.TestCase):
             self.assertNotIn(key, route)
             self.assertNotIn(key, route["proxy"])
 
+    def test_skill_activation_command_route_uses_verified_subject_proxy_and_update_grant(self):
+        config = yaml.safe_load((GATEWAY / "configs" / "routes.yaml").read_text())
+        path = "/api/campaigns/{campaignId}/characters/{characterId}/commands"
+        route = next(route for route in config["routes"] if isinstance(route, dict) and route.get("path") == path)
+
+        self.assertEqual(["POST"], route["methods"])
+        self.assertEqual("campaign", route["proxy"]["service"])
+        self.assertEqual(path, route["proxy"]["path"])
+        self.assertEqual({"X-Subject": "{state.x_subject}"}, route["proxy"]["headers"])
+        self.assertEqual("campaign_upstream", route["pre_request_handler"])
+        self.assertEqual("campaign_response", route["response_handler"])
+        self.assertEqual("required", route["auth"])
+        for key in ("params", "query", "body", "access"):
+            self.assertNotIn(key, route)
+            self.assertNotIn(key, route["proxy"])
+        self.assertEqual({"characters.update"}, PAT_ROUTE_GRANTS[("POST", path)])
+
     def test_world_material_list_and_create_use_existing_subject_scoped_proxy(self):
         config = yaml.safe_load((GATEWAY / "configs" / "routes.yaml").read_text())
         path = "/api/campaigns/{campaignId}/world/{kind}"

@@ -51,6 +51,9 @@ for _path in (
 ):
     _add("PUT", _path, _CHARACTERS + "." + _UPDATE)
 
+_add("POST", "/api/campaigns/{campaignId}/characters/{characterId}/commands",
+     _CHARACTERS + "." + _UPDATE)
+
 for _path in (
     "/api/campaigns/{campaignId}/characters/{characterId}",
     "/api/campaigns/{campaignId}/characters/{characterId}/content",

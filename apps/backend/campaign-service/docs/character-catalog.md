@@ -20,6 +20,8 @@ Skills use the same routes under `/api/campaigns/{campaignId}/characters/{charac
 
 `entryId` identifies a character record; `catalogEntryId` identifies its definition. The response envelope contains `record`, `definition`, `definitionDescription`, `effectiveAttributes`, `explicitAttributes`, `definitionContentRevision`, and `localContentRevision`. There are no attribute diagnostics or schema revision fields in this envelope. `record` contains `id`, `campaignId`, `characterId`, `catalogEntryId`, nullable `quantity`, and `metadataRevision`; definition metadata has no `kind` field.
 
+Character catalog responses include `isActive` only for skills; item responses omit it.
+
 Character add request example:
 
 ```json
@@ -55,6 +57,30 @@ Every `Single` item and every skill has a local Mongo document. Its attributes a
 For stackable items, local attributes are unsupported and there is no local document to update. For `Single` items, a quantity PUT also runs the pruning path for known-deleted local occurrences. Reads omit occurrences whose attributes are deleted but do not write or clean Mongo. A later content write prunes known-deleted occurrences from that local document.
 
 If a published non-stackable item or skill has no local Mongo document, reads and local updates return `503 content_unavailable`; the service does not synthesize an empty document or revision zero. Missing definition content also returns `503 content_unavailable`.
+
+### Skill activation
+
+Switchable skills are activated or deactivated with the explicit command:
+
+```http
+POST /api/campaigns/{campaignId}/characters/{characterId}/commands
+Content-Type: application/json
+```
+
+```json
+{
+  "command": "SetSkillActive",
+  "skillEntryId": "<character-skill-entry-guid>",
+  "active": true,
+  "expectedContentRevision": 4
+}
+```
+
+All four fields are required; unknown fields are rejected. `active` is the desired state, not a toggle. Repeating the current state is an idempotent no-op after validating the expected local content revision. A stale revision returns `409 content_revision_conflict`; a skill definition without `isSwitchable: true` returns `400 skill_not_switchable`. A successful response is `{skillEntryId,isActive,localContentRevision}`.
+
+When activating, the service copies each configured modifier's target, operation, bindings, and current published formula content into that character skill's local content. Those formula contents are snapshots; later computed-sheet calculations use the snapshots. Deactivation sets the active state to false and clears the local applied modifiers. Local attribute PUT preserves activation state and applied modifiers because it replaces only `attributes`. Deleting a skill entry removes its local content document.
+
+SQL character-entry reads and MongoDB local-content reads/writes are independent; they do not share a transaction. The command's persisted state change is one Mongo content compare-and-set, while the entry and definition are read from SQL and definition/formula content from MongoDB. A missing required local skill document returns `503 content_unavailable`; there is no synthesized local state. The service does not provide a cross-database atomicity guarantee.
 
 ## Private definition creation and idempotent additions
 

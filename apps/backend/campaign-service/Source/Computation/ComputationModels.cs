@@ -15,6 +15,12 @@ public enum FieldSourceKind
     Virtual
 }
 
+public enum SkillModifierOperation
+{
+    Add,
+    Multiply
+}
+
 public sealed record FieldReference([property: System.Text.Json.Serialization.JsonRequired] FieldSourceKind Kind, Guid FieldId);
 
 public sealed record VirtualField(
@@ -27,12 +33,35 @@ public sealed record VirtualField(
     Dictionary<string, FieldReference> Bindings);
 
 public sealed record FormulaContent(string Expression, string[] Parameters);
+public sealed record AppliedModifier(
+    Guid Id,
+    string SourceKind,
+    Guid SourceId,
+    FieldReference Target,
+    SkillModifierOperation Operation,
+    FormulaContent FormulaContent,
+    Dictionary<string, FieldReference> Bindings);
+public interface IAppliedModifierProvider
+{
+    Task<IReadOnlyList<AppliedModifier>> GetAppliedModifiersAsync(int campaignId, Guid characterId, CancellationToken cancellationToken);
+}
 public sealed record VirtualFormulaOverride(Guid VirtualFieldId, string Expression);
 public sealed record FormulaInput(Guid Id, long ContentRevision, FormulaContent Data);
 public sealed record CalculationDiagnostic(string Code, string Message);
 public sealed record VirtualResult(Guid Id, string Key, string Title, string Description, NumericResultType ResultType, object? Value, CalculationDiagnostic? Diagnostic);
 public sealed record FormulaRevision(Guid Id, long ContentRevision);
-public sealed record ComputationResult(IReadOnlyList<VirtualResult> VirtualFields, IReadOnlyList<FormulaRevision> FormulaContentRevisions);
+public sealed record ModifierResult(
+    string SourceKind,
+    Guid SourceId,
+    FieldReference Target,
+    SkillModifierOperation Operation,
+    double? Value,
+    CalculationDiagnostic? Diagnostic);
+public sealed record ComputationResult(IReadOnlyList<VirtualResult> VirtualFields, IReadOnlyList<FormulaRevision> FormulaContentRevisions)
+{
+    public IReadOnlyList<EffectiveBaseField> BaseFields { get; init; } = [];
+    public IReadOnlyList<ModifierResult> ModifierResults { get; init; } = [];
+}
 public sealed record FormulaMetadataDto(Guid Id, string Key, int CampaignId, string Name, long MetadataRevision);
 public sealed record FormulaCreateRequest
 {
@@ -88,7 +117,10 @@ public sealed record ComputedSheetResponse(
     IReadOnlyList<FormulaRevision> FormulaContentRevisions,
     string Description,
     IReadOnlyList<EffectiveBaseField> BaseFields,
-    IReadOnlyList<VirtualResult> VirtualFields);
+    IReadOnlyList<VirtualResult> VirtualFields)
+{
+    public IReadOnlyList<ModifierResult> ModifierResults { get; init; } = [];
+}
 public sealed record CalculationInputs(
     CharacterMetadata Character,
     ContentEnvelope<TemplateContent> Template,

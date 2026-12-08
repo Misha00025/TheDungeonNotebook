@@ -20,7 +20,7 @@ The PAT route policy is in [`pat_policy.py`](pat_policy.py). Its allowed operati
 |---|---|
 | `characters.read` | Character lists, character data/sheets, custom virtual fields and overrides, and character item/skill reads |
 | `characters.create` | Character creation, skill assignment, and item assignment when combined with `characters.update` |
-| `characters.update` | Character updates, base values, custom virtual fields/overrides, and character item/skill attributes and item quantity |
+| `characters.update` | Character updates, base values, custom virtual fields/overrides, character item/skill attributes and item quantity, and skill activation commands |
 | `characters.delete` | Character, base-value, override, item, and skill deletion |
 | `world.read` | Location, organization, and lore collection/resource/body/secrets reads |
 | `world.create` | Location, organization, and lore creation |
@@ -75,6 +75,8 @@ The template proxy exposes only GET/PUT on `/api/campaigns/{campaignId}/system/t
 Separate item and skill routes use `/api/campaigns/{campaignId}/catalog/items` and `/catalog/skills`, including each scope's attribute-schema and group routes. Attribute schemas are replaced through full PUT with `expectedRevision`; definitions omitted from the replacement are deleted. Catalog definitions can also be deleted on their existing resource routes with `DELETE .../{entryId}?expectedRevision={revision}`; the verified subject and query pass through unchanged and campaign-service enforces admin access. See the campaign-service [catalog contract](../campaign-service/docs/catalog.md).
 
 Character items and skills use separate explicit routes under `/api/campaigns/{campaignId}/characters/{characterId}/items` and `/skills`; the POST collection routes assign entries and GET resource routes read them. There are no operation-result lookup routes. See the campaign-service [character catalog contract](../campaign-service/docs/character-catalog.md). These routes forward the verified `X-Subject` one-to-one and do not add policy hooks or parameter injection.
+
+Skill activation uses `POST /api/campaigns/{campaignId}/characters/{characterId}/commands`. The route is passed through with the verified `X-Subject`; PAT callers need the `characters.update` grant.
 
 World materials are proxied one-to-one under `/api/campaigns/{campaignId}/world/{kind}`, including metadata, `/body`, and explicit `/{id}/secrets` routes (`GET`, `PUT`, `DELETE`). Routes use the existing campaign upstream/response hooks and verified `X-Subject`; query parameters and bodies are not rewritten, so list `search` and secret `expectedVersion` pass through unchanged. The former exact `tag` filter is not part of the service contract. The supported kinds and service behavior are documented in the campaign-service [world content contract](../campaign-service/docs/world-content.md).
 

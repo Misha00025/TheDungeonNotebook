@@ -17,6 +17,8 @@ System rules use their own explicit one-to-one route family at `/api/campaigns/{
 
 Character deletion is proxied on the existing character metadata route as `DELETE /api/campaigns/{campaignId}/characters/{characterId}?expectedRevision={revision}`. Gateway forwards the verified subject and query unchanged; campaign-service enforces administrator access and returns `204`, `404`, `409`, or an explicit `503` unknown deletion outcome.
 
+Skill activation commands use `POST /api/campaigns/{campaignId}/characters/{characterId}/commands`. Gateway forwards the request body unchanged and supplies only the verified `X-Subject`; the command is authorized by campaign-service character-write rules.
+
 
 Character Markdown content is proxied one-to-one at `/api/campaigns/{campaignId}/characters/{characterId}/content` for `GET`, `PUT`, and `DELETE`, with the existing campaign upstream/response hooks and verified `X-Subject`. It is a separate full Markdown page from short character `description`; its updates share the character sheet's `contentRevision`.
 

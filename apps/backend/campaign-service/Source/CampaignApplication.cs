@@ -117,6 +117,7 @@ public static class CampaignApplication
         builder.Services.AddScoped(typeof(ICatalogStore<>), typeof(EfCatalogStore<>));
         builder.Services.AddScoped(typeof(ICharacterCatalogStore<>), typeof(EfCharacterCatalogStore<>));
         builder.Services.AddScoped<IContentStore, MongoContentStore>();
+        builder.Services.AddScoped<IAppliedModifierProvider, SkillAppliedModifierProvider>();
         builder.Services.AddScoped(typeof(CatalogService<>));
         builder.Services.Configure<WorldContentOptions>(builder.Configuration.GetSection("WorldContent"));
         builder.Services.AddScoped<IWorldMaterialStore, EfWorldMaterialStore>();
