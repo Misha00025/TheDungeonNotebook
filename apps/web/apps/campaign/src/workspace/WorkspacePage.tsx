@@ -20,6 +20,7 @@ import type { WorldMaterialRef } from './WorldMaterialRef';
 import { playerSelectionKey } from './PlayerCharacterChooser';
 import { useMaterialMetadataChanges } from './MaterialMetadataChanges';
 import type { WorkspaceEditIntentRequest } from './WorkspacePageRequest';
+import styles from './WorkspacePage.module.css';
 
 export type { WorkspacePageRequest } from './WorkspacePageRequest';
 export { workspacePageKey, workspacePageTitle };
@@ -166,5 +167,5 @@ export function WorkspacePage({
     }
   })();
 
-  return <section aria-label={workspacePageTitle(request)}>{page}</section>;
+  return <section className={styles.page} aria-label={workspacePageTitle(request)}>{page}</section>;
 }

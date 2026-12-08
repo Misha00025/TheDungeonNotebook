@@ -26,6 +26,7 @@
 .layout {
   flex: 1 1 0;
   min-block-size: 0;
+  --campaign-workspace-max-width: 1280px;
 }
 
 .layout.standalone {

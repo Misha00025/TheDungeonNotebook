@@ -63,7 +63,7 @@
 
 .sheetContent {
   width: 100%;
-  max-width: 1280px;
+  max-inline-size: var(--campaign-workspace-max-width, 1280px);
   min-inline-size: 0;
   margin-inline: auto;
 }

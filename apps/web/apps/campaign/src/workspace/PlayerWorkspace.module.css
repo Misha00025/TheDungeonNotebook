@@ -38,16 +38,24 @@
 .reference {
   display: flex;
   flex: 1 1 0;
+  width: 100%;
+  max-inline-size: var(--campaign-workspace-max-width, 1280px);
   min-width: 0;
+  min-inline-size: 0;
   min-height: 0;
+  margin-inline: auto;
 }
 
 .world {
   display: flex;
   flex: 1 1 0;
   flex-direction: column;
+  width: 100%;
+  max-inline-size: var(--campaign-workspace-max-width, 1280px);
   min-width: 0;
+  min-inline-size: 0;
   min-height: 0;
+  margin-inline: auto;
   overflow: auto;
 }
 

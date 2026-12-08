@@ -1,0 +1,6 @@
+.page {
+  width: 100%;
+  max-inline-size: var(--campaign-workspace-max-width, 80rem);
+  min-inline-size: 0;
+  margin-inline: auto;
+}
