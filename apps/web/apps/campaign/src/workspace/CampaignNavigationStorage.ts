@@ -2,7 +2,7 @@ import type { CampaignSectionId } from './CampaignNavigator';
 import type { WorkspaceMode } from './WorkspacePageRequest';
 
 const VERSION = 1;
-const sections: readonly CampaignSectionId[] = ['overview', 'characters', 'world', 'catalog', 'system', 'management'];
+const sections: readonly CampaignSectionId[] = ['overview', 'characters', 'world', 'catalog', 'system', 'management', 'adventure', 'diary', 'reference'];
 export type CampaignNavigationSnapshot = {
   lastSection?: CampaignSectionId;
   expansions: Partial<Record<CampaignSectionId, string[]>>;

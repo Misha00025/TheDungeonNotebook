@@ -1,7 +1,8 @@
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Navigate, useLocation, useParams } from 'react-router-dom';
-import { Field, NavigationIcon, Notification, SectionNav, Select, StatePanel, WorkspaceLayout } from '@tdn/shared';
+import { BottomNavigation, Field, NavigationIcon, Notification, SectionNav, Select, StatePanel, WorkspaceLayout } from '@tdn/shared';
+import type { BottomNavigationItem, NavigationIconName } from '@tdn/shared';
 import type { Campaign, Permissions } from './types';
 import type { CatalogKind } from './catalogTypes';
 import { CatalogDirectoryActivationContext, CatalogDirectoryProvider } from './CatalogDirectory';
@@ -19,6 +20,7 @@ import { MaterialMetadataChangesProvider } from './MaterialMetadataChanges';
 import { ViewDirectoryProvider } from './ViewDirectory';
 import { ViewDeletionProvider } from './ViewDeletion';
 import { WorkspaceDisplayProvider, WorkspaceDisplaySurface } from './WorkspaceDisplay';
+import PlayerWorkspace from './PlayerWorkspace';
 import { patchCampaignNavigation, readCampaignNavigation } from './CampaignNavigationStorage';
 import CampaignModeSwitcher from './CampaignModeSwitcher';
 import styles from './Shell.module.css';
@@ -185,40 +187,67 @@ const CampaignShell: React.FC<{ mode: 'gm' | 'player'; campaignHeaderTarget?: HT
     <CatalogCreateProvider key={navigationScope}>
     <CatalogDirectoryProvider scope={`${sessionKey}:${id}:${mode}:Item`} campaignId={id} kind="Item" enabled={activeCatalogKinds.has('Item')}>
     <CatalogDirectoryProvider scope={`${sessionKey}:${id}:${mode}:Skill`} campaignId={id} kind="Skill" enabled={activeCatalogKinds.has('Skill')}>
-      <WorkspaceLayout fluid bounded className={`${styles.layout} ${campaignHeaderTarget === undefined ? styles.standalone : ''}`} navigation={
-         <SectionNav aria-label="Разделы кампании" variant="rail" rowOnMobile className={styles.rail} items={sections.map(section => ({
-          label: section.label,
-          icon: <NavigationIcon name={section.icon} />,
-          active: selectedSection === section.id,
-          onClick: () => selectSection(section.id),
-         }))} />
-         } mobileNavigationLayout="row" mobileNavigationVisible={mobileNavigationMode === 'sections'} mobileNavigation={<CampaignMobileNavigation mobileNavigationMode={mobileNavigationMode} onShowSections={showSections} onShowWork={showWork} onShowOpen={showOpen} />}>
+       <WorkspaceLayout fluid bounded className={`${styles.layout} ${campaignHeaderTarget === undefined ? styles.standalone : ''}`} navigation={
+          mode === 'player'
+            ? <SectionNav aria-label="Разделы игрока" variant="rail" hideOnMobile items={sections.map(section => ({
+                label: section.label,
+                icon: <NavigationIcon name={section.icon as NavigationIconName} />,
+                active: selectedSection === section.id,
+                onClick: () => selectSection(section.id),
+              }))} />
+            : <SectionNav aria-label="Разделы кампании" variant="rail" rowOnMobile className={styles.rail} items={sections.map(section => ({
+                label: section.label,
+                icon: <NavigationIcon name={section.icon} />,
+                active: selectedSection === section.id,
+                onClick: () => selectSection(section.id),
+              }))} />
+          } mobileNavigationLayout={mode === 'player' ? undefined : 'row'} mobileNavigationVisible={mode === 'player' ? undefined : mobileNavigationMode === 'sections'} mobileNavigation={mode === 'player'
+            ? <BottomNavigation aria-label="Разделы игрока" items={sections.map(section => ({
+                id: section.id,
+                label: section.label,
+                icon: <NavigationIcon name={section.icon as NavigationIconName} />,
+                active: section.id === selectedSection,
+                onClick: () => selectSection(section.id),
+              } satisfies BottomNavigationItem))} />
+            : <CampaignMobileNavigation mobileNavigationMode={mobileNavigationMode} onShowSections={showSections} onShowWork={showWork} onShowOpen={showOpen} />}>
        <CampaignLocationNavigatorContext.Provider value={selectedSection === 'world'}>
           {campaignHeaderTarget && campaignSelectorsInHeader && <div className={styles.campaignSelectors}>{campaignSelectorsInHeader}</div>}
            <ViewDirectoryProvider key={navigationScope} campaignId={id} scope={`${sessionKey}:${id}:gm`} routeEnabled={false}>
              <ViewDeletionProvider campaignId={id}>
-                <WorkspaceDisplayProvider campaignId={id} mode={mode} leaveCampaign={() => navigate(path('/'))} onShowWork={showWork}>
-                <CampaignNavigator
-                campaignId={id}
-                mode={mode}
-                sections={sections}
-                selectedSection={selectedSection}
-                 onSelectSection={selectSection}
-                 navigationSnapshot={navigationSnapshot}
-                isMobile={isMobile}
-                 mobileNavigatorOpen={mobileNavigationMode === 'sections'}
-                 onShowWork={showWork}
-                 mobileModeSwitcher={isMobile ? modeSwitcher : null}
-                width={navigatorWidth}
-                collapsed={navigatorCollapsed}
-                onWidthChange={setNavigatorWidth}
-                onCollapsedChange={setNavigatorCollapsed}
-               >
-                 {Boolean(permission.error) && <ApiError error={permission.error} onRetry={permission.reload} />}
-                 {Boolean(switchError) && <ApiError error={switchError} />}
-                  <WorkspaceDisplaySurface isMobile={isMobile} mobileNavigationMode={mobileNavigationMode} onShowWork={showWork} onShowSections={showSections} modeSwitcher={!isMobile ? modeSwitcher : null} />
-               </CampaignNavigator>
-               </WorkspaceDisplayProvider>
+              <WorkspaceDisplayProvider campaignId={id} mode={mode} leaveCampaign={() => navigate(path('/'))} onShowWork={showWork}>
+                 {mode === 'player' ? (
+                   <>
+                     {Boolean(permission.error) && <ApiError error={permission.error} onRetry={permission.reload} />}
+                    {Boolean(switchError) && <ApiError error={switchError} />}
+                    <PlayerWorkspace
+                      sections={sections}
+                      selectedSection={selectedSection}
+                      modeSwitcher={modeSwitcher}
+                    />
+                  </>
+                ) : (
+                  <CampaignNavigator
+                    campaignId={id}
+                    mode={mode}
+                    sections={sections}
+                    selectedSection={selectedSection}
+                    onSelectSection={selectSection}
+                    navigationSnapshot={navigationSnapshot}
+                    isMobile={isMobile}
+                    mobileNavigatorOpen={mobileNavigationMode === 'sections'}
+                    onShowWork={showWork}
+                    mobileModeSwitcher={isMobile ? modeSwitcher : null}
+                    width={navigatorWidth}
+                    collapsed={navigatorCollapsed}
+                    onWidthChange={setNavigatorWidth}
+                    onCollapsedChange={setNavigatorCollapsed}
+                  >
+                    {Boolean(permission.error) && <ApiError error={permission.error} onRetry={permission.reload} />}
+                    {Boolean(switchError) && <ApiError error={switchError} />}
+                    <WorkspaceDisplaySurface isMobile={isMobile} mobileNavigationMode={mobileNavigationMode} onShowWork={showWork} onShowSections={showSections} modeSwitcher={!isMobile ? modeSwitcher : null} />
+                  </CampaignNavigator>
+                )}
+              </WorkspaceDisplayProvider>
              </ViewDeletionProvider>
           </ViewDirectoryProvider>
        </CampaignLocationNavigatorContext.Provider>

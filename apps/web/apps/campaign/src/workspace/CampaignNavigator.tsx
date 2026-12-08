@@ -46,17 +46,17 @@ import styles from './Shell.module.css';
 import { patchCampaignNavigation } from './CampaignNavigationStorage';
 import type { CampaignNavigationSnapshot } from './CampaignNavigationStorage';
 
-export type CampaignSectionId = 'overview' | 'characters' | 'world' | 'catalog' | 'system' | 'management';
+export type CampaignSectionId = 'overview' | 'characters' | 'world' | 'catalog' | 'system' | 'management' | 'adventure' | 'diary' | 'reference';
 export type CampaignSection = { id: CampaignSectionId; label: string; icon: NavigationIconName };
 type ExpansionMap = Partial<Record<CampaignSectionId, string[]>>;
 type ExpansionState = { scope: string; values: ExpansionMap };
 
 export const getCampaignSections = (mode: 'gm' | 'player', canWrite: boolean): CampaignSection[] => {
   if (mode === 'player') return [
-    { id: 'characters', label: 'Мои персонажи', icon: 'people' },
-    { id: 'world', label: 'Мир', icon: 'globe' },
-    { id: 'catalog', label: 'Каталог', icon: 'archive' },
-    { id: 'system', label: 'Система', icon: 'function' },
+    { id: 'characters', label: 'Персонаж', icon: 'people' },
+    { id: 'adventure', label: 'Приключение', icon: 'globe' },
+    { id: 'diary', label: 'Дневник', icon: 'document' },
+    { id: 'reference', label: 'Справочник', icon: 'archive' },
   ];
   return canWrite
     ? [
@@ -787,6 +787,10 @@ const CampaignNavigatorView: React.FC<{
           workspaceRequests.set(entry.id, request);
           return { id: entry.id, label: entry.label };
         });
+      case 'adventure':
+      case 'diary':
+      case 'reference':
+        return [];
     }
   })();
   const searchResult = normalizedSearchQuery

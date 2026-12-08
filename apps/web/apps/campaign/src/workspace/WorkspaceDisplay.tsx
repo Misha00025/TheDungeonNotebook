@@ -113,6 +113,13 @@ const WorkspaceDisplayController: React.FC<WorkspaceDisplayProviderProps & { res
     const restored = restoreWorkspaceLayout(resolvedSessionKey, campaignId, mode);
     if (restored.found) {
       restoredKeys.current = new Set(restored.state.tabs.map(tab => tab.key));
+      if (mode === 'player' && !restored.state.tabs.length) {
+        const landing: WorkspacePageRequest = { type: 'player-character-entry' };
+        return reduceWorkTabs(emptyState, {
+          type: 'open',
+          tab: { key: workspacePageKey(campaignId, landing), title: workspacePageTitle(landing), payload: landing },
+        });
+      }
       return restored.state;
     }
     const landing: WorkspacePageRequest = mode === 'gm' ? { type: 'overview' } : { type: 'player-character-entry' };
@@ -428,5 +435,33 @@ export function WorkspaceDisplaySurface({
         </div>
       )}
     </>
+  );
+}
+
+export function WorkspacePlayerSurface() {
+  const display = useContext(WorkspaceDisplayContext);
+  if (!display) throw new Error('WorkspacePlayerSurface requires WorkspaceDisplayProvider');
+
+  const activeKey = workTabsActiveKey(display.state);
+  return (
+    <div className={styles.playerPages}>
+      {display.state.tabs.map(tab => (
+        <section key={tab.key} hidden={tab.key !== activeKey} aria-label={tab.title}>
+          <DirtyScopeProvider scope={tabDirtyScope(display.sessionKey, display.campaignId, display.mode, tab.key)}>
+            <WorkspacePage
+              campaignId={display.campaignId}
+              mode={display.mode}
+              request={tab.payload}
+              onTitleResolved={title => display.resolveTitle(tab.key, title)}
+              disableMountAutoSelection={display.restoredKeys.has(tab.key)}
+              openPage={display.show}
+              closePage={() => display.requestClose(tab.key)}
+              leaveCampaign={display.leaveCampaign}
+              onEditIntentConsumed={display.consumeWorkspaceEditIntent}
+            />
+          </DirtyScopeProvider>
+        </section>
+      ))}
+    </div>
   );
 }
