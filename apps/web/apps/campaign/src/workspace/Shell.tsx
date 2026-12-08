@@ -214,7 +214,7 @@ const CampaignShell: React.FC<{ mode: 'gm' | 'player'; campaignHeaderTarget?: HT
                 active: selectedSection === section.id,
                 onClick: () => selectSection(section.id),
               }))} />
-          } mobileNavigationLayout={mode === 'player' ? undefined : 'row'} mobileNavigationVisible={mode === 'player' ? undefined : mobileNavigationMode === 'sections'} mobileNavigation={mode === 'player'
+          } mobileNavigationLayout={mode === 'player' ? undefined : 'row'} mobileNavigationVisible={mode === 'player' ? false : mobileNavigationMode === 'sections'} mobileNavigation={mode === 'player'
              ? !(isMobile && playerDetailOpen && (selectedSection === 'characters' || selectedSection === 'world' || selectedSection === 'reference')) && <BottomNavigation aria-label="Разделы игрока" items={sections.map(section => ({
                  id: section.id,
                  label: section.label,

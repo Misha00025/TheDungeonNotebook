@@ -53,7 +53,7 @@ type ExpansionState = { scope: string; values: ExpansionMap };
 
 export const getCampaignSections = (mode: 'gm' | 'player', canWrite: boolean): CampaignSection[] => {
   if (mode === 'player') return [
-    { id: 'characters', label: 'Персонаж', icon: 'people' },
+    { id: 'characters', label: 'Мой персонаж', icon: 'people' },
     { id: 'world', label: 'Мир', icon: 'globe' },
     { id: 'reference', label: 'Справочник', icon: 'archive' },
   ];

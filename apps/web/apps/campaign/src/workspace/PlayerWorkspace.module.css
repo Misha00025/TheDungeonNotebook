@@ -38,18 +38,21 @@
 .reference {
   display: flex;
   flex: 1 1 0;
+  box-sizing: border-box;
   width: 100%;
   max-inline-size: var(--campaign-workspace-max-width, 1280px);
   min-width: 0;
   min-inline-size: 0;
   min-height: 0;
   margin-inline: auto;
+  padding-inline: var(--tdn-space-4);
 }
 
 .world {
   display: flex;
   flex: 1 1 0;
   flex-direction: column;
+  box-sizing: border-box;
   width: 100%;
   max-inline-size: var(--campaign-workspace-max-width, 1280px);
   min-width: 0;
@@ -57,6 +60,7 @@
   min-height: 0;
   margin-inline: auto;
   overflow: auto;
+  padding-inline: var(--tdn-space-4);
 }
 
 @media (max-width: 768px) {

@@ -574,7 +574,7 @@ export function WorkspacePlayerLinkedDetail({ isMobile }: { isMobile: boolean })
   const detail = playerDetailFrom(display, linked.current);
   if (!detail) return null;
   const content = <div className={styles.playerDetail} aria-label={workspacePageTitle(detail.request)}>
-      {isMobile && <Button type="button" variant="secondary" onClick={linked.close}>Назад</Button>}
+      {isMobile && detail.request.type !== 'character' && <Button type="button" variant="secondary" onClick={linked.close}>Назад</Button>}
       <DirtyScopeProvider scope={tabDirtyScope(display.sessionKey, display.campaignId, display.mode, detail.key)}>
         <WorkspacePage
           campaignId={display.campaignId}
