@@ -28,6 +28,7 @@ export type CatalogSectionsProps = {
   attributeSchemaError?: unknown;
   onRetryAttributeSchema: () => void;
   showVisibility?: boolean;
+  presentationOnly?: boolean;
 };
 
 type EntryRowProps = {
@@ -62,7 +63,7 @@ const EntryRow: React.FC<EntryRowProps> = ({ entry, sectionKey, props, expanded,
   const knownAttributeIds = new Set(tags.map(tag => tag.key));
   const attributesUnavailable = Boolean(occurrences?.some(occurrence => !knownAttributeIds.has(occurrence.attributeId)));
   const schemaUnavailable = !props.definitions && Boolean(occurrences?.length);
-  const actions = <>
+  const actions = props.presentationOnly ? undefined : <>
     {Boolean(content.error) && <IconButton
       icon="undo"
       size="small"
@@ -103,11 +104,12 @@ const EntryRow: React.FC<EntryRowProps> = ({ entry, sectionKey, props, expanded,
   return <DisclosureListItem
     role="listitem"
     title={entry.name}
+    expandable={!props.presentationOnly}
     titleAside={props.showVisibility && entry.isHidden ? <Badge>Скрытая запись</Badge> : undefined}
     description={visibleContent?.data.description}
     tags={tags}
-    expanded={expanded}
-    onExpandedChange={value => onExpandedChange(itemKey, value)}
+    expanded={props.presentationOnly ? false : expanded}
+    onExpandedChange={props.presentationOnly ? () => {} : value => onExpandedChange(itemKey, value)}
     actions={actions}
     summaryStatus={summaryStatus}
     aria-busy={content.loading || props.attributeSchemaLoading || undefined}

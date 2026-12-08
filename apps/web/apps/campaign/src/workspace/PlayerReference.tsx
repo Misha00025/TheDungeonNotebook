@@ -1,14 +1,12 @@
 import React, { useState } from 'react';
-import { Button, List, ListItem, StatePanel, TabBar } from '@tdn/shared';
+import { Badge, DisclosureListItem, List, StatePanel, TabBar } from './CampaignSheetUI';
 import { useParams } from 'react-router-dom';
 import { useWorkspace } from './Workspace';
 import { useCampaignWorkspace } from './Shell';
 import CatalogBrowser from './CatalogBrowser';
-import type { CatalogMetadata } from './catalogTypes';
 import CampaignSearchToolbar from './CampaignSearchToolbar';
 import { useWorldMaterialList } from './World';
 import { ApiError } from './Feedback';
-import { usePlayerLinkedDetails } from './WorkspaceDisplay';
 import styles from './PlayerReference.module.css';
 
 type ReferenceTab = 'rules' | 'items' | 'skills';
@@ -25,7 +23,6 @@ export default function PlayerReference() {
   const { campaign, reloadPermissions } = useCampaignWorkspace();
   const [tab, setTab] = useState<ReferenceTab>('rules');
   const [search, setSearch] = useState('');
-  const linkedDetails = usePlayerLinkedDetails();
   const rules = useWorldMaterialList({
     campaignId,
     kind: 'rules',
@@ -34,18 +31,6 @@ export default function PlayerReference() {
     search,
     enabled: tab === 'rules',
   });
-
-  const openMaterial = (materialId: string, title: string) => {
-    linkedDetails.show({ type: 'material', kind: 'rules', materialId, title });
-  };
-  const openCatalogEntry = (entry: CatalogMetadata) => {
-    linkedDetails.show({
-      type: 'catalog-entry',
-      kind: entry.kind,
-      entryId: entry.id,
-      title: entry.name,
-    });
-  };
 
   return (
     <div className={styles.reference}>
@@ -64,18 +49,23 @@ export default function PlayerReference() {
           {rules.error && <ApiError error={rules.error} onRetry={rules.reload} />}
           {rules.data && rules.entries.length === 0 && <StatePanel kind="empty">{search ? 'Правила не найдены' : 'Правил пока нет.'}</StatePanel>}
           {rules.entries.length > 0 && <List aria-label="Правила" layout="vertical" gap="small" stretch>
-            {rules.entries.map(rule => <ListItem key={rule.id} density="compact" actions={
-              <Button type="button" size="small" variant="ghost" onClick={() => openMaterial(rule.id, rule.title)}>Открыть</Button>
-            }>
-              {rule.title}
-            </ListItem>)}
+            {rules.entries.map(rule => <DisclosureListItem
+              key={rule.id}
+              title={rule.title}
+              description={rule.description}
+              tags={rule.tags.map((label, index) => ({ key: `${index}:${label}`, label }))}
+              titleAside={<Badge>Правило</Badge>}
+              expanded={false}
+              expandable={false}
+              onExpandedChange={() => {}}
+            />)}
           </List>}
         </> : <CatalogBrowser
           campaignId={campaign.id}
           kind={tab === 'items' ? 'Item' : 'Skill'}
           audience="player"
+          presentationOnly
           onForbidden={reloadPermissions}
-          onSelectEntry={openCatalogEntry}
         />}
       </div>
     </div>

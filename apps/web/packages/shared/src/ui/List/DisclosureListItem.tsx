@@ -19,6 +19,7 @@ export type DisclosureListItemProps = Omit<HTMLAttributes<HTMLElement>, 'title' 
   summaryStatus?: string;
   children?: ReactNode;
   previewLength?: number;
+  expandable?: boolean;
 };
 
 function previewText(value: string, maxLength: number): string {
@@ -45,6 +46,7 @@ const DisclosureListItem = forwardRef<HTMLElement, DisclosureListItemProps>(func
   summaryStatus,
   children,
   previewLength = 160,
+  expandable = true,
   className,
   style,
   ...props
@@ -67,14 +69,15 @@ const DisclosureListItem = forwardRef<HTMLElement, DisclosureListItemProps>(func
   const [showCounter, setShowCounter] = useState(false);
   const [actionsWidth, setActionsWidth] = useState(0);
   const tagSignature = useMemo(() => tags.map(tag => `${tag.key}\u0000${tag.label}`).join('\u0001'), [tags]);
+  const isExpanded = expandable && expanded;
   const preview = description === undefined
     ? summaryStatus ?? ''
     : description.length === 0
       ? 'Описание отсутствует.'
       : previewText(description, previewLength);
-  const shownTags = expanded ? tags : tags.slice(0, visibleTagCount);
+  const shownTags = isExpanded ? tags : tags.slice(0, visibleTagCount);
   const hiddenTagCount = tags.length - visibleTagCount;
-  const hasShownSummary = !expanded && (visibleTagCount > 0 || showCounter);
+  const hasShownSummary = !isExpanded && (visibleTagCount > 0 || showCounter);
   const hasActions = actions != null && actionsWidth > 0;
   const rootStyle = {
     ...style,
@@ -165,7 +168,7 @@ const DisclosureListItem = forwardRef<HTMLElement, DisclosureListItemProps>(func
     if (actionsRef.current) observer.observe(actionsRef.current);
     if (titleAsideRef.current) observer.observe(titleAsideRef.current);
     return () => observer.disconnect();
-  }, [expanded, tagSignature, tags.length, title, titleAside, actionsWidth]);
+  }, [isExpanded, tagSignature, tags.length, title, titleAside, actionsWidth]);
 
   return (
     <article
@@ -174,7 +177,7 @@ const DisclosureListItem = forwardRef<HTMLElement, DisclosureListItemProps>(func
       className={[styles.item, hasActions && styles.hasActions, className].filter(Boolean).join(' ')}
       style={rootStyle}
     >
-      <button
+      {expandable ? <button
         type="button"
         className={styles.toggle}
         aria-label={title}
@@ -184,7 +187,7 @@ const DisclosureListItem = forwardRef<HTMLElement, DisclosureListItemProps>(func
       >
         <span ref={headerRef} className={[
           styles.header,
-          expanded && styles.expandedHeader,
+          isExpanded && styles.expandedHeader,
           hasShownSummary && styles.summaryHeader,
         ].filter(Boolean).join(' ')}>
           <span ref={titleGroupRef} className={styles.titleGroup}>
@@ -193,18 +196,27 @@ const DisclosureListItem = forwardRef<HTMLElement, DisclosureListItemProps>(func
           </span>
           <span id={tagAreaId} ref={tagAreaRef} className={[styles.tagArea, expanded && styles.expandedTagArea].filter(Boolean).join(' ')}>
             {shownTags.map(tag => <Badge key={tag.key}>{tag.label}</Badge>)}
-            {!expanded && showCounter && <Badge key="overflow">+ ещё {hiddenTagCount}</Badge>}
+            {!isExpanded && showCounter && <Badge key="overflow">+ ещё {hiddenTagCount}</Badge>}
           </span>
         </span>
-      </button>
-      <div id={descriptionId} className={[styles.description, expanded && styles.descriptionExpanded].filter(Boolean).join(' ')}>
-        {expanded
+      </button> : <span ref={headerRef} className={[styles.header, hasShownSummary && styles.summaryHeader].filter(Boolean).join(' ')}>
+        <span ref={titleGroupRef} className={styles.titleGroup}>
+          <span ref={titleMeasureRef} className={styles.title}>{title}</span>
+          {titleAside != null && <span ref={titleAsideRef} className={styles.titleAside}>{titleAside}</span>}
+        </span>
+        <span id={tagAreaId} ref={tagAreaRef} className={styles.tagArea}>
+          {shownTags.map(tag => <Badge key={tag.key}>{tag.label}</Badge>)}
+          {showCounter && <Badge key="overflow">+ ещё {hiddenTagCount}</Badge>}
+        </span>
+      </span>}
+      <div id={descriptionId} className={[styles.description, isExpanded && styles.descriptionExpanded].filter(Boolean).join(' ')}>
+        {isExpanded
           ? description === undefined ? summaryStatus ?? '' : description.length > 0 ? description : 'Описание отсутствует.'
           : preview}
       </div>
-      <div id={bodyId} className={styles.body} hidden={!expanded}>
-        {expanded && children}
-      </div>
+      {expandable && <div id={bodyId} className={styles.body} hidden={!isExpanded}>
+        {isExpanded && children}
+      </div>}
       {actions != null && <div ref={actionsRef} className={styles.actions}>{actions}</div>}
       <div className={styles.measurementHost} aria-hidden="true">
         <div ref={measureRef} className={styles.measure}>

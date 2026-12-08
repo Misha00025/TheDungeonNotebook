@@ -30,9 +30,10 @@ export type CatalogBrowserProps = {
   onSelectEntry?: (metadata: CatalogMetadata) => void;
   selectionDisabled?: boolean;
   sheetFocusStyle?: boolean;
+  presentationOnly?: boolean;
 };
 
-const CatalogBrowser: React.FC<CatalogBrowserProps> = ({ campaignId, kind, audience, canManage: canManageProp = false, permissionsPending = false, onForbidden, onSelectEntry, selectionDisabled = false, sheetFocusStyle = false }) => {
+const CatalogBrowser: React.FC<CatalogBrowserProps> = ({ campaignId, kind, audience, canManage: canManageProp = false, permissionsPending = false, onForbidden, onSelectEntry, selectionDisabled = false, sheetFocusStyle = false, presentationOnly = false }) => {
   const { sessionKey } = useWorkspace();
   const auth = useAuth();
   const identity = `${sessionKey}:${campaignId}:${kind}`;
@@ -51,7 +52,7 @@ const CatalogBrowser: React.FC<CatalogBrowserProps> = ({ campaignId, kind, audie
   const [attributesOpen, setAttributesOpen] = useState(false);
   const [groupsOpen, setGroupsOpen] = useState(false);
   const [previewVersions, setPreviewVersions] = useState<Record<string, number>>({});
-  const directory = useCatalogDirectory({ scope: directoryScope, campaignId, kind, isolated: Boolean(onSelectEntry) });
+  const directory = useCatalogDirectory({ scope: directoryScope, campaignId, kind, isolated: Boolean(onSelectEntry) || presentationOnly });
   const rootCatalog = directory.catalog;
   const summaries = directory.groups;
   const schema = directory.schema;
@@ -171,7 +172,7 @@ const CatalogBrowser: React.FC<CatalogBrowserProps> = ({ campaignId, kind, audie
         if (open) keys.add(key);
         else keys.delete(key);
         return { scope: browseScope, keys };
-      })} onEditEntry={editEntry} canEditEntry={canEditEntry} onSelectEntry={onSelectEntry} selectionDisabled={selectionDisabled} onRetryMembership={() => directory.invalidateMemberships()} definitions={schemaForbidden ? undefined : schema.data?.data.definitions} attributeSchemaLoading={schema.loading && !schema.data && !schema.error} attributeSchemaError={schema.error} onRetryAttributeSchema={schema.reload} showVisibility={audience === 'gm'} loadContent={directory.loadContent} previewScope={`${identity}:${schemaRevision}`} previewVersions={previewVersions} />
+       })} onEditEntry={editEntry} canEditEntry={canEditEntry} onSelectEntry={onSelectEntry} selectionDisabled={selectionDisabled} presentationOnly={presentationOnly} onRetryMembership={() => directory.invalidateMemberships()} definitions={schemaForbidden ? undefined : schema.data?.data.definitions} attributeSchemaLoading={schema.loading && !schema.data && !schema.error} attributeSchemaError={schema.error} onRetryAttributeSchema={schema.reload} showVisibility={audience === 'gm'} loadContent={directory.loadContent} previewScope={`${identity}:${schemaRevision}`} previewVersions={previewVersions} />
     </>}
     {definitionDialog && (definitionDialog.entryId || !createDialog) && <CatalogDefinitionDialog key={`${identity}:${definitionDialog.entryId ?? `new-${definitionDialog.initialKind}`}`} campaignId={campaignId} entryId={definitionDialog.entryId} initialMode={definitionDialog.initialMode} initialKind={definitionDialog.initialKind} canAdmin={canManage} audience={audience} permissionsPending={permissionsPending} onClose={() => setDefinitionDialog(undefined)} onSaved={acceptSavedMetadata} onForbidden={onForbidden} />}
     {canKeepManagementDialogs && attributesOpen && <CatalogAttributesDialog key={`${identity}:attributes`} campaignId={campaignId} kind={kind} canManage={canManage} permissionsPending={permissionsPending} onClose={() => setAttributesOpen(false)} onSaved={acceptSavedSchema} onForbidden={onForbidden} />}
