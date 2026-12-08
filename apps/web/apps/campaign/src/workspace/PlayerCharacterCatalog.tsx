@@ -57,9 +57,9 @@ const CatalogEntries: React.FC<{ kind: CatalogKind; characterName: string }> = (
       />}
     />
     {!entries.length
-      ? <StatePanel kind="empty">{assignedEntries.length
+      ? <p role="status">{assignedEntries.length
         ? 'Ничего не найдено'
-        : kind === 'Item' ? 'У персонажа пока нет предметов.' : 'У персонажа пока нет навыков.'}</StatePanel>
+        : kind === 'Item' ? 'У персонажа пока нет предметов.' : 'У персонажа пока нет навыков.'}</p>
       : <List aria-label={kind === 'Item' ? 'Инвентарь' : 'Навыки'} layout="vertical" gap="small" stretch style={{ width: '100%', minWidth: 0 }}>
         {entries.map(entry => <EntryCard key={entry.record.id} entry={entry} definitions={definitions} />)}
       </List>}

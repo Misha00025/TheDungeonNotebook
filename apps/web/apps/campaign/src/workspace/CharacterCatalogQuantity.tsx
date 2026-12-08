@@ -34,6 +34,13 @@ const issueMessages: Record<CharacterQuantityIssue, string> = {
 const canEditPolicy = (entry: CharacterCatalogEntryEnvelope) => entry.definition.kind === 'Item'
   && (entry.definition.quantityUnit === 'Whole' || entry.definition.quantityUnit === 'Fractional');
 
+const quantityDisplay = (entry: CharacterCatalogEntryEnvelope) => {
+  const raw = characterQuantityToRaw(entry.record.quantity);
+  if (entry.definition.quantityUnit !== 'Whole' || !raw) return raw;
+  const decimal = new Decimal(raw);
+  return decimal.isInteger() ? decimal.toFixed(0) : raw;
+};
+
 const CharacterCatalogQuantity: React.FC<CharacterCatalogQuantityProps> = ({ entry, readOnly = false, preview = false, presentation = 'table', onStateChange, onSaved }) => {
   const catalog = useCharacterCatalog();
   const { api, sessionKey } = useWorkspace();
@@ -86,7 +93,7 @@ const CharacterCatalogQuantity: React.FC<CharacterCatalogQuantityProps> = ({ ent
     onStateChange(entry.record.id, active);
   }, [entry.record.id, active, onStateChange]);
 
-  const begin = (initialRaw = characterQuantityToRaw(entry.record.quantity)) => {
+  const begin = (initialRaw = quantityDisplay(entry)) => {
     if (!writable || !canEditPolicy(entry) || baselineRef.current) return;
     baselineRef.current = entry;
     setRaw(initialRaw);
@@ -240,10 +247,10 @@ const CharacterCatalogQuantity: React.FC<CharacterCatalogQuantityProps> = ({ ent
     void save(nextRaw);
   };
 
-  const displayed = entry.definition.quantityUnit === 'Single' ? '1' : characterQuantityToRaw(entry.record.quantity) || '—';
+  const displayed = entry.definition.quantityUnit === 'Single' ? '1' : quantityDisplay(entry) || '—';
   if (!editing && ((!writable && presentation !== 'card') || !canEditPolicy(entry))) return <span>{displayed}</span>;
   const sizingEntry = baselineRef.current ?? entry;
-  const sizingDisplay = sizingEntry.definition.quantityUnit === 'Single' ? '1' : characterQuantityToRaw(sizingEntry.record.quantity) || '—';
+  const sizingDisplay = sizingEntry.definition.quantityUnit === 'Single' ? '1' : quantityDisplay(sizingEntry) || '—';
   const quantitySlotClass = entry.definition.quantityUnit === 'Whole' ? styles.whole
     : entry.definition.quantityUnit === 'Fractional' ? styles.fractional : styles.single;
 
@@ -254,7 +261,7 @@ const CharacterCatalogQuantity: React.FC<CharacterCatalogQuantityProps> = ({ ent
   const input = <EditableValue mode="control" focusStyle touchCue className={`${styles.quantityControl} ${quantitySlotClass}`}>
         <div className={styles.quantityValue}>
           <span className={styles.measure} aria-hidden="true">{editing ? raw || sizingDisplay : sizingDisplay}</span>
-          <FieldFeedback getError={() => validationMessage}>{feedback => <Input className={styles.quantityInput} variant={presentation === 'card' ? 'single-line' : 'embedded'} controlSize={presentation === 'card' ? 'compact' : 'default'} ref={feedback.ref} aria-label={`Количество: ${entry.definition.name}`} aria-describedby={[feedback['aria-describedby'], operationMessage ? statusId : undefined].filter(Boolean).join(' ') || undefined} inputMode="decimal" value={editing ? raw : characterQuantityToRaw(entry.record.quantity)} disabled={busy || !writable || !newPolicyCanEdit || blocked} aria-invalid={Boolean(feedback['aria-invalid'] || operationMessage) || undefined} onFocus={() => {
+          <FieldFeedback getError={() => validationMessage}>{feedback => <Input className={styles.quantityInput} variant={presentation === 'card' ? 'single-line' : 'embedded'} controlSize={presentation === 'card' ? 'compact' : 'default'} ref={feedback.ref} aria-label={`Количество: ${entry.definition.name}`} aria-describedby={[feedback['aria-describedby'], operationMessage ? statusId : undefined].filter(Boolean).join(' ') || undefined} inputMode="decimal" value={editing ? raw : quantityDisplay(entry)} disabled={busy || !writable || !newPolicyCanEdit || blocked} aria-invalid={Boolean(feedback['aria-invalid'] || operationMessage) || undefined} onFocus={() => {
         if (!editing) begin();
         else armedRef.current = true;
       }} onChange={event => {
@@ -295,7 +302,7 @@ const CharacterCatalogQuantity: React.FC<CharacterCatalogQuantityProps> = ({ ent
       {Boolean(recoveryError) && <Button type="button" size="small" variant="secondary" disabled={recoveryBusy} onClick={() => void reconcile()}>Повторить сверку</Button>}
       {!unavailable && !recoveryEntry && !recoveryError && <Button type="button" size="small" variant="secondary" disabled={recoveryBusy} onClick={() => void reconcile()}>{recoveryBusy ? 'Сверка…' : 'Сверить'}</Button>}
       {recoveryEntry && <>
-        <DataTableNote>На сервере: {characterQuantityToRaw(recoveryEntry.record.quantity) || '—'}; черновик: {raw || '—'}</DataTableNote>
+        <DataTableNote>На сервере: {quantityDisplay(recoveryEntry) || '—'}; черновик: {raw || '—'}</DataTableNote>
         <Button type="button" size="small" variant="secondary" onClick={useLatest}>Использовать актуальное</Button>
         <Button type="button" size="small" variant="secondary" onClick={keepDraft}>Оставить черновик</Button>
       </>}

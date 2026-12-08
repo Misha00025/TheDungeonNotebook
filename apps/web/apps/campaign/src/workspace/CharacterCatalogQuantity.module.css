@@ -47,6 +47,7 @@
   min-inline-size: var(--quantity-min-width, 4ch);
   block-size: 28px;
   padding-inline: 8px;
+  border: 1px solid transparent;
 }
 
 .cardQuantityActions .quantityInput.quantityInput {

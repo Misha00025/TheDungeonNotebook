@@ -70,6 +70,7 @@
   min-width: 0;
   min-height: 0;
   flex: 1 1 auto;
+  gap: var(--tdn-space-3);
 }
 
 @media (max-width: 768px) {
