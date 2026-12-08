@@ -154,6 +154,10 @@
   -webkit-line-clamp: 1;
 }
 
+.hasActions .description {
+  padding-inline-end: calc(var(--disclosure-actions-width) + 0.5rem);
+}
+
 .descriptionExpanded {
   display: block;
   overflow: visible;

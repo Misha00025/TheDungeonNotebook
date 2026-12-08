@@ -32,12 +32,42 @@
 }
 
 .cardQuantityActions .quantityControl {
-  width: 5ch;
-  inline-size: 5ch;
+  width: fit-content;
+  inline-size: fit-content;
 }
 
 .cardQuantityActions .quantityValue {
-  min-inline-size: 0;
+  width: fit-content;
+  inline-size: fit-content;
+}
+
+.cardQuantityActions .measure {
+  display: flex;
+  align-items: center;
+  min-inline-size: var(--quantity-min-width, 4ch);
+  block-size: 28px;
+  padding-inline: 8px;
+}
+
+.cardQuantityActions .quantityInput.quantityInput {
+  padding-inline: 8px;
+}
+
+.cardQuantityButton.cardQuantityButton {
+  box-sizing: border-box;
+  width: 28px;
+  inline-size: 28px;
+  min-width: 28px;
+  min-inline-size: 28px;
+  max-width: 28px;
+  max-inline-size: 28px;
+  height: 28px;
+  block-size: 28px;
+  min-height: 28px;
+  min-block-size: 28px;
+  max-height: 28px;
+  max-block-size: 28px;
+  padding: 0;
 }
 
 .whole {
