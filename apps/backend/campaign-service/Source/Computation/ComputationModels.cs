@@ -74,7 +74,7 @@ public sealed class FieldReferenceJsonConverter : System.Text.Json.Serialization
                     else
                         throw new System.Text.Json.JsonException("Invalid field reference kind.");
                     break;
-                case "fieldId":
+                case "fieldid":
                     fieldIdSpecified = true;
                     if (property.Value.ValueKind != System.Text.Json.JsonValueKind.String ||
                         !Guid.TryParse(property.Value.GetString(), out fieldId))
@@ -89,7 +89,11 @@ public sealed class FieldReferenceJsonConverter : System.Text.Json.Serialization
                         throw new System.Text.Json.JsonException("Invalid field reference value.");
                     break;
                 default:
-                    throw new System.Text.Json.JsonException("Unknown field reference property.");
+                    var key = property.Name;
+                    var truncated = key.Length > 128;
+                    var safeKey = System.Text.Json.JsonSerializer.Serialize(key[..Math.Min(key.Length, 128)]);
+                    throw new System.Text.Json.JsonException(
+                        $"Unknown field reference property: {safeKey}{(truncated ? " (truncated)" : "")}.");
             }
         }
         if (kind is null) throw new System.Text.Json.JsonException("Field reference kind is required.");

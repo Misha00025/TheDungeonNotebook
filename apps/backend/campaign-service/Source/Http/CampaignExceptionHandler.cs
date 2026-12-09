@@ -10,6 +10,13 @@ namespace Tdn.Campaigns.Http;
 
 public sealed class CampaignExceptionHandler : IExceptionHandler
 {
+    private readonly ILogger<CampaignExceptionHandler>? _logger;
+
+    public CampaignExceptionHandler(ILogger<CampaignExceptionHandler>? logger = null)
+    {
+        _logger = logger;
+    }
+
     public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
     {
         if (exception is OperationCanceledException && httpContext.RequestAborted.IsCancellationRequested)
@@ -25,6 +32,9 @@ public sealed class CampaignExceptionHandler : IExceptionHandler
             MongoDB.Driver.MongoException => (503, "dependency_unavailable", "Service unavailable", "The content store is temporarily unavailable.", (object?)null, (Guid?)null),
             _ => (500, "internal_error", "Internal server error", "The request could not be completed.", (object?)null, (Guid?)null)
         };
+
+        if (status == 500)
+            _logger?.LogError(exception, "Unhandled exception for {HttpMethod} {Path}", httpContext.Request.Method, httpContext.Request.Path);
 
         httpContext.Response.StatusCode = status;
         httpContext.Response.ContentType = "application/problem+json";
