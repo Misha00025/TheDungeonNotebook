@@ -51,12 +51,12 @@ public sealed class FieldReferenceJsonConverter : System.Text.Json.Serialization
         double? value = null;
         var fieldIdSpecified = false;
         var valueSpecified = false;
-        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var property in document.RootElement.EnumerateObject())
         {
             if (!seen.Add(property.Name))
                 throw new System.Text.Json.JsonException("Duplicate field reference property.");
-            switch (property.Name)
+            switch (property.Name.ToLowerInvariant())
             {
                 case "kind":
                     FieldSourceKind parsed;
