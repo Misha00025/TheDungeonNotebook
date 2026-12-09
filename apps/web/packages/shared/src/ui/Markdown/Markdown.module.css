@@ -56,9 +56,16 @@
   line-height: 1.5;
 }
 
+.editor :global(.w-md-editor-text-pre) {
+  background-color: var(--bg-primary) !important;
+}
+
 .editor :global(.w-md-editor-text-input) {
   min-width: 0;
   padding: 0.75rem;
+  color: var(--text-primary);
+  -webkit-text-fill-color: var(--text-primary);
+  opacity: 1;
 }
 
 .editor :global(.w-md-editor-preview) {
@@ -67,6 +74,7 @@
 
 .editor :global(.w-md-editor-text) {
   min-width: 0;
+  background: var(--bg-primary);
 }
 
 .editor :global(.w-md-editor-text-input:focus) {
