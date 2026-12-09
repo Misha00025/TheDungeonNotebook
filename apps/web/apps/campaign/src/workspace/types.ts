@@ -31,7 +31,8 @@ export interface BaseFieldInput { id?: string; key: string; title: string; descr
 export interface BaseField { id: string; key: string; title: string; description: string; valueType: ValueType; typeRevision: Revision; value: JsonValue; options: ChoiceOption[] }
 export interface EffectiveBaseField { id: string; key: string; title: string; description: string; valueType: ValueType; typeRevision: Revision; options: ChoiceOption[]; effectiveValue: JsonValue; isExplicit: boolean }
 export interface FieldReference { kind: FieldSourceKind; fieldId: string }
-export interface VirtualFieldInput { id?: string; key: string; title: string; description: string; resultType: NumericResultType; formulaId: string; bindings: Record<string, FieldReference>; parentBaseFieldId?: string | null; parentVirtualFieldId?: string | null }
+export type FormulaParameterBinding = FieldReference | { kind: 'Constant'; value: JsonNumber };
+export interface VirtualFieldInput { id?: string; key: string; title: string; description: string; resultType: NumericResultType; formulaId: string; bindings: Record<string, FormulaParameterBinding>; parentBaseFieldId?: string | null; parentVirtualFieldId?: string | null }
 export interface VirtualField extends Omit<VirtualFieldInput, 'id'> { id: string }
 export interface TemplateContent { description: string; baseFields: BaseField[]; virtualFields: VirtualField[] }
 export interface ContentEnvelope<T> { campaignId: number; resourceId: string; contentRevision: Revision; data: T }

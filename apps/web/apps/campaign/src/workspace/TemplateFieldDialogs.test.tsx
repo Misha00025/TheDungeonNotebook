@@ -92,7 +92,7 @@ describe('Template field dialogs', () => {
     for (const name of ['value', 'strength', 'parent', 'Parent']) await within(dialog).findByRole('combobox', { name: `Параметр ${name}` });
     const table = within(dialog).getByRole('table', { name: 'Привязки параметров' });
     expect(within(table).getByRole('columnheader', { name: 'Параметр' })).toBeInTheDocument();
-    expect(within(table).getByRole('columnheader', { name: 'Поле' })).toBeInTheDocument();
+    expect(within(table).getByRole('columnheader', { name: 'Источник' })).toBeInTheDocument();
     const parameterRows = within(table).getAllByRole('row').slice(1);
     expect(parameterRows).toHaveLength(4);
     for (const name of ['value', 'strength', 'parent', 'Parent']) {
@@ -121,6 +121,18 @@ describe('Template field dialogs', () => {
     expect(onApply).toHaveBeenCalledWith({ bindings: { value: { kind: 'Virtual', fieldId: 'same-id' }, parent: { kind: 'Base', fieldId: 'same-id' } } });
     expect(onApply.mock.calls[0][0]).not.toHaveProperty('formulaId');
     expect(onApply.mock.calls[0][0]).not.toHaveProperty('parentBaseFieldId');
+  });
+
+  it('applies a numeric constant for a declared formula parameter', async () => {
+    state.api.getFormulaContent.mockResolvedValue({ data: { parameters: ['modifier'] } });
+    const onApply = vi.fn();
+    render(<TemplateVirtualLinksDialog label="Total" campaignId={7} field={virtualField()} sources={[]} disabled={false} onClose={vi.fn()} onApply={onApply} />);
+    const dialog = screen.getByRole('dialog', { name: 'Связи поля Total' });
+    const parameter = await within(dialog).findByRole('combobox', { name: 'Параметр modifier' });
+    fireEvent.change(parameter, { target: { value: 'constant' } });
+    fireEvent.change(within(dialog).getByRole('spinbutton', { name: 'Значение' }), { target: { value: '4' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Применить' }));
+    expect(onApply).toHaveBeenCalledWith({ bindings: { modifier: { kind: 'Constant', value: 4 } } });
   });
 
   it('preserves unknown declared references until changed and removes undeclared bindings only on apply', async () => {

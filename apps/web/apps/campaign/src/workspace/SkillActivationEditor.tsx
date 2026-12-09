@@ -4,6 +4,7 @@ import type { DefinitionMetadata, FieldReference, FormulaContent, TemplateConten
 import type { SkillActivation, SkillActivationModifier, SkillActivationReference } from './catalogTypes';
 import { ApiError } from './Feedback';
 import { Button, FieldSet, Select } from './CampaignSheetUI';
+import FormulaParameterBindingControl from './FormulaParameterBindingControl';
 
 type RefOption = { value: string; label: string; ref: SkillActivationReference };
 type Props = { value: SkillActivation; onChange: (value: SkillActivation) => void; campaignId: number; disabled: boolean; onValidityChange: (invalid: boolean) => void };
@@ -72,13 +73,18 @@ const SkillActivationEditor: React.FC<Props> = ({ value, onChange, campaignId, d
   const removeModifier = (index: number) => onChange({ ...value, modifiers: value.modifiers.filter((_, itemIndex) => itemIndex !== index) });
   const addModifier = () => onChange({ ...value, modifiers: [...value.modifiers, { target: { kind: 'Base', fieldId: '' }, operation: 'Add', formulaId: '', bindings: {} }] });
 
-  const invalid = loading || formulaLoading || Boolean(loadError || formulaError) || !template || !virtuals || value.modifiers.some(modifier => {
+  const invalid = loading || formulaLoading || Boolean(loadError || formulaError) || !template || !virtuals || value.modifiers.some((modifier, index) => {
     const targetValue = encode(modifier.target);
     const targetKnown = targets.some(option => option.value === targetValue);
     const formulaKnown = formulas.some(formula => formula.id === modifier.formulaId);
     const parameters = formulaContents[modifier.formulaId]?.parameters;
     const paramsKnown = parameters !== undefined
-      && parameters.every(name => Boolean(modifier.bindings[name]) && refs.some(option => option.value === encode(modifier.bindings[name])))
+      && parameters.every(name => {
+        const binding = modifier.bindings[name];
+        return binding?.kind === 'Constant'
+          ? Number.isFinite(Number(binding.value))
+          : Boolean(binding) && refs.some(option => option.value === encode(binding as SkillActivationReference));
+      })
       && Object.keys(modifier.bindings).every(name => parameters.includes(name));
     return !targetKnown || !formulaKnown || !paramsKnown;
   });
@@ -102,15 +108,13 @@ const SkillActivationEditor: React.FC<Props> = ({ value, onChange, campaignId, d
         <label>Операция<Select variant="single-line" value={modifier.operation} disabled={disabled} onChange={event => updateModifier(index, { operation: event.target.value as 'Add' | 'Multiply' })}><option value="Add">Add</option><option value="Multiply">Multiply</option></Select></label>
         <label>Опубликованная формула<Select variant="single-line" value={formulaKnown ? modifier.formulaId : modifier.formulaId} disabled={disabled} onChange={event => updateModifier(index, { formulaId: event.target.value, bindings: {} })}><option value="">Выберите формулу</option>{modifier.formulaId && !formulaKnown && <option value={modifier.formulaId}>Сохранённая недоступная формула</option>}{formulas.map(formula => <option key={formula.id} value={formula.id}>{formula.name}</option>)}</Select></label>
         {formulaParams.map(name => {
-          const reference = modifier.bindings[name];
-          const selected = reference ? encode(reference) : '';
-          const known = refs.some(option => option.value === selected);
-          return <label key={name}>Параметр {name}<Select variant="single-line" value={selected} disabled={disabled} onChange={event => {
-            const next = refs.find(option => option.value === event.target.value)?.ref;
+          const binding = modifier.bindings[name];
+          return <React.Fragment key={name}><FormulaParameterBindingControl label={`Параметр ${name}`} binding={binding} options={refs.map(option => ({ reference: option.ref, label: option.label }))} disabled={disabled} emptyLabel="Выберите источник" unknownLabel="Сохранённая недоступная связь" onChange={next => {
             const bindings = { ...modifier.bindings };
             if (next) bindings[name] = next; else delete bindings[name];
             updateModifier(index, { bindings });
-          }}><option value="">Выберите поле</option>{reference && !known && <option value={selected}>Сохранённая недоступная связь</option>}{refs.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</Select></label>;
+          }} />
+          </React.Fragment>;
         })}
         <Button type="button" disabled={disabled} onClick={() => removeModifier(index)}>Удалить модификатор</Button>
       </FieldSet>;

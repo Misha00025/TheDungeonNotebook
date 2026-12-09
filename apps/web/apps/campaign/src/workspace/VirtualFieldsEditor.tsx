@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useWorkspace } from './Workspace';
-import type { DefinitionMetadata, FieldReference, VirtualField, VirtualFieldInput } from './types';
+import type { DefinitionMetadata, FormulaParameterBinding, VirtualField, VirtualFieldInput } from './types';
 import { ApiError } from './Feedback';
 import commonStyles from '@tdn/shared/styles/common.module.css';
 import { ActionRow, Button, FieldSet, FormGrid, Input, List, Notification, Select, Textarea } from '@tdn/shared';
+import FormulaParameterBindingControl from './FormulaParameterBindingControl';
 
 type Source = { id: string; key: string; title: string; kind: 'Base' | 'Virtual' };
 type Props = { fields: VirtualFieldInput[]; onChange: (fields: VirtualFieldInput[]) => void; formulas: DefinitionMetadata[]; baseFields: { id: string; key: string; title: string }[]; templateVirtualFields?: VirtualField[]; disabled?: boolean; onValidityChange?: (valid: boolean) => void; campaignId: number; compact?: boolean };
@@ -14,8 +15,7 @@ const VirtualFieldRow: React.FC<RowProps> = ({ field, fieldIndex, change, remove
   const [parameters, setParameters] = useState<string[]>([]);
   const [readError, setReadError] = useState<unknown>();
   const [manualParameter, setManualParameter] = useState('');
-  const [manualKind, setManualKind] = useState<'Base' | 'Virtual'>('Base');
-  const [manualFieldId, setManualFieldId] = useState('');
+  const [manualBinding, setManualBinding] = useState<FormulaParameterBinding>();
   useEffect(() => {
     let active = true;
     if (!field.formulaId) { setParameters([]); setReadError(undefined); return () => { active = false; }; }
@@ -25,7 +25,7 @@ const VirtualFieldRow: React.FC<RowProps> = ({ field, fieldIndex, change, remove
     return () => { active = false; };
   }, [api, campaignId, field.formulaId]);
   const patch = (updates: Partial<VirtualFieldInput>) => change(fieldIndex, current => ({ ...current, ...updates }));
-  const patchBinding = (name: string, reference?: FieldReference) => {
+  const patchBinding = (name: string, reference?: FormulaParameterBinding) => {
     const bindings = { ...field.bindings };
     if (reference) bindings[name] = reference; else delete bindings[name];
     patch({ bindings });
@@ -40,22 +40,23 @@ const VirtualFieldRow: React.FC<RowProps> = ({ field, fieldIndex, change, remove
   const formulaControl = <label>Формула<Select variant="single-line" value={formulas.some(item => item.id === field.formulaId) ? field.formulaId : ''} disabled={disabled} onChange={event => patch({ formulaId: event.target.value || field.formulaId })}><option value="">Выберите из списка</option>{formulas.map(formula => <option key={formula.id} value={formula.id}>{formula.name}</option>)}</Select></label>;
   const formulaIdControl = <label>ID формулы<Input variant="single-line" value={field.formulaId} disabled={disabled} onChange={event => patch({ formulaId: event.target.value })} /></label>;
   const parentControl = <label>Родитель<Select variant="single-line" disabled={disabled} value={parentValue} onChange={event => { const [kind, fieldId] = event.target.value.split(':'); patch({ parentBaseFieldId: kind === 'Base' ? fieldId : null, parentVirtualFieldId: kind === 'Virtual' ? fieldId : null }); }}><option value="">Нет</option>{parentUnknown && <option value={parentValue}>Недоступный источник</option>}{referenceOptions.map(item => <option key={`parent:${item.value}`} value={item.value}>{item.label}</option>)}</Select></label>;
-  const parameterControls = parameters.map(name => { const current = field.bindings[name]; const currentValue = current ? `${current.kind}:${current.fieldId}` : ''; const unknown = current && !referenceOptions.some(option => option.value === currentValue); return <label key={`parameter:${name}`}>Параметр {name}<Select variant="single-line" disabled={disabled} value={currentValue} onChange={event => { const option = referenceOptions.find(item => item.value === event.target.value); patchBinding(name, option ? { kind: option.source.kind, fieldId: option.source.id } : undefined); }}><option value="">Не связан</option>{unknown && <option value={currentValue}>Недоступный источник</option>}{referenceOptions.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</Select></label>; });
+  const bindingOptions = referenceOptions.map(item => ({ reference: { kind: item.source.kind, fieldId: item.source.id }, label: item.label }));
+  const parameterControls = parameters.map(name => <FormulaParameterBindingControl key={`${field.formulaId}:${name}`} label={`Параметр ${name}`} binding={field.bindings[name]} options={bindingOptions} disabled={disabled} emptyLabel="Не связан" unknownLabel="Недоступный источник" onChange={binding => patchBinding(name, binding)} />);
   const storedBindings = Object.entries(field.bindings).filter(([name]) => !parameters.includes(name)).map(([name, reference]) => {
-    const controls = <><label>Имя параметра<Input variant="single-line" value={name} disabled={disabled} onChange={event => { const bindings = { ...field.bindings }; delete bindings[name]; bindings[event.target.value] = reference; patch({ bindings }); }} /></label><label>Тип источника<Select variant="single-line" value={reference.kind} disabled={disabled} onChange={event => patchBinding(name, { ...reference, kind: event.target.value as 'Base' | 'Virtual' })}><option>Base</option><option>Virtual</option></Select></label><label>ID поля<Input variant="single-line" value={reference.fieldId} disabled={disabled} onChange={event => patchBinding(name, { ...reference, fieldId: event.target.value })} /></label></>;
+    const controls = <><label>Имя параметра<Input variant="single-line" value={name} disabled={disabled} onChange={event => { const bindings = { ...field.bindings }; delete bindings[name]; bindings[event.target.value] = reference; patch({ bindings }); }} /></label><FormulaParameterBindingControl label={`Связь ${name}`} binding={reference} options={bindingOptions} disabled={disabled} onChange={binding => patchBinding(name, binding)} /></>;
     const removeButton = compact ? <ActionRow><Button type="button" disabled={disabled} onClick={() => patchBinding(name)}>Удалить связь</Button></ActionRow> : <Button type="button" disabled={disabled} onClick={() => patchBinding(name)}>Удалить связь</Button>;
     return compact ? <FieldSet key={`stored:${name}`} legend="Сохранённая неизвестная связь"><FormGrid minColumnWidth="9rem">{controls}{removeButton}</FormGrid></FieldSet> : <FieldSet key={`stored:${name}`} legend="Сохранённая неизвестная связь">{controls}{removeButton}</FieldSet>;
   });
-  const manualControls = <><label>Имя параметра<Input variant="single-line" value={manualParameter} disabled={disabled} onChange={event => setManualParameter(event.target.value)} /></label><label>Тип источника<Select variant="single-line" value={manualKind} disabled={disabled} onChange={event => setManualKind(event.target.value as 'Base' | 'Virtual')}><option>Base</option><option>Virtual</option></Select></label><label>ID поля<Input variant="single-line" value={manualFieldId} disabled={disabled} onChange={event => setManualFieldId(event.target.value)} /></label></>;
-  const addBindingButton = compact ? <ActionRow><Button type="button" disabled={disabled || !manualParameter || !manualFieldId} onClick={() => { patchBinding(manualParameter, { kind: manualKind, fieldId: manualFieldId }); setManualParameter(''); setManualFieldId(''); }}>Добавить связь</Button></ActionRow> : <Button type="button" disabled={disabled || !manualParameter || !manualFieldId} onClick={() => { patchBinding(manualParameter, { kind: manualKind, fieldId: manualFieldId }); setManualParameter(''); setManualFieldId(''); }}>Добавить связь</Button>;
-  const manualBinding = compact ? <FieldSet legend="Добавить связь вручную"><FormGrid minColumnWidth="9rem">{manualControls}{addBindingButton}</FormGrid></FieldSet> : <FieldSet legend="Добавить связь вручную">{manualControls}{addBindingButton}</FieldSet>;
+  const manualControls = <><label>Имя параметра<Input variant="single-line" value={manualParameter} disabled={disabled} onChange={event => setManualParameter(event.target.value)} /></label><FormulaParameterBindingControl label="Связь" binding={manualBinding} options={bindingOptions} disabled={disabled} emptyLabel="Не связан" onChange={setManualBinding} /></>;
+  const addBindingButton = compact ? <ActionRow><Button type="button" disabled={disabled || !manualParameter || !manualBinding} onClick={() => { patchBinding(manualParameter, manualBinding); setManualParameter(''); setManualBinding(undefined); }}>Добавить связь</Button></ActionRow> : <Button type="button" disabled={disabled || !manualParameter || !manualBinding} onClick={() => { patchBinding(manualParameter, manualBinding); setManualParameter(''); setManualBinding(undefined); }}>Добавить связь</Button>;
+  const manualBindingSection = compact ? <FieldSet legend="Добавить связь вручную"><FormGrid minColumnWidth="9rem">{manualControls}{addBindingButton}</FormGrid></FieldSet> : <FieldSet legend="Добавить связь вручную">{manualControls}{addBindingButton}</FieldSet>;
   const deleteButton = compact ? <Button type="button" disabled={disabled} onClick={() => remove(fieldIndex)}>Удалить поле</Button> : <Button type="button" disabled={disabled} onClick={() => remove(fieldIndex)}>Удалить поле</Button>;
-  if (compact) return <FieldSet legend={field.title || 'Новое виртуальное поле'}><FormGrid minColumnWidth="9rem">{keyControl}{titleControl}{resultControl}{formulaControl}</FormGrid><FormGrid minColumnWidth="9rem">{descriptionControl}{parentControl}</FormGrid>{Boolean(readError) && <><ApiError error={readError} /><Notification kind="warning" eventKey={readError}>Определения недоступны для чтения; связи можно редактировать вручную.</Notification></>}{parameterControls.length > 0 && <FormGrid minColumnWidth="9rem">{parameterControls}</FormGrid>}<details><summary>Дополнительные связи</summary><List layout="vertical" gap="small">{formulaIdControl}{storedBindings}{manualBinding}</List></details><ActionRow>{deleteButton}</ActionRow></FieldSet>;
+  if (compact) return <FieldSet legend={field.title || 'Новое виртуальное поле'}><FormGrid minColumnWidth="9rem">{keyControl}{titleControl}{resultControl}{formulaControl}</FormGrid><FormGrid minColumnWidth="9rem">{descriptionControl}{parentControl}</FormGrid>{Boolean(readError) && <><ApiError error={readError} /><Notification kind="warning" eventKey={readError}>Определения недоступны для чтения; связи можно редактировать вручную.</Notification></>}{parameterControls.length > 0 && <FormGrid minColumnWidth="9rem">{parameterControls}</FormGrid>}<details><summary>Дополнительные связи</summary><List layout="vertical" gap="small">{formulaIdControl}{storedBindings}{manualBindingSection}</List></details><ActionRow>{deleteButton}</ActionRow></FieldSet>;
   return <FieldSet className={commonStyles.card} legend={field.title || 'Новое виртуальное поле'}>
     {keyControl}{titleControl}{descriptionControl}{resultControl}{formulaControl}{formulaIdControl}
      {Boolean(readError) && <><ApiError error={readError} /><Notification kind="warning" eventKey={readError}>Определения недоступны для чтения; связи можно редактировать вручную.</Notification></>}
     <h4>Связи параметров</h4>
-    {parameterControls}{storedBindings}{manualBinding}{parentControl}{deleteButton}
+     {parameterControls}{storedBindings}{manualBindingSection}{parentControl}{deleteButton}
   </FieldSet>;
 };
 

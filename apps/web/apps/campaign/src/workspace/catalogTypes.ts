@@ -1,4 +1,4 @@
-import type { JsonNumber, JsonValue, Revision } from './types';
+import type { FormulaParameterBinding, JsonNumber, JsonValue, Revision } from './types';
 
 export type CatalogKind = 'Item' | 'Skill';
 export type QuantityUnit = 'Whole' | 'Fractional' | 'Single';
@@ -7,12 +7,13 @@ export type CatalogAttributeType = 'integer' | 'number' | 'string' | 'boolean' |
 export type CatalogAttributeDefinition = { id: string; title: string; typeKey: CatalogAttributeType; options: { optionKey: string; title: string }[] };
 export type CatalogAttributeInput = { id?: string; title: string; typeKey: CatalogAttributeType; options: { optionKey: string; title: string }[] };
 export type CatalogAttributeOccurrence = { id: string; attributeId: string; value: JsonValue; editLevel: CatalogEditLevel };
-export type SkillActivationReference = { kind: 'Base' | 'Virtual'; fieldId: string };
+export type SkillActivationReference = Extract<FormulaParameterBinding, { fieldId: string }>;
+export type SkillActivationBinding = FormulaParameterBinding;
 export type SkillActivationModifier = {
   target: SkillActivationReference;
   operation: 'Add' | 'Multiply';
   formulaId: string;
-  bindings: Record<string, SkillActivationReference>;
+  bindings: Record<string, SkillActivationBinding>;
 };
 export type SkillActivation = { isSwitchable: boolean; modifiers: SkillActivationModifier[] };
 export type CatalogMetadataDto = { id: string; campaignId: number; name: string; creatorUserId: number | null; isHidden: boolean; quantityUnit: QuantityUnit | null; allowNegative: boolean; metadataRevision: Revision };

@@ -34,6 +34,10 @@ const state = vi.hoisted(() => ({
     putCatalogAttributes: vi.fn(),
     getCatalogGroupConfiguration: vi.fn(),
     putCatalogGroups: vi.fn(),
+    listFormulas: vi.fn(),
+    getFormulaContent: vi.fn(),
+    getTemplateContent: vi.fn(),
+    getTemplateVirtualFields: vi.fn(),
   },
 }));
 
@@ -129,6 +133,15 @@ function resetApi() {
   state.api.putCatalogAttributes.mockResolvedValue({ campaignId: 12, contentRevision: 1, data: { definitions: [] } });
   state.api.getCatalogGroupConfiguration.mockResolvedValue({ campaignId: 12, contentRevision: 0, data: { groups: [] }, diagnostics: [] });
   state.api.putCatalogGroups.mockResolvedValue({ campaignId: 12, contentRevision: 1, data: { groups: [] }, diagnostics: [] });
+  state.api.listFormulas.mockResolvedValue([]);
+  state.api.getFormulaContent.mockResolvedValue({ campaignId: 12, resourceId: '', contentRevision: 1, data: { expression: '', parameters: [] } });
+  state.api.getTemplateContent.mockResolvedValue({
+    campaignId: 12,
+    resourceId: 'template',
+    contentRevision: 1,
+    data: { description: '', baseFields: [], virtualFields: [] },
+  });
+  state.api.getTemplateVirtualFields.mockResolvedValue({ campaignId: 12, contentRevision: 1, virtualFields: [] });
 }
 
 const renderDefinition = (props: Partial<React.ComponentProps<typeof CatalogDefinitionDialog>> = {}) => render(
@@ -340,6 +353,58 @@ describe('campaign catalog', () => {
     fireEvent.change(search, { target: { value: 'Independent tonic' } });
     expect(await screen.findByRole('button', { name: 'Independent tonic' })).toBeInTheDocument();
     confirm.mockRestore();
+  });
+
+  it('saves a skill formula parameter bound to a numeric constant', async () => {
+    state.mode = 'gm';
+    state.permissions = { canRead: true, canWrite: true, canManageAccess: false };
+    const skill = { ...skillMetadata, creatorUserId: 4 };
+    state.api.listCatalog.mockResolvedValue([skill]);
+    state.api.getCatalogEntry.mockResolvedValue(skill);
+    state.api.getCatalogContent.mockResolvedValue({
+      campaignId: 12,
+      resourceId: skill.id,
+      contentRevision: 1,
+      data: {
+        description: '',
+        attributes: [],
+        skillActivation: {
+          isSwitchable: true,
+          modifiers: [{ target: { kind: 'Base', fieldId: 'strength' }, operation: 'Add', formulaId: 'formula-power', bindings: {} }],
+        },
+      },
+    });
+    state.api.listFormulas.mockResolvedValue([{ id: 'formula-power', key: 'power', campaignId: 12, name: 'Power formula', metadataRevision: 1 }]);
+    state.api.getFormulaContent.mockResolvedValue({
+      campaignId: 12,
+      resourceId: 'formula-power',
+      contentRevision: 1,
+      data: { expression: 'power', parameters: ['power'] },
+    });
+    state.api.getTemplateContent.mockResolvedValue({
+      campaignId: 12,
+      resourceId: 'template',
+      contentRevision: 1,
+      data: {
+        description: '',
+        baseFields: [{ id: 'strength', key: 'strength', title: 'Strength', description: '', valueType: 'Number', typeRevision: 1, value: 0, options: [] }],
+        virtualFields: [],
+      },
+    });
+    renderCatalog('/groups/12/gm/catalog/skills');
+
+    await screen.findByText('Без группы');
+    fireEvent.click(screen.getByRole('button', { name: 'Развернуть всё' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Редактировать Arcana' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Arcana' });
+    const parameter = await within(dialog).findByRole('combobox', { name: 'Параметр power' });
+    fireEvent.change(parameter, { target: { value: 'constant' } });
+    fireEvent.change(within(dialog).getByRole('spinbutton', { name: 'Значение' }), { target: { value: '4' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Сохранить' }));
+
+    await waitFor(() => expect(state.api.putCatalogContent).toHaveBeenCalledTimes(1));
+    expect(state.api.putCatalogContent.mock.calls[0][3].skillActivation.modifiers[0].bindings.power)
+      .toEqual({ kind: 'Constant', value: 4 });
   });
 
   it('shows grouped attribute tags once per branch and reuses lazy content reads across expansion', async () => {

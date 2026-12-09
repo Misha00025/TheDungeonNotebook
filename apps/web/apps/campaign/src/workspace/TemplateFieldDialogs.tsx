@@ -1,11 +1,12 @@
 import React, { useId, useState } from 'react';
-import { ActionRow, Button, DataTable, DataTableCell, IconButton, Input, List, ModalPortal, Select, Textarea } from '@tdn/shared';
-import type { ChoiceOption, FieldReference, JsonValue, ValueType, VirtualFieldInput } from './types';
+import { ActionRow, Button, DataTable, DataTableCell, IconButton, Input, List, ModalPortal, Textarea } from '@tdn/shared';
+import type { ChoiceOption, FormulaParameterBinding, JsonValue, ValueType, VirtualFieldInput } from './types';
 import { stringifyJson } from './json';
 import { useWorkspace, useDirtyDraft } from './Workspace';
 import { ApiError } from './Feedback';
 import { ValueInput, validateFieldValue } from './ValueInput';
 import { useResource } from './hooks';
+import FormulaParameterBindingControl from './FormulaParameterBindingControl';
 
 type DialogProps = { label: string; disabled: boolean; onClose: () => void };
 type DescriptionProps = DialogProps & { value: string; onApply: (value: string) => void };
@@ -22,7 +23,6 @@ type LinksProps = DialogProps & {
 };
 
 const differs = (left: unknown, right: unknown) => stringifyJson(left) !== stringifyJson(right);
-const sourceValue = (source: TemplateFieldSource) => `${source.kind}:${source.id}`;
 
 function useDialogDirty(ownerPrefix: string, draft: unknown, initial: unknown) {
   const id = useId();
@@ -88,8 +88,8 @@ export function TemplateVirtualLinksDialog({ label, campaignId, field, sources, 
   const parameters = formula.data?.data?.parameters;
   useDialogDirty('template-virtual-links-dialog', currentBindings, field.bindings);
 
-  const options = sources.map(source => ({ value: sourceValue(source), source }));
-  const patchBinding = (name: string, reference?: FieldReference) => setDraft(current => {
+  const options = sources.map(source => ({ reference: { kind: source.kind, fieldId: source.id }, label: source.title }));
+  const patchBinding = (name: string, reference?: FormulaParameterBinding) => setDraft(current => {
     const bindings = { ...(current.scope === resourceKey ? current.bindings : field.bindings) };
     if (reference) Object.defineProperty(bindings, name, { configurable: true, enumerable: true, writable: true, value: reference });
     else delete bindings[name];
@@ -111,23 +111,12 @@ export function TemplateVirtualLinksDialog({ label, campaignId, field, sources, 
     {ready && parameters?.length === 0 && <p>Формула не требует входных полей.</p>}
     {ready && extras && <p>Связи с параметрами, которых нет в формуле, будут убраны при применении.</p>}
     {ready && parameters && parameters.length > 0 && <DataTable aria-label="Привязки параметров">
-      <thead><tr><DataTableCell as="th" scope="col" sizing="content">Параметр</DataTableCell><DataTableCell as="th" scope="col" sizing="editor">Поле</DataTableCell></tr></thead>
+      <thead><tr><DataTableCell as="th" scope="col" sizing="content">Параметр</DataTableCell><DataTableCell as="th" scope="col" sizing="editor">Источник</DataTableCell></tr></thead>
       <tbody>{parameters.map(name => {
         const reference = Object.prototype.hasOwnProperty.call(currentBindings, name) ? currentBindings[name] : undefined;
-        const value = reference ? `${reference.kind}:${reference.fieldId}` : '';
-        const unknown = Boolean(reference && !options.some(option => option.value === value));
         return <tr key={name}>
           <DataTableCell as="th" scope="row" sizing="content">{name}</DataTableCell>
-          <DataTableCell sizing="editor"><Select variant="embedded" aria-label={`Параметр ${name}`} value={value} disabled={disabled} onChange={event => {
-            const selected = options.find(option => option.value === event.target.value)?.source;
-            patchBinding(name, selected ? { kind: selected.kind, fieldId: selected.id } : undefined);
-          }}>
-            <option value="">Не связан</option>
-            {unknown && <option value={value}>Недоступное поле</option>}
-            {(['Base', 'Virtual'] as const).map(kind => <optgroup key={kind} label={kind === 'Base' ? 'Базовые поля' : 'Виртуальные поля'}>
-              {options.filter(option => option.source.kind === kind).map(option => <option key={`${name}-${option.value}`} value={option.value}>{option.source.title}</option>)}
-            </optgroup>)}
-          </Select></DataTableCell>
+          <DataTableCell sizing="editor"><FormulaParameterBindingControl key={`${formulaId}:${name}`} label={`Параметр ${name}`} binding={reference} options={options} disabled={disabled} variant="embedded" emptyLabel="Не связан" unknownLabel="Недоступное поле" onChange={binding => patchBinding(name, binding)} /></DataTableCell>
         </tr>;
       })}</tbody>
     </DataTable>}
