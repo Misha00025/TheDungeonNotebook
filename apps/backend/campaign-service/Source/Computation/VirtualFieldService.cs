@@ -153,6 +153,14 @@ public sealed class VirtualFieldService(IResourceStore resources, IContentStore 
     private static void ValidateReference(FieldReference reference, BaseField[] bases, VirtualField[] templates, VirtualField[] customs, bool isTemplate)
     {
         if (!Enum.IsDefined(reference.Kind)) throw BadRequest("invalid_reference", "Reference kind is unknown.");
+        if (reference.Kind == FieldSourceKind.Constant)
+        {
+            if (reference.FieldIdSpecified || !reference.ValueSpecified || reference.Value is not { } value || !double.IsFinite(value))
+                throw BadRequest("invalid_reference", "Constant references require a finite value and no field ID.");
+            return;
+        }
+        if (!reference.FieldIdSpecified || reference.FieldId == Guid.Empty || reference.ValueSpecified)
+            throw BadRequest("invalid_reference", "Field references require a field ID and cannot contain a value.");
         if (reference.Kind == FieldSourceKind.Base)
         {
             if (bases.All(x => x.Id != reference.FieldId)) throw BadRequest("invalid_reference", "Referenced base field must be active in this context.");

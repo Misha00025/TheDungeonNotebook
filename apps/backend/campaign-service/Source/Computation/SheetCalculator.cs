@@ -61,6 +61,15 @@ public static class SheetCalculator
                     diagnostic = "missing_input";
                     break;
                 }
+                if (!IsValidBinding(reference))
+                {
+                    diagnostic = "unknown_reference";
+                    break;
+                }
+                if (reference.Kind == FieldSourceKind.Constant)
+                {
+                    continue;
+                }
                 if (reference.Kind == FieldSourceKind.Base)
                 {
                     if (!bases.ContainsKey(reference.FieldId))
@@ -98,6 +107,9 @@ public static class SheetCalculator
                 var result = state.Prepared!.Evaluate(parameter =>
                 {
                     if (!node.Bindings.TryGetValue(parameter, out var reference)) throw new CalculationFailure("missing_input");
+                    if (!IsValidBinding(reference)) throw new CalculationFailure("unknown_reference");
+                    if (reference.Kind == FieldSourceKind.Constant)
+                        return reference.Value!.Value;
                     if (reference.Kind == FieldSourceKind.Base) return bases.TryGetValue(reference.FieldId, out var value) ? value : throw new CalculationFailure("unknown_reference");
                     if (!byId.ContainsKey(reference.FieldId)) throw new CalculationFailure("unknown_reference");
                     try { return Resolve(reference.FieldId); }
@@ -183,7 +195,7 @@ public static class SheetCalculator
             var key = modifierKeys[index] = new GraphKey('M', modifier.Id, index);
             var state = new GraphState('M', modifier);
             graph.Add(key, state);
-            if (modifier.Target is null || !Enum.IsDefined(modifier.Target.Kind) || !Enum.IsDefined(modifier.Operation))
+            if (modifier.Target is null || !IsValidTarget(modifier.Target) || !Enum.IsDefined(modifier.Operation))
             {
                 state.Diagnostic = Diagnostic("invalid_reference");
                 continue;
@@ -229,6 +241,11 @@ public static class SheetCalculator
                 if (!declaredParameters.Contains(binding.Key))
                 {
                     state.Diagnostic = Diagnostic("unknown_parameter");
+                    break;
+                }
+                if (!IsValidBinding(binding.Value))
+                {
+                    state.Diagnostic = Diagnostic("unknown_reference");
                     break;
                 }
                 if (!TryResolveFieldKey(binding.Value, baseKeys, finalKeys, templateIds, false, true, out _))
@@ -318,6 +335,9 @@ public static class SheetCalculator
         {
             if (!state.Bindings!.TryGetValue(parameter, out var reference))
                 throw new CalculationFailure("missing_input");
+            if (!IsValidBinding(reference)) throw new CalculationFailure("unknown_reference");
+            if (reference.Kind == FieldSourceKind.Constant)
+                return reference.Value!.Value;
             if (!TryResolveFieldKey(reference, baseKeys, finalKeys, templateIds, state.Kind == 'R' && !templateIds.Contains(state.VirtualField!.Id), state.Kind == 'M', out var key))
                 throw new CalculationFailure("unknown_reference");
             try { return Evaluate(key); }
@@ -436,11 +456,13 @@ public static class SheetCalculator
         {
             if (!declared.Contains(parameter)) { state.Diagnostic = Diagnostic("unknown_parameter"); break; }
             if (!bindings.TryGetValue(parameter, out var reference)) { state.Diagnostic = Diagnostic("missing_input"); break; }
-            if (!TryResolveFieldKey(reference, baseKeys, finalKeys, templateIds, isCustomVirtual, modifier, out var dependency))
+            if (!IsValidBinding(reference) ||
+                !TryResolveFieldKey(reference, baseKeys, finalKeys, templateIds, isCustomVirtual, modifier, out var dependency))
             {
                 state.Diagnostic = Diagnostic("unknown_reference");
                 break;
             }
+            if (reference.Kind == FieldSourceKind.Constant) continue;
             state.Dependencies.Add(dependency);
         }
     }
@@ -454,10 +476,15 @@ public static class SheetCalculator
         bool modifier,
         out GraphKey key)
     {
-        if (reference is null || !Enum.IsDefined(reference.Kind))
+        if (reference is null || !IsValidBinding(reference))
         {
             key = default;
             return false;
+        }
+        if (reference.Kind == FieldSourceKind.Constant)
+        {
+            key = default;
+            return true;
         }
         if (reference.Kind == FieldSourceKind.Base)
             return baseKeys.TryGetValue(reference.FieldId, out key);
@@ -468,6 +495,18 @@ public static class SheetCalculator
         key = default;
         return false;
     }
+
+    private static bool IsValidBinding(FieldReference? reference) =>
+        reference is not null && Enum.IsDefined(reference.Kind) &&
+        (reference.Kind == FieldSourceKind.Constant
+            ? !reference.FieldIdSpecified && reference.FieldId == Guid.Empty && reference.ValueSpecified &&
+              reference.Value is { } value && double.IsFinite(value)
+            : (reference.Kind is FieldSourceKind.Base or FieldSourceKind.Virtual) &&
+              reference.FieldIdSpecified && reference.FieldId != Guid.Empty && !reference.ValueSpecified);
+
+    private static bool IsValidTarget(FieldReference reference) =>
+        (reference.Kind is FieldSourceKind.Base or FieldSourceKind.Virtual) &&
+        reference.FieldIdSpecified && reference.FieldId != Guid.Empty && !reference.ValueSpecified;
 
     private static object NormalizeBaseResult(double value, SheetValueType type)
     {

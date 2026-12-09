@@ -304,7 +304,8 @@ public sealed class CatalogService<TCatalog>(
 
     private static void ValidateSkillTarget(FieldReference reference, BaseField[] bases, VirtualField[] virtuals)
     {
-        if (reference is null || !Enum.IsDefined(reference.Kind) ||
+        if (reference is null || !Enum.IsDefined(reference.Kind) || reference.Kind == FieldSourceKind.Constant ||
+            !reference.FieldIdSpecified || reference.FieldId == Guid.Empty || reference.ValueSpecified ||
             (reference.Kind == FieldSourceKind.Base
                 ? bases.All(x => x.Id != reference.FieldId || x.ValueType is not (Tdn.Campaigns.Sheets.ValueType.Integer or Tdn.Campaigns.Sheets.ValueType.Number))
                 : virtuals.All(x => x.Id != reference.FieldId)))
@@ -314,9 +315,12 @@ public sealed class CatalogService<TCatalog>(
     private static void ValidateSkillBinding(FieldReference reference, BaseField[] bases, VirtualField[] virtuals)
     {
         if (reference is null || !Enum.IsDefined(reference.Kind) ||
+            (reference.Kind == FieldSourceKind.Constant
+                ? reference.FieldIdSpecified || !reference.ValueSpecified || reference.Value is not { } value || !double.IsFinite(value)
+                : !reference.FieldIdSpecified || reference.FieldId == Guid.Empty || reference.ValueSpecified) ||
             (reference.Kind == FieldSourceKind.Base
                 ? bases.All(x => x.Id != reference.FieldId)
-                : virtuals.All(x => x.Id != reference.FieldId)))
+                : reference.Kind == FieldSourceKind.Virtual && virtuals.All(x => x.Id != reference.FieldId)))
             throw BadRequest("invalid_reference", "References must identify active base or template virtual fields.");
     }
 

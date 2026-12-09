@@ -63,7 +63,7 @@ Skill definition content may include `skillActivation`:
 }
 ```
 
-`isSwitchable` is required and `modifiers` is an array. Each modifier has a `target`, `operation` (`Add` or `Multiply`), `formulaId`, and `bindings`. Targets must identify active numeric base fields or active template virtual fields. Bindings may identify active base or template virtual fields. Formula IDs must identify published formulas in the same campaign; each used formula parameter must be bound, and every supplied binding must name a declared parameter. `skillActivation` is not part of the item contract: items may omit it or send the empty/default configuration, but a non-empty skill configuration is rejected.
+`isSwitchable` is required and `modifiers` is an array. Each modifier has a `target`, `operation` (`Add` or `Multiply`), `formulaId`, and `bindings`. Targets must identify active numeric base fields or active template virtual fields; targets remain field-only. Bindings may identify active base or template virtual fields as `{ "kind":"Base"|"Virtual", "fieldId":"GUID" }`, or use `{ "kind":"Constant", "value":4 }` as a finite numeric literal. Field bindings omit `value`; constant bindings omit `fieldId`. Formula IDs must identify published formulas in the same campaign; each used formula parameter must be bound, and every supplied binding must name a declared parameter. `skillActivation` is not part of the item contract: items may omit it or send the empty/default configuration, but a non-empty skill configuration is rejected.
 
 On skill content PUT, omitting `skillActivation` or sending it as `null` preserves the current configuration. To explicitly disable activation, send `{"isSwitchable":false,"modifiers":[]}`.
 

@@ -73,6 +73,50 @@ public class FormulaBindingsTests
         Assert.DoesNotContain("parentVirtualFieldId", JsonSerializer.Serialize(customFields, JsonOptions), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task TemplateFormulaCalculatesWithConstantBinding()
+    {
+        var fixture = SheetServiceTests.CreateFixture();
+        var template = await fixture.Sheets.UpdateTemplateContentAsync(Admin, 7,
+            new TemplateContentUpdateRequest
+            {
+                ExpectedRevision = 0,
+                Description = string.Empty,
+                BaseFields = [BaseInput("value", 3)]
+            }, default);
+        var formula = await CreateFormula(fixture, "A * B", ["A", "B"]);
+        var fields = new VirtualFieldService(fixture.Resources, fixture.Content, fixture.Sheets);
+        var saved = await fields.UpdateTemplateFieldsAsync(Admin, 7, new TemplateVirtualFieldsUpdateRequest
+        {
+            ExpectedRevision = template.ContentRevision,
+            VirtualFields =
+            [
+                new VirtualFieldInput
+                {
+                    Key = "computed", Title = "Computed", Description = string.Empty,
+                    ResultType = NumericResultType.Integer, FormulaId = formula.Id,
+                    Bindings = new()
+                    {
+                        ["A"] = new(FieldSourceKind.Base, template.Data.BaseFields.Single().Id),
+                        ["B"] = new(FieldSourceKind.Constant, Value: 4)
+                    }
+                }
+            ]
+        }, default);
+        var character = await SheetServiceTests.CreateCharacter(fixture,
+            new CharacterCreateRequest { RequestId = Guid.NewGuid(), Name = "Character" });
+
+        var computed = await new ComputedSheetService(fixture.Resources, fixture.Content, fixture.Sheets)
+            .GetAsync(Admin, 7, character.Id, default);
+
+        Assert.Equal(12L, Assert.Single(computed.VirtualFields).Value);
+        using var savedJson = JsonDocument.Parse(JsonSerializer.Serialize(saved, JsonOptions));
+        var constant = savedJson.RootElement.GetProperty("virtualFields")[0].GetProperty("bindings").GetProperty("B");
+        Assert.Equal("Constant", constant.GetProperty("kind").GetString());
+        Assert.Equal(4, constant.GetProperty("value").GetDouble());
+        Assert.False(constant.TryGetProperty("fieldId", out _));
+    }
+
     [Theory]
     [InlineData("parent")]
     [InlineData("value")]
