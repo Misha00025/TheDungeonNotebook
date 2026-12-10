@@ -7,7 +7,6 @@ WORKDIR /usr/src/app
 # Копируем манифесты корня и всех workspaces для кэширования слоя npm ci
 COPY package.json package-lock.json ./
 COPY apps/campaign/package.json apps/campaign/package.json
-COPY apps/game-systems/package.json apps/game-systems/package.json
 COPY packages/shared/package.json packages/shared/package.json
 RUN npm ci
 

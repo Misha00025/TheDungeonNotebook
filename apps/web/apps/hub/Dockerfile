@@ -9,7 +9,6 @@ WORKDIR /usr/src/app
 COPY package.json package-lock.json ./
 COPY apps/hub/package.json apps/hub/package.json
 COPY apps/campaign/package.json apps/campaign/package.json
-COPY apps/game-systems/package.json apps/game-systems/package.json
 COPY apps/profile/package.json apps/profile/package.json
 COPY apps/login/package.json apps/login/package.json
 COPY packages/shared/package.json packages/shared/package.json
