@@ -6,6 +6,7 @@ import ListItem from '../List/ListItem';
 import SearchBar from '../Search/SearchBar';
 import StatePanel from '../StatePanel/StatePanel';
 import { Section } from './Section';
+import styles from './ComponentPalette.module.css';
 
 export type ComponentPaletteGroup = {
   id: string;
@@ -44,44 +45,46 @@ export function ComponentPalette({
       title={title}
       className={className}
     >
-      {search != null && (
-        <SearchBar
-          searchTerm={search.query}
-          onSearchChange={search.onQueryChange}
-          aria-label={`Поиск: ${title}`}
-        />
-      )}
-      {!hasItems ? (
-        <StatePanel kind="empty">Нет доступных компонентов.</StatePanel>
-      ) : (
-        <List
-          variant="grouped"
-          gap="small"
-          groups={groups.filter((group) => group.items.length > 0).map((group) => ({
-            id: group.id,
-            heading: group.label,
-            children: group.items.map((item) => (
-              <ListItem
-                key={item.id}
-                leading={item.icon}
-                secondary={item.description}
-                actions={(
-                  <IconButton
-                    icon="add"
-                    title={`Добавить: ${item.label}`}
-                    ariaLabel={`Добавить: ${item.label}`}
-                    onClick={() => onAdd(item.id)}
-                    disabled={item.disabled}
-                    size="small"
-                  />
-                )}
-              >
-                {item.label}
-              </ListItem>
-            )),
-          }))}
-        />
-      )}
+      <div className={styles.content}>
+        {search != null && (
+          <SearchBar
+            searchTerm={search.query}
+            onSearchChange={search.onQueryChange}
+            aria-label={`Поиск: ${title}`}
+          />
+        )}
+        {!hasItems ? (
+          <StatePanel kind="empty">Нет доступных компонентов.</StatePanel>
+        ) : (
+          <List
+            variant="grouped"
+            gap="small"
+            groups={groups.filter((group) => group.items.length > 0).map((group) => ({
+              id: group.id,
+              heading: group.label,
+              children: group.items.map((item) => (
+                <ListItem
+                  key={item.id}
+                  leading={item.icon}
+                  secondary={item.description}
+                  actions={(
+                    <IconButton
+                      icon="add"
+                      title={`Добавить: ${item.label}`}
+                      ariaLabel={`Добавить: ${item.label}`}
+                      onClick={() => onAdd(item.id)}
+                      disabled={item.disabled}
+                      size="small"
+                    />
+                  )}
+                >
+                  {item.label}
+                </ListItem>
+              )),
+            }))}
+          />
+        )}
+      </div>
     </Section>
   );
 }

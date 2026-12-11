@@ -1,0 +1,6 @@
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tdn-space-6);
+  min-width: 0;
+}

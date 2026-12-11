@@ -3,10 +3,10 @@
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  min-height: 2.5rem;
+  min-height: var(--tdn-size-default);
   padding: 0.5rem 1rem;
   border: 1px solid transparent;
-  border-radius: var(--border-radius-lg);
+  border-radius: var(--tdn-radius-md);
   font: inherit;
   text-align: center;
   text-decoration: none;
@@ -81,7 +81,7 @@
   min-height: var(--tdn-size-default);
   padding: 6px 16px;
   border: 1px solid transparent;
-  border-radius: var(--tdn-radius-sm);
+  border-radius: var(--tdn-radius-md);
   box-sizing: border-box;
   color: var(--tdn-text-on-accent);
   background-color: var(--tdn-accent);
@@ -200,7 +200,11 @@
   filter: none;
 }
 
-@media (max-width: 600px), (pointer: coarse) {
+@media (max-width: 768px), (pointer: coarse) {
+  .button {
+    min-height: var(--tdn-size-large);
+  }
+
   .control {
     min-height: var(--tdn-size-large);
     padding-inline: 12px;

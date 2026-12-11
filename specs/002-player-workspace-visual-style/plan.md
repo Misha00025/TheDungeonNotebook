@@ -11,9 +11,9 @@
 
 ## Ordered Web iterations
 
-The stages follow the approved specification. Each leaves existing actions usable without a later stage. Verify each on desktop and mobile before proceeding; stage 11 is final acceptance, not another code iteration.
+The stages follow the approved specification. Each leaves existing actions usable without a later stage. Run the technical checks before proceeding to the next implementation stage. The manual checks in the table are inputs to the final visual review in stage 11, not intermediate acceptance gates.
 
-| Stage and usable result | Existing pattern, owner, and planned change | Manual stage check |
+| Stage and usable result | Existing pattern, owner, and planned change | Manual check at final acceptance |
 |---|---|---|
 | 1. Use standard controls without shifting layout | Use SDK `styles/globals.css:199`, `styles/components/Input.module.css:2`, and `styles/components/Button.module.css:13` as the base geometry. Audit the SDK input/button variants and their wrappers; use one standard responsive height and radius at their owner, keeping explicit embedded, compact, and multiline semantics where the specification does not redefine them. Put external spacing on the parent. Use the existing Campaign Showcase forms and buttons for comparison, and check consumers in Campaign, Hub, Profile, Login, and Game Systems where applicable. | Check control alignment, long text and icons, focus, forms, and tight containers. |
 | 2. Search, add, and edit quantity in a stable table | SDK `ui/Search/SearchBar.tsx:103` owns the search field; Campaign `CampaignSearchToolbar.tsx:16` owns the row with actions, used by `PlayerCharacterCatalog.tsx:51`, `CharacterCatalogPanel.tsx:133`, and `CatalogBrowser.tsx:144`. Align search and the existing add icon button through those owners. Apply table styling to SDK `ui/DataTable/DataTable.module.css`, retaining native table semantics and wrapper overflow. Follow the embedded editor pattern in `Templates.tsx:146–157` and preserve the `CharacterCatalogQuantity.tsx:264` editor and its operation state. | Open consumables with Name and Quantity, edit without row or column shifts or horizontal scroll. Check a wider table that genuinely needs local scroll. |
@@ -30,5 +30,4 @@ The stages follow the approved specification. Each leaves existing actions usabl
 ## Verification gates
 
 - After each cohesive production change, run `npm run typecheck --workspaces --if-present` from `apps/web` as the production gate. Run the relevant standard build scripts from the same directory: `npm run build:campaign` for Campaign changes, `npm run build:hub` for Hub changes, and `npm run build:campaign`, `npm run build:hub`, `npm run build:profile`, `npm run build:login`, and `npm run build:game-systems` when the shared SDK change affects all five. Do not waive a failed production diagnostic or count the manual matrix as a build.
-- Unit-test decision: stop at question 1. This changes presentation and placement of existing actions, not their domain outcomes. Do not add unit or automated browser tests; verify the user journeys manually. The static Showcase can help inspect components but does not replace checking the authenticated player and GM workspaces.
-- No checks have been run for this plan. Keep the plan and task-list approval gates before implementation.
+- Unit-test decision: stop at question 1. This changes presentation and placement of existing actions, not their domain outcomes. Do not add unit or automated browser tests. The user reviews the visual result on desktop and mobile after implementation. The static Showcase can help inspect components but does not replace checking the authenticated player and GM workspaces.

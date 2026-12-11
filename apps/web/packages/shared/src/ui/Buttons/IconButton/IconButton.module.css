@@ -1,33 +1,33 @@
 .iconButton {
   position: relative;
-  width: 36px;
-  min-width: 36px;
-  height: 36px;
-  min-height: 36px;
+  width: var(--tdn-size-default);
+  min-width: var(--tdn-size-default);
+  height: var(--tdn-size-default);
+  min-height: var(--tdn-size-default);
   padding: 0;
-  border-radius: 4px;
+  border-radius: var(--tdn-radius-md);
   flex: 0 0 auto;
 }
 
 .iconButton.small {
-  width: 28px;
-  min-width: 28px;
-  height: 28px;
-  min-height: 28px;
+  width: var(--tdn-size-compact);
+  min-width: var(--tdn-size-compact);
+  height: var(--tdn-size-compact);
+  min-height: var(--tdn-size-compact);
 }
 
 .iconButton.medium {
-  width: 36px;
-  min-width: 36px;
-  height: 36px;
-  min-height: 36px;
+  width: var(--tdn-size-default);
+  min-width: var(--tdn-size-default);
+  height: var(--tdn-size-default);
+  min-height: var(--tdn-size-default);
 }
 
 .iconButton.large {
-  width: 44px;
-  min-width: 44px;
-  height: 44px;
-  min-height: 44px;
+  width: var(--tdn-size-large);
+  min-width: var(--tdn-size-large);
+  height: var(--tdn-size-large);
+  min-height: var(--tdn-size-large);
 }
 
 .iconButton[aria-disabled='true'] {
@@ -62,12 +62,12 @@
   background-color: var(--tdn-surface-pressed);
 }
 
-@media (max-width: 600px), (pointer: coarse) {
+@media (max-width: 768px), (pointer: coarse) {
   .iconButton.small,
   .iconButton.medium {
-    width: 44px;
-    min-width: 44px;
-    height: 44px;
-    min-height: 44px;
+    width: var(--tdn-size-large);
+    min-width: var(--tdn-size-large);
+    height: var(--tdn-size-large);
+    min-height: var(--tdn-size-large);
   }
 }

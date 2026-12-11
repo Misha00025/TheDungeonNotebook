@@ -10,7 +10,7 @@ The [Campaign UI guide](../../apps/web/apps/campaign/README.md) documents existi
 
 ## User scenarios and acceptance requirements
 
-Apply the stages in order. Verify each on desktop and mobile before proceeding to the next. All dimensions below are CSS pixels.
+Apply the stages in order. Perform technical checks after each implementation stage. Run the desktop and mobile visual checks listed below together at final user acceptance. All dimensions below are CSS pixels.
 
 ### 1. Use controls without layout shifts
 

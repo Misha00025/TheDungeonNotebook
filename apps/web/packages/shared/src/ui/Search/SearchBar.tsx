@@ -100,9 +100,11 @@ const SearchBar: React.FC<SearchBarProps> = ({
     }
   };
 
+  const hasClearButton = showClearButton && searchTerm.length > 0;
+
   return (
     <div className={`${styles.container} ${compact ? styles.compact : ''}`}>
-      <div className={styles.searchWrapper}>
+      <div className={`${styles.searchWrapper}${hasClearButton ? ` ${styles.hasClear}` : ''}${loading ? ` ${styles.hasLoading}` : ''}`}>
         <span className={styles.searchIcon} aria-hidden="true">
           <UiIcon icon="search" />
         </span>
@@ -128,7 +130,7 @@ const SearchBar: React.FC<SearchBarProps> = ({
           }}
         />
         {loading && <Spinner size={16} className={styles.spinner} />}
-        {showClearButton && searchTerm.length > 0 && (
+        {hasClearButton && (
           <IconButton
             icon="close"
             title="Очистить поиск"

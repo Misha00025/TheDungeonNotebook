@@ -68,10 +68,10 @@
 }
 
 .textControl {
-  min-height: 36px;
+  min-height: var(--tdn-size-default);
   padding: 0.375rem 12px;
   border: 1px solid var(--tdn-border-default);
-  border-radius: 4px;
+  border-radius: var(--tdn-radius-md);
   background: var(--tdn-surface-input);
   color: var(--text-primary);
   line-height: 1.25;
@@ -88,15 +88,15 @@
 }
 
 .size-compact {
-  min-height: 28px;
+  min-height: var(--tdn-size-compact);
 }
 
 .size-default {
-  min-height: 36px;
+  min-height: var(--tdn-size-default);
 }
 
 .size-large {
-  min-height: 44px;
+  min-height: var(--tdn-size-large);
 }
 
 .textControl:not(:disabled):not(:read-only):hover {

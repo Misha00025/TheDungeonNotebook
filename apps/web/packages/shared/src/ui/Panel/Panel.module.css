@@ -124,7 +124,7 @@ h2.title {
   gap: 0.75rem;
   padding: 1rem;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--tdn-radius-lg);
   background-color: var(--tdn-surface-panel, var(--bg-primary));
 }
 
