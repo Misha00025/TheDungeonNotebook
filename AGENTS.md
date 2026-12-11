@@ -28,6 +28,7 @@ See the [TDN Spec Kit constitution](.specify/memory/constitution.md) for the app
 ## Documentation
 
 - Write project rules and development instructions in English, including every `AGENTS.md`.
+- Write all project specifications in English, including Spec Kit drafts.
 - Write rules as actionable instructions: state what to do, when it applies, and the basis for the decision where it is not obvious. Use explicit prohibitions when they define a necessary safety or policy boundary; state the permitted action or alternative when one exists.
 - Keep temporary notes, handoffs, audit worklists, and instructions for immediate next steps out of the repository. Record them in ignored local files or the task tracker as appropriate. Shared documentation should contain durable guidance, verified system descriptions, and agreed decisions. Specification, plan, and task artifacts for an actual Spec Kit change are not temporary notes.
 
