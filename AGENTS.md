@@ -1,6 +1,6 @@
 # General Project Instructions
 
-These rules apply to the entire repository. Current behavior is established by source code, tests, and public HTML documentation; this file does not describe the target architectural state.
+These rules apply to the entire repository. Use source code and tests as evidence of actual behavior, and current contracts and agreed decisions as evidence of expected behavior. The historical HTML API reference is not a current contract. This file does not describe the target architectural state.
 
 ## Scope and Decisions
 
@@ -20,6 +20,15 @@ Before implementation, determine whether expected behavior is changing and choos
 - **New functionality** — a fundamentally new capability is added.
 
 Handle bug fixes and maintenance directly, without the full Spec Kit cycle. Use Spec Kit for enhancements and new functionality: prepare and approve the specification, then the plan and tasks, before proceeding to implementation. If analysis reveals that a bug fix requires changing expected behavior, reclassify it as an enhancement and use Spec Kit.
+
+If the available evidence conflicts or does not establish expected behavior and the distinction affects task routing or acceptance criteria, present the evidence and proposed interpretations to the user. Get agreement on the expected behavior before finalizing the classification or proceeding to planning or implementation. Do not treat current behavior as approval of a product rule.
+
+See the [TDN Spec Kit constitution](.specify/memory/constitution.md) for the application of these rules to Spec Kit artifacts.
+
+## Documentation
+
+- Write project rules and development instructions in English, including every `AGENTS.md`.
+- Keep temporary notes, handoffs, audit worklists, and instructions for immediate next steps out of the repository. Record them in ignored local files or the task tracker as appropriate. Shared documentation should contain durable guidance, verified system descriptions, and agreed decisions. Specification, plan, and task artifacts for an actual Spec Kit change are not temporary notes.
 
 ## Configuration and Project Structure
 

@@ -1,50 +1,31 @@
-# [PROJECT_NAME] Constitution
-<!-- Example: Spec Constitution, TaskFlow Constitution, etc. -->
+# The Dungeon Notebook Constitution
 
 ## Core Principles
 
-### [PRINCIPLE_1_NAME]
-<!-- Example: I. Library-First -->
-[PRINCIPLE_1_DESCRIPTION]
-<!-- Example: Every feature starts as a standalone library; Libraries must be self-contained, independently testable, documented; Clear purpose required - no organizational-only libraries -->
+### I. Specify the Change, Not the Existing Product
 
-### [PRINCIPLE_2_NAME]
-<!-- Example: II. CLI Interface -->
-[PRINCIPLE_2_DESCRIPTION]
-<!-- Example: Every library exposes functionality via CLI; Text in/out protocol: stdin/args → stdout, errors → stderr; Support JSON + human-readable formats -->
+Apply the routing rules in [AGENTS.md](../../AGENTS.md). An enhancement or new capability needs an agreed specification before planning and a reviewed plan and task list before implementation. Describe the affected scenarios and the intended change; link to existing contracts for behavior that stays the same. If evidence does not settle expected behavior, obtain a decision instead of treating the implementation as a product decision.
 
-### [PRINCIPLE_3_NAME]
-<!-- Example: III. Test-First (NON-NEGOTIABLE) -->
-[PRINCIPLE_3_DESCRIPTION]
-<!-- Example: TDD mandatory: Tests written → User approved → Tests fail → Then implement; Red-Green-Refactor cycle strictly enforced -->
+### II. Respect Ownership and Compatibility
 
-### [PRINCIPLE_4_NAME]
-<!-- Example: IV. Integration Testing -->
-[PRINCIPLE_4_DESCRIPTION]
-<!-- Example: Focus areas requiring integration tests: New library contract tests, Contract changes, Inter-service communication, Shared schemas -->
+Start from the [architecture map](../../docs/architecture.md) and the affected area's instructions. Keep decisions and state with the component that owns them. Preserve public API and data contracts unless the approved scope explicitly changes them. Plan coordinated changes where a single contract crosses a boundary, and identify affected consumers, permissions, and persistence or lifecycle constraints where relevant.
 
-### [PRINCIPLE_5_NAME]
-<!-- Example: V. Observability, VI. Versioning & Breaking Changes, VII. Simplicity -->
-[PRINCIPLE_5_DESCRIPTION]
-<!-- Example: Text I/O ensures debuggability; Structured logging required; Or: MAJOR.MINOR.BUILD format; Or: Start simple, YAGNI principles -->
+### III. Verify Functional Outcomes
 
-## [SECTION_2_NAME]
-<!-- Example: Additional Constraints, Security Requirements, Performance Standards, etc. -->
+Acceptance criteria describe observable results and constraints. A checkable criterion does not automatically require a new automated test. Where automated tests are warranted, assert the functional result and relevant constraints, not private calls, markup, or styling. Use the applicable engineering workflow to choose the smallest relevant build and test work and to determine its order; stock Spec Kit test instructions do not replace that workflow.
 
-[SECTION_2_CONTENT]
-<!-- Example: Technology stack requirements, compliance standards, deployment policies, etc. -->
+Writing a warranted functional test before implementation is allowed by the TDN Spec Kit policy where the engineering workflow permits it. Test-first development is not required for every change.
 
-## [SECTION_3_NAME]
-<!-- Example: Development Workflow, Review Process, Quality Gates, etc. -->
+## Applying Spec Kit
 
-[SECTION_3_CONTENT]
-<!-- Example: Code review requirements, testing gates, deployment approval process, etc. -->
+1. Use `/speckit.specify` to describe the affected users, the intended outcome, and acceptance criteria. Use `/speckit.clarify` if needed; obtain approval before planning.
+2. Use `/speckit.plan` to identify affected owners and consumers, preserved contracts, and relevant verification. Approve the plan before generating tasks.
+3. Use `/speckit.tasks` with the [project task template](../templates/overrides/tasks-template.md); review and approve the task list before implementation. Use `/speckit.analyze` when a consistency check would help.
+4. Hand approved artifacts to the established engineering workflow. Do not use a bundled workflow or `/speckit.implement` to bypass project approvals, build checks, or test rules.
+5. After verification, update the existing document that owns each changed contract. An approved specification does not prove a feature has shipped.
 
 ## Governance
-<!-- Example: Constitution supersedes all other practices; Amendments require documentation, approval, migration plan -->
 
-[GOVERNANCE_RULES]
-<!-- Example: All PRs/reviews must verify compliance; Complexity must be justified; Use [GUIDANCE_FILE] for runtime development guidance -->
+[AGENTS.md](../../AGENTS.md) and the area guides own detailed engineering rules. Keep confirmed behavior, agreed changes, debt, and unresolved assumptions separate. Amend project policy only with explicit approval; do not make a local tool default a project rule.
 
-**Version**: [CONSTITUTION_VERSION] | **Ratified**: [RATIFICATION_DATE] | **Last Amended**: [LAST_AMENDED_DATE]
-<!-- Example: Version: 2.1.1 | Ratified: 2025-06-13 | Last Amended: 2025-07-16 -->
+**Version**: 0.1.0 (draft) | **Last amended**: 2026-12-11

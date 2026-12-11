@@ -51,7 +51,6 @@ npm run build:campaign
 npm run build:hub
 npm run build:profile
 npm run build:login
-npm run build:game-systems
 npm run test:run
 ```
 

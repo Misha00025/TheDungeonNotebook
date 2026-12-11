@@ -8,7 +8,7 @@ make build-api-gateway
 
 Локальный endpoint: http://localhost:5000
 
-[Публичная HTML-документация](../../../docs/api/index.html)
+[Campaign Service API](../campaign-service/docs/README.md) · [Users API](../users-service/README.md) · [Configured routes](configs/routes.yaml) · [Historical HTML reference](../../../docs/api/index.html)
 
 Gateway validates tokens through Account Service and the external provider configured there.
 

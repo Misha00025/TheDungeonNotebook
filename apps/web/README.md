@@ -13,7 +13,7 @@ make build-web
 make run-web WEB_ENV=.env
 ```
 
-`make build-web` собирает Hub, три активных remotes, proxy и образ game-systems из существующего build catalog; game-systems не включён в runtime Compose или Hub. `make run-web` использует `apps/web/.env` по умолчанию через `WEB_ENV`; автоматического копирования env-файла нет. `WEB_BUILD_ENV` относится только к сборке и сохранён для совместимости; `apps/web/template.env.build` больше не задаёт deployment values.
+`make build-web` собирает Hub, три активных remotes и proxy. `make run-web` использует `apps/web/.env` по умолчанию через `WEB_ENV`; автоматического копирования env-файла нет. `WEB_BUILD_ENV` относится только к сборке и сохранён для совместимости; `apps/web/template.env.build` больше не задаёт deployment values.
 
 Runtime Compose содержит campaign, profile, login, hub и nginx. Только nginx публикует `${WEB_PORT:-3004}:80`; остальные контейнеры доступны только во внутренней сети Compose на порту 3000. Порты 3000, 3002 и 3003 относятся к локальным Vite remote preview-процессам, а не к опубликованным Docker-портам.
 
@@ -120,7 +120,7 @@ Hub владеет BFF session и передаёт cookie-based transport remote
 
 ## Документация API
 
-[Публичная HTML-документация](../../docs/api/index.html)
+[Действующие контракты Campaign API](../backend/campaign-service/docs/README.md), [профили и настройки пользователей](../backend/users-service/README.md), [браузерный контракт BFF](../bff/web/README.md).
 
 ## Каталог кампании
 

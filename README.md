@@ -8,9 +8,12 @@
 
 Управление существующими переносимыми установками через терминальное меню: [deploy/menu README](deploy/README.md).
 
+- [Архитектура и границы сервисов](docs/architecture.md)
+- [Конституция Spec Kit для TDN](.specify/memory/constitution.md)
+
 ## Сборка Docker-образов
 
-`make build` собирает все 13 образов; `SERVICE=<name>` выбирает один образ из списка `make list-images`. Группы доступны через `make build-backend` (шесть backend-образов), `make build-web` (шесть web-образов, включая gateway proxy) и отдельную группу `make build-bff` (один BFF-образ). Образ BFF также можно собрать как `make build SERVICE=bff-web`; proxy — как `make build-web-proxy`. `make help` выводит краткую справку.
+`make build` собирает все образы из `make list-images`; `SERVICE=<name>` выбирает один из них. Группы доступны через `make build-backend`, `make build-web` и `make build-bff`; MCP можно собрать через `make build-tdn-mcp`. `make help` выводит краткую справку.
 
 ```bash
 make build
@@ -76,7 +79,6 @@ make web-test
 make web-build
 make check-web
 make clean
-cd monitoring && docker compose up -d
 ```
 
 Восстановление из существующей резервной копии (из корня репозитория):
@@ -87,6 +89,7 @@ cd monitoring && docker compose up -d
 
 ## API
 
-[Публичная HTML-документация](docs/api/index.html)
-
-Current Campaign Service contracts are documented in [the service API index](apps/backend/campaign-service/docs/README.md). The singleton-template contract and Web handoff are described in [singleton-template Web handoff](apps/backend/campaign-service/docs/singleton-template-web.md); its breaking database migration behavior is documented in [templates](apps/backend/campaign-service/docs/templates.md).
+- [Действующие контракты Campaign Service](apps/backend/campaign-service/docs/README.md)
+- [Маршрутизация и политика доступа API Gateway](apps/backend/api-gateway/README.md)
+- [Профили и настройки пользователей](apps/backend/users-service/README.md)
+- [Исторический HTML-справочник](docs/api/index.html) — не использовать как источник текущих контрактов кампаний, групп, игровых систем или синхронизации.
