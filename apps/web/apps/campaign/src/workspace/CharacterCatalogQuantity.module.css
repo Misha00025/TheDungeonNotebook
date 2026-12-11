@@ -110,15 +110,15 @@
 
 .cancelSpacer {
   display: block;
-  flex: 0 0 28px;
-  inline-size: 28px;
-  block-size: 28px;
+  flex: 0 0 var(--tdn-size-compact);
+  inline-size: var(--tdn-size-compact);
+  block-size: var(--tdn-size-compact);
 }
 
-@media (max-width: 600px), (pointer: coarse) {
+@media (max-width: 768px), (pointer: coarse) {
   .cancelSpacer {
-    flex-basis: 44px;
-    inline-size: 44px;
-    block-size: 44px;
+    flex-basis: var(--tdn-size-large);
+    inline-size: var(--tdn-size-large);
+    block-size: var(--tdn-size-large);
   }
 }

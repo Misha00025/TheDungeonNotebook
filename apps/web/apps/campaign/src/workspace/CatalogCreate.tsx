@@ -17,9 +17,9 @@ export const CatalogCreateProvider: React.FC<PropsWithChildren> = ({ children })
 
 export const useCatalogCreateDialog = () => useContext(CatalogCreateContext);
 
-export const CatalogCreateAction: React.FC<{ label: string; kind: DefinitionDialogState['initialKind'] }> = ({ label, kind }) => {
+export const CatalogCreateAction: React.FC<{ label: string; kind: DefinitionDialogState['initialKind']; size?: 'small' | 'medium' | 'large' }> = ({ label, kind, size = 'small' }) => {
   const context = useContext(CatalogCreateContext);
   const { mode, permissions, permissionsLoading } = useCampaignWorkspace();
   if (!context || mode !== 'gm' || permissionsLoading || !permissions.canWrite) return null;
-  return <IconButton icon="add" title={label} ariaLabel={label} size="small" variant="primary" onClick={() => context.setDialog({ initialKind: kind })} />;
+  return <IconButton icon="add" title={label} ariaLabel={label} size={size} variant="primary" onClick={() => context.setDialog({ initialKind: kind })} />;
 };

@@ -2,6 +2,7 @@ import React from 'react';
 import type { ReactNode } from 'react';
 import { ActionRow, Toolbar, SearchBar, SheetSearchBar } from './CampaignSheetUI';
 import type { SearchBarProps } from '@tdn/shared';
+import styles from './CampaignSearchToolbar.module.css';
 
 type Props = {
   search: SearchBarProps;
@@ -17,14 +18,13 @@ const CampaignSearchToolbar: React.FC<Props> = ({ search, actions, sticky = fals
   const inputProps = {
     ...search.inputProps,
     className: [search.inputProps?.className, searchInputClassName].filter(Boolean).join(' ') || undefined,
-    ...(variant === 'presentation' ? { style: { ...search.inputProps?.style, blockSize: '36px', minBlockSize: '36px' } } : {}),
   };
   const searchBar = sheetFocusStyle
     ? <SheetSearchBar {...search} compact inputProps={inputProps} />
     : <SearchBar {...search} compact inputProps={inputProps} />;
-  return <Toolbar sticky={sticky} style={{ flexWrap: 'nowrap', minWidth: 0, ...(variant === 'presentation' ? { gap: '8px', paddingInline: 0 } : {}) }}>
-    <div style={{ flex: '1 1 0', minWidth: 0, maxInlineSize: searchMaxWidth }}>{searchBar}</div>
-    {actions && <ActionRow style={{ flexWrap: 'nowrap', flex: '0 0 auto', gap: '0.5rem' }}>{actions}</ActionRow>}
+  return <Toolbar sticky={sticky} style={{ flexWrap: 'nowrap', alignItems: 'center', gap: '8px', minWidth: 0, ...(variant === 'presentation' ? { paddingInline: 0 } : {}) }}>
+    <div className={styles.search} style={{ flex: '1 1 0', minWidth: 0, '--search-max-width': searchMaxWidth } as React.CSSProperties}>{searchBar}</div>
+    {actions && <ActionRow style={{ flexWrap: 'nowrap', flex: '0 0 auto', gap: '8px' }}>{actions}</ActionRow>}
   </Toolbar>;
 };
 

@@ -206,7 +206,7 @@ const CharactersContent: React.FC<{ compact: boolean; worldTab: boolean; campaig
     {!compact && <>
       <CampaignSearchToolbar
         search={{ searchTerm: search, onSearchChange: setSearch, placeholder: 'Поиск…', 'aria-label': 'Поиск персонажей' }}
-        actions={mode === 'gm' && <IconButton icon="add" title="Создать персонажа" ariaLabel="Создать персонажа" size="small" variant="primary" disabled={!permissions.canWrite || permissionsLoading || createOpen} onClick={() => setCreateOpen(true)} />}
+         actions={mode === 'gm' && <IconButton icon="add" title="Создать персонажа" ariaLabel="Создать персонажа" size="medium" variant="primary" disabled={!permissions.canWrite || permissionsLoading || createOpen} onClick={() => setCreateOpen(true)} />}
       />
     </>}
     {Boolean(resource.error) && <ApiError error={resource.error} onRetry={resource.reload} />}

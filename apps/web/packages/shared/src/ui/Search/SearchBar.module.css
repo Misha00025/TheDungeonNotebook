@@ -13,8 +13,12 @@
 }
 
 .searchWrapper input.searchInput {
-  padding-inline-start: max(2.5rem, calc(12px + 1.5rem));
+  padding-inline-start: calc(var(--tdn-space-3) + 20px + var(--tdn-space-3));
   padding-inline-end: 12px;
+}
+
+.searchWrapper input.searchInput:not(:disabled) {
+  background: var(--bg-secondary);
 }
 
 .searchWrapper.hasClear input.searchInput {
@@ -43,7 +47,12 @@
 }
 
 .searchIcon {
-  inset-inline-start: 0.75rem;
+  inset-inline-start: var(--tdn-space-3);
+}
+
+.searchIcon svg {
+  width: 20px;
+  height: 20px;
 }
 
 .spinner {
@@ -67,10 +76,6 @@
 }
 
 @media (max-width: 768px), (pointer: coarse) {
-  .searchWrapper input.searchInput {
-    padding-inline-start: max(2.25rem, calc(12px + 1.25rem));
-  }
-
   .searchWrapper.hasClear input.searchInput {
     padding-inline-end: calc(0.375rem + var(--tdn-size-large) + var(--tdn-space-2));
   }
@@ -81,10 +86,6 @@
 
   .searchWrapper.hasClear.hasLoading input.searchInput {
     padding-inline-end: calc(0.375rem + var(--tdn-size-large) + var(--tdn-space-2) + 1rem + var(--tdn-space-2));
-  }
-
-  .searchIcon {
-    inset-inline-start: 0.625rem;
   }
 
   .hasClear .spinner {

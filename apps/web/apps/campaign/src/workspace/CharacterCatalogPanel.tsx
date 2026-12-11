@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ActionRow, Button, DataTableCell, IconButton, StatePanel } from './CampaignSheetUI';
 import CampaignSearchToolbar from './CampaignSearchToolbar';
 import CatalogView from './character-display/CatalogView';
-import styles from './CharacterCatalogPanel.module.css';
 import { ApiError } from './Feedback';
 import { useCharacterCatalog } from './CharacterCatalogContext';
 import type { CatalogGroupCondition, CatalogKind, CharacterCatalogEntryEnvelope } from './catalogTypes';
@@ -130,7 +129,7 @@ const CharacterCatalogPanel: React.FC<CharacterCatalogPanelProps> = ({ canPublis
       appearance={layout ? 'presentation' : undefined}
     tableHeader={tableHeader}
     tableBody={mainEntries.length ? tableRows(mainEntries) : undefined}
-      toolbar={<CampaignSearchToolbar search={{ searchTerm: search, onSearchChange: setSearch, 'aria-label': 'Поиск по названию' }} sheetFocusStyle={sheetFocusStyle} searchMaxWidth={layout ? '22rem' : undefined} variant={layout ? 'presentation' : undefined} actions={canAdd && <IconButton className={layout ? styles.layoutAddButton : undefined} icon="add" title={kind === 'Item' ? 'Добавить предмет' : 'Добавить навык'} ariaLabel={kind === 'Item' ? 'Добавить предмет' : 'Добавить навык'} size={layout ? 'medium' : 'small'} variant="primary" onClick={() => setAdding(true)} />} />}
+      toolbar={<CampaignSearchToolbar search={{ searchTerm: search, onSearchChange: setSearch, 'aria-label': 'Поиск по названию' }} sheetFocusStyle={sheetFocusStyle} searchMaxWidth={layout ? '22rem' : undefined} variant={layout ? 'presentation' : undefined} actions={canAdd && <IconButton icon="add" title={kind === 'Item' ? 'Добавить предмет' : 'Добавить навык'} ariaLabel={kind === 'Item' ? 'Добавить предмет' : 'Добавить навык'} size="medium" variant="primary" onClick={() => setAdding(true)} />} />}
     emptyState={catalog.entries && !catalog.entriesLoading && !catalog.entriesError
       ? (layout && sourceEntries.length > 0 && incompatibleEntries.length > 0 && mainEntries.length === 0 ? <></>
         : <StatePanel kind="empty">{layout && sourceEntries.length === 0 ? `У персонажа пока нет ${kind === 'Item' ? 'предметов' : 'навыков'}.` : layout && filterApplied && sourceEntries.length > 0 && !search ? 'Нет записей, соответствующих этому разделу' : 'Ничего не найдено'}</StatePanel>)

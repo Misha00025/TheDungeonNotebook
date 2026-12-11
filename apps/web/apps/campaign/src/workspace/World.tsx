@@ -307,7 +307,7 @@ const WorldList: React.FC<{
         search={{ searchTerm: searchDraft, onSearchChange: changeSearchDraft, 'aria-label': `Поиск: ${materialLabels[kind].tabLabel}`, placeholder: `Поиск: ${materialLabels[kind].tabLabel.toLowerCase()}…` }}
         actions={<>
           <IconButton icon="search" title={`Искать: ${materialLabels[kind].tabLabel}`} ariaLabel={`Искать: ${materialLabels[kind].tabLabel}`} size="small" variant="secondary" onClick={applySearch} />
-          {mode === 'gm' && <IconButton icon="add" title={`Создать: ${materialLabels[kind].createLabel}`} ariaLabel={`Создать: ${materialLabels[kind].createLabel}`} size="small" variant="primary" disabled={!canWrite} onClick={() => onCreate(search)} />}
+          {mode === 'gm' && <IconButton icon="add" title={`Создать: ${materialLabels[kind].createLabel}`} ariaLabel={`Создать: ${materialLabels[kind].createLabel}`} size="medium" variant="primary" disabled={!canWrite} onClick={() => onCreate(search)} />}
         </>}
       />
     </form>

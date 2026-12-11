@@ -151,7 +151,7 @@ const CatalogBrowser: React.FC<CatalogBrowserProps> = ({ campaignId, kind, audie
           <IconButton icon="edit" size="small" variant="secondary" title="Атрибуты каталога" ariaLabel="Атрибуты каталога" onClick={() => setAttributesOpen(true)} />
           <IconButton icon="sort" size="small" variant="secondary" title="Группы каталога" ariaLabel="Группы каталога" onClick={() => setGroupsOpen(true)} />
         </>}
-        {!onSelectEntry && <CatalogCreateAction label={kind === 'Item' ? 'Создать предмет' : 'Создать навык'} kind={kind} />}
+        {!onSelectEntry && <CatalogCreateAction label={kind === 'Item' ? 'Создать предмет' : 'Создать навык'} kind={kind} size="medium" />}
       </>}
     />
     {Boolean(rootCatalog.error) && <ApiError error={rootCatalog.error} onRetry={rootCatalog.reload} />}

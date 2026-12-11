@@ -54,7 +54,7 @@ const CatalogEntries: React.FC<{ kind: CatalogKind; characterName: string }> = (
         icon="add"
         title={kind === 'Item' ? 'Добавить предмет' : 'Добавить навык'}
         ariaLabel={kind === 'Item' ? 'Добавить предмет' : 'Добавить навык'}
-        size="small"
+        size="medium"
         variant="primary"
         onClick={() => setAdding(true)}
       />}

@@ -260,7 +260,7 @@ const CharacterCatalogQuantity: React.FC<CharacterCatalogQuantityProps> = ({ ent
 
   const input = <EditableValue mode="control" focusStyle touchCue className={`${styles.quantityControl} ${quantitySlotClass}`}>
         <div className={styles.quantityValue}>
-          <span className={styles.measure} aria-hidden="true">{editing ? raw || sizingDisplay : sizingDisplay}</span>
+          <span className={styles.measure} aria-hidden="true">{presentation === 'card' && editing ? raw || sizingDisplay : sizingDisplay}</span>
           <FieldFeedback getError={() => validationMessage}>{feedback => <Input className={styles.quantityInput} variant={presentation === 'card' ? 'single-line' : 'embedded'} controlSize={presentation === 'card' ? 'compact' : 'default'} ref={feedback.ref} aria-label={`Количество: ${entry.definition.name}`} aria-describedby={[feedback['aria-describedby'], operationMessage ? statusId : undefined].filter(Boolean).join(' ') || undefined} inputMode="decimal" value={editing ? raw : quantityDisplay(entry)} disabled={busy || !writable || !newPolicyCanEdit || blocked} aria-invalid={Boolean(feedback['aria-invalid'] || operationMessage) || undefined} onFocus={() => {
         if (!editing) begin();
         else armedRef.current = true;

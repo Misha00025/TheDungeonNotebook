@@ -20,14 +20,11 @@
 
 .table[data-appearance='embedded'] th,
 .table[data-appearance='embedded'] td {
-  height: 36px;
   padding: var(--tdn-space-2) var(--tdn-space-3);
-  border: 0;
-  border-block-end: 1px solid var(--tdn-border-subtle, var(--border-color));
 }
 
 .table[data-appearance='embedded'] thead th {
-  background: var(--tdn-surface-hover, var(--bg-hover));
+  background: var(--tdn-surface-subtle, var(--bg-secondary));
   font-size: 12px;
   font-weight: 600;
 }
@@ -69,29 +66,27 @@
 
 .table th,
 .table td {
-  height: 40px;
-  padding: 8px 12px;
+  padding: var(--tdn-space-2) var(--tdn-space-3);
   vertical-align: top;
   text-align: start;
   border: 0;
-  border-block-end: 1px solid var(--tdn-border-subtle, var(--border-color));
   font: inherit;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
 .table thead th {
-  height: 36px;
-  padding-block: 6px;
   color: var(--text-secondary);
   background: var(--tdn-surface-subtle, var(--bg-secondary));
   font-weight: 600;
+  border-block-end: 1px solid var(--tdn-border-subtle, var(--border-color));
 }
 
-.table[data-density='compact'] th,
-.table[data-density='compact'] td {
-  height: 32px;
-  padding-block: 5px;
+.table tbody tr + tr > th,
+.table tbody tr + tr > td,
+.table tbody + tbody > tr:first-child > th,
+.table tbody + tbody > tr:first-child > td {
+  border-block-start: 1px solid var(--tdn-border-subtle, var(--border-color));
 }
 
 .table[data-sticky-header='true'] thead th {
@@ -123,7 +118,7 @@
 
 .table .fillCell {
   width: auto;
-  min-inline-size: 12ch;
+  min-inline-size: 0;
 }
 
 .table .editorCell {
@@ -162,6 +157,15 @@
 .table .editorCell :global(textarea) {
   width: 100%;
   min-width: 0;
+  max-width: 100%;
+}
+
+.table .controlCell.independent :global(input:not([type='checkbox']):not([type='radio'])),
+.table .controlCell.independent :global(select),
+.table .controlCell.independent :global(textarea) {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .independent {

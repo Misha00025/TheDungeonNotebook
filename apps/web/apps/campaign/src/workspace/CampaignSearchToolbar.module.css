@@ -1,0 +1,9 @@
+.search {
+  max-inline-size: var(--search-max-width, none);
+}
+
+@media (max-width: 768px), (pointer: coarse) {
+  .search {
+    max-inline-size: none;
+  }
+}
