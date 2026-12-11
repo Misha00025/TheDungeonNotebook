@@ -116,7 +116,7 @@ const EntryRow: React.FC<EntryRowProps> = ({ entry, sectionKey, props, expanded,
         if (!props.selectionDisabled) props.onSelectEntry?.(entry);
       }
       : value => onExpandedChange(itemKey, value)}
-    actions={actions}
+    actions={props.presentationOnly ? undefined : actions}
     summaryStatus={summaryStatus}
     aria-busy={content.loading || props.attributeSchemaLoading || undefined}
   >

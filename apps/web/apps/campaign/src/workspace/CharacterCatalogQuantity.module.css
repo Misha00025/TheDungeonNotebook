@@ -45,30 +45,73 @@
   display: flex;
   align-items: center;
   min-inline-size: var(--quantity-min-width, 4ch);
-  block-size: 28px;
+  block-size: var(--tdn-size-compact);
   padding-inline: 8px;
   border: 1px solid transparent;
 }
 
 .cardQuantityActions .quantityInput.quantityInput {
   padding-inline: 8px;
+  border-color: transparent;
+  background: transparent;
+  text-align: center;
 }
 
-.cardQuantityButton.cardQuantityButton {
+.cardQuantityActions .quantityInput.quantityInput:focus-visible {
+  border-color: var(--accent-color);
+  background: var(--tdn-surface-input);
+}
+
+.cardQuantityActions .quantityInput.quantityInput:disabled {
+  background: var(--tdn-surface-disabled);
+  color: var(--tdn-text-disabled);
+}
+
+.cardQuantityActions .quantityInput.quantityInput:not(:disabled):not(:read-only):not(:focus-visible):not([aria-invalid='true']):hover {
+  border-color: transparent;
+  background: var(--tdn-surface-input);
+}
+
+.cardQuantityActions .quantityInput.quantityInput[aria-invalid='true'] {
+  border-color: var(--danger-color);
+}
+
+.cardQuantityActions .cardQuantityButton.cardQuantityButton {
   box-sizing: border-box;
-  width: 28px;
-  inline-size: 28px;
-  min-width: 28px;
-  min-inline-size: 28px;
-  max-width: 28px;
-  max-inline-size: 28px;
-  height: 28px;
-  block-size: 28px;
-  min-height: 28px;
-  min-block-size: 28px;
-  max-height: 28px;
-  max-block-size: 28px;
+  width: var(--tdn-size-compact);
+  inline-size: var(--tdn-size-compact);
+  min-width: var(--tdn-size-compact);
+  min-inline-size: var(--tdn-size-compact);
+  max-width: var(--tdn-size-compact);
+  max-inline-size: var(--tdn-size-compact);
+  height: var(--tdn-size-compact);
+  block-size: var(--tdn-size-compact);
+  min-height: var(--tdn-size-compact);
+  min-block-size: var(--tdn-size-compact);
+  max-height: var(--tdn-size-compact);
+  max-block-size: var(--tdn-size-compact);
   padding: 0;
+}
+
+@media (max-width: 768px), (pointer: coarse) {
+  .cardQuantityActions .measure {
+    block-size: var(--tdn-size-large);
+  }
+
+  .cardQuantityActions .cardQuantityButton.cardQuantityButton {
+    width: var(--tdn-size-large);
+    inline-size: var(--tdn-size-large);
+    min-width: var(--tdn-size-large);
+    min-inline-size: var(--tdn-size-large);
+    max-width: var(--tdn-size-large);
+    max-inline-size: var(--tdn-size-large);
+    height: var(--tdn-size-large);
+    block-size: var(--tdn-size-large);
+    min-height: var(--tdn-size-large);
+    min-block-size: var(--tdn-size-large);
+    max-height: var(--tdn-size-large);
+    max-block-size: var(--tdn-size-large);
+  }
 }
 
 .whole {
