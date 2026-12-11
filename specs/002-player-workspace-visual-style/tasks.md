@@ -1,0 +1,30 @@
+# Tasks: Refine the Player Workspace Visual Style
+
+**Status**: Approved on 2026-12-11 | **Inputs**: [Specification](spec.md), [approved plan](plan.md)
+
+Work in order. Each implementation stage must pass the production typecheck, relevant build, and desktop/mobile manual check before the next stage begins. Use the commands and working directory in the plan. Record actual results and affected components. Do not start implementation before this task list is approved. After approval, commit the Spec Kit artifacts before changing production code. Commit each verified implementation stage separately before starting the next one.
+
+## Shared UI and material lists
+
+- [ ] **T01 — Standard controls.** Update common geometry in the SDK input, button, icon-button, and card styles, keeping explicit embedded, compact, and multiline variants where applicable. Audit box sizing, outer margins, focus, and icon spacing. Check the Showcase and affected consumers at desktop and mobile widths, including narrow containers.
+- [ ] **T02 — Search and tables.** Update shared `SearchBar` and `DataTable` styles and the Campaign search-and-action row. Keep its add action square and aligned with search. Keep inline editors in their cells without resizing the table. On both layouts, verify the Name and Quantity columns and edit a consumable without horizontal scrolling; confirm a wider table still scrolls when necessary.
+- [ ] **T03 — Material cards.** Update the shared `DisclosureListItem` composition and use it for the Reference catalog card path as well as the existing Inventory, Skills, World, and Reference list consumers. Retain the table view and the card's existing actions. Verify long titles, two-line descriptions, compact tags and their overflow count, and quantity controls that wrap below on narrow cards. Check affected GM cards.
+
+## Player views and character display
+
+- [ ] **T04 — Linked material detail.** Use the existing player detail request, desktop aside, and mobile full-screen dialog. Place title, type, close/back, and permitted edit actions in the intended layout. Keep the originating list mounted and hide mobile bottom navigation from all five sections while detail is open. Verify an item and a skill with long content, read-only and writable cases, and return to the same list and filter.
+- [ ] **T05 — Character identity.** Present the current character name once, through the existing header and chooser. Keep it a heading for one eligible character and a switcher for multiple characters. Place tag, description, and authorized edit action around it without moving configured displays. Check switching and editing, and confirm the player landing sheet has no redundant back button.
+- [ ] **T06 — Display densities.** Update the Campaign renderer primitives for compact, medium, and large modes. Align compact resource groups without reordering or resizing the configured outer grid. Verify the three modes in builder, preview, and live sheet; check formatted values, editable values, and unchanged GM display settings.
+- [ ] **T07 — Local tabs and empty states.** Update shared tab and empty-state presentation without changing selection or loading/error semantics. Check the empty About Character tab and an empty view with an existing add action. Verify label fit, keyboard focus, and active-tab styling on both layouts.
+
+## Navigation and interaction
+
+- [ ] **T08 — Desktop shell.** Use the Hub header context for the existing player workspace switcher and remove its separate content row. Preserve all five ActivityBar sections, GM chrome, standalone Campaign fallback, and permission gating. Verify switching both ways and that a read-only player is not offered GM mode. Check mobile still works before its dedicated redesign.
+- [ ] **T09 — Mobile shell.** Use Hub mobile header and menu slots, the existing workspace switch action, and a five-column layout in the shared bottom navigation renderer. Keep the GM layout unchanged. Verify safe areas, scroll boundaries, stationary bars, tap targets, all five destinations at 320 px and a wider mobile viewport, and return from a full-screen detail.
+- [ ] **T10 — Scroll and focus.** Apply theme-aware scrollbar styling where supported; keep existing scroll ownership. Ensure shared tooltips dismiss on touch without losing keyboard focus indicators, descriptions, or Escape dismissal. Verify touch and keyboard interaction and nested scroll regions.
+
+## Final acceptance
+
+- [ ] **T11 — Full visual and interaction pass.** Check desktop widths 1920, 1440, and 1024 px and mobile widths 430, 390, 360, and 320 px in light and dark themes. Check all five player sections, material navigation, inline editing, quantity controls, and character switching. Verify affected shared consumers, including the GM workspace, without changing its layout. Capture desktop and mobile screenshots of every player section and report actual results and any unmet criteria.
+
+No separate automated test phase: the plan records the UI-only decision. Manual checks do not replace the required production builds.
