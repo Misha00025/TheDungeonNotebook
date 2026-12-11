@@ -56,13 +56,20 @@ as evidence of agreed intent, builds as evidence of buildability, and functional
 evidence of behavior. Label known debt and unresolved assumptions separately from facts and
 decisions. Follow [AGENTS.md](../../AGENTS.md#documentation) for language and repository scope.
 
+When a change depends on adjacent behavior or could affect it, verify the part that matters to the
+change. Link to its existing contract or fill the gap in the documentation owned by that area.
+Record behavior verified only in the implementation as an observation until its intended status
+is established.
+
 ## Specification and Review
 
 Follow [task routing](../../AGENTS.md#task-routing): use Spec Kit for enhancements and new
-functionality, and the direct workflow for bug fixes and maintenance. Specify the requested change
-and link to the contracts it must preserve. If evidence leaves expected behavior uncertain and that
-affects routing or acceptance, present the evidence and plausible interpretations and get agreement
-on the intended behavior before proceeding.
+functionality, and the direct workflow for bug fixes and maintenance. Scope a specification by
+user intent, interaction, and observable outcome. When changing an existing scenario, link to its
+current contract and state what changes and what stays compatible. Give an independent user outcome
+its own scenario. If evidence leaves expected behavior uncertain and that affects routing or
+acceptance, present the evidence and plausible interpretations and get agreement on the intended
+behavior before proceeding.
 
 Obtain approval for the specification before planning, for the plan before preparing tasks, and
 for the task list before implementation. In the Spec Kit plan's Constitution Check, record the
@@ -83,4 +90,4 @@ for incompatible governance changes, minor for new or materially expanded princi
 for non-semantic clarifications. Record the original ratification date on first approval and update
 the amendment date on each approved revision.
 
-**Version**: 0.2.0 (draft) | **Ratified**: Pending approval | **Draft revised**: 2026-12-11
+**Version**: 0.3.0 (draft) | **Ratified**: Pending approval | **Draft revised**: 2026-12-11
