@@ -26,6 +26,20 @@
   min-width: 0;
 }
 
+.playerReadView,
+.playerReadView .details {
+  gap: 1.5rem;
+}
+
+.playerReadView .details section {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.playerReadView .details h3 {
+  margin: 0;
+}
+
 .settingsReadout h3,
 .settingsReadout p {
   margin: 0;

@@ -11,9 +11,10 @@ export type CatalogDefinitionReadViewProps = {
   showSettings: boolean;
   showVisibility: boolean;
   showEditRules?: boolean;
+  playerMaterialDetail?: boolean;
 };
 
-const CatalogDefinitionReadView: React.FC<CatalogDefinitionReadViewProps> = ({ metadata, content, definitions, showSettings, showVisibility, showEditRules = false }) => <div className={styles.readView}>
+const CatalogDefinitionReadView: React.FC<CatalogDefinitionReadViewProps> = ({ metadata, content, definitions, showSettings, showVisibility, showEditRules = false, playerMaterialDetail = false }) => <div className={`${styles.readView}${playerMaterialDetail ? ` ${styles.playerReadView}` : ''}`}>
   {showSettings && <CatalogDefinitionSettingsReadout kind={metadata.kind} isHidden={metadata.isHidden} quantityUnit={metadata.quantityUnit} allowNegative={metadata.allowNegative} showVisibility={showVisibility} />}
   <CatalogEntryDetails description={content.data.description} definitions={definitions} values={content.data.attributes} showEditRules={showEditRules} />
 </div>;

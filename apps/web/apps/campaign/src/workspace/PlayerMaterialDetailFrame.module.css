@@ -1,0 +1,43 @@
+.aside {
+  box-sizing: border-box;
+  display: flex;
+  flex: 0 0 360px;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  padding: 1rem;
+  border-inline-start: 1px solid var(--color-border, currentColor);
+}
+
+.mobileFrame {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  block-size: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.mobileActions {
+  display: flex;
+  flex: 0 0 56px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.content {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+@media (max-width: 768px) {
+  .aside {
+    flex-basis: 100%;
+    border: 0;
+  }
+}

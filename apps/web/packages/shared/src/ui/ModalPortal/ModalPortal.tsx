@@ -111,11 +111,11 @@ function NativeModal({ title, showTitle = true, 'aria-label': ariaLabel, subtitl
               onLostPointerCapture={clearSwipe}
             />
           )}
-          <header className={styles.header}>
+          {(showTitle || subtitle != null || headerLeading != null || (showCloseButton && !dismissDisabled)) && <header className={styles.header}>
             {headerLeading != null && <div className={styles.headerLeading}>{headerLeading}</div>}
             <div className={styles.heading}>{showTitle && <h2 id={titleId} className={styles.title}>{title}</h2>}{subtitle != null && <div className={styles.subtitle}>{subtitle}</div>}</div>
             {showCloseButton && !dismissDisabled && <IconButton icon="close" title="Закрыть" ariaLabel="Закрыть" size="small" onClick={requestClose} />}
-          </header>
+          </header>}
           <div className={styles.body}>{children}</div>
           {footer != null && <footer className={styles.footer}>{footer}</footer>}
         </>

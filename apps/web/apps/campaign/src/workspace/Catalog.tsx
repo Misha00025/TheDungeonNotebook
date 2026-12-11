@@ -56,12 +56,13 @@ export const CatalogEntryPage: React.FC<{
   kind: CatalogKind;
   mode: 'gm' | 'player';
   hidePageBack?: boolean;
+  playerMaterialDetail?: 'desktop' | 'mobile';
   initialMode: 'view' | 'edit';
   editIntent?: WorkspaceEditIntent;
   onEditIntentConsumed?: (intent: WorkspaceEditIntent) => void;
   onClose: () => void;
   onTitleResolved?: (title: string) => void;
-}> = ({ campaignId, entryId, kind, mode, hidePageBack = false, initialMode, editIntent, onEditIntentConsumed, onClose, onTitleResolved }) => {
+}> = ({ campaignId, entryId, kind, mode, hidePageBack = false, playerMaterialDetail, initialMode, editIntent, onEditIntentConsumed, onClose, onTitleResolved }) => {
   const { sessionKey } = useWorkspace();
   const { permissions, permissionsLoading, reloadPermissions } = useCampaignWorkspace();
   const mobileNavigatorHidesPageBack = React.useContext(CampaignMobileNavigatorContext);
@@ -81,6 +82,7 @@ export const CatalogEntryPage: React.FC<{
     permissionsPending={permissionsLoading}
     presentation="page"
     hidePageBack={pageBackHidden}
+    playerMaterialDetail={mode === 'player' ? playerMaterialDetail : undefined}
     onClose={onClose}
     onSaved={directory.acceptMetadata}
     onTitleResolved={onTitleResolved}

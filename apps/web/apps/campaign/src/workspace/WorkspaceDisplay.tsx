@@ -582,7 +582,8 @@ export function WorkspacePlayerLinkedDetail({ isMobile }: { isMobile: boolean })
   if (!display) throw new Error('WorkspacePlayerLinkedDetail requires WorkspaceDisplayProvider');
   const detail = playerDetailFrom(display, linked.current);
   if (!detail) return null;
-  const content = <div className={styles.playerDetailContent} aria-label={workspacePageTitle(detail.request)}>
+  const isMaterialDetail = detail.request.type === 'material' || detail.request.type === 'catalog-entry';
+  const page = (
       <DirtyScopeProvider scope={tabDirtyScope(display.sessionKey, display.campaignId, display.mode, detail.key)}>
         <WorkspacePage
           campaignId={display.campaignId}
@@ -594,9 +595,12 @@ export function WorkspacePlayerLinkedDetail({ isMobile }: { isMobile: boolean })
           onTitleResolved={title => linked.resolveTitle(detail.key, title)}
           onEditIntentConsumed={display.consumeWorkspaceEditIntent}
           hidePageBack
+          playerMaterialDetail={isMaterialDetail ? isMobile ? 'mobile' : 'desktop' : undefined}
         />
       </DirtyScopeProvider>
-    </div>;
+  );
+  if (isMaterialDetail) return page;
+  const content = <div className={styles.playerDetailContent} aria-label={workspacePageTitle(detail.request)}>{page}</div>;
   return isMobile
     ? <ModalPortal isOpen onClose={linked.close} title={workspacePageTitle(detail.request)} showTitle={false} mobilePresentation="fullscreen">{content}</ModalPortal>
     : <aside className={styles.playerDetail}>

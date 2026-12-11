@@ -36,6 +36,17 @@
   overflow-wrap: anywhere;
 }
 
+.playerMaterialReadBody {
+  display: grid;
+  gap: 1.5rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.playerMaterialReadBody p {
+  margin: 0;
+}
+
 .markdown {
   min-width: 0;
   overflow-wrap: anywhere;

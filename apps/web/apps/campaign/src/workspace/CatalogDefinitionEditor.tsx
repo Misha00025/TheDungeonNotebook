@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActionRow, Button, ModalPortal, Notification, PageHeader, Panel, StatePanel } from './CampaignSheetUI';
+import { ActionRow, Button, IconButton, ModalPortal, Notification, PageHeader, Panel, StatePanel } from './CampaignSheetUI';
 import { useAuth } from '@tdn/shared';
 import type { CatalogAttributeSchemaEnvelope, CatalogContentEnvelope, CatalogCreateRequest, CatalogCreateResult, CatalogKind, CatalogMetadata } from './catalogTypes';
 import type { Revision } from './types';
@@ -14,6 +14,7 @@ import { CatalogDefinitionFields, createCatalogDefinitionDraft } from './Catalog
 import type { CatalogDefinitionDraft } from './CatalogDefinitionFields';
 import OwnCatalogDefinitionFields from './OwnCatalogDefinitionFields';
 import CatalogDefinitionReadView from './CatalogDefinitionReadView';
+import { PlayerMaterialDetailFrame } from './PlayerMaterialDetailFrame';
 import { useConfirmation } from './useConfirmation';
 import type { WorkspaceEditIntent } from './WorkspacePageRequest';
 
@@ -36,6 +37,7 @@ export type CatalogDefinitionEditorProps = {
   onForbidden: () => void;
   presentation?: 'modal' | 'page';
   hidePageBack?: boolean;
+  playerMaterialDetail?: 'desktop' | 'mobile';
   sheetFocusStyle?: boolean;
 };
 
@@ -120,6 +122,7 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
   onForbidden,
   presentation = 'modal',
   hidePageBack = false,
+  playerMaterialDetail,
   sheetFocusStyle = false,
 }) => {
   const { api, sessionKey } = useWorkspace();
@@ -679,7 +682,7 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
       {permissionsPending && <p role="status">Проверка прав. До её завершения доступно только чтение.</p>}
       {revoked && <p role="alert">Запись заблокирована после отказа сервера. Проверьте права кампании.</p>}
       {entryId && !editing && initialEditResolved && metadataBaseline && contentBaseline && <>
-        <CatalogDefinitionReadView metadata={metadataBaseline} content={contentBaseline} definitions={schema.data.definitions} showSettings={audience === 'gm' || isOwner && entryKind === 'Item'} showVisibility={audience === 'gm'} showEditRules={audience === 'gm'} />
+        <CatalogDefinitionReadView metadata={metadataBaseline} content={contentBaseline} definitions={schema.data.definitions} showSettings={audience === 'gm' || isOwner && entryKind === 'Item'} showVisibility={audience === 'gm'} showEditRules={audience === 'gm'} playerMaterialDetail={Boolean(playerMaterialDetail)} />
       </>}
       {(!entryId || editing) && <>
         {entryId && isOwner && !canAdmin && <p>Изменения затрагивают {entryKind === 'Item' ? 'предмет' : 'навык'} в каталоге, а не только запись у персонажа.</p>}
@@ -728,6 +731,17 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
     {!loading && !loadingError && !schema && <Notification kind="error">Схема атрибутов недоступна. Сохранение невозможно.</Notification>}
     {confirmation.dialog}
   </>;
+
+  if (playerMaterialDetail && audience === 'player' && entryId) return <PlayerMaterialDetailFrame
+    title={title}
+    type={subtitle}
+    mobile={playerMaterialDetail === 'mobile'}
+    onClose={onClose}
+    closeDisabled={busy || recovering || confirmation.pending}
+    editAction={!editing && canEdit && initialEditResolved && !loading && !loadingError && schema && metadataBaseline && contentBaseline
+      ? <IconButton icon="edit" title="Редактировать" ariaLabel="Редактировать" size="small" variant="ghost" onClick={() => { setAutoFocusName(true); setEditing(true); }} />
+      : undefined}
+  >{body}{editing && footer}</PlayerMaterialDetailFrame>;
 
   if (presentation === 'page') return <article>
     <PageHeader title={title} subtitle={subtitle} actions={footer} />

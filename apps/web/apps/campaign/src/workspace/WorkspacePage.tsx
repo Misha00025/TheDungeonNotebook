@@ -36,6 +36,7 @@ export type WorkspacePageProps = {
   onEditIntentConsumed?: (request: WorkspaceEditIntentRequest) => void;
   disableMountAutoSelection?: boolean;
   hidePageBack?: boolean;
+  playerMaterialDetail?: 'desktop' | 'mobile';
 };
 
 export function WorkspacePage({
@@ -49,6 +50,7 @@ export function WorkspacePage({
   onEditIntentConsumed,
   disableMountAutoSelection,
   hidePageBack = false,
+  playerMaterialDetail,
 }: WorkspacePageProps) {
   const { sessionKey } = useWorkspace();
   const campaign = useCampaignWorkspace();
@@ -108,6 +110,7 @@ export function WorkspacePage({
           permissionsLoading={Boolean(campaign.permissionsLoading)}
           onBack={closePage}
           hidePageBack={hidePageBack}
+          playerMaterialDetail={mode === 'player' ? playerMaterialDetail : undefined}
           initialMaterial={seedMaterial}
           initialBody={seedMaterial ? request.seedBody : undefined}
           editIntent={mode === 'gm' && hasWorkspaceEditIntent(request) ? request.editIntent : undefined}
@@ -136,6 +139,7 @@ export function WorkspacePage({
           kind={request.kind}
           mode={mode}
           hidePageBack={hidePageBack}
+          playerMaterialDetail={mode === 'player' ? playerMaterialDetail : undefined}
           initialMode="view"
           editIntent={hasWorkspaceEditIntent(request) ? request.editIntent : undefined}
           onEditIntentConsumed={consumeEditIntent(request)}
@@ -173,5 +177,9 @@ export function WorkspacePage({
     }
   })();
 
-  return <section className={styles.page} aria-label={workspacePageTitle(request)}>{page}</section>;
+  return mode === 'player'
+    && playerMaterialDetail
+    && (request.type === 'material' || request.type === 'catalog-entry')
+    ? page
+    : <section className={styles.page} aria-label={workspacePageTitle(request)}>{page}</section>;
 }
