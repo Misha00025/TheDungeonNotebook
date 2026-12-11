@@ -5,6 +5,7 @@ import { materialLabels } from './materialLabels';
 
 type Titled<T> = T & { readonly title?: string };
 export type WorkspaceEditIntent = { readonly token: string };
+export type ViewAssignmentEditIntent = WorkspaceEditIntent & { readonly viewKey: string };
 
 export type WorkspacePageRequest =
   | Titled<{ readonly type: 'overview' }>
@@ -24,15 +25,17 @@ export type WorkspacePageRequest =
   | Titled<{ readonly type: 'templates' }>
   | Titled<{ readonly type: 'formulas' }>
   | Titled<{ readonly type: 'view-create' }>
-  | Titled<{ readonly type: 'view'; readonly viewId: string; readonly initialSurface?: PresentationSurface; readonly focusSurface?: 'header' | 'card' }>
-  | Titled<{ readonly type: 'view-assignments' }>
+  | Titled<{ readonly type: 'view'; readonly viewId: string; readonly initialSurface?: PresentationSurface; readonly focusSurface?: 'header' | 'card'; readonly createdInWorkspace?: boolean }>
+  | Titled<{ readonly type: 'view-assignments'; readonly editIntent?: ViewAssignmentEditIntent }>
   | Titled<{ readonly type: 'settings' }>
   | Titled<{ readonly type: 'members' }>
   | Titled<{ readonly type: 'export' }>;
 
 export type WorkspacePageOf<T extends WorkspacePageRequest['type']> = Extract<WorkspacePageRequest, { type: T }>;
 export type WorkspaceEditablePageRequest = Extract<WorkspacePageRequest, { type: 'material' | 'character' | 'catalog-entry' }>;
-export type WorkspaceEditIntentRequest = WorkspaceEditablePageRequest & { readonly editIntent: WorkspaceEditIntent };
+export type WorkspaceEditIntentRequest =
+  | (WorkspaceEditablePageRequest & { readonly editIntent: WorkspaceEditIntent })
+  | (WorkspacePageOf<'view-assignments'> & { readonly editIntent: ViewAssignmentEditIntent });
 export type WorkspacePageOpen = (request: WorkspacePageRequest) => void;
 export type WorkspaceMode = 'gm' | 'player';
 
@@ -41,7 +44,9 @@ export function isWorkspaceEditablePageRequest(request: WorkspacePageRequest): r
 }
 
 export function hasWorkspaceEditIntent(request: WorkspacePageRequest): request is WorkspaceEditIntentRequest {
-  return isWorkspaceEditablePageRequest(request) && Boolean(request.editIntent?.token);
+  return (isWorkspaceEditablePageRequest(request) || request.type === 'view-assignments')
+    && Boolean(request.editIntent?.token)
+    && (request.type !== 'view-assignments' || Boolean(request.editIntent?.viewKey));
 }
 
 export function isWorkspacePageRequestAllowed(request: WorkspacePageRequest, mode: WorkspaceMode): boolean {

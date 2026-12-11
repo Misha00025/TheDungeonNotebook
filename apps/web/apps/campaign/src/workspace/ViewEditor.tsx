@@ -56,10 +56,11 @@ type ViewEditorProps = {
   focusSurface?: Exclude<PresentationSurface, 'page'>;
   onMetadataChange?: (metadata: ViewMetadata) => void;
   onTitleResolved?: (title: string) => void;
+  onAssignSavedView?: (viewKey: string) => void;
   onDeleted?: (deletedViewId: string) => void;
 };
 
-const ViewEditorContent: React.FC<ViewEditorProps> = ({ campaignId, viewId, canWrite, permissionsLoading, sessionKey, initialSurface, focusSurface, onMetadataChange, onTitleResolved, onDeleted }) => {
+const ViewEditorContent: React.FC<ViewEditorProps> = ({ campaignId, viewId, canWrite, permissionsLoading, sessionKey, initialSurface, focusSurface, onMetadataChange, onTitleResolved, onAssignSavedView, onDeleted }) => {
   const confirmation = useConfirmation();
   const deletion = useViewDeletion();
   const { api } = useWorkspace();
@@ -108,6 +109,7 @@ const ViewEditorContent: React.FC<ViewEditorProps> = ({ campaignId, viewId, canW
   const [surfaceSaved, setSurfaceSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const [checking, setChecking] = useState(false);
+  const [hasConfirmedSave, setHasConfirmedSave] = useState(false);
   const [forbidden, setForbidden] = useState(false);
   const [characters, setCharacters] = useState<{ id: string; name: string }[]>([]);
   const [charactersError, setCharactersError] = useState<unknown>();
@@ -145,9 +147,11 @@ const ViewEditorContent: React.FC<ViewEditorProps> = ({ campaignId, viewId, canW
   const writableRef = useRef(writable);
   const savingRef = useRef(saving);
   const checkingRef = useRef(checking);
+  const operationWasBusy = useRef(false);
   writableRef.current = writable;
   savingRef.current = saving;
   checkingRef.current = checking;
+  const operationBusy = saving || checking;
   const metadataDirty = name !== baselineName;
   const contentDirty = useMemo(() => !sameRoots(roots, baselineRoots), [roots, baselineRoots]);
   const surfaceDirty = surface !== baselineSurface;
@@ -157,6 +161,16 @@ const ViewEditorContent: React.FC<ViewEditorProps> = ({ campaignId, viewId, canW
   const canSaveSurface = surfaceDirty && !surfaceBlocked;
   const hasSaveableChanges = canSaveMetadata || canSaveContent || canSaveSurface;
   const dirty = metadataDirty || contentDirty || surfaceDirty;
+  useEffect(() => {
+    if (operationBusy) operationWasBusy.current = true;
+    else if (operationWasBusy.current) {
+      operationWasBusy.current = false;
+      if ((metadataSaved || contentSaved || surfaceSaved)
+        && !dirty && !legacyConversion
+        && !metadataBlocked && !contentBlocked && !surfaceBlocked
+        && !metadataError && !contentError && !surfaceError && !verifyError) setHasConfirmedSave(true);
+    }
+  }, [operationBusy, metadataSaved, contentSaved, surfaceSaved, dirty, legacyConversion, metadataBlocked, contentBlocked, surfaceBlocked, metadataError, contentError, surfaceError, verifyError]);
   const clearEditorDirty = useDirtyDraft(`view-editor-${activeScope}`, dirty);
   const canDeleteView = Boolean(
     deletionRef
@@ -498,6 +512,18 @@ const ViewEditorContent: React.FC<ViewEditorProps> = ({ campaignId, viewId, canW
     ...(['header', 'card'] as const).filter(item => readSurfaceAssignment(presentation, item) === snapshot.metadata.key).map(item => item === 'header' ? 'Шапка персонажа' : 'Карточка персонажа'),
     ...readPages(presentation).filter(page => page.viewKey === snapshot.metadata.key).map(page => `Страница персонажа «${page.title}»`),
   ] : [];
+  const canAssignSavedView = Boolean(
+    onAssignSavedView && hasConfirmedSave && snapshot && baselineSurface === 'page'
+    && !dirty && !legacyConversion && writable && !permissionsLoading && !loading
+    && !saving && !checking && !writeLock.current && !verifyLock.current
+    && !deleteBusy && !deleteBlocked && !confirmation.pending
+    && !metadataBlocked && !contentBlocked && !surfaceBlocked
+    && !metadataError && !contentError && !surfaceError && !verifyError,
+  );
+  const assignSavedView = () => {
+    if (!canAssignSavedView || !snapshot || !onAssignSavedView) return;
+    onAssignSavedView(snapshot.metadata.key);
+  };
   const handleRootsChange = useCallback((next: PresentationNode[]) => { setRoots(next); setContentSaved(false); }, []);
   const loadErrorAction = <Button variant="secondary" type="button" onClick={() => setAttempt(value => value + 1)}>Повторить загрузку</Button>;
 
@@ -546,7 +572,8 @@ const ViewEditorContent: React.FC<ViewEditorProps> = ({ campaignId, viewId, canW
                 setName(baselineName); setRoots(baselineRoots); setSurface(baselineSurface); setMetadataSaved(false); setContentSaved(false); setSurfaceSaved(false);
               },
             })}>Отменить изменения</Button>
-           <Button variant="secondary" type="button" disabled={!writable || saving} onClick={saveLocal}>Сохранить локальный черновик</Button>
+            <Button variant="secondary" type="button" disabled={!writable || saving} onClick={saveLocal}>Сохранить локальный черновик</Button>
+            {canAssignSavedView && <Button variant="secondary" type="button" onClick={assignSavedView}>Добавить на новую вкладку листа</Button>}
                <Button type="button" variant="danger" disabled={!canDeleteView} busy={deleteBusy} aria-label={`Удалить отображение ${snapshot.metadata.name}`} onClick={requestDelete}>{deleteBusy ? 'Удаление…' : 'Удалить отображение'}</Button>
         </ActionRow>
          {metadataSaved && <Notification kind="success" eventKey={`meta:${String(metadataRevision)}`}>Название сохранено отдельно.</Notification>}

@@ -151,16 +151,18 @@ export function WorkspacePage({
           campaignId={campaignId}
           onCancel={closePage}
           onCreated={(created, surface) => {
-            openPage({ type: 'view', viewId: created.id, title: created.name, initialSurface: surface });
+            openPage({ type: 'view', viewId: created.id, title: created.name, initialSurface: surface, createdInWorkspace: true });
             closePage();
           }}
         />;
       case 'view':
-        return <ViewEditorPage campaignId={campaignId} viewId={request.viewId} initialSurface={request.initialSurface} focusSurface={request.focusSurface} onTitleResolved={onTitleResolved} />;
+        return <ViewEditorPage campaignId={campaignId} viewId={request.viewId} initialSurface={request.initialSurface} focusSurface={request.focusSurface} onTitleResolved={onTitleResolved} onAssignSavedView={request.createdInWorkspace ? viewKey => openPage({ type: 'view-assignments', editIntent: { token: crypto.randomUUID(), viewKey } }) : undefined} />;
       case 'view-assignments':
         return <ViewAssignmentsPage
           campaignId={campaignId}
           onEditView={(viewId, surface) => openPage({ type: 'view', viewId, focusSurface: surface })}
+          editIntent={hasWorkspaceEditIntent(request) ? request.editIntent : undefined}
+          onEditIntentConsumed={consumeEditIntent(request)}
         />;
       case 'settings':
         return <CampaignSettingsPage campaignId={campaignId} onDeleted={leaveCampaign} />;

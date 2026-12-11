@@ -278,13 +278,17 @@ const WorkspaceDisplayController: React.FC<WorkspaceDisplayProviderProps & { res
     const key = workspacePageKey(campaignId, request);
     const existing = stateRef.current.tabs.find(tab => tab.key === key);
     if (existing) {
-      if (
-        hasWorkspaceEditIntent(request)
-        && isWorkspaceEditablePageRequest(existing.payload)
-        && existing.payload.type === request.type
-        && existing.payload.editIntent?.token !== request.editIntent.token
-      ) {
-        const merged: WorkspacePageRequest = { ...existing.payload, editIntent: request.editIntent };
+      let merged: WorkspacePageRequest | undefined;
+      if (hasWorkspaceEditIntent(request) && request.type === 'view-assignments'
+        && existing.payload.type === 'view-assignments'
+        && existing.payload.editIntent?.token !== request.editIntent.token) {
+        merged = { ...existing.payload, editIntent: request.editIntent };
+      } else if (hasWorkspaceEditIntent(request) && request.type !== 'view-assignments'
+        && isWorkspaceEditablePageRequest(existing.payload) && existing.payload.type === request.type
+        && existing.payload.editIntent?.token !== request.editIntent.token) {
+        merged = { ...existing.payload, editIntent: request.editIntent };
+      }
+      if (merged) {
         apply({ type: 'update', tab: { ...existing, payload: merged } });
       }
       apply({ type: 'activate', key });
@@ -388,7 +392,7 @@ const WorkspaceDisplayController: React.FC<WorkspaceDisplayProviderProps & { res
     const key = workspacePageKey(campaignId, consumed);
     const current = stateRef.current.tabs.find(tab => tab.key === key);
     const detail = playerDetailRef.current;
-    if (detail?.key === key && isWorkspaceEditablePageRequest(detail.request)
+    if (detail?.key === key && hasWorkspaceEditIntent(detail.request)
       && detail.request.type === consumed.type
       && detail.request.editIntent?.token === consumed.editIntent.token) {
       const { editIntent: _consumedIntent, ...remainingRequest } = detail.request;
@@ -397,7 +401,7 @@ const WorkspaceDisplayController: React.FC<WorkspaceDisplayProviderProps & { res
     }
     const mainRequest = playerMainRef.current;
     if (mode === 'player' && mainRequest && workspacePageKey(campaignId, mainRequest) === key
-      && isWorkspaceEditablePageRequest(mainRequest) && mainRequest.type === consumed.type
+       && hasWorkspaceEditIntent(mainRequest) && mainRequest.type === consumed.type
       && mainRequest.editIntent?.token === consumed.editIntent.token) {
       const { editIntent: _consumedIntent, ...remainingRequest } = mainRequest;
       playerMainRef.current = remainingRequest;
@@ -406,7 +410,7 @@ const WorkspaceDisplayController: React.FC<WorkspaceDisplayProviderProps & { res
     }
     if (
       !current
-      || !isWorkspaceEditablePageRequest(current.payload)
+      || !hasWorkspaceEditIntent(current.payload)
       || current.payload.type !== consumed.type
       || current.payload.editIntent?.token !== consumed.editIntent.token
     ) return;

@@ -12,7 +12,8 @@ import ViewEditor from './ViewEditor';
 import CampaignPagesEditor from './CampaignPagesEditor';
 import { useConfirmation } from './useConfirmation';
 import { viewCollectionPath, viewPath } from './ViewDirectory';
-import { useViewDirectory } from './ViewDirectory';
+import { useActivateViewDirectory, useViewDirectory } from './ViewDirectory';
+import type { ViewAssignmentEditIntent } from './WorkspacePageRequest';
 import commonStyles from '@tdn/shared/styles/common.module.css';
 import sectionStyles from './ViewEditor.module.css';
 import styles from './Workspace.module.css';
@@ -107,7 +108,7 @@ export const ViewCreatePage: React.FC<{ campaignId: number; onCancel: () => void
   />;
 };
 
-export const ViewEditorPage: React.FC<{ campaignId: number; viewId: string; initialSurface?: PresentationSurface; focusSurface?: 'header' | 'card'; onTitleResolved?: (title: string) => void }> = ({ campaignId, viewId, initialSurface, focusSurface, onTitleResolved }) => {
+export const ViewEditorPage: React.FC<{ campaignId: number; viewId: string; initialSurface?: PresentationSurface; focusSurface?: 'header' | 'card'; onTitleResolved?: (title: string) => void; onAssignSavedView?: (viewKey: string) => void }> = ({ campaignId, viewId, initialSurface, focusSurface, onTitleResolved, onAssignSavedView }) => {
   const { sessionKey } = useWorkspace();
   const { permissions, permissionsLoading } = useCampaignWorkspace();
   const directory = useViewDirectory();
@@ -123,14 +124,17 @@ export const ViewEditorPage: React.FC<{ campaignId: number; viewId: string; init
       permissionsLoading={Boolean(permissionsLoading)}
       onMetadataChange={directory.accept}
       onTitleResolved={onTitleResolved}
+      onAssignSavedView={onAssignSavedView}
     />
   </main>;
 };
 
-export const ViewAssignmentsPage: React.FC<{ campaignId: number; onEditView: (viewId: string, surface: 'header' | 'card') => void }> = ({ campaignId, onEditView }) => {
+export const ViewAssignmentsPage: React.FC<{ campaignId: number; onEditView: (viewId: string, surface: 'header' | 'card') => void; editIntent?: ViewAssignmentEditIntent; onEditIntentConsumed?: () => void }> = ({ campaignId, onEditView, editIntent, onEditIntentConsumed }) => {
   const { sessionKey } = useWorkspace();
   const { permissions, permissionsLoading } = useCampaignWorkspace();
   const directory = useViewDirectory();
+  const activateDirectory = useActivateViewDirectory();
+  useEffect(() => { if (editIntent) activateDirectory(); }, [activateDirectory, editIntent]);
   const pageState = useRef({ dirty: false, busy: false, confirmationPending: false });
   const onStateChange = (state: { dirty: boolean; busy: boolean; confirmationPending: boolean }) => { pageState.current = state; };
   const editView = (viewKey: string, surface: 'header' | 'card') => {
@@ -150,8 +154,11 @@ export const ViewAssignmentsPage: React.FC<{ campaignId: number; onEditView: (vi
           campaignId={campaignId}
           sessionKey={sessionKey}
           canWrite={permissions.canWrite && !permissionsLoading}
-          permissionsLoading={Boolean(permissionsLoading)}
           views={directory.views}
+          editIntent={editIntent}
+          onEditIntentConsumed={onEditIntentConsumed}
+          directoryReady={Boolean(directory.data && !directory.loading && !directory.error)}
+          permissionsLoading={Boolean(permissionsLoading)}
           onStateChange={onStateChange}
           onEditView={editView}
         />}

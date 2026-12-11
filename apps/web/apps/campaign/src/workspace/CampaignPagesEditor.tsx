@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ActionRow, Button, Field, Input, Notification, Select, StatePanel } from '@tdn/shared';
 import type { PresentationEnvelope, ViewMetadata } from './types';
 import { useWorkspace, useDirtyDraft } from './Workspace';
@@ -8,6 +8,7 @@ import { addPageKey, isPageKey, readPages, readSurfaceAssignment, writePages, wr
 import type { PresentationPage, PresentationSurface } from './presentationModel';
 import { stringifyJson } from './json';
 import { ApiError } from './Feedback';
+import type { ViewAssignmentEditIntent } from './WorkspacePageRequest';
 import styles from './ViewEditor.module.css';
 
 const uncertain = (error: unknown) => error instanceof CampaignApiError && (error.conflict || error.unknownOutcome);
@@ -54,7 +55,7 @@ const CampaignPageRow: React.FC<{
   </article>;
 };
 
-const CampaignPagesEditor: React.FC<{ campaignId: number; sessionKey: string; canWrite: boolean; permissionsLoading: boolean; views: ViewMetadata[]; onStateChange?: (state: { dirty: boolean; busy: boolean; confirmationPending: boolean }) => void; onEditView?: (viewId: string, surface: Exclude<PresentationSurface, 'page'>) => void; embedded?: boolean }> = ({ campaignId, sessionKey, canWrite, views, onStateChange, onEditView, embedded = false }) => {
+const CampaignPagesEditor: React.FC<{ campaignId: number; sessionKey: string; canWrite: boolean; permissionsLoading: boolean; views: ViewMetadata[]; editIntent?: ViewAssignmentEditIntent; onEditIntentConsumed?: () => void; directoryReady?: boolean; onStateChange?: (state: { dirty: boolean; busy: boolean; confirmationPending: boolean }) => void; onEditView?: (viewId: string, surface: Exclude<PresentationSurface, 'page'>) => void; embedded?: boolean }> = ({ campaignId, sessionKey, canWrite, permissionsLoading, views, editIntent, onEditIntentConsumed, directoryReady = true, onStateChange, onEditView, embedded = false }) => {
   const confirmation = useConfirmation();
   const { api } = useWorkspace();
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -75,12 +76,16 @@ const CampaignPagesEditor: React.FC<{ campaignId: number; sessionKey: string; ca
   const [forbidden, setForbidden] = useState(false);
   const [saved, setSaved] = useState(false);
   const [previewKey, setPreviewKey] = useState('');
+  const [intentNotice, setIntentNotice] = useState<{ token: string; message: string }>();
+  const [intentRefreshing, setIntentRefreshing] = useState(false);
+  const [pendingIntent, setPendingIntent] = useState<ViewAssignmentEditIntent>();
   const [reservedKeys, setReservedKeys] = useState<Set<string>>(new Set());
   const attempted = useRef<AttemptedAssignments | undefined>(undefined);
   const saveLock = useRef(false);
   const verifyLock = useRef(false);
   const mounted = useRef(true);
   const loadGeneration = useRef(0);
+  const handledIntentToken = useRef<string | undefined>(undefined);
   const activeScope = `${sessionKey}:${campaignId}`;
   const scopeRef = useRef(activeScope);
   const campaignIdRef = useRef(campaignId);
@@ -97,7 +102,7 @@ const CampaignPagesEditor: React.FC<{ campaignId: number; sessionKey: string; ca
   checkingRef.current = checking;
   blockedRef.current = blocked;
   const dirty = Boolean(presentation) && (stringifyJson(pages) !== stringifyJson(baselinePages) || stringifyJson(assignments) !== stringifyJson(baselineAssignments));
-  const busy = saving || checking || saveLock.current || verifyLock.current;
+  const busy = saving || checking || saveLock.current || verifyLock.current || intentRefreshing;
   const availableViews = useMemo(() => new Map(views.map(view => [view.key, view])), [views]);
   const valid = pages.every(page => Boolean(page.title.trim()) && Boolean(page.viewKey) && availableViews.has(page.viewKey)) && [assignments.header, assignments.card].every(value => !value || availableViews.has(value));
   useDirtyDraft(`campaign-pages-${sessionKey}:${campaignId}`, dirty);
@@ -108,6 +113,20 @@ const CampaignPagesEditor: React.FC<{ campaignId: number; sessionKey: string; ca
   const isCurrent = (requestScope: string, generation: number) => mounted.current && scopeRef.current === requestScope && loadGeneration.current === generation;
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; loadGeneration.current += 1; }; }, []);
 
+  const addPage = useCallback((viewKey = '') => {
+    if (!presentation) return;
+    let source = presentation;
+    const keysToReserve = new Set(reservedKeys);
+    for (const page of pages) keysToReserve.add(page.key);
+    let key = addPageKey(source);
+    while (keysToReserve.has(key)) {
+      source = { ...source, defaults: { ...source.defaults, [key]: '' } };
+      key = addPageKey(source);
+    }
+    setReservedKeys(current => new Set([...current, ...keysToReserve, key]));
+    setPages(current => [...current, { key, title: '', viewKey }]); setSaved(false);
+  }, [pages, presentation, reservedKeys]);
+
   useEffect(() => {
     let active = true;
     const generation = ++loadGeneration.current;
@@ -117,13 +136,64 @@ const CampaignPagesEditor: React.FC<{ campaignId: number; sessionKey: string; ca
       if (!active || !isCurrent(requestScope, generation)) return;
       const nextPages = readPages(result);
       const nextAssignments = readSurfaceAssignments(result);
-      setPresentation(result); setPages(nextPages); setBaselinePages(nextPages); setAssignments(nextAssignments); setBaselineAssignments(nextAssignments); setReservedKeys(new Set(pageKeys(result))); setBlocked(false); setServerPresentation(undefined); setWriteError(undefined); setLoading(false);
-    }, failure => { if (active && isCurrent(requestScope, generation)) { setLoadError(failure); setLoading(false); } });
+       setPresentation(result); setPages(nextPages); setBaselinePages(nextPages); setAssignments(nextAssignments); setBaselineAssignments(nextAssignments); setReservedKeys(new Set(pageKeys(result))); setBlocked(false); setServerPresentation(undefined); setWriteError(undefined); setLoading(false); setIntentRefreshing(false);
+     }, failure => { if (active && isCurrent(requestScope, generation)) { setLoadError(failure); setLoading(false); } });
     return () => { active = false; if (loadGeneration.current === generation) loadGeneration.current += 1; };
   }, [api, campaignId, loadAttempt, sessionKey, activeScope]);
 
+  useEffect(() => {
+    if (!editIntent || handledIntentToken.current === editIntent.token) return;
+    if (dirty || busy || blocked || confirmation.pending || (pendingIntent && pendingIntent.token !== editIntent.token)) {
+      handledIntentToken.current = editIntent.token;
+      onEditIntentConsumed?.();
+      setIntentNotice({ token: editIntent.token, message: 'Завершите текущую работу и повторите переход.' });
+      return;
+    }
+    if (permissionsLoading || !directoryReady) return;
+    handledIntentToken.current = editIntent.token;
+    onEditIntentConsumed?.();
+    setIntentNotice(undefined);
+    if (!writable) {
+      setIntentNotice({ token: editIntent.token, message: 'Нет подтверждённого доступа для изменения назначений.' });
+      return;
+    }
+    if (!availableViews.has(editIntent.viewKey)) {
+      setIntentNotice({ token: editIntent.token, message: 'Сохранённое отображение недоступно в каталоге; черновик не создан.' });
+      return;
+    }
+    setPendingIntent(editIntent);
+    if (presentation) {
+      setIntentRefreshing(true);
+      setLoadAttempt(value => value + 1);
+    }
+  }, [editIntent, pendingIntent, dirty, busy, blocked, confirmation.pending, permissionsLoading, directoryReady, writable, availableViews, presentation, onEditIntentConsumed]);
+
+  useEffect(() => {
+    const intent = pendingIntent;
+    if (!intent || permissionsLoading) return;
+    if (!writable) {
+      setPendingIntent(undefined);
+      setIntentNotice({ token: intent.token, message: 'Нет подтверждённого доступа для изменения назначений.' });
+      return;
+    }
+    if (loading || intentRefreshing || loadError || !presentation || !directoryReady) return;
+    if (dirty || busy || blocked || confirmation.pending) {
+      setPendingIntent(undefined);
+      setIntentNotice({ token: intent.token, message: 'Завершите текущую работу и повторите переход.' });
+      return;
+    }
+    if (!availableViews.has(intent.viewKey)) {
+      setPendingIntent(undefined);
+      setIntentNotice({ token: intent.token, message: 'Сохранённое отображение недоступно в каталоге; черновик не создан.' });
+      return;
+    }
+    setPendingIntent(undefined);
+    setIntentNotice(undefined);
+    addPage(intent.viewKey);
+  }, [pendingIntent, loading, intentRefreshing, loadError, presentation, permissionsLoading, directoryReady, writable, dirty, busy, blocked, confirmation.pending, availableViews, addPage]);
+
   const save = async () => {
-    if (!presentation || !writable || saving || checking || saveLock.current || verifyLock.current || blocked || !dirty || !valid) return;
+    if (!presentation || !writable || saving || checking || saveLock.current || verifyLock.current || blocked || intentRefreshing || !dirty || !valid) return;
     saveLock.current = true;
     const requestScope = activeScope;
     const generation = loadGeneration.current;
@@ -214,37 +284,25 @@ const CampaignPagesEditor: React.FC<{ campaignId: number; sessionKey: string; ca
       setPages(baselinePages); setAssignments(baselineAssignments); setSaved(false); setPreviewKey('');
     } });
   };
-  const addPage = () => {
-    if (!presentation) return;
-    let source = presentation;
-    const keysToReserve = new Set(reservedKeys);
-    for (const page of pages) keysToReserve.add(page.key);
-    let key = addPageKey(source);
-    while (keysToReserve.has(key)) {
-      source = { ...source, defaults: { ...source.defaults, [key]: '' } };
-      key = addPageKey(source);
-    }
-    setReservedKeys(current => new Set([...current, ...keysToReserve, key]));
-    setPages(current => [...current, { key, title: '', viewKey: '' }]); setSaved(false);
-  };
   const patchPage = (key: string, patch: Partial<PresentationPage>) => setPages(current => current.map(page => page.key === key ? { ...page, ...patch } : page));
   const removePage = (key: string) => { setPages(current => current.filter(page => page.key !== key)); if (previewKey === key) setPreviewKey(''); setSaved(false); };
   return <section className={styles.section} aria-label="Назначение" aria-busy={loading}>
     {confirmation.dialog}
+    {intentNotice && <Notification kind="warning" eventKey={intentNotice.token}>{intentNotice.message}</Notification>}
     <header className={styles.header}>{!embedded && <h2>Назначение</h2>}<p>Настройте шапку, карточку и страницы персонажа для сохранённых отображений.</p></header>
-    {Boolean(loadError) && <><ApiError error={loadError} /><Button variant="secondary" type="button" onClick={() => setLoadAttempt(value => value + 1)}>Повторить загрузку назначений</Button></>}
+    {Boolean(loadError) && <><ApiError error={loadError} /><Button variant="secondary" type="button" disabled={loading} onClick={() => setLoadAttempt(value => value + 1)}>Повторить загрузку назначений</Button></>}
     {!presentation && loading && <StatePanel kind="loading">Загрузка назначений…</StatePanel>}
     {presentation ? <>
       <div className={styles.surfaceAssignments}>
-        <SurfaceAssignment surface="header" value={assignments.header} views={views} disabled={!writable || saving || checking || blocked} onChange={value => { setAssignments(current => ({ ...current, header: value })); setSaved(false); }} onEditView={onEditView} />
-        <SurfaceAssignment surface="card" value={assignments.card} views={views} disabled={!writable || saving || checking || blocked} onChange={value => { setAssignments(current => ({ ...current, card: value })); setSaved(false); }} onEditView={onEditView} />
+        <SurfaceAssignment surface="header" value={assignments.header} views={views} disabled={!writable || saving || checking || blocked || intentRefreshing} onChange={value => { setAssignments(current => ({ ...current, header: value })); setSaved(false); }} onEditView={onEditView} />
+        <SurfaceAssignment surface="card" value={assignments.card} views={views} disabled={!writable || saving || checking || blocked || intentRefreshing} onChange={value => { setAssignments(current => ({ ...current, card: value })); setSaved(false); }} onEditView={onEditView} />
       </div>
       <div className={styles.pageRows}>
         <h3>Страницы персонажа</h3>
-        {pages.map((page, index) => <CampaignPageRow key={page.key} page={page} index={index} count={pages.length} views={views} disabled={!writable || saving || checking || blocked} onPatch={(key, patch) => { patchPage(key, patch); setSaved(false); }} onMove={(from, offset) => { setPages(current => reorder(current, from, offset)); setSaved(false); }} onRemove={removePage} />)}
+        {pages.map((page, index) => <CampaignPageRow key={page.key} page={page} index={index} count={pages.length} views={views} disabled={!writable || saving || checking || blocked || intentRefreshing} onPatch={(key, patch) => { patchPage(key, patch); setSaved(false); }} onMove={(from, offset) => { setPages(current => reorder(current, from, offset)); setSaved(false); }} onRemove={removePage} />)}
         {pages.length === 0 && <StatePanel kind="empty">Пока нет назначенных страниц.</StatePanel>}
       </div>
-      <ActionRow><Button variant="secondary" type="button" disabled={!writable || saving || checking || blocked} onClick={addPage}>Добавить страницу</Button><Button type="button" busy={saving} disabled={!writable || saving || checking || blocked || !dirty || !valid} onClick={() => void save()}>Сохранить назначения</Button>{dirty && <Button variant="secondary" type="button" disabled={saving || checking} onClick={cancelChanges}>Отменить изменения назначений</Button>}</ActionRow>
+      <ActionRow><Button variant="secondary" type="button" disabled={!writable || saving || checking || blocked || intentRefreshing} onClick={() => addPage()}>Добавить страницу</Button><Button type="button" busy={saving} disabled={!writable || saving || checking || blocked || intentRefreshing || !dirty || !valid} onClick={() => void save()}>Сохранить назначения</Button>{dirty && <Button variant="secondary" type="button" disabled={saving || checking || intentRefreshing} onClick={cancelChanges}>Отменить изменения назначений</Button>}</ActionRow>
       {pages.length > 0 && <div className={styles.pagePreview}><h3>Навигация страниц</h3><nav aria-label="Предпросмотр навигации страниц">{pages.map(page => <Button key={page.key} type="button" variant={previewKey === page.key ? 'primary' : 'secondary'} disabled={!page.title.trim() || saving || checking} onClick={() => setPreviewKey(page.key)}>{page.title || 'Без названия'}</Button>)}</nav>{previewKey && <p>Выбрана страница: {pages.find(page => page.key === previewKey)?.title}</p>}</div>}
       {Boolean(writeError) && <ApiError error={writeError} onRetry={!blocked ? () => void save() : undefined} />}{Boolean(readError) && <ApiError error={readError} onRetry={() => void verify()} />}
        {blocked && <div className={styles.conflictPanel}><Notification kind="warning" eventKey={String(serverPresentation?.contentRevision ?? presentation.contentRevision)}>Сохранение назначений заблокировано до проверки версии. Локальные изменения сохранены.</Notification><Button variant="secondary" type="button" disabled={saving || checking} onClick={() => void verify()}>Проверить сохранение</Button>
