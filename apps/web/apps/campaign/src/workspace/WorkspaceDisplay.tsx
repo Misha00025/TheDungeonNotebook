@@ -568,6 +568,7 @@ export function WorkspacePlayerSurface({ selectedSection }: { selectedSection: s
               closePage={() => display.show({ type: 'player-character-entry' })}
               leaveCampaign={display.leaveCampaign}
               onEditIntentConsumed={display.consumeWorkspaceEditIntent}
+              playerMainSheet={display.mode === 'player'}
             />
           </DirtyScopeProvider>
         </section>

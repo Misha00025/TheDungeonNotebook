@@ -18,6 +18,7 @@ export interface MenuItem {
 }
 
 export interface DropdownMenuProps {
+  as?: 'div' | 'span';
   items: MenuItem[];
   buttonContent?: React.ReactNode;
   buttonTitle?: string;
@@ -121,7 +122,8 @@ const DropdownMenu: React.FC<DropdownMenuProps> = ({
   className = '',
   disabled = false,
   buttonClassName = '',
-  hideTooltip = false
+  hideTooltip = false,
+  as = 'div',
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -137,8 +139,9 @@ const DropdownMenu: React.FC<DropdownMenuProps> = ({
     'aria-controls': menuId
   };
 
+  const Root = as;
   return (
-    <div className={`${styles.dropdownMenu} ${className}`}>
+    <Root className={`${styles.dropdownMenu} ${className}`}>
       {buttonContent !== undefined ? (
         <button
           {...triggerProps}
@@ -172,7 +175,7 @@ const DropdownMenu: React.FC<DropdownMenuProps> = ({
         position={position}
         id={menuId}
       />
-    </div>
+    </Root>
   );
 };
 

@@ -37,6 +37,7 @@ export type WorkspacePageProps = {
   disableMountAutoSelection?: boolean;
   hidePageBack?: boolean;
   playerMaterialDetail?: 'desktop' | 'mobile';
+  playerMainSheet?: boolean;
 };
 
 export function WorkspacePage({
@@ -51,6 +52,7 @@ export function WorkspacePage({
   disableMountAutoSelection,
   hidePageBack = false,
   playerMaterialDetail,
+  playerMainSheet = false,
 }: WorkspacePageProps) {
   const { sessionKey } = useWorkspace();
   const campaign = useCampaignWorkspace();
@@ -82,6 +84,7 @@ export function WorkspacePage({
           campaignId={campaignId}
           mode={mode}
           characterId={request.characterId}
+          playerMainSheet={mode === 'player' && playerMainSheet}
           onChoosePlayerCharacter={(characterId, title) => {
             window.localStorage.setItem(playerSelectionKey(sessionKey, campaignId), characterId);
             openPage({ type: 'character', characterId, title });

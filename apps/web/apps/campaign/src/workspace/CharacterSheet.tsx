@@ -62,9 +62,10 @@ type CharacterSheetProps = {
   initialEditIntent?: { token: string };
   onEditIntentConsumed?: () => void;
   onTitleResolved?: (title: string) => void;
+  playerMainSheet?: boolean;
 };
 
-const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId, mode = 'player', pageKey, onChoosePlayerCharacter, openPage, onClosePage, onOpenCharacter, variant = 'sheet', cardPresentation, presentationConfig, initialMetadata, onCardStateChange, initialEditIntent, onEditIntentConsumed, onTitleResolved }) => {
+const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId, mode = 'player', pageKey, onChoosePlayerCharacter, openPage, onClosePage, onOpenCharacter, variant = 'sheet', cardPresentation, presentationConfig, initialMetadata, onCardStateChange, initialEditIntent, onEditIntentConsumed, onTitleResolved, playerMainSheet = false }) => {
   const campaignNavigatorActive = React.useContext(CampaignNavigatorContext);
   const confirmation = useConfirmation();
   const { publishMetadataChanged } = useMaterialMetadataChanges();
@@ -84,6 +85,7 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
   scopeRef.current = scope;
   useEffect(() => { confirmation.cancel(); }, [scope]);
   const playerScreenMode = variant === 'sheet' && mode === 'player' && !contentPage;
+  const isPlayerMainSheet = playerMainSheet && mode === 'player' && variant === 'sheet';
   const playerScreenResource = useResource<PlayerCharacterScreen>(`${scope}:player-screen`, () => api.getPlayerCharacterScreen(campaignId, characterId), playerScreenMode);
   const metadataResource = useResource<CharacterMetadata>(`${scope}:metadata`, () => api.getCharacter(campaignId, characterId), variant === 'sheet' && (mode === 'gm' || contentPage || Boolean(playerScreenResource.error)) || variant === 'card' && !initialMetadata);
   const permissionResource = useResource<Permissions>(`${scope}:character-permissions`, () => api.characterPermissions(campaignId, characterId), !playerScreenMode || Boolean(playerScreenResource.error));
@@ -1237,30 +1239,37 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
     }
   };
   const identityTitle = metadata.name;
+  const playerCharacterChooser = mode === 'player' && <PlayerCharacterChooser
+    title={isPlayerMainSheet ? identityTitle : undefined}
+    characterId={characterId}
+    onChoose={onChoosePlayerCharacter ? id => {
+      const selectedCharacter = playerScreen?.availableCharacters.find(character => character.id === id);
+      onChoosePlayerCharacter(id, selectedCharacter?.name);
+    } : undefined}
+    availableCharacters={playerScreen?.availableCharacters ?? []}
+  />;
   const identityAside = <Badge>{importanceLabel[metadata.importance] ?? metadata.importance}</Badge>;
   const identityDescription = readAllowed && !sheetInaccessible && sheet?.description
     ? <List layout="vertical" gap="small" stretch className={characterStyles.description}><span className={characterStyles.descriptionText}>{sheet.description}</span></List>
     : undefined;
   const identityActionItems = <>
-     {mode === 'player' && <PlayerCharacterChooser characterId={characterId} onChoose={id => {
-       const selectedCharacter = playerScreen?.availableCharacters.find(character => character.id === id);
-       onChoosePlayerCharacter?.(id, selectedCharacter?.name);
-     }} availableCharacters={playerScreen?.availableCharacters ?? []} />}
-    {currentPermissions && !currentPermissions.canWrite && <Badge>Только чтение</Badge>}
-    {metadataReadAllowed && editorCanWrite && variant === 'sheet' && <IconButton icon="edit" title="Редактировать персонажа" ariaLabel="Редактировать персонажа" size="small" variant="secondary" disabled={editorBusy || !metadataConfirmed} onClick={openCharacterEditor} />}
+     {mode === 'player' && !isPlayerMainSheet && playerCharacterChooser}
+     {currentPermissions && !currentPermissions.canWrite && <Badge>Только чтение</Badge>}
+     {metadataReadAllowed && editorCanWrite && variant === 'sheet' && <IconButton icon="edit" title="Редактировать персонажа" ariaLabel="Редактировать персонажа" size="small" variant={isPlayerMainSheet ? 'ghost' : 'secondary'} disabled={editorBusy || !metadataConfirmed} onClick={openCharacterEditor} />}
   </>;
   const renderCharacterHeader = (actions: React.ReactNode) => {
     const identityActions = <ActionRow justify="end">{identityActionItems}{actions}</ActionRow>;
-    const titleLeading = variant === 'sheet' && !campaignNavigatorActive
+    const titleLeading = !isPlayerMainSheet && variant === 'sheet' && !campaignNavigatorActive
       ? <IconButton icon="arrow-left" onClick={() => openPage
         ? openPage({ type: 'characters', list: 'world' })
         : onClosePage?.()} size="small" variant="ghost" title="К списку персонажей" ariaLabel="К списку персонажей" />
       : undefined;
+    const title = isPlayerMainSheet ? playerCharacterChooser : identityTitle;
     const identity = headerViewKey
-      ? <PresentationSurfaceFrame surface="header" title={identityTitle} titleLeading={titleLeading} titleAside={identityAside} description={identityDescription} actions={identityActions} headingLevel={2}>
+      ? <PresentationSurfaceFrame surface="header" title={title} titleLeading={titleLeading} titleAside={identityAside} description={identityDescription} actions={identityActions} headingLevel={2}>
         {readAllowed && presentationSheet && !sheetInaccessible && <CharacterPresentation campaignId={campaignId} characterId={characterId} pageKey={surfaceContextKeys.header} surface="header" sheet={presentationSheet} conditionSheet={sheet} refreshKey={presentationRefreshKey} resolvedPresentation={playerScreen?.resolvedPresentations[surfaceContextKeys.header]} onRetryResolved={playerScreenMode ? () => void refreshAll() : undefined} renderValue={editorAllowed ? renderValue : undefined} onVisibleFieldsChange={onHeaderVisibleFieldsChange} />}
       </PresentationSurfaceFrame>
-      : <PageHeader title={identityTitle} headingLevel={2} titleLeading={titleLeading} titleAside={identityAside} subtitle={identityDescription} actions={identityActions} inset="none" />;
+      : <PageHeader title={title} headingLevel={2} titleLeading={titleLeading} titleAside={identityAside} subtitle={identityDescription} actions={identityActions} inset="none" />;
     return <>
       {identity}
       {presentationUnavailable && <ApiError error={presentationError ?? presentationResource.error} onRetry={() => { if (playerScreenMode) void refreshAll(); else presentationResource.reload(); setPresentationError(undefined); }} />}

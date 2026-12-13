@@ -1,0 +1,47 @@
+.titleChooser {
+  display: inline;
+}
+
+.titleChooser .titleTrigger {
+  display: inline-flex;
+  width: auto;
+  max-width: 100%;
+  min-width: 36px;
+  min-height: 36px;
+  height: auto;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.25em;
+  padding: 0 0.2em;
+  border: 0;
+  border-radius: var(--border-radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.titleChooser .titleTrigger:focus-visible {
+  outline: 2px solid var(--accent-color);
+  outline-offset: 2px;
+}
+
+.titleText {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.chevron {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+}
+
+@media (max-width: 768px) {
+  .titleChooser .titleTrigger {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
