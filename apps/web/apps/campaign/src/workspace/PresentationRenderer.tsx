@@ -145,7 +145,7 @@ function valueForPart(part: FieldPart, sheet: ComputedSheet | undefined, sample:
   return { label: result.label, text: result.valueType === 'String' && result.value === '' ? '' : displayValue(result.value) };
 }
 
-const NodeContent: React.FC<{ node: PresentationNode; sheet?: ComputedSheet; conditionSheet?: ComputedSheet; sample: boolean; surface: PresentationSurface; renderValue?: PresentationRendererProps['renderValue']; onDropNode?: PresentationRendererProps['onDropNode']; onDropMarker?: DropMarker; renderNodeActions?: PresentationRendererProps['renderNodeActions']; orientation?: 'row' | 'column' }> = React.memo(({ node, sheet, conditionSheet, sample, surface, renderValue, onDropNode, onDropMarker, renderNodeActions, orientation }) => {
+const NodeContent: React.FC<{ node: PresentationNode; sheet?: ComputedSheet; conditionSheet?: ComputedSheet; sample: boolean; surface: PresentationSurface; renderValue?: PresentationRendererProps['renderValue']; onDropNode?: PresentationRendererProps['onDropNode']; onDropMarker?: DropMarker; renderNodeActions?: PresentationRendererProps['renderNodeActions']; orientation?: 'row' | 'column'; alignCompact?: boolean }> = React.memo(({ node, sheet, conditionSheet, sample, surface, renderValue, onDropNode, onDropMarker, renderNodeActions, orientation, alignCompact = false }) => {
   const read = useMemo(() => readParams(node.params), [node.params]);
   const params = read.status === 'supported' ? read.params : undefined;
   const statFormat = useMemo(() => params?.type === 'stat-list' ? compileStatListFormat(params.format, params.expressions) : undefined, [node.params]);
@@ -166,6 +166,10 @@ const NodeContent: React.FC<{ node: PresentationNode; sheet?: ComputedSheet; con
   const body = useMemo(() => {
   let content: React.ReactNode = null;
   if (params?.type === 'group') {
+    const alignCompactChildren = node.children.length >= 2 && node.children.every(child => {
+      const childRead = readParams(child.params);
+      return childRead.status === 'supported' && childRead.type === 'resource' && childRead.params.size === 'compact';
+    });
     const childOrientation = params.direction === 'row' || params.columns === 1 ? 'column' : 'row';
     content = <ViewGroup
       title={params.appearance === 'invisible' ? undefined : node.title || undefined}
@@ -176,7 +180,7 @@ const NodeContent: React.FC<{ node: PresentationNode; sheet?: ComputedSheet; con
       gap={params.gap}
       density={surface === 'page' ? 'default' : 'compact'}
     >
-      {node.children.map(child => <NodeContent key={child.nodeKey} node={child} sheet={sheet} conditionSheet={conditionSheet} sample={sample} surface={surface} renderValue={renderValue} onDropNode={onDropNode} onDropMarker={onDropMarker} renderNodeActions={renderNodeActions} orientation={childOrientation} />)}
+      {node.children.map(child => <NodeContent key={child.nodeKey} node={child} sheet={sheet} conditionSheet={conditionSheet} sample={sample} surface={surface} renderValue={renderValue} onDropNode={onDropNode} onDropMarker={onDropMarker} renderNodeActions={renderNodeActions} orientation={childOrientation} alignCompact={alignCompactChildren} />)}
     </ViewGroup>;
   } else if (params?.type === 'composite') {
     const primary = params.primary && params.primary.kind === 'Base' && params.parts.some(part => 'source' in part && part.source.kind === 'Base' && part.source.fieldId === params.primary?.fieldId) ? params.primary : null;
@@ -229,7 +233,8 @@ const NodeContent: React.FC<{ node: PresentationNode; sheet?: ComputedSheet; con
         value={current?.status === 'value' && !currentNumeric ? <span className={styles.diagnostic}>Для ресурса нужна числовая характеристика.</span> : hasCurrentEditor ? currentEditor : current ? displayResolved(current, sample) : <span className={styles.placeholder}>Выберите характеристику</span>}
         secondaryValue={params.maximum ? maximum?.status === 'value' && !maximumNumeric ? <span className={styles.diagnostic}>Максимум должен быть числовым.</span> : hasMaximumEditor ? maximumEditor : maximum ? displayResolved(maximum, sample) : <span className={styles.placeholder}>Максимум недоступен</span> : undefined}
          progress={params.showBar && hasValidMaximum && barWidth !== undefined ? { value: barWidth / 100, label: sample ? 'Образец соотношения текущего значения и максимума' : 'Соотношение текущего значения и максимума', variant: 'default', ...(params.colorScale ? { fillColor: resourceColor(params.colorScale, barWidth / 100) } : {}) } : undefined}
-       />;
+         alignCompact={alignCompact}
+        />;
     } else if (params?.type === 'text-field') {
       const resolved = params.source ? resolveField(sheet, params.source, sample) : undefined;
       const textField = resolved?.status === 'value' && resolved.valueType === 'String' ? resolved : undefined;
@@ -319,7 +324,7 @@ const NodeContent: React.FC<{ node: PresentationNode; sheet?: ComputedSheet; con
     </>;
   }
   return content;
-    }, [node.params, node.children, node.title, sheet, conditionSheet, sample, surface, renderValue, onDropNode, onDropMarker, renderNodeActions, read, params, statFormat, statCondition]);
+     }, [node.params, node.children, node.title, sheet, conditionSheet, sample, surface, renderValue, onDropNode, onDropMarker, renderNodeActions, read, params, statFormat, statCondition, alignCompact]);
      const invisibleGroup = params?.type === 'group' && params.appearance === 'invisible';
     const invisibleGroupEditor = invisibleGroup && Boolean(renderNodeActions);
     const emptyGroupEditor = params?.type === 'group' && node.children.length === 0 && Boolean(renderNodeActions);

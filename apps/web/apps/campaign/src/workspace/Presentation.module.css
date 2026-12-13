@@ -172,6 +172,7 @@
 .diagnostic {
   color: var(--text-secondary);
   overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .diagnostic {

@@ -19,6 +19,7 @@ export function ResourceGroup({
   minItemWidth = '12rem',
   className,
 }: ResourceGroupProps) {
+  const alignCompact = items.length >= 2 && items.every(item => item.size === 'compact');
   return (
     <div className={[styles.resourceGroup, className].filter(Boolean).join(' ')}>
       <List
@@ -29,7 +30,7 @@ export function ResourceGroup({
         className={styles.items}
       >
         {items.map(({ id, ...resource }) => (
-          <Resource key={id} {...resource} />
+          <Resource key={id} {...resource} alignCompact={alignCompact} />
         ))}
       </List>
     </div>

@@ -20,6 +20,7 @@ export type ResourceProps = {
     fillColor?: string;
   };
   density?: 'compact' | 'default';
+  alignCompact?: boolean;
   className?: string;
 };
 
@@ -34,9 +35,10 @@ export function Resource({
   surface = 'subtle',
   progress,
   density = 'default',
+  alignCompact = false,
   className,
 }: ResourceProps) {
-  const classes = [styles.resource, styles[density], size ? styles[`size-${size}`] : '', className].filter(Boolean).join(' ');
+  const classes = [styles.resource, styles[density], size ? styles[`size-${size}`] : '', size === 'compact' && progress != null ? styles.compactWithProgress : '', size === 'compact' && alignCompact ? styles.alignCompact : '', className].filter(Boolean).join(' ');
   const progressVariant = progress?.variant ?? (size === 'compact' ? 'compact' : size === 'large' ? 'large' : 'default');
   const progressClass = progressVariant === 'compact' ? styles.progressCompact : progressVariant === 'large' ? styles.progressLarge : styles.progressDefault;
 

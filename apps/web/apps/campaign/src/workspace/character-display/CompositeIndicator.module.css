@@ -9,7 +9,7 @@
 .size-compact {
   grid-template-columns: minmax(0, 1fr) auto auto;
   --composite-indicator-gap: var(--tdn-space-1);
-  --composite-indicator-padding: var(--tdn-space-2);
+  --composite-indicator-padding: 6px var(--tdn-space-2);
   --composite-indicator-part-gap: var(--tdn-space-1);
   --composite-indicator-secondary-size: var(--tdn-font-base);
   --composite-indicator-inline-size: var(--display-indicator-value-size, var(--tdn-font-heading-lg));
@@ -17,6 +17,7 @@
 }
 
 .size-medium {
+  --composite-indicator-padding: 8px 12px;
   grid-template-columns: minmax(0, 1fr) auto auto;
   --composite-indicator-part-gap: var(--tdn-space-2);
   --composite-indicator-secondary-size: var(--tdn-font-base);
@@ -25,6 +26,7 @@
 }
 
 .size-large {
+  --composite-indicator-padding: 12px;
   grid-template-columns: minmax(0, 1fr) auto;
   --composite-indicator-part-gap: var(--tdn-space-2);
   --composite-indicator-secondary-size: var(--display-indicator-value-size, var(--tdn-font-heading-lg));

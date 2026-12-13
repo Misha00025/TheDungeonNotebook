@@ -11,8 +11,8 @@
 }
 
 .size-compact {
-  padding: var(--tdn-space-2);
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, max-content);
+  padding: 6px var(--tdn-space-2);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   align-items: center;
   --resource-label-size: var(--tdn-font-sm);
   --resource-value-size: var(--tdn-font-heading-md);
@@ -20,7 +20,16 @@
   --resource-secondary-size: var(--tdn-font-base);
 }
 
+.compactWithProgress {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.alignCompact.size-compact {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr);
+}
+
 .size-medium {
+  padding: 8px 12px;
   grid-template-columns: minmax(0, 1fr) auto;
   --resource-value-size: var(--tdn-font-heading-md);
   --resource-value-line: var(--tdn-line-lg);
@@ -28,6 +37,7 @@
 }
 
 .size-large {
+  padding: 12px;
   grid-template-columns: minmax(0, 1fr) auto;
   --resource-label-size: var(--display-indicator-label-size, var(--tdn-font-base));
   --resource-value-size: var(--display-indicator-value-size, var(--tdn-font-heading-lg));
@@ -68,6 +78,14 @@
 }
 
 .size-compact .value {
+  grid-column: 2;
+}
+
+.size-compact.compactWithProgress .value {
+  grid-column: 3;
+}
+
+.alignCompact.size-compact .value {
   grid-column: 3;
 }
 
@@ -115,6 +133,7 @@
   font-variant-numeric: tabular-nums;
   overflow-wrap: break-word;
   word-break: normal;
+  white-space: nowrap;
 }
 
 .compact .valueRow {
@@ -125,8 +144,9 @@
 .secondaryValue {
   min-inline-size: 0;
   max-inline-size: 100%;
-  overflow-wrap: break-word;
+  overflow-wrap: normal;
   word-break: normal;
+  white-space: nowrap;
 }
 
 .currentValue {
