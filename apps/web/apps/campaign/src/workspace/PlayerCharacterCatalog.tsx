@@ -42,6 +42,14 @@ const CatalogEntries: React.FC<{ kind: CatalogKind; characterName: string }> = (
   const entries = assignedEntries
     .filter(entry => entry.definition.name.toLocaleLowerCase().includes(search.toLocaleLowerCase()))
     .sort((left, right) => left.definition.name.localeCompare(right.definition.name));
+  const addAction = catalog.canWrite && !catalog.permissionsPending && <IconButton
+    icon="add"
+    title={kind === 'Item' ? 'Добавить предмет' : 'Добавить навык'}
+    ariaLabel={kind === 'Item' ? 'Добавить предмет' : 'Добавить навык'}
+    size="medium"
+    variant="primary"
+    onClick={() => setAdding(true)}
+  />;
   if (catalog.entriesError) return <ApiError error={catalog.entriesError} onRetry={catalog.reload} />;
   if (catalog.schemaError) return <ApiError error={catalog.schemaError} onRetry={catalog.reload} />;
   if (!catalog.canRead && !catalog.permissionsPending) return <StatePanel kind="error">Доступ к записям этого персонажа не подтверждён.</StatePanel>;
@@ -50,19 +58,12 @@ const CatalogEntries: React.FC<{ kind: CatalogKind; characterName: string }> = (
   return <>
     <CampaignSearchToolbar
       search={{ searchTerm: search, onSearchChange: setSearch, 'aria-label': 'Поиск по названию' }}
-      actions={catalog.canWrite && !catalog.permissionsPending && <IconButton
-        icon="add"
-        title={kind === 'Item' ? 'Добавить предмет' : 'Добавить навык'}
-        ariaLabel={kind === 'Item' ? 'Добавить предмет' : 'Добавить навык'}
-        size="medium"
-        variant="primary"
-        onClick={() => setAdding(true)}
-      />}
+       actions={assignedEntries.length > 0 ? addAction : undefined}
     />
     {!entries.length
-      ? <p role="status">{assignedEntries.length
-        ? 'Ничего не найдено'
-        : kind === 'Item' ? 'У персонажа пока нет предметов.' : 'У персонажа пока нет навыков.'}</p>
+      ? assignedEntries.length > 0
+        ? <p role="status">Ничего не найдено</p>
+        : <StatePanel kind="empty" actions={addAction}>{kind === 'Item' ? 'У персонажа пока нет предметов.' : 'У персонажа пока нет навыков.'}</StatePanel>
       : <List aria-label={kind === 'Item' ? 'Инвентарь' : 'Навыки'} layout="vertical" gap="small" stretch style={{ width: '100%', minWidth: 0 }}>
         {entries.map(entry => <EntryCard key={entry.record.id} entry={entry} definitions={definitions} />)}
       </List>}

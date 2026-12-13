@@ -34,6 +34,13 @@ export default function StatePanel({
   const stateIcon = icon === undefined && kind === 'error'
     ? <UiIcon icon="status-error" />
     : icon;
+  const iconContent = (stateIcon != null || kind === 'loading') && (
+    <span className={styles.iconSlot}>
+      {kind === 'loading' ? <Spinner size={24} /> : stateIcon}
+    </span>
+  );
+  const messageContent = children != null && <div className={styles.message}>{children}</div>;
+  const detailsContent = details != null && <div className={styles.details}>{details}</div>;
 
   return (
     <Panel
@@ -43,15 +50,16 @@ export default function StatePanel({
       density={density ?? (kind === 'empty' ? 'compact' : 'default')}
       title={title}
       headingLevel={3}
-      actions={actions}
+      actions={kind === 'empty' ? undefined : actions}
     >
-      {(stateIcon != null || kind === 'loading') && (
-        <span className={styles.iconSlot}>
-          {kind === 'loading' ? <Spinner size={24} /> : stateIcon}
-        </span>
-      )}
-      {children != null && <div className={styles.message}>{children}</div>}
-      {details != null && <div className={styles.details}>{details}</div>}
+      {kind === 'empty'
+        ? <div className={styles.emptyStack}>
+            {iconContent}
+            {messageContent}
+            {detailsContent}
+            {actions != null && <div className={styles.emptyActions}>{actions}</div>}
+          </div>
+        : <>{iconContent}{messageContent}{detailsContent}</>}
     </Panel>
   );
 }

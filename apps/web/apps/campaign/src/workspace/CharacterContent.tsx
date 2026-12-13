@@ -46,25 +46,36 @@ const CharacterContent: React.FC<Props> = ({
     {editing && hasBody && <Button type="button" size="small" variant="danger" disabled={disabled} onClick={onDelete}>Удалить текст</Button>}
   </ActionRow>;
 
+  const feedback = <>
+    {error && <ApiError error={error} onRetry={onRetry} />}
+    {blocked && <StatePanel kind="info" actions={<ActionRow><Button type="button" size="small" variant="secondary" disabled={checking || busy} onClick={onCheck}>Проверить текст</Button></ActionRow>}>
+      Сохранение не подтверждено. Черновик сохранён; повторная запись не выполняется.
+    </StatePanel>}
+    {serverSnapshotError && <ApiError error={serverSnapshotError} onRetry={onCheck} />}
+    {serverSnapshot && <div>
+      <Notification kind="warning" eventKey={String(serverSnapshot.contentRevision)}>Текст или общая ревизия листа изменились. Черновик сохранён и не отправлен.</Notification>
+      <ActionRow>
+        <Button type="button" size="small" disabled={checking || busy} onClick={() => onUseServerAsBase(serverSnapshot.contentRevision)}>Использовать актуальную ревизию, сохранив черновик</Button>
+        <Button type="button" size="small" variant="secondary" disabled={checking || busy} onClick={() => onLoadServer(serverSnapshot)}>Заменить черновик серверным текстом</Button>
+      </ActionRow>
+    </div>}
+  </>;
+
+  if (!editing && !hasBody) {
+    return <>
+      <StatePanel kind="empty" actions={canWrite ? <ActionRow><Button type="button" size="small" disabled={disabled} onClick={onEdit}>Добавить</Button></ActionRow> : undefined}>
+        {canWrite ? 'Текст о персонаже ещё не добавлен.' : 'Текст о персонаже отсутствует.'}
+      </StatePanel>
+      {feedback}
+    </>;
+  }
+
   return <Panel as="article" actions={actions}>
     <>
       {editing
         ? <MarkdownEditor value={draft} onChange={onDraftChange} disabled={busy} height={500} preview="edit" textareaProps={{ 'aria-label': 'Текст о персонаже в Markdown' }} />
-        : hasBody
-          ? <MarkdownViewer value={envelope.body!} />
-          : <StatePanel kind="empty">{canWrite ? 'Текст о персонаже ещё не добавлен.' : 'Текст о персонаже отсутствует.'}</StatePanel>}
-      {error && <ApiError error={error} onRetry={onRetry} />}
-      {blocked && <StatePanel kind="info" actions={<ActionRow><Button type="button" size="small" variant="secondary" disabled={checking || busy} onClick={onCheck}>Проверить текст</Button></ActionRow>}>
-        Сохранение не подтверждено. Черновик сохранён; повторная запись не выполняется.
-      </StatePanel>}
-      {serverSnapshotError && <ApiError error={serverSnapshotError} onRetry={onCheck} />}
-      {serverSnapshot && <div>
-        <Notification kind="warning" eventKey={String(serverSnapshot.contentRevision)}>Текст или общая ревизия листа изменились. Черновик сохранён и не отправлен.</Notification>
-        <ActionRow>
-          <Button type="button" size="small" disabled={checking || busy} onClick={() => onUseServerAsBase(serverSnapshot.contentRevision)}>Использовать актуальную ревизию, сохранив черновик</Button>
-          <Button type="button" size="small" variant="secondary" disabled={checking || busy} onClick={() => onLoadServer(serverSnapshot)}>Заменить черновик серверным текстом</Button>
-        </ActionRow>
-      </div>}
+        : <MarkdownViewer value={envelope.body!} />}
+      {feedback}
     </>
   </Panel>;
 };

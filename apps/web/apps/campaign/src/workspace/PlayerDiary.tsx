@@ -100,7 +100,7 @@ function PlayerWorldContent({ campaignId, scope }: { campaignId: number; scope: 
       ? <ApiError key={character.id} error={access.error} onRetry={access.retry} />
       : null)}
     {loading && <StatePanel kind="loading">Загрузка {tabLabels[tab].toLocaleLowerCase()}…</StatePanel>}
-    {allLoaded && entries.length === 0 && <p role="status">{query ? 'Совпадений нет' : 'Раздел пуст'}</p>}
+    {allLoaded && entries.length === 0 && <StatePanel kind="empty">{query ? 'Совпадений нет' : 'Раздел пуст'}</StatePanel>}
     {entries.length > 0 && <List aria-label={tabLabels[tab]} layout="vertical" gap="small" stretch>
       {entries.map(entry => 'character' in entry
         ? <PlayerWorldCharacter key={entry.key} character={entry.character} campaignId={campaignId} sessionKey={sessionKey} />

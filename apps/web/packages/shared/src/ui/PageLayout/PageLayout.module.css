@@ -176,6 +176,16 @@
   scrollbar-width: thin;
 }
 
+.tabBar:not(.tabBarBottom) {
+  background: transparent;
+}
+
+.tabBar:not(.tabBarBottom) > .tabItem {
+  max-width: none;
+  overflow: visible;
+  text-overflow: clip;
+}
+
 .tabBar::-webkit-scrollbar {
   height: 6px;
 }
