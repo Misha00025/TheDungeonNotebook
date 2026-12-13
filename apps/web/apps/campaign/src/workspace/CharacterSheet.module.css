@@ -61,6 +61,12 @@
   min-inline-size: 0;
 }
 
+@media (min-width: 769px) {
+  .playerMainSheet {
+    padding: 0;
+  }
+}
+
 .sheetContent {
   width: 100%;
   max-inline-size: var(--campaign-workspace-max-width, 1280px);

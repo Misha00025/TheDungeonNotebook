@@ -64,6 +64,17 @@
   padding-inline: var(--tdn-space-4);
 }
 
+@media (min-width: 769px) {
+  .main {
+    padding: var(--tdn-space-4);
+  }
+
+  .reference,
+  .world {
+    padding-inline: 0;
+  }
+}
+
 .characterCatalog {
   display: flex;
   flex-direction: column;
@@ -78,4 +89,5 @@
   .header {
     padding: 0.5rem 0.75rem;
   }
+
 }

@@ -180,7 +180,10 @@ const CampaignShell: React.FC<{ mode: 'gm' | 'player'; campaignHeaderTarget?: HT
   const modeSwitcher = effective.canWrite
     ? <CampaignModeSwitcher mode={mode} disabled={switchBusy || permission.loading || Boolean(permission.error)} busy={switchBusy} onChange={switchMode} />
     : null;
-  const campaignSelectorsInHeader = campaignHeaderTarget
+  const playerModeInHeader = mode === 'player' && !isMobile && Boolean(campaignHeaderTarget) && modeSwitcher
+    ? createPortal(<CampaignModeSwitcher mode={mode} compact disabled={switchBusy || permission.loading || Boolean(permission.error)} busy={switchBusy} onChange={switchMode} />, campaignHeaderTarget!)
+    : null;
+  const campaignSelectorsInHeader = mode === 'gm' && campaignHeaderTarget
     ? createPortal(campaignSelectors, campaignHeaderTarget)
     : null;
   const showSections = () => setMobileNavigationMode('sections');
@@ -224,7 +227,7 @@ const CampaignShell: React.FC<{ mode: 'gm' | 'player'; campaignHeaderTarget?: HT
                } satisfies BottomNavigationItem))} />
             : <CampaignMobileNavigation mobileNavigationMode={mobileNavigationMode} onShowSections={showSections} onShowWork={showWork} onShowOpen={showOpen} />}>
        <CampaignLocationNavigatorContext.Provider value={selectedSection === 'world'}>
-          {campaignHeaderTarget && campaignSelectorsInHeader && <div className={styles.campaignSelectors}>{campaignSelectorsInHeader}</div>}
+           {mode === 'gm' && campaignHeaderTarget && campaignSelectorsInHeader && <div className={styles.campaignSelectors}>{campaignSelectorsInHeader}</div>}
            <ViewDirectoryProvider key={navigationScope} campaignId={id} scope={`${sessionKey}:${id}:gm`} routeEnabled={false}>
              <ViewDeletionProvider campaignId={id}>
               <WorkspaceDisplayProvider campaignId={id} mode={mode} leaveCampaign={() => navigate(path('/'))} onShowWork={showWork}>
@@ -235,7 +238,7 @@ const CampaignShell: React.FC<{ mode: 'gm' | 'player'; campaignHeaderTarget?: HT
                     <PlayerWorkspace
                        sections={sections}
                        selectedSection={selectedSection}
-                       modeSwitcher={modeSwitcher}
+                        modeSwitcher={playerModeInHeader ? null : modeSwitcher}
                        isMobile={isMobile}
                         onPlayerDetailChange={setPlayerDetailOpen}
                      />
