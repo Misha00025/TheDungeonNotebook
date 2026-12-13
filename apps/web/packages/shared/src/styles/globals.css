@@ -112,6 +112,41 @@
   --tdn-motion-slow: 240ms;
 }
 
+@media (forced-colors: none) {
+  :root,
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--tdn-text-muted) transparent;
+  }
+
+  @supports selector(::-webkit-scrollbar) {
+    :root,
+    * {
+      scrollbar-width: auto;
+      scrollbar-color: auto;
+    }
+
+    ::-webkit-scrollbar {
+      width: 4px;
+      height: 4px;
+    }
+
+    ::-webkit-scrollbar-track,
+    ::-webkit-scrollbar-corner {
+      background: transparent;
+    }
+
+    ::-webkit-scrollbar-thumb {
+      background: var(--tdn-text-muted);
+      border-radius: 2px;
+    }
+
+    ::-webkit-scrollbar-button {
+      display: none;
+    }
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   :root {
     --tdn-motion-fast: 0ms;

@@ -18,6 +18,7 @@ function Tooltip({ text, children, delayMs = 400, className, suppress = false, p
   const suppressed = useContext(TooltipSuppressionContext) || suppress;
   const id = useId();
   const timeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastPointerWasTouch = useRef(false);
   const [hovering, setHovering] = useState(false);
   const [focused, setFocused] = useState(false);
   const [visible, setVisible] = useState(false);
@@ -48,7 +49,8 @@ function Tooltip({ text, children, delayMs = 400, className, suppress = false, p
     setDismissed(false);
   };
 
-  const handleMouseEnter = () => {
+  const handlePointerEnter = (event: React.PointerEvent<HTMLSpanElement>) => {
+    if (event.pointerType === 'touch') return;
     setHovering(true);
     if (dismissed) setDismissed(false);
     else if (focused) return;
@@ -59,21 +61,32 @@ function Tooltip({ text, children, delayMs = 400, className, suppress = false, p
     }, Math.max(0, delayMs));
   };
 
-  const handleMouseLeave = () => {
+  const handlePointerLeave = (event: React.PointerEvent<HTMLSpanElement>) => {
+    if (event.pointerType === 'touch') return;
     setHovering(false);
     hideIfInactive(false, focused);
   };
 
-  const handleFocus = () => {
+  const handlePointerDownCapture = (event: React.PointerEvent<HTMLSpanElement>) => {
+    lastPointerWasTouch.current = event.pointerType === 'touch';
+    if (!lastPointerWasTouch.current) return;
+    clearTimer();
+    setVisible(false);
+    setHovering(false);
+  };
+
+  const handleFocus = (event: React.FocusEvent<HTMLSpanElement>) => {
     setFocused(true);
     clearTimer();
     if (dismissed) setDismissed(false);
+    if (lastPointerWasTouch.current && !(event.target instanceof Element && event.target.matches(':focus-visible'))) return;
     setVisible(true);
   };
 
   const handleBlur = (event: React.FocusEvent<HTMLSpanElement>) => {
     if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
     setFocused(false);
+    lastPointerWasTouch.current = false;
     hideIfInactive(hovering, false);
   };
 
@@ -100,8 +113,9 @@ function Tooltip({ text, children, delayMs = 400, className, suppress = false, p
     <span
       ref={rootRef}
       className={`${styles.root}${className ? ` ${className}` : ''}`}
-      onMouseEnter={handleMouseEnter}
-      onMouseLeave={handleMouseLeave}
+      onPointerEnter={handlePointerEnter}
+      onPointerLeave={handlePointerLeave}
+      onPointerDownCapture={handlePointerDownCapture}
       onFocus={handleFocus}
       onBlur={handleBlur}
       onKeyDown={handleKeyDown}

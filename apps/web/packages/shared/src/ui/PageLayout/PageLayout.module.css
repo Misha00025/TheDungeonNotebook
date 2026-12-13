@@ -172,8 +172,6 @@
   overflow-y: hidden;
   background: var(--bg-primary, #fff);
   overscroll-behavior-x: contain;
-  scrollbar-color: var(--tdn-text-muted, var(--text-secondary, #888)) var(--tdn-surface-subtle, var(--bg-secondary, #f5f5f5));
-  scrollbar-width: thin;
 }
 
 .tabBar:not(.tabBarBottom) {
@@ -184,18 +182,6 @@
   max-width: none;
   overflow: visible;
   text-overflow: clip;
-}
-
-.tabBar::-webkit-scrollbar {
-  height: 6px;
-}
-
-.tabBar::-webkit-scrollbar-track {
-  background: var(--tdn-surface-subtle, var(--bg-secondary, #f5f5f5));
-}
-
-.tabBar::-webkit-scrollbar-thumb {
-  background: var(--tdn-text-muted, var(--text-secondary, #888));
 }
 
 @media (max-width: 768px) {
