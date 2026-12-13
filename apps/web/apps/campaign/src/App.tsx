@@ -24,12 +24,11 @@ const ModeEntry: React.FC = () => {
 };
 const GuardedRoutes: React.FC<{ campaignHeaderTarget?: HubRemoteProps['campaignHeaderTarget']; mobileChromeTargets?: HubRemoteProps['mobileChromeTargets'] }> = ({ campaignHeaderTarget, mobileChromeTargets }) => {
   const accepted = useAcceptedLocation();
-  const gmCampaignHeaderTarget = campaignHeaderTarget === undefined ? undefined : null;
   return <Routes location={accepted}>
     <Route index element={<Campaigns />} />
       <Route path=":groupId">
         <Route index element={<ModeEntry />} />
-        <Route path="gm/workspace" element={<Shell mode="gm" campaignHeaderTarget={gmCampaignHeaderTarget} />} />
+        <Route path="gm/workspace" element={<Shell mode="gm" campaignHeaderTarget={campaignHeaderTarget} mobileChromeTargets={mobileChromeTargets} />} />
         <Route path="player/workspace" element={<Shell mode="player" campaignHeaderTarget={campaignHeaderTarget} mobileChromeTargets={mobileChromeTargets} />} />
         <Route path="*" element={<NotFound />} />
       </Route>

@@ -63,13 +63,6 @@
   height: 100dvh;
 }
 
-.campaignSelectors {
-  display: flex;
-  align-items: end;
-  gap: 12px;
-  padding: 8px 12px;
-}
-
 .workArea {
   flex: 1 1 0;
   min-width: 0;

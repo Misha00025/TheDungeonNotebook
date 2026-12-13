@@ -55,12 +55,12 @@ Apply the stages in order. Perform technical checks after each implementation st
 
 ### 8. Navigate the desktop workspace
 
-- Keep the existing global bar and vertical ActivityBar. Keep all five player sections accessible. Move the workspace switcher from its full-width row into a compact control in the global bar. Use 16 px main-area padding.
+- Keep the existing global bar and vertical ActivityBar. Keep all five player sections accessible. In both workspace modes, put the same compact workspace switcher in the global bar, not in the work area. Show it only to users who can enter GM mode. Use 16 px main-area padding in the player workspace.
 - Do not bring back the explorer, docking, or open-materials panel in player mode. Switching between player and GM workspaces continues to work.
 
 ### 9. Navigate the mobile workspace
 
-- The top bar is 56 px high excluding the safe area, with 16 px horizontal padding and a borderless 24 px menu icon. Show the campaign name as secondary text above the current section title. Move the workspace switcher into the global menu and remove its separate row.
+- The player top bar is 56 px high excluding the safe area, with 16 px horizontal padding and a borderless 24 px menu icon. Show the campaign name as secondary text above the current section title. In both workspace modes, put the same permission-gated workspace switcher in the global menu, not in the work area. Leave the rest of the GM layout unchanged.
 - The bottom bar is 64 px high excluding the safe area. Its five destinations are Персонаж, Инвентарь, Навыки, Мир, Справочник, each with a distinct icon. Display all five directly when they fit; otherwise keep the existing «Ещё» overflow menu and make the remaining destinations available there. Visible items, including «Ещё» when present, have equal dimensions. Use 22–24 px icons, 11–12 px labels, and a 4 px gap. The active item uses an accent color and a rounded 48 × 32 px background behind the icon only.
 - Keep both bars stationary while the content scrolls. Use 16 px horizontal content padding and align the outer edges of search, tabs, and cards. Interactive targets are at least 44 × 44 px; content adapts without horizontal scrolling of the whole page. Verify that every section remains reachable on narrow screens, including through «Ещё» when shown, and check for overlaps and bar stability.
 

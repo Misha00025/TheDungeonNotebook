@@ -37,6 +37,18 @@ keep shared rules consistent, or isolate details that change independently. Intr
 points, dependencies, and exceptions when they address a concrete need in the approved scope.
 Keep deployment-specific choices in configuration.
 
+For the same user task, use one page implementation and one visual composition across roles,
+workspaces, and containers. Within that page, branch on role, permissions, or workspace only to
+show or hide individual elements, such as a GM-only command. Do not use those conditions to
+replace the page's overall layout, apply a different visual treatment to shared elements, or
+duplicate a common action and its handling. The tab, side panel, or dialog that hosts the page
+owns placement, scrolling, focus, and dismissal; it renders the same page content rather than
+reconstructing it.
+
+Responsive differences between desktop and mobile are not subject to this layout restriction.
+Adapt the shared composition to the available space while keeping the same actions, permission
+checks, and data handling.
+
 ### V. Verify Observable Outcomes
 
 Write acceptance criteria as observable results and applicable constraints. Use the engineering

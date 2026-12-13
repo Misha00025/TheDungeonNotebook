@@ -1,7 +1,7 @@
-import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Navigate, useLocation, useParams } from 'react-router-dom';
-import { BottomNavigation, Field, NavigationIcon, Notification, SectionNav, Select, StatePanel, WorkspaceLayout } from '@tdn/shared';
+import { Navigate, useParams } from 'react-router-dom';
+import { BottomNavigation, NavigationIcon, Notification, SectionNav, StatePanel, WorkspaceLayout } from '@tdn/shared';
 import type { BottomNavigationItem, HubRemoteProps, NavigationIconName } from '@tdn/shared';
 import type { Campaign, Permissions } from './types';
 import type { CatalogKind } from './catalogTypes';
@@ -38,21 +38,12 @@ const CampaignShell: React.FC<{ mode: 'gm' | 'player'; campaignHeaderTarget?: HT
   const id = Number(groupId);
   const { api, path, sessionKey, navigate } = useWorkspace();
   const { visitGroup } = useVisitHistory();
-  const location = useLocation();
   const [mobileNavigationMode, setMobileNavigationMode] = useState<'sections' | 'work' | 'open'>('work');
   const [navigatorWidth, setNavigatorWidth] = useState(240);
   const [navigatorCollapsed, setNavigatorCollapsed] = useState(false);
   const [loadedStorageKey, setLoadedStorageKey] = useState('');
   const [isMobile, setIsMobile] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 768px)').matches);
-  const campaignSelectId = React.useId();
-  const [switchBusy, setSwitchBusy] = useState(false);
-  const [switchError, setSwitchError] = useState<unknown>();
   const [playerDetailOpen, setPlayerDetailOpen] = useState(false);
-  const busy = useRef(false);
-  const sequence = useRef(0);
-  const mounted = useRef(true);
-  const route = useRef(location.pathname);
-  const scope = useRef(`${sessionKey}:${id}`);
   const recordedGroup = useRef<string | null>(null);
   const valid = Boolean(groupId.trim()) && Number.isInteger(id) && id >= -2147483648 && id <= 2147483647;
   const campaign = useResource(`${sessionKey}:${id}:campaign`, () => valid ? api.getCampaign(id) : Promise.reject(new Error('Invalid campaign id')));
@@ -127,9 +118,6 @@ const CampaignShell: React.FC<{ mode: 'gm' | 'player'; campaignHeaderTarget?: HT
       }
     }
   }, [sectionState.scope, sectionState.section, navigationScope, initialSection, restoredSection, savedSection, sessionKey, id, mode, permission.loading, permission.error, permission.data]);
-  useEffect(() => { mounted.current = true; return () => { mounted.current = false; sequence.current += 1; busy.current = false; }; }, []);
-  useLayoutEffect(() => { if (route.current !== location.pathname) { route.current = location.pathname; sequence.current += 1; busy.current = false; setSwitchBusy(false); setSwitchError(undefined); } }, [location.pathname]);
-  useLayoutEffect(() => { const next = `${sessionKey}:${id}`; if (scope.current !== next) { scope.current = next; sequence.current += 1; busy.current = false; setSwitchBusy(false); setSwitchError(undefined); } }, [sessionKey, id]);
   const updateCampaign = (saved: Campaign) => {
     if (saved.id !== campaign.data?.id) return;
     campaign.setData(saved);
@@ -154,49 +142,29 @@ const CampaignShell: React.FC<{ mode: 'gm' | 'player'; campaignHeaderTarget?: HT
   const canEnterGm = effective.canWrite;
   const targetMode = (next: 'gm' | 'player') => path(`/${id}/${next}/workspace`);
   const switchMode = (target: 'gm' | 'player') => {
-    if (target === mode || busy.current || permission.loading || permission.error) return false;
+    if (target === mode || permission.loading || permission.error) return false;
     if (target === 'gm' && !canEnterGm) { navigate(targetMode('player')); return false; }
     navigate(targetMode(target));
     return true;
   };
-  const changeCampaign = async (next: number) => {
-    if (busy.current) return;
-    busy.current = true; const current = ++sequence.current; const pathname = location.pathname; setSwitchBusy(true); setSwitchError(undefined);
-    try { const access = await api.campaignPermissions(next); if (mounted.current && sequence.current === current && route.current === pathname) { navigate(path(`/${next}/${mode === 'gm' && access.canWrite ? 'gm' : 'player'}/workspace`)); } }
-    catch (error) { if (mounted.current && sequence.current === current && route.current === pathname) setSwitchError(error); }
-    finally { if (mounted.current && sequence.current === current) { busy.current = false; setSwitchBusy(false); } }
-  };
-  const campaignItems = campaigns.data ?? [];
-  const campaignOptions = campaignItems.some(item => item.id === id)
-    ? campaignItems
-    : [{ id, name: campaign.data.name }, ...campaignItems];
-  const campaignSelectors = <>
-    <Field label="Кампания" htmlFor={campaignSelectId}>
-      <Select variant="single-line" id={campaignSelectId} value={String(id)} disabled={switchBusy || (campaigns.loading && !campaigns.data)} aria-busy={campaigns.loading || undefined} onChange={event => { void changeCampaign(Number(event.target.value)); }}>
-        {campaignOptions.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-      </Select>
-    </Field>
-    {Boolean(campaigns.error) && <ApiError error={campaigns.error} onRetry={campaigns.reload} />}
-  </>;
+  const switcherTarget = isMobile ? mobileChromeTargets?.menu : campaignHeaderTarget;
   const modeSwitcher = effective.canWrite
-    ? <CampaignModeSwitcher mode={mode} disabled={switchBusy || permission.loading || Boolean(permission.error)} busy={switchBusy} onChange={switchMode} />
+    ? <CampaignModeSwitcher
+        mode={mode}
+        compact={!isMobile && Boolean(switcherTarget)}
+        disabled={permission.loading || Boolean(permission.error)}
+        onChange={target => {
+          if (switchMode(target) && isMobile && mobileChromeTargets?.menu) mobileChromeTargets.closeMenu();
+        }}
+      />
     : null;
-  const playerModeInHeader = mode === 'player' && !isMobile && Boolean(campaignHeaderTarget) && modeSwitcher
-    ? createPortal(<CampaignModeSwitcher mode={mode} compact disabled={switchBusy || permission.loading || Boolean(permission.error)} busy={switchBusy} onChange={switchMode} />, campaignHeaderTarget!)
-    : null;
+  const modeSwitcherPortal = modeSwitcher && switcherTarget ? createPortal(modeSwitcher, switcherTarget) : null;
+  const modeSwitcherFallback = switcherTarget ? null : modeSwitcher;
   const playerMobileHeading = mode === 'player' && isMobile && mobileChromeTargets?.heading
     ? createPortal(<div className={styles.mobileHeading}>
         <span className={styles.mobileCampaignName}>{campaign.data.name}</span>
         <strong className={styles.mobileSectionName}>{sections.find(section => section.id === selectedSection)?.label}</strong>
       </div>, mobileChromeTargets.heading)
-    : null;
-  const playerMobileMode = mode === 'player' && isMobile && modeSwitcher && mobileChromeTargets?.menu
-    ? createPortal(<CampaignModeSwitcher mode={mode} disabled={switchBusy || permission.loading || Boolean(permission.error)} busy={switchBusy} onChange={target => {
-        if (switchMode(target)) mobileChromeTargets?.closeMenu();
-      }} />, mobileChromeTargets.menu)
-    : null;
-  const campaignSelectorsInHeader = mode === 'gm' && campaignHeaderTarget
-    ? createPortal(campaignSelectors, campaignHeaderTarget)
     : null;
   const showSections = () => setMobileNavigationMode('sections');
   const selectSection = (section: CampaignSectionId) => {
@@ -207,8 +175,8 @@ const CampaignShell: React.FC<{ mode: 'gm' | 'player'; campaignHeaderTarget?: HT
   const showWork = () => setMobileNavigationMode('work');
   const showOpen = () => setMobileNavigationMode('open');
   return <CampaignContext.Provider value={{ campaign: campaign.data, permissions: effective, lastKnownPermissions: permission.data, permissionsLoading: permission.loading || Boolean(permission.error), mode, reloadCampaign: campaign.reload, reloadPermissions: permission.reload, updateCampaign }}>
+    {modeSwitcherPortal}
     {playerMobileHeading}
-    {playerMobileMode}
     <MaterialMetadataChangesProvider key={`${sessionKey}:${id}:${mode}`} scope={`${sessionKey}:${id}:${mode}`}>
     <WorldMaterialDeletionProvider key={`${sessionKey}:${id}`} campaignId={id} scope={`${sessionKey}:${id}`} reloadPermissions={permission.reload}>
      <CatalogDeletionProvider key={`${sessionKey}:${id}:${mode}:catalog-delete`} campaignId={id} scope={`${sessionKey}:${id}:${mode}`} reloadPermissions={permission.reload}>
@@ -241,18 +209,16 @@ const CampaignShell: React.FC<{ mode: 'gm' | 'player'; campaignHeaderTarget?: HT
                } satisfies BottomNavigationItem))} />
             : <CampaignMobileNavigation mobileNavigationMode={mobileNavigationMode} onShowSections={showSections} onShowWork={showWork} onShowOpen={showOpen} />}>
        <CampaignLocationNavigatorContext.Provider value={selectedSection === 'world'}>
-           {mode === 'gm' && campaignHeaderTarget && campaignSelectorsInHeader && <div className={styles.campaignSelectors}>{campaignSelectorsInHeader}</div>}
-           <ViewDirectoryProvider key={navigationScope} campaignId={id} scope={`${sessionKey}:${id}:gm`} routeEnabled={false}>
+            <ViewDirectoryProvider key={navigationScope} campaignId={id} scope={`${sessionKey}:${id}:gm`} routeEnabled={false}>
              <ViewDeletionProvider campaignId={id}>
               <WorkspaceDisplayProvider campaignId={id} mode={mode} leaveCampaign={() => navigate(path('/'))} onShowWork={showWork}>
                  {mode === 'player' ? (
                    <>
                      {Boolean(permission.error) && <ApiError error={permission.error} onRetry={permission.reload} />}
-                    {Boolean(switchError) && <ApiError error={switchError} />}
-                    <PlayerWorkspace
-                       sections={sections}
-                       selectedSection={selectedSection}
-                         modeSwitcher={playerModeInHeader || playerMobileMode ? null : modeSwitcher}
+                     <PlayerWorkspace
+                        sections={sections}
+                        selectedSection={selectedSection}
+                        modeSwitcher={modeSwitcherFallback}
                        isMobile={isMobile}
                         onPlayerDetailChange={setPlayerDetailOpen}
                      />
@@ -268,15 +234,14 @@ const CampaignShell: React.FC<{ mode: 'gm' | 'player'; campaignHeaderTarget?: HT
                     isMobile={isMobile}
                     mobileNavigatorOpen={mobileNavigationMode === 'sections'}
                     onShowWork={showWork}
-                    mobileModeSwitcher={isMobile ? modeSwitcher : null}
+                    mobileModeSwitcher={isMobile ? modeSwitcherFallback : null}
                     width={navigatorWidth}
                     collapsed={navigatorCollapsed}
                     onWidthChange={setNavigatorWidth}
                     onCollapsedChange={setNavigatorCollapsed}
                   >
                     {Boolean(permission.error) && <ApiError error={permission.error} onRetry={permission.reload} />}
-                    {Boolean(switchError) && <ApiError error={switchError} />}
-                    <WorkspaceDisplaySurface isMobile={isMobile} mobileNavigationMode={mobileNavigationMode} onShowWork={showWork} onShowSections={showSections} modeSwitcher={!isMobile ? modeSwitcher : null} />
+                     <WorkspaceDisplaySurface isMobile={isMobile} mobileNavigationMode={mobileNavigationMode} onShowWork={showWork} onShowSections={showSections} modeSwitcher={!isMobile ? modeSwitcherFallback : null} />
                   </CampaignNavigator>
                 )}
               </WorkspaceDisplayProvider>
