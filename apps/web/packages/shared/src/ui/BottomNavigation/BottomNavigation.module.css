@@ -122,6 +122,20 @@
   padding: 0;
 }
 
+.equal .moreWrapper {
+  display: flex;
+  height: 100%;
+  min-height: 44px;
+}
+
+.equal .moreWrapper > button {
+  box-sizing: border-box;
+  height: 100%;
+  min-height: 44px;
+  gap: 4px;
+  padding: 0;
+}
+
 .equal .item:hover {
   background: transparent;
 }
@@ -136,12 +150,21 @@
   box-sizing: border-box;
   width: 48px;
   height: 32px;
-  flex-basis: 48px;
+  flex-basis: 32px;
   border-radius: var(--tdn-radius-lg);
 }
 
 .equal .item[aria-current='page'] .icon,
 .equal .item[aria-pressed='true'] .icon {
+  background: var(--tdn-surface-selected);
+}
+
+.equal .moreWrapper > .moreActive {
+  background: transparent;
+  color: var(--tdn-accent);
+}
+
+.equal .moreWrapper > .moreActive .icon {
   background: var(--tdn-surface-selected);
 }
 

@@ -38,7 +38,7 @@ export default function BottomNavigation({ items, 'aria-label': ariaLabel, layou
   const [visibleCount, setVisibleCount] = useState(items.length);
 
   useLayoutEffect(() => {
-    if (!isMobile || layout === 'equal') return;
+    if (!isMobile) return;
     const navigation = navigationRef.current;
     const measurement = measurementRef.current;
     if (!navigation || !measurement) return;
@@ -50,7 +50,8 @@ export default function BottomNavigation({ items, 'aria-label': ariaLabel, layou
       const availableWidth = Math.max(0, navigationRect.width - horizontalPadding);
       const slotWidth = measurement.getBoundingClientRect().width;
       if (availableWidth <= 0 || slotWidth <= 0) return;
-      const capacity = Math.max(1, Math.floor(availableWidth / slotWidth));
+      const gap = parseFloat(navigationStyle.columnGap) || 0;
+      const capacity = Math.max(1, Math.floor((availableWidth + gap) / (slotWidth + gap)));
       setVisibleCount(items.length <= capacity ? items.length : Math.max(1, capacity - 1));
     };
 
@@ -70,8 +71,8 @@ export default function BottomNavigation({ items, 'aria-label': ariaLabel, layou
 
   if (!isMobile) return null;
 
-  const visibleItems = layout === 'equal' ? items : items.slice(0, visibleCount);
-  const overflowItems = layout === 'equal' ? [] : items.slice(visibleCount);
+  const visibleItems = items.slice(0, visibleCount);
+  const overflowItems = items.slice(visibleCount);
   const overflowActive = overflowItems.some(item => item.active);
 
   return createPortal(
@@ -110,7 +111,7 @@ export default function BottomNavigation({ items, 'aria-label': ariaLabel, layou
           ))}
         />
       )}
-      {layout === 'overflow' && <span ref={measurementRef} className={styles.measurementSlot} aria-hidden="true" />}
+      <span ref={measurementRef} className={styles.measurementSlot} aria-hidden="true" />
     </nav>,
     document.body
   );
