@@ -1,5 +1,5 @@
 import React, { useContext, useEffect, useId, useRef, useState } from 'react';
-import { ActionRow, Badge, Button, Checkbox, Field, FieldFeedback, FieldSet, IconButton, Input, List, MarkdownEditor, MarkdownViewer, Notification, PageHeader, Panel, StatePanel, Textarea, Toolbar } from '@tdn/shared';
+import { ActionRow, Badge, Button, Checkbox, Field, FieldFeedback, FieldSet, IconButton, Input, List, MarkdownEditor, MarkdownViewer, Notification, Panel, StatePanel, Textarea, Toolbar } from '@tdn/shared';
 import { useDirtyDraft, useWorkspace } from './Workspace';
 import { CampaignMobileNavigatorContext, CampaignNavigatorContext, useCampaignWorkspace } from './Shell';
 import { useResource } from './hooks';
@@ -11,9 +11,10 @@ import { WorldErrorPanel } from './WorldErrorPanel';
 import WorldMaterialSecrets from './WorldMaterialSecrets';
 import { useConfirmation } from './useConfirmation';
 import { isRecoverableWorldMaterialWrite, isWorldMaterialNotFound, useWorldMaterialDeletion } from './WorldMaterialDeletion';
-import { PlayerMaterialDetailFrame } from './PlayerMaterialDetailFrame';
 import { useMaterialMetadataChanges } from './MaterialMetadataChanges';
 import type { WorkspaceEditIntent } from './WorkspacePageRequest';
+import { MaterialDetailPage } from './MaterialDetailPage';
+import type { MaterialDetailHost } from './MaterialDetailPage';
 import styles from './World.module.css';
 
 export { WorldErrorPanel };
@@ -337,14 +338,14 @@ export const WorldMaterialDetail: React.FC<{
   permissionsLoading: boolean;
   onBack: () => void;
   hidePageBack?: boolean;
-  playerMaterialDetail?: 'desktop' | 'mobile';
+  renderMaterialHost?: MaterialDetailHost;
   initialMaterial?: WorldMaterial;
   initialBody?: WorldMaterialBody;
   initialEditRequested?: boolean;
   editIntent?: WorkspaceEditIntent;
   onEditIntentConsumed?: (intent: WorkspaceEditIntent) => void;
   onTitleResolved?: (title: string) => void;
-}> = ({ material, mode, scope, canWrite, permissionsLoading, onBack, hidePageBack = false, playerMaterialDetail, initialMaterial, initialBody, initialEditRequested = false, editIntent, onEditIntentConsumed, onTitleResolved }) => {
+}> = ({ material, mode, scope, canWrite, permissionsLoading, onBack, hidePageBack = false, renderMaterialHost, initialMaterial, initialBody, initialEditRequested = false, editIntent, onEditIntentConsumed, onTitleResolved }) => {
   const { campaignId, kind, materialId } = material;
   const campaignNavigatorActive = useContext(CampaignNavigatorContext);
   const mobileCampaignNavigatorActive = useContext(CampaignMobileNavigatorContext);
@@ -692,62 +693,50 @@ export const WorldMaterialDetail: React.FC<{
   useEffect(() => deletion.registerOpenRequest(material, openDeleteConfirmation), [campaignId, kind, materialId, deletion.registerOpenRequest, openDeleteConfirmation]);
 
   const backAction = hidePageBack || (campaignNavigatorActive && (kind !== 'rules' || mobileCampaignNavigatorActive)) ? null : <Button type="button" size="small" variant="secondary" onClick={onBack}>К списку</Button>;
-  const playerFrame = (title: string, children: React.ReactNode) => <PlayerMaterialDetailFrame title={title} type={materialLabels[kind].createLabel} mobile={playerMaterialDetail === 'mobile'} onClose={onBack}>{children}</PlayerMaterialDetailFrame>;
+  const renderPage = (title: string, children: React.ReactNode, titleAside?: React.ReactNode, actions?: React.ReactNode, closeDisabled = false) => <MaterialDetailPage
+    title={title}
+    typeLabel={materialLabels[kind].createLabel}
+    titleAside={titleAside}
+    actions={actions}
+    closeDisabled={closeDisabled}
+    renderHost={renderMaterialHost}
+  >{children}</MaterialDetailPage>;
   if (metadata.loading && !item) {
-    const state = <StatePanel kind="loading" actions={<ActionRow>{backAction}</ActionRow>}>Загрузка {materialLabels[kind].entityLabel}…</StatePanel>;
-    return mode === 'player' && playerMaterialDetail ? playerFrame(materialLabels[kind].createLabel, state) : state;
+    return renderPage(materialLabels[kind].createLabel, <StatePanel kind="loading">Загрузка {materialLabels[kind].entityLabel}…</StatePanel>, undefined, backAction, metadataSaving || bodySaving);
   }
   if (metadata.error && !item) {
-    const state = <WorldErrorPanel error={metadata.error} onRetry={metadata.reload} />;
-    return mode === 'player' && playerMaterialDetail ? playerFrame(materialLabels[kind].createLabel, state) : state;
+    return renderPage(materialLabels[kind].createLabel, <WorldErrorPanel error={metadata.error} onRetry={metadata.reload} />, undefined, backAction, metadataSaving || bodySaving);
   }
   if (!item || unavailableToPlayer) {
-    const state = <StatePanel kind="empty" actions={<ActionRow>{backAction}</ActionRow>}>{materialLabels[kind].createLabel} недоступно или не найдено</StatePanel>;
-    return mode === 'player' && playerMaterialDetail ? playerFrame(materialLabels[kind].createLabel, state) : state;
+    return renderPage(materialLabels[kind].createLabel, <StatePanel kind="empty">{materialLabels[kind].createLabel} недоступно или не найдено</StatePanel>, undefined, backAction, metadataSaving || bodySaving);
   }
 
   const readBody = <>
-    {!editing && <WorldTagsDisplay tags={item.tags} />}
+    {!editing && item.tags.length > 0 && <WorldTagsDisplay tags={item.tags} />}
     {metadata.error && <WorldErrorPanel error={metadata.error} onRetry={metadata.reload} />}
     {body.loading && !bodyData && <StatePanel kind="loading">Загрузка текста…</StatePanel>}
     {body.error && <WorldErrorPanel error={body.error} onRetry={body.reload} />}
-    {bodyData && !editing && <MarkdownViewer value={bodyData.body} className={styles.markdown} />}
+    {bodyData?.body.trim() && !editing && <MarkdownViewer value={bodyData.body} className={styles.markdown} />}
+    {!editing && !metadata.error && !body.loading && !body.error && !item.description.trim() && !bodyData?.body.trim()
+      && <p>Описание отсутствует.</p>}
   </>;
-  if (mode === 'player' && playerMaterialDetail) return playerFrame(item.title, <>
-    <div className={styles.playerMaterialReadBody}>
-      <section><p>{item.description}</p></section>
-      <section>{readBody}</section>
-    </div>
-    {confirmation.dialog}
-  </>);
-
   const detailActions = <Toolbar><ActionRow justify="end">
     {editing && <Button type="button" size="small" variant="secondary" disabled={metadataSaving || bodySaving} onClick={cancelEditing}>Отменить изменения</Button>}
     {backAction}
   </ActionRow></Toolbar>;
+  const titleAside = mode === 'gm' ? <ActionRow><Badge>{item.isPublished ? 'Открыт игрокам' : 'Закрыт'}</Badge></ActionRow> : undefined;
+  const headerActions = editing ? detailActions : <ActionRow justify="end">
+    {mode === 'gm' && <>
+      <IconButton icon="edit" title={`Изменить ${materialLabels[kind].entityLabel}`} ariaLabel={`Изменить ${materialLabels[kind].entityLabel}`} size="small" variant="ghost" disabled={!writeAllowed || body.loading || !bodyData} onClick={startEditing} />
+      <IconButton icon="delete" title={`Удалить ${materialLabels[kind].entityLabel}`} ariaLabel={`Удалить ${materialLabels[kind].entityLabel}`} size="small" variant="danger" disabled={!writeAllowed || deleteBusy || deleteBlocked} onClick={openDeleteConfirmation} />
+    </>}
+    {backAction}
+  </ActionRow>;
   const detail = <>
-    <article className={styles.detail}><List layout="vertical" stretch>
-    {!editing && <PageHeader
-      title={item.title}
-      headingLevel={2}
-      subtitle={item.description}
-      titleAside={<ActionRow>
-        <Badge>{materialLabels[kind].createLabel}</Badge>
-        <Badge>{item.isPublished ? 'Открыт игрокам' : 'Закрыт'}</Badge>
-      </ActionRow>}
-      actions={<ActionRow justify="end">
-        {mode === 'gm' && <>
-          <IconButton icon="edit" title={`Изменить ${materialLabels[kind].entityLabel}`} ariaLabel={`Изменить ${materialLabels[kind].entityLabel}`} size="small" variant="secondary" disabled={!writeAllowed || body.loading || !bodyData} onClick={startEditing} />
-          <IconButton icon="delete" title={`Удалить ${materialLabels[kind].entityLabel}`} ariaLabel={`Удалить ${materialLabels[kind].entityLabel}`} size="small" variant="danger" disabled={!writeAllowed || deleteBusy || deleteBlocked} onClick={openDeleteConfirmation} />
-        </>}
-        {backAction}
-      </ActionRow>}
-    />}
-    <Panel key="campaign-material-detail-content" actions={editing ? detailActions : undefined}>
-    <>
+    {!editing && item.description.trim() && <section><p>{item.description}</p></section>}
       {mode === 'gm' && permissionsLoading && <StatePanel kind="info">Проверяются права записи. Команды управления временно заблокированы.</StatePanel>}
       {mode === 'gm' && !permissionsLoading && !writeAllowed && <StatePanel kind="info">Право записи недоступно. Черновик сохранён; команды управления заблокированы.</StatePanel>}
-      {readBody}
+      <section>{readBody}</section>
       {editing && metadataDraft && bodyDraft !== undefined && <>
         <Panel>
           <>
@@ -806,8 +795,6 @@ export const WorldMaterialDetail: React.FC<{
       </StatePanel>}
       {deleteVerified && <Notification kind="info" eventKey={`${scope}:${String(item.metadataRevision)}:delete-checked`}>Карточка перечитана. Проверьте её перед отдельным запросом на удаление.</Notification>}
       {deleteFailure && !isWorldMaterialNotFound(deleteFailure) && <WorldErrorPanel error={deleteFailure} />}
-    </>
-    </Panel>
     {mode === 'gm' && <WorldMaterialSecrets
       key={`${scope}:secrets:${materialId}`}
       campaignId={campaignId}
@@ -817,8 +804,7 @@ export const WorldMaterialDetail: React.FC<{
       canWrite={canWrite}
       permissionsLoading={permissionsLoading}
     />}
-    </List></article>
     {confirmation.dialog}
   </>;
-  return detail;
+  return renderPage(item.title, detail, titleAside, headerActions, metadataSaving || bodySaving || deleteBusy);
 };

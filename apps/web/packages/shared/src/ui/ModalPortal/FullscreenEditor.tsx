@@ -41,15 +41,17 @@ export function FullscreenEditor({
       showCloseButton={false}
       dismissDisabled={dismissBlocked}
       headerLeading={
-        <IconButton
-          icon="arrow-left"
-          title="Назад"
-          ariaLabel="Назад"
-          size="small"
-          variant="ghost"
-          disabled={dismissBlocked}
-          onClick={onClose}
-        />
+        <span data-modal-dismiss style={{ display: 'contents' }}>
+          <IconButton
+            icon="arrow-left"
+            title="Назад"
+            ariaLabel="Назад"
+            size="small"
+            variant="ghost"
+            disabled={dismissBlocked}
+            onClick={onClose}
+          />
+        </span>
       }
       footer={
         <ActionRow justify="end">

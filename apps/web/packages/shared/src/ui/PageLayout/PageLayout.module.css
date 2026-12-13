@@ -178,6 +178,10 @@
   background: transparent;
 }
 
+.tabBarNoDivider {
+  border-bottom-color: transparent;
+}
+
 .tabBar:not(.tabBarBottom) > .tabItem {
   max-width: none;
   overflow: visible;

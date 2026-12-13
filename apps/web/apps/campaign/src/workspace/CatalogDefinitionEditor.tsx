@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActionRow, Button, IconButton, ModalPortal, Notification, PageHeader, Panel, StatePanel } from './CampaignSheetUI';
+import { ActionRow, Button, IconButton, Notification, StatePanel } from './CampaignSheetUI';
 import { useAuth } from '@tdn/shared';
 import type { CatalogAttributeSchemaEnvelope, CatalogContentEnvelope, CatalogCreateRequest, CatalogCreateResult, CatalogKind, CatalogMetadata } from './catalogTypes';
 import type { Revision } from './types';
@@ -14,9 +14,10 @@ import { CatalogDefinitionFields, createCatalogDefinitionDraft } from './Catalog
 import type { CatalogDefinitionDraft } from './CatalogDefinitionFields';
 import OwnCatalogDefinitionFields from './OwnCatalogDefinitionFields';
 import CatalogDefinitionReadView from './CatalogDefinitionReadView';
-import { PlayerMaterialDetailFrame } from './PlayerMaterialDetailFrame';
 import { useConfirmation } from './useConfirmation';
 import type { WorkspaceEditIntent } from './WorkspacePageRequest';
+import { MaterialDetailPage } from './MaterialDetailPage';
+import type { MaterialDetailHost } from './MaterialDetailPage';
 
 type Domain = 'metadata' | 'content';
 type RecoverySnapshot = { metadata: CatalogMetadata; content: CatalogContentEnvelope; schema: CatalogAttributeSchemaEnvelope };
@@ -37,7 +38,7 @@ export type CatalogDefinitionEditorProps = {
   onForbidden: () => void;
   presentation?: 'modal' | 'page';
   hidePageBack?: boolean;
-  playerMaterialDetail?: 'desktop' | 'mobile';
+  renderMaterialHost?: MaterialDetailHost;
   sheetFocusStyle?: boolean;
 };
 
@@ -122,7 +123,7 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
   onForbidden,
   presentation = 'modal',
   hidePageBack = false,
-  playerMaterialDetail,
+  renderMaterialHost,
   sheetFocusStyle = false,
 }) => {
   const { api, sessionKey } = useWorkspace();
@@ -645,27 +646,36 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
   const subtitle = audience === 'gm'
     ? `${entryKind === 'Item' ? 'Предмет' : 'Навык'} · Каталог кампании`
     : entryKind === 'Item' ? 'Предмет' : 'Навык';
-  const closeLabel = presentation === 'page' ? 'К списку' : 'Закрыть';
-  const showPageBack = presentation !== 'page' || !hidePageBack;
-  const footer = <ActionRow justify="end">
-    {!loading && !loadingError && schema && (!entryId || Boolean(metadataBaseline && contentBaseline)) && (entryId && !initialEditResolved
-      ? showPageBack && <Button type="button" variant="secondary" disabled={busy || recovering} onClick={close}>{closeLabel}</Button>
-      : entryId
-      ? editing
-        ? <>
+  const canStartEdit = Boolean(entryId && metadataBaseline && contentBaseline && schema
+    && initialEditResolved && !loading && !loadingError && canEdit && !editing);
+  const startEditing = () => {
+    if (!canStartEdit) return;
+    setAutoFocusName(true);
+    setEditing(true);
+  };
+  const canShowPageBack = presentation === 'page' && !hidePageBack
+    && (loading || Boolean(loadingError) || !schema || Boolean(entryId && (!initialEditResolved || !editing)));
+  const backAction = canShowPageBack
+    ? <Button type="button" variant="secondary" disabled={busy || recovering} onClick={close}>К списку</Button>
+    : null;
+  const editAction = canStartEdit
+    ? <IconButton icon="edit" title="Редактировать" ariaLabel="Редактировать" size="small" variant="ghost" onClick={startEditing} />
+    : null;
+  const headerActions = backAction || editAction
+    ? <ActionRow justify="end">{backAction}{editAction}</ActionRow>
+    : undefined;
+  const canShowForm = !loading && !loadingError && schema && (!entryId || Boolean(metadataBaseline && contentBaseline));
+  const footer = !canShowForm ? null : entryId
+    ? initialEditResolved && editing
+      ? <ActionRow justify="end">
           <Button type="button" variant="secondary" disabled={busy || recovering || blockedDomains.size > 0 || creationBlocked} onClick={cancelEditing}>Отменить изменения</Button>
           {canEdit && <Button type="button" disabled={busy || recovering || invalid || !metadataDirty && !contentDirty || blockedDomains.size > 0} onClick={save}>{busy ? 'Сохранение…' : 'Сохранить'}</Button>}
-        </>
-        : <>
-          {showPageBack && <Button type="button" variant="secondary" disabled={busy || recovering} onClick={close}>{closeLabel}</Button>}
-          {canEdit && <Button type="button" onClick={() => { setAutoFocusName(true); setEditing(true); }}>Редактировать</Button>}
-        </>
-      : <>
+        </ActionRow>
+      : null
+    : <ActionRow justify="end">
         <Button type="button" variant="secondary" disabled={busy || recovering} onClick={close}>Отмена</Button>
         {canPublish && <Button type="button" disabled={busy || recovering || invalid || !draft.name.trim() || creationBlocked} onClick={save}>{busy ? 'Создание…' : `Создать ${kindName}`}</Button>}
-      </>)}
-    {(loading || loadingError || !schema) && showPageBack && <Button type="button" variant="secondary" disabled={busy || recovering} onClick={close}>{closeLabel}</Button>}
-  </ActionRow>;
+      </ActionRow>;
 
   const body = <>
     {loading && <StatePanel kind="loading">Загрузка {kindGenitive}…</StatePanel>}
@@ -682,7 +692,7 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
       {permissionsPending && <p role="status">Проверка прав. До её завершения доступно только чтение.</p>}
       {revoked && <p role="alert">Запись заблокирована после отказа сервера. Проверьте права кампании.</p>}
       {entryId && !editing && initialEditResolved && metadataBaseline && contentBaseline && <>
-        <CatalogDefinitionReadView metadata={metadataBaseline} content={contentBaseline} definitions={schema.data.definitions} showSettings={audience === 'gm' || isOwner && entryKind === 'Item'} showVisibility={audience === 'gm'} showEditRules={audience === 'gm'} playerMaterialDetail={Boolean(playerMaterialDetail)} />
+         <CatalogDefinitionReadView metadata={metadataBaseline} content={contentBaseline} definitions={schema.data.definitions} showSettings={audience === 'gm'} showVisibility={audience === 'gm'} showEditRules={audience === 'gm'} />
       </>}
       {(!entryId || editing) && <>
         {entryId && isOwner && !canAdmin && <p>Изменения затрагивают {entryKind === 'Item' ? 'предмет' : 'навык'} в каталоге, а не только запись у персонажа.</p>}
@@ -732,23 +742,13 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
     {confirmation.dialog}
   </>;
 
-  if (playerMaterialDetail && audience === 'player' && entryId) return <PlayerMaterialDetailFrame
+  return <MaterialDetailPage
     title={title}
-    type={subtitle}
-    mobile={playerMaterialDetail === 'mobile'}
-    onClose={onClose}
+    typeLabel={subtitle}
+    actions={headerActions}
+    footer={footer}
+    onDismiss={presentation === 'modal' ? close : undefined}
     closeDisabled={busy || recovering || confirmation.pending}
-    editAction={!editing && canEdit && initialEditResolved && !loading && !loadingError && schema && metadataBaseline && contentBaseline
-      ? <IconButton icon="edit" title="Редактировать" ariaLabel="Редактировать" size="small" variant="ghost" onClick={() => { setAutoFocusName(true); setEditing(true); }} />
-      : undefined}
-  >{body}{editing && footer}</PlayerMaterialDetailFrame>;
-
-  if (presentation === 'page') return <article>
-    <PageHeader title={title} subtitle={subtitle} actions={footer} />
-    <Panel>{body}</Panel>
-  </article>;
-
-  return <ModalPortal isOpen onClose={close} title={title} subtitle={subtitle} footer={footer} size="wide" dismissDisabled={busy || recovering || confirmation.pending}>
-    {body}
-  </ModalPortal>;
+    renderHost={renderMaterialHost}
+  >{body}</MaterialDetailPage>;
 };

@@ -190,6 +190,22 @@
   background-color: var(--tdn-danger);
 }
 
+.danger-ghost {
+  border-color: transparent;
+  color: var(--tdn-danger);
+  background-color: transparent;
+}
+
+.danger-ghost:hover:not(:disabled) {
+  background-color: var(--tdn-surface-hover);
+  filter: none;
+}
+
+.danger-ghost:active:not(:disabled) {
+  background-color: var(--tdn-surface-pressed);
+  filter: none;
+}
+
 .link {
   color: var(--tdn-accent);
   background-color: transparent;

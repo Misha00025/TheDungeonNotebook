@@ -27,20 +27,35 @@ function Tooltip({ text, children, delayMs = 400, className, suppress = false, p
   const rootRef = useRef<HTMLSpanElement>(null);
   const setAnchorRef = useCallback((element: HTMLElement | null) => setAnchorElement(current => current === element ? current : element), []);
 
-  const clearTimer = () => {
+  const clearTimer = useCallback(() => {
     if (timeout.current !== null) {
       clearTimeout(timeout.current);
       timeout.current = null;
     }
-  };
+  }, []);
+  const dismissForTouch = useCallback(() => {
+    clearTimer();
+    setVisible(false);
+    setHovering(false);
+    setFocused(false);
+  }, [clearTimer]);
 
-  useEffect(() => clearTimer, []);
+  useEffect(() => clearTimer, [clearTimer]);
   useEffect(() => {
     if (!suppressed) return;
     clearTimer();
     setVisible(false);
     setDismissed(false);
-  }, [suppressed]);
+  }, [suppressed, clearTimer]);
+  useEffect(() => {
+    if (!visible) return;
+    const handleDocumentPointerDown = (event: PointerEvent) => {
+      if (event.pointerType !== 'touch') return;
+      dismissForTouch();
+    };
+    document.addEventListener('pointerdown', handleDocumentPointerDown, true);
+    return () => document.removeEventListener('pointerdown', handleDocumentPointerDown, true);
+  }, [visible, dismissForTouch]);
 
   const hideIfInactive = (nextHovering: boolean, nextFocused: boolean) => {
     if (nextHovering || nextFocused) return;
@@ -70,16 +85,21 @@ function Tooltip({ text, children, delayMs = 400, className, suppress = false, p
   const handlePointerDownCapture = (event: React.PointerEvent<HTMLSpanElement>) => {
     lastPointerWasTouch.current = event.pointerType === 'touch';
     if (!lastPointerWasTouch.current) return;
-    clearTimer();
-    setVisible(false);
-    setHovering(false);
+    dismissForTouch();
   };
 
   const handleFocus = (event: React.FocusEvent<HTMLSpanElement>) => {
+    const qualifies = !lastPointerWasTouch.current
+      && event.target instanceof Element
+      && event.target.matches(':focus-visible');
+    if (!qualifies) {
+      setFocused(false);
+      hideIfInactive(hovering, false);
+      return;
+    }
     setFocused(true);
     clearTimer();
     if (dismissed) setDismissed(false);
-    if (lastPointerWasTouch.current && !(event.target instanceof Element && event.target.matches(':focus-visible'))) return;
     setVisible(true);
   };
 

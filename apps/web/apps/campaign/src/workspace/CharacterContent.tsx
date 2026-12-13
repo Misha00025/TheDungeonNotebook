@@ -1,5 +1,5 @@
 import React from 'react';
-import { ActionRow, Button, MarkdownEditor, MarkdownViewer, Notification, Panel, StatePanel } from './CampaignSheetUI';
+import { ActionRow, Button, MarkdownEditor, MarkdownViewer, Notification, StatePanel } from './CampaignSheetUI';
 import type { CharacterContentEnvelope, Revision } from './types';
 import { ApiError } from './Feedback';
 
@@ -38,13 +38,13 @@ const CharacterContent: React.FC<Props> = ({
   const hasBody = Boolean(envelope.body?.trim());
   const dirty = editing && draft !== (envelope.body ?? '');
   const disabled = !canWrite || busy || blocked;
-  const actions = <ActionRow justify="end">
+  const deleteAction = hasBody && (editing || canWrite) && <Button type="button" size="small" variant="danger-ghost" disabled={disabled} onClick={onDelete}>Удалить текст</Button>;
+  const actions = <>
     {!editing && canWrite && <Button type="button" size="small" disabled={disabled} onClick={onEdit}>{hasBody ? 'Изменить' : 'Добавить'}</Button>}
-    {!editing && canWrite && hasBody && <Button type="button" size="small" variant="danger" disabled={disabled} onClick={onDelete}>Удалить текст</Button>}
     {editing && <Button type="button" size="small" disabled={disabled || !dirty || !draft.trim()} busy={busy} onClick={onSave}>Сохранить</Button>}
     {editing && <Button type="button" size="small" variant="secondary" disabled={busy} onClick={onCancel}>Отменить</Button>}
-    {editing && hasBody && <Button type="button" size="small" variant="danger" disabled={disabled} onClick={onDelete}>Удалить текст</Button>}
-  </ActionRow>;
+    {deleteAction}
+  </>;
 
   const feedback = <>
     {error && <ApiError error={error} onRetry={onRetry} />}
@@ -70,14 +70,13 @@ const CharacterContent: React.FC<Props> = ({
     </>;
   }
 
-  return <Panel as="article" actions={actions}>
-    <>
-      {editing
-        ? <MarkdownEditor value={draft} onChange={onDraftChange} disabled={busy} height={500} preview="edit" textareaProps={{ 'aria-label': 'Текст о персонаже в Markdown' }} />
-        : <MarkdownViewer value={envelope.body!} />}
-      {feedback}
-    </>
-  </Panel>;
+  return <article>
+    {editing
+      ? <MarkdownEditor value={draft} onChange={onDraftChange} disabled={busy} height={500} preview="edit" textareaProps={{ 'aria-label': 'Текст о персонаже в Markdown' }} />
+      : <MarkdownViewer value={envelope.body!} />}
+    {(canWrite || editing) && <ActionRow>{actions}</ActionRow>}
+    {feedback}
+  </article>;
 };
 
 export default CharacterContent;

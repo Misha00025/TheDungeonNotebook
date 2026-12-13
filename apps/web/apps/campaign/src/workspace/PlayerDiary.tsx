@@ -9,6 +9,7 @@ import { useWorldMaterialList } from './World';
 import { useResource } from './hooks';
 import type { CharacterMetadata, WorldKind, WorldMaterial } from './types';
 import { usePlayerLinkedDetails } from './WorkspaceDisplay';
+import MaterialSearchLayout from './MaterialSearchLayout';
 
 type WorldTab = WorldKind | 'characters';
 const tabs = [
@@ -92,10 +93,10 @@ function PlayerWorldContent({ campaignId, scope }: { campaignId: number; scope: 
     ? Boolean(directory?.characters) && !checkingPermissions && !directory?.error && errors.length === 0
     : Boolean(activeWorld?.data);
 
-  return <>
+  return <MaterialSearchLayout>
     <TabBar aria-label="Мир" tabs={tabs} activeTabId={tab} onSelect={id => setTab(id as WorldTab)} />
     <CampaignSearchToolbar variant="presentation" search={{ searchTerm: search, onSearchChange: setSearch, 'aria-label': `Поиск по разделу «${tabLabels[tab]}»` }} />
-    {listError && <ApiError error={listError} onRetry={tab === 'characters' ? directory?.retry : activeWorld?.reload} />}
+    {Boolean(listError) && <ApiError error={listError} onRetry={tab === 'characters' ? directory?.retry : activeWorld?.reload} />}
     {errors.map(({ character, access }) => access.status === 'error'
       ? <ApiError key={character.id} error={access.error} onRetry={access.retry} />
       : null)}
@@ -106,5 +107,5 @@ function PlayerWorldContent({ campaignId, scope }: { campaignId: number; scope: 
         ? <PlayerWorldCharacter key={entry.key} character={entry.character} campaignId={campaignId} sessionKey={sessionKey} />
         : <PlayerWorldMaterial key={entry.key} material={entry.material} kind={entry.kind} />)}
     </List>}
-  </>;
+  </MaterialSearchLayout>;
 }

@@ -63,9 +63,10 @@ type CharacterSheetProps = {
   onEditIntentConsumed?: () => void;
   onTitleResolved?: (title: string) => void;
   playerMainSheet?: boolean;
+  hidePageBack?: boolean;
 };
 
-const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId, mode = 'player', pageKey, onChoosePlayerCharacter, openPage, onClosePage, onOpenCharacter, variant = 'sheet', cardPresentation, presentationConfig, initialMetadata, onCardStateChange, initialEditIntent, onEditIntentConsumed, onTitleResolved, playerMainSheet = false }) => {
+const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId, mode = 'player', pageKey, onChoosePlayerCharacter, openPage, onClosePage, onOpenCharacter, variant = 'sheet', cardPresentation, presentationConfig, initialMetadata, onCardStateChange, initialEditIntent, onEditIntentConsumed, onTitleResolved, playerMainSheet = false, hidePageBack = false }) => {
   const campaignNavigatorActive = React.useContext(CampaignNavigatorContext);
   const confirmation = useConfirmation();
   const { publishMetadataChanged } = useMaterialMetadataChanges();
@@ -1239,8 +1240,8 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
     }
   };
   const identityTitle = metadata.name;
-  const playerCharacterChooser = mode === 'player' && <PlayerCharacterChooser
-    title={isPlayerMainSheet ? identityTitle : undefined}
+  const playerCharacterChooser = isPlayerMainSheet && <PlayerCharacterChooser
+    title={identityTitle}
     characterId={characterId}
     onChoose={onChoosePlayerCharacter ? id => {
       const selectedCharacter = playerScreen?.availableCharacters.find(character => character.id === id);
@@ -1253,13 +1254,12 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
     ? <List layout="vertical" gap="small" stretch className={characterStyles.description}><span className={characterStyles.descriptionText}>{sheet.description}</span></List>
     : undefined;
   const identityActionItems = <>
-     {mode === 'player' && !isPlayerMainSheet && playerCharacterChooser}
-     {currentPermissions && !currentPermissions.canWrite && <Badge>Только чтение</Badge>}
-     {metadataReadAllowed && editorCanWrite && variant === 'sheet' && <IconButton icon="edit" title="Редактировать персонажа" ariaLabel="Редактировать персонажа" size="small" variant={isPlayerMainSheet ? 'ghost' : 'secondary'} disabled={editorBusy || !metadataConfirmed} onClick={openCharacterEditor} />}
+      {currentPermissions && !currentPermissions.canWrite && <Badge>Только чтение</Badge>}
+      {metadataReadAllowed && editorCanWrite && variant === 'sheet' && <IconButton icon="edit" title="Редактировать персонажа" ariaLabel="Редактировать персонажа" size="small" variant="ghost" disabled={editorBusy || !metadataConfirmed} onClick={openCharacterEditor} />}
   </>;
   const renderCharacterHeader = (actions: React.ReactNode) => {
     const identityActions = <ActionRow justify="end">{identityActionItems}{actions}</ActionRow>;
-    const titleLeading = !isPlayerMainSheet && variant === 'sheet' && !campaignNavigatorActive
+    const titleLeading = !hidePageBack && !isPlayerMainSheet && variant === 'sheet' && !campaignNavigatorActive
       ? <IconButton icon="arrow-left" onClick={() => openPage
         ? openPage({ type: 'characters', list: 'world' })
         : onClosePage?.()} size="small" variant="ghost" title="К списку персонажей" ariaLabel="К списку персонажей" />

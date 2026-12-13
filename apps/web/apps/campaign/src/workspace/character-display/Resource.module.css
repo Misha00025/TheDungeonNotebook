@@ -1,9 +1,19 @@
 .resource {
+  display: block;
+  min-width: 0;
+  padding: var(--display-indicator-padding, var(--tdn-space-3));
+  color: var(--tdn-text-primary);
+}
+
+.layout {
   display: grid;
   min-width: 0;
   gap: var(--display-indicator-gap, var(--tdn-space-2));
-  padding: var(--display-indicator-padding, var(--tdn-space-3));
-  color: var(--tdn-text-primary);
+}
+
+.compactResource {
+  container-name: compact-resource;
+  container-type: inline-size;
 }
 
 .compact {
@@ -12,7 +22,6 @@
 
 .size-compact {
   padding: 6px var(--tdn-space-2);
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   align-items: center;
   --resource-label-size: var(--tdn-font-sm);
   --resource-value-size: var(--tdn-font-heading-md);
@@ -20,17 +29,21 @@
   --resource-secondary-size: var(--tdn-font-base);
 }
 
-.compactWithProgress {
+.size-compact .layout {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+}
+
+.size-compact.compactWithProgress .layout {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
 }
 
-.alignCompact.size-compact {
+.alignCompact.size-compact .layout {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr);
 }
 
 .size-medium {
   padding: 8px 12px;
-  grid-template-columns: minmax(0, 1fr) auto;
   --resource-value-size: var(--tdn-font-heading-md);
   --resource-value-line: var(--tdn-line-lg);
   --resource-secondary-size: var(--tdn-font-base);
@@ -38,11 +51,15 @@
 
 .size-large {
   padding: 12px;
-  grid-template-columns: minmax(0, 1fr) auto;
   --resource-label-size: var(--display-indicator-label-size, var(--tdn-font-base));
   --resource-value-size: var(--display-indicator-value-size, var(--tdn-font-heading-lg));
   --resource-value-line: var(--display-indicator-value-line, var(--tdn-line-heading-lg));
   --resource-secondary-size: var(--tdn-font-lg);
+}
+
+.size-medium .layout,
+.size-large .layout {
+  grid-template-columns: minmax(0, 1fr) auto;
 }
 
 .header {
@@ -142,23 +159,28 @@
 
 .currentValue,
 .secondaryValue {
-  min-inline-size: 0;
-  max-inline-size: 100%;
+  min-inline-size: max-content;
   overflow-wrap: normal;
   word-break: normal;
   white-space: nowrap;
+  flex: 0 0 auto;
 }
 
-.currentValue {
-  flex: 0 1 auto;
+.currentValue:has([class*='diagnostic']),
+.currentValue:has([class*='placeholder']),
+.secondaryValue:has([class*='diagnostic']),
+.secondaryValue:has([class*='placeholder']) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  flex: 1 1 auto;
+  white-space: normal;
 }
 
 .secondary {
   display: inline-flex;
-  flex: 0 1 auto;
+  flex: 0 0 auto;
   align-items: baseline;
-  min-inline-size: 0;
-  max-inline-size: 100%;
+  min-inline-size: max-content;
   color: var(--tdn-text-secondary);
   font-size: var(--resource-secondary-size, var(--tdn-font-lg));
   font-weight: var(--tdn-font-weight-medium);
@@ -172,7 +194,7 @@
 }
 
 .secondaryValue {
-  flex: 0 1 auto;
+  flex: 0 0 auto;
 }
 
 .actions {
@@ -194,6 +216,24 @@
 .size-compact .progress {
   grid-column: 2;
   grid-row: 1;
+}
+
+@container compact-resource (max-width: 18rem) {
+  .size-compact .layout {
+    grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+  }
+
+  .size-compact .value,
+  .size-compact.compactWithProgress .value,
+  .alignCompact.size-compact .value {
+    grid-column: 2;
+    overflow-x: auto;
+  }
+
+  .size-compact .progress {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
 }
 
 .size-medium .progress,

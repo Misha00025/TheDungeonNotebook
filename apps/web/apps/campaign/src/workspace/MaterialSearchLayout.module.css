@@ -1,0 +1,6 @@
+.layout {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: var(--tdn-space-3);
+}

@@ -10,6 +10,7 @@ import type { CampaignTab } from './TabbedScreen';
 import { CatalogDefinitionEditor } from './CatalogDefinitionEditor';
 import { catalogEntryPath, useCatalogDirectory } from './CatalogDirectory';
 import type { WorkspaceEditIntent } from './WorkspacePageRequest';
+import type { MaterialDetailHost } from './MaterialDetailPage';
 
 export { CatalogAttributeValuesEditor };
 
@@ -56,13 +57,13 @@ export const CatalogEntryPage: React.FC<{
   kind: CatalogKind;
   mode: 'gm' | 'player';
   hidePageBack?: boolean;
-  playerMaterialDetail?: 'desktop' | 'mobile';
+  renderMaterialHost?: MaterialDetailHost;
   initialMode: 'view' | 'edit';
   editIntent?: WorkspaceEditIntent;
   onEditIntentConsumed?: (intent: WorkspaceEditIntent) => void;
   onClose: () => void;
   onTitleResolved?: (title: string) => void;
-}> = ({ campaignId, entryId, kind, mode, hidePageBack = false, playerMaterialDetail, initialMode, editIntent, onEditIntentConsumed, onClose, onTitleResolved }) => {
+}> = ({ campaignId, entryId, kind, mode, hidePageBack = false, renderMaterialHost, initialMode, editIntent, onEditIntentConsumed, onClose, onTitleResolved }) => {
   const { sessionKey } = useWorkspace();
   const { permissions, permissionsLoading, reloadPermissions } = useCampaignWorkspace();
   const mobileNavigatorHidesPageBack = React.useContext(CampaignMobileNavigatorContext);
@@ -82,7 +83,7 @@ export const CatalogEntryPage: React.FC<{
     permissionsPending={permissionsLoading}
     presentation="page"
     hidePageBack={pageBackHidden}
-    playerMaterialDetail={mode === 'player' ? playerMaterialDetail : undefined}
+    renderMaterialHost={renderMaterialHost}
     onClose={onClose}
     onSaved={directory.acceptMetadata}
     onTitleResolved={onTitleResolved}

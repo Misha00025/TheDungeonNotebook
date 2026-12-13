@@ -16,6 +16,7 @@ import { useCatalogCreateDialog } from './CatalogCreate';
 import CampaignSearchToolbar from './CampaignSearchToolbar';
 import { CatalogCreateAction } from './CatalogCreate';
 import { useCatalogDirectory } from './CatalogDirectory';
+import MaterialSearchLayout from './MaterialSearchLayout';
 
 export { CatalogAttributeValuesEditor };
 
@@ -141,9 +142,10 @@ const CatalogBrowser: React.FC<CatalogBrowserProps> = ({ campaignId, kind, audie
   const rootEntriesUnavailable = rootCatalogForbidden ? undefined : rootCatalog.data;
 
   return <>
+    <MaterialSearchLayout>
     <CampaignSearchToolbar
       sticky={!onSelectEntry}
-      variant={presentationOnly ? 'presentation' : undefined}
+      variant="presentation"
       search={{ searchTerm: search, onSearchChange: changeSearch, 'aria-label': 'Поиск по названию' }}
       sheetFocusStyle={sheetFocusStyle}
       actions={<>
@@ -175,6 +177,7 @@ const CatalogBrowser: React.FC<CatalogBrowserProps> = ({ campaignId, kind, audie
         return { scope: browseScope, keys };
        })} onEditEntry={editEntry} canEditEntry={canEditEntry} onSelectEntry={onSelectEntry} selectionDisabled={selectionDisabled} presentationOnly={presentationOnly} onRetryMembership={() => directory.invalidateMemberships()} definitions={schemaForbidden ? undefined : schema.data?.data.definitions} attributeSchemaLoading={schema.loading && !schema.data && !schema.error} attributeSchemaError={schema.error} onRetryAttributeSchema={schema.reload} showVisibility={audience === 'gm'} loadContent={directory.loadContent} previewScope={`${identity}:${schemaRevision}`} previewVersions={previewVersions} />
     </>}
+    </MaterialSearchLayout>
     {definitionDialog && (definitionDialog.entryId || !createDialog) && <CatalogDefinitionDialog key={`${identity}:${definitionDialog.entryId ?? `new-${definitionDialog.initialKind}`}`} campaignId={campaignId} entryId={definitionDialog.entryId} initialMode={definitionDialog.initialMode} initialKind={definitionDialog.initialKind} canAdmin={canManage} audience={audience} permissionsPending={permissionsPending} onClose={() => setDefinitionDialog(undefined)} onSaved={acceptSavedMetadata} onForbidden={onForbidden} />}
     {canKeepManagementDialogs && attributesOpen && <CatalogAttributesDialog key={`${identity}:attributes`} campaignId={campaignId} kind={kind} canManage={canManage} permissionsPending={permissionsPending} onClose={() => setAttributesOpen(false)} onSaved={acceptSavedSchema} onForbidden={onForbidden} />}
     {canKeepManagementDialogs && groupsOpen && <CatalogGroupsDialog key={`${identity}:groups`} campaignId={campaignId} kind={kind} canManage={canManage} permissionsPending={permissionsPending} onClose={() => setGroupsOpen(false)} onSaved={(result: CatalogGroupConfigurationEnvelope) => directory.updateGroups(result.data.groups.map(({ id, title, parentId }) => ({ id, title, parentId })), result.contentRevision)} onForbidden={onForbidden} />}

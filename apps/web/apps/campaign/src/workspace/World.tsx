@@ -16,6 +16,7 @@ import styles from './World.module.css';
 import shellStyles from './Shell.module.css';
 import { materialPath } from './WorldMaterialRef';
 import type { WorldMaterialRef, WorldMaterialSection } from './WorldMaterialRef';
+import MaterialSearchLayout from './MaterialSearchLayout';
 export { campaignWorkspacePath, materialPath } from './WorldMaterialRef';
 
 type MaterialRouteState = {
@@ -302,8 +303,10 @@ const WorldList: React.FC<{
   return <>
     {mode === 'gm' && permissionsLoading && <StatePanel kind="info">Проверяются права записи. Команды управления временно заблокированы.</StatePanel>}
     {mode === 'gm' && !permissionsLoading && !canWrite && <StatePanel kind="info">Право записи недоступно. Команды управления заблокированы.</StatePanel>}
+    <MaterialSearchLayout>
     <form onSubmit={event => { event.preventDefault(); applySearch(); }}>
       <CampaignSearchToolbar
+        variant="presentation"
         search={{ searchTerm: searchDraft, onSearchChange: changeSearchDraft, 'aria-label': `Поиск: ${materialLabels[kind].tabLabel}`, placeholder: `Поиск: ${materialLabels[kind].tabLabel.toLowerCase()}…` }}
         actions={<>
           <IconButton icon="search" title={`Искать: ${materialLabels[kind].tabLabel}`} ariaLabel={`Искать: ${materialLabels[kind].tabLabel}`} size="small" variant="secondary" onClick={applySearch} />
@@ -316,11 +319,12 @@ const WorldList: React.FC<{
     </StatePanel>}
     {resource.loading && !resource.data && <StatePanel kind="loading">Загрузка {materialLabels[kind].listLabel}…</StatePanel>}
     {resource.loading && resource.data && <StatePanel kind="loading">Обновление списка {materialLabels[kind].listLabel}…</StatePanel>}
-    {resource.error && <WorldErrorPanel error={resource.error} onRetry={resource.reload} />}
+    {Boolean(resource.error) && <WorldErrorPanel error={resource.error} onRetry={resource.reload} />}
     {resource.data && entries.length === 0 && <StatePanel kind="empty">{search ? `${materialLabels[kind].tabLabel} не найдены` : materialLabels[kind].emptyLabel}</StatePanel>}
     {resource.data && entries.length > 0 && <List aria-label={materialLabels[kind].tabLabel} layout="vertical" gap="small" stretch>
       {entries.map(item => <WorldListItem key={item.id} item={item} mode={mode} canWrite={canWrite} compact={compact} active={activePath ? activePath === itemPath(item.id) : activeMaterialId === item.id} to={itemPath(item.id)} onEdit={() => editMaterial(item.id)} />)}
     </List>}
+    </MaterialSearchLayout>
   </>;
 };
 

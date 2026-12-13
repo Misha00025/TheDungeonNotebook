@@ -9,6 +9,7 @@ import { useWorldMaterialList } from './World';
 import { ApiError } from './Feedback';
 import styles from './PlayerReference.module.css';
 import { usePlayerLinkedDetails } from './WorkspaceDisplay';
+import MaterialSearchLayout from './MaterialSearchLayout';
 
 type ReferenceTab = 'rules' | 'items' | 'skills';
 const tabs = [
@@ -36,7 +37,7 @@ export default function PlayerReference() {
 
   return (
     <div className={styles.reference}>
-      <div className={styles.list}>
+      <MaterialSearchLayout className={styles.list}>
         <TabBar
           aria-label="Справочник"
           tabs={tabs}
@@ -70,7 +71,7 @@ export default function PlayerReference() {
           onSelectEntry={entry => linked.show({ type: 'catalog-entry', kind: tab === 'items' ? 'Item' : 'Skill', entryId: entry.id })}
           onForbidden={reloadPermissions}
         />}
-      </div>
+      </MaterialSearchLayout>
     </div>
   );
 }

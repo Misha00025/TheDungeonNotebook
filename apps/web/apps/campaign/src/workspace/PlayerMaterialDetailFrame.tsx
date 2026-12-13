@@ -1,10 +1,12 @@
 import React from 'react';
-import { ActionRow, IconButton, ModalPortal, PageHeader } from '@tdn/shared';
+import { ActionRow, IconButton, ModalPortal } from '@tdn/shared';
+import { MaterialDetailHeading } from './MaterialDetailPage';
 import styles from './PlayerMaterialDetailFrame.module.css';
 
 export function PlayerMaterialDetailFrame({
   title,
-  type,
+  typeLabel,
+  titleAside,
   mobile,
   onClose,
   closeDisabled = false,
@@ -12,7 +14,8 @@ export function PlayerMaterialDetailFrame({
   children,
 }: {
   title: string;
-  type: string;
+  typeLabel?: string;
+  titleAside?: React.ReactNode;
   mobile: boolean;
   onClose: () => void;
   closeDisabled?: boolean;
@@ -41,19 +44,18 @@ export function PlayerMaterialDetailFrame({
       >
         <section className={styles.mobileFrame}>
           <div className={styles.mobileActions}>
-            <IconButton icon="arrow-left" title="Назад" ariaLabel="Назад" variant="ghost" disabled={closeDisabled} onClick={onClose} />
+            <span data-modal-dismiss style={{ display: 'contents' }}><IconButton icon="arrow-left" title="Назад" ariaLabel="Назад" variant="ghost" disabled={closeDisabled} onClick={onClose} /></span>
             {editAction}
           </div>
-          <PageHeader title={title} subtitle={type} headingLevel={2} inset="none" />
+          <MaterialDetailHeading title={title} typeLabel={typeLabel} titleAside={titleAside} />
           {content}
         </section>
       </ModalPortal>
     : <aside className={styles.aside} aria-label={title}>
-        <PageHeader
+        <MaterialDetailHeading
           title={title}
-          subtitle={type}
-          headingLevel={2}
-          inset="none"
+          typeLabel={typeLabel}
+          titleAside={titleAside}
           actions={<ActionRow justify="end">{editAction}{closeAction}</ActionRow>}
         />
         {content}

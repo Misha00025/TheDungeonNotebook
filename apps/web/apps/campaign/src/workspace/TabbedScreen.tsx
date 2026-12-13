@@ -176,6 +176,7 @@ export const LocalCampaignTabbedScreen: React.FC<{
     tabs={group.tabs}
     activeTabId={group.tabs.some(tab => tab.id === activeTabId) ? activeTabId : null}
     onSelect={onSelect}
+    showDivider={!containerClassName}
   />);
   return <CampaignScreenComposition
     renderHeader={renderHeader}

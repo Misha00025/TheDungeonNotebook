@@ -1,0 +1,59 @@
+.page {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0 0.75rem;
+  min-width: 0;
+}
+
+.heading > header {
+  min-width: 0;
+}
+
+.headingActions {
+  grid-column: 2;
+  grid-row: 1;
+  white-space: nowrap;
+}
+
+.sections,
+.nestedSections {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+  min-width: 0;
+}
+
+.sections {
+  padding-block-start: 24px;
+}
+
+.sections > section,
+.nestedSections > section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+}
+
+.sections > p,
+.sections > section > h3,
+.sections > section > p,
+.nestedSections > p,
+.nestedSections > section > h3,
+.nestedSections > section > p {
+  margin: 0;
+}
+
+.sections > p,
+.sections > section > p,
+.nestedSections > p,
+.nestedSections > section > p {
+  line-height: 1.5;
+}
+

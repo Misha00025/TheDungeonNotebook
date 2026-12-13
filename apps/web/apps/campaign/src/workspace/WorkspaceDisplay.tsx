@@ -9,6 +9,8 @@ import { reduceWorkTabs } from './WorkTabs';
 import { DirtyScopeProvider, useDirtyScopeLookup, useWorkspace } from './Workspace';
 import { useConfirmation } from './useConfirmation';
 import { WorkspacePage } from './WorkspacePage';
+import { PlayerMaterialDetailFrame } from './PlayerMaterialDetailFrame';
+import type { MaterialDetailHost } from './MaterialDetailPage';
 import { hasWorkspaceEditIntent, isWorkspaceEditablePageRequest, workspacePageKey, workspacePageTitle, isWorkspacePageRequestAllowed } from './WorkspacePageRequest';
 import type { WorkspaceEditIntentRequest, WorkspaceMode, WorkspacePageRequest } from './WorkspacePageRequest';
 import { WorkspaceShowProvider } from './WorkspaceShowContext';
@@ -584,6 +586,17 @@ export function WorkspacePlayerLinkedDetail({ isMobile }: { isMobile: boolean })
   const detail = playerDetailFrom(display, linked.current);
   if (!detail) return null;
   const isMaterialDetail = detail.request.type === 'material' || detail.request.type === 'catalog-entry';
+  const renderMaterialHost: MaterialDetailHost | undefined = isMaterialDetail
+    ? parts => <PlayerMaterialDetailFrame
+        title={parts.title}
+        typeLabel={parts.typeLabel}
+        titleAside={parts.titleAside}
+        mobile={isMobile}
+        onClose={linked.close}
+        closeDisabled={parts.closeDisabled}
+        editAction={parts.actions}
+      >{parts.children}</PlayerMaterialDetailFrame>
+    : undefined;
   const page = (
       <DirtyScopeProvider scope={tabDirtyScope(display.sessionKey, display.campaignId, display.mode, detail.key)}>
         <WorkspacePage
@@ -596,7 +609,7 @@ export function WorkspacePlayerLinkedDetail({ isMobile }: { isMobile: boolean })
           onTitleResolved={title => linked.resolveTitle(detail.key, title)}
           onEditIntentConsumed={display.consumeWorkspaceEditIntent}
           hidePageBack
-          playerMaterialDetail={isMaterialDetail ? isMobile ? 'mobile' : 'desktop' : undefined}
+          renderMaterialHost={renderMaterialHost}
         />
       </DirtyScopeProvider>
   );

@@ -25,6 +25,8 @@ export type ModalPortalProps = {
 
 function NativeModal({ title, showTitle = true, 'aria-label': ariaLabel, subtitle, footer, size = 'default', mobilePresentation, presentation = 'dialog', drawerSide = 'end', headerLeading, dismissDisabled = false, showCloseButton = true, swipeToDismiss = false, onClose, children }: Omit<ModalPortalProps, 'isOpen'>) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   const dismissDisabledRef = useRef(dismissDisabled);
   const swipeStartRef = useRef<{ pointerId: number; y: number } | null>(null);
@@ -68,6 +70,12 @@ function NativeModal({ title, showTitle = true, 'aria-label': ariaLabel, subtitl
     previousOverflowRef.current = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     dialog.showModal();
+    const activeElement = document.activeElement;
+    if (activeElement instanceof Element
+      && dialog.contains(activeElement)
+      && activeElement.closest('[data-modal-dismiss]')) {
+      (titleRef.current ?? bodyRef.current)?.focus();
+    }
     return () => {
       clearSwipe();
       if (dialog.open) dialog.close();
@@ -113,10 +121,10 @@ function NativeModal({ title, showTitle = true, 'aria-label': ariaLabel, subtitl
           )}
           {(showTitle || subtitle != null || headerLeading != null || (showCloseButton && !dismissDisabled)) && <header className={styles.header}>
             {headerLeading != null && <div className={styles.headerLeading}>{headerLeading}</div>}
-            <div className={styles.heading}>{showTitle && <h2 id={titleId} className={styles.title}>{title}</h2>}{subtitle != null && <div className={styles.subtitle}>{subtitle}</div>}</div>
-            {showCloseButton && !dismissDisabled && <IconButton icon="close" title="Закрыть" ariaLabel="Закрыть" size="small" onClick={requestClose} />}
+            <div className={styles.heading}>{showTitle && <h2 ref={titleRef} id={titleId} className={styles.title} tabIndex={-1}>{title}</h2>}{subtitle != null && <div className={styles.subtitle}>{subtitle}</div>}</div>
+            {showCloseButton && !dismissDisabled && <span data-modal-dismiss style={{ display: 'contents' }}><IconButton icon="close" title="Закрыть" ariaLabel="Закрыть" size="small" onClick={requestClose} /></span>}
           </header>}
-          <div className={styles.body}>{children}</div>
+          <div ref={bodyRef} className={styles.body} tabIndex={-1}>{children}</div>
           {footer != null && <footer className={styles.footer}>{footer}</footer>}
         </>
       ) : (

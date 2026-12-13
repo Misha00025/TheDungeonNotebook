@@ -16,6 +16,7 @@ export interface TabBarProps {
   orientation?: 'top' | 'bottom';
   'aria-label'?: string;
   hideOnMobile?: boolean;
+  showDivider?: boolean;
 }
 
 export interface ControlledTabItem {
@@ -31,19 +32,21 @@ export interface ControlledTabBarProps {
   orientation?: 'top' | 'bottom';
   'aria-label'?: string;
   hideOnMobile?: boolean;
+  showDivider?: boolean;
 }
 
 const TabBarShell: React.FC<{
   orientation: 'top' | 'bottom';
   ariaLabel: string;
   hideOnMobile: boolean;
+  showDivider: boolean;
   children: React.ReactNode;
-}> = ({ orientation, ariaLabel, hideOnMobile, children }) => {
+}> = ({ orientation, ariaLabel, hideOnMobile, showDivider, children }) => {
   const isMobile = useMediaQuery('(max-width: 768px)');
   if (hideOnMobile && isMobile) return null;
   return (
     <nav
-      className={`${styles.tabBar}${orientation === 'bottom' ? ` ${styles.tabBarBottom}` : ''}${hideOnMobile ? ` ${styles.tabBarHiddenOnMobile}` : ''}`}
+      className={`${styles.tabBar}${orientation === 'bottom' ? ` ${styles.tabBarBottom}` : !showDivider ? ` ${styles.tabBarNoDivider}` : ''}${hideOnMobile ? ` ${styles.tabBarHiddenOnMobile}` : ''}`}
       aria-label={ariaLabel}
     >
       {children}
@@ -51,7 +54,7 @@ const TabBarShell: React.FC<{
   );
 };
 
-const RouteTabBar: React.FC<TabBarProps> = ({ tabs, basePath, activeTabId, orientation = 'top', 'aria-label': ariaLabel = 'Разделы', hideOnMobile = false }) => {
+const RouteTabBar: React.FC<TabBarProps> = ({ tabs, basePath, activeTabId, orientation = 'top', 'aria-label': ariaLabel = 'Разделы', hideOnMobile = false, showDivider = true }) => {
   const location = useLocation();
   const route = (tabPath: string) => {
     const base = basePath.replace(/\/+$/, '');
@@ -64,7 +67,7 @@ const RouteTabBar: React.FC<TabBarProps> = ({ tabs, basePath, activeTabId, orien
     if (!tab.path) return location.pathname.replace(/\/+$/, '') === fullPath;
     return location.pathname === fullPath || location.pathname.endsWith(`/${tab.path}`);
   };
-  return <TabBarShell orientation={orientation} ariaLabel={ariaLabel} hideOnMobile={hideOnMobile}>
+  return <TabBarShell orientation={orientation} ariaLabel={ariaLabel} hideOnMobile={hideOnMobile} showDivider={showDivider}>
     {tabs.map(tab => {
       const active = isActive(tab);
       return <Link key={tab.id} to={route(tab.path)} aria-current={active ? 'page' : undefined} className={`${styles.tabItem}${active ? ` ${styles.tabItemActive}` : ''}${orientation === 'bottom' ? ` ${styles.tabItemBottom}` : ''}`}>{tab.label}</Link>;
@@ -72,8 +75,8 @@ const RouteTabBar: React.FC<TabBarProps> = ({ tabs, basePath, activeTabId, orien
   </TabBarShell>;
 };
 
-const ControlledTabBar: React.FC<ControlledTabBarProps> = ({ tabs, activeTabId, onSelect, renderItem, orientation = 'top', 'aria-label': ariaLabel = 'Разделы', hideOnMobile = false }) => (
-  <TabBarShell orientation={orientation} ariaLabel={ariaLabel} hideOnMobile={hideOnMobile}>
+const ControlledTabBar: React.FC<ControlledTabBarProps> = ({ tabs, activeTabId, onSelect, renderItem, orientation = 'top', 'aria-label': ariaLabel = 'Разделы', hideOnMobile = false, showDivider = true }) => (
+  <TabBarShell orientation={orientation} ariaLabel={ariaLabel} hideOnMobile={hideOnMobile} showDivider={showDivider}>
     {tabs.map(tab => {
       const active = tab.id === activeTabId;
       if (renderItem) {

@@ -20,6 +20,7 @@ import type { WorldMaterialRef } from './WorldMaterialRef';
 import { playerSelectionKey } from './PlayerCharacterChooser';
 import { useMaterialMetadataChanges } from './MaterialMetadataChanges';
 import type { WorkspaceEditIntentRequest } from './WorkspacePageRequest';
+import type { MaterialDetailHost } from './MaterialDetailPage';
 import styles from './WorkspacePage.module.css';
 
 export type { WorkspacePageRequest } from './WorkspacePageRequest';
@@ -36,7 +37,7 @@ export type WorkspacePageProps = {
   onEditIntentConsumed?: (request: WorkspaceEditIntentRequest) => void;
   disableMountAutoSelection?: boolean;
   hidePageBack?: boolean;
-  playerMaterialDetail?: 'desktop' | 'mobile';
+  renderMaterialHost?: MaterialDetailHost;
   playerMainSheet?: boolean;
 };
 
@@ -51,7 +52,7 @@ export function WorkspacePage({
   onEditIntentConsumed,
   disableMountAutoSelection,
   hidePageBack = false,
-  playerMaterialDetail,
+  renderMaterialHost,
   playerMainSheet = false,
 }: WorkspacePageProps) {
   const { sessionKey } = useWorkspace();
@@ -85,6 +86,7 @@ export function WorkspacePage({
           mode={mode}
           characterId={request.characterId}
           playerMainSheet={mode === 'player' && playerMainSheet}
+          hidePageBack={hidePageBack}
           onChoosePlayerCharacter={(characterId, title) => {
             window.localStorage.setItem(playerSelectionKey(sessionKey, campaignId), characterId);
             openPage({ type: 'character', characterId, title });
@@ -113,7 +115,7 @@ export function WorkspacePage({
           permissionsLoading={Boolean(campaign.permissionsLoading)}
           onBack={closePage}
           hidePageBack={hidePageBack}
-          playerMaterialDetail={mode === 'player' ? playerMaterialDetail : undefined}
+          renderMaterialHost={renderMaterialHost}
           initialMaterial={seedMaterial}
           initialBody={seedMaterial ? request.seedBody : undefined}
           editIntent={mode === 'gm' && hasWorkspaceEditIntent(request) ? request.editIntent : undefined}
@@ -142,7 +144,7 @@ export function WorkspacePage({
           kind={request.kind}
           mode={mode}
           hidePageBack={hidePageBack}
-          playerMaterialDetail={mode === 'player' ? playerMaterialDetail : undefined}
+          renderMaterialHost={renderMaterialHost}
           initialMode="view"
           editIntent={hasWorkspaceEditIntent(request) ? request.editIntent : undefined}
           onEditIntentConsumed={consumeEditIntent(request)}
@@ -180,9 +182,7 @@ export function WorkspacePage({
     }
   })();
 
-  return mode === 'player'
-    && playerMaterialDetail
-    && (request.type === 'material' || request.type === 'catalog-entry')
+  return ((request.type === 'material' || request.type === 'catalog-entry') && Boolean(renderMaterialHost))
     ? page
     : <section className={styles.page} aria-label={workspacePageTitle(request)}>{page}</section>;
 }

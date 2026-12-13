@@ -7,7 +7,7 @@
   min-height: 0;
   overflow: hidden;
   padding: 1rem;
-  border-inline-start: 1px solid var(--color-border, currentColor);
+  border-inline-start: 1px solid var(--tdn-border-subtle);
 }
 
 .mobileFrame {

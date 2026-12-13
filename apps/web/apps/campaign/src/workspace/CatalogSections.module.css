@@ -72,6 +72,12 @@
   border-left: 1px solid var(--border-color);
 }
 
+.sections > .section > .body {
+  margin-left: 0;
+  padding-left: 0;
+  border-left: 0;
+}
+
 .diagnostic {
   color: var(--text-secondary);
 }

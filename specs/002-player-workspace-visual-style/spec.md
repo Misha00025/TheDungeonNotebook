@@ -4,7 +4,7 @@
 
 ## Scope and compatibility
 
-Refine the Campaign player workspace on desktop and mobile. Apply shared visual changes to all consumers of the affected components, including the GM workspace. Keep player-specific composition changes, including the character header, material detail layout, and navigation, in the player workspace; do not rearrange the GM workspace. Preserve existing actions, permissions, section membership, theme configuration, API and data contracts, and GM-configured displays. Do not introduce maximum widths for the character sheet or its game components.
+Refine the Campaign player workspace on desktop and mobile. Apply shared visual changes to all consumers of the affected components, including the GM workspace. Render the same material content and character header for both roles; use different containers only for placement, scrolling, focus, and dismissal. Show or hide individual controls and sections according to the existing permissions and context. Keep player-specific navigation and do not otherwise rearrange the GM workspace. Preserve existing actions, permissions, section membership, theme configuration, API and data contracts, and GM-configured displays. Do not introduce maximum widths for the character sheet or its game components.
 
 The [Campaign UI guide](../../apps/web/apps/campaign/README.md) documents existing Campaign components and examples. The [Web development guide](../../apps/web/CONTRIBUTING.md) documents shared controls, ownership, and accessibility requirements. Reuse shared components rather than creating variants per role or section to fix common defects. If an existing architectural constraint prevents meeting a requirement, record the constraint and agree on any alternative before implementing it.
 
@@ -73,3 +73,13 @@ Apply the stages in order. Perform technical checks after each implementation st
 
 - Check desktop viewport widths of 1920, 1440, and 1024 px and mobile widths of 430, 390, 360, and 320 px. Verify light and dark themes and all five player sections, including opening materials, editing values, changing item quantities, and switching characters.
 - Verify that the shared visual changes appear in the GM workspace and at other affected consumers without regressions or changes to the GM workspace layout. Record changed components and actual checks for each stage. Capture final desktop and mobile screenshots of every player section.
+
+### Final visual refinements
+
+- On narrow editing forms, horizontal scrolling belongs to the characteristics table. The other fields, description, and actions stay within the form; action rows wrap as necessary.
+- In compact resources, keep the current and maximum values together without splitting digits. Move the bar below the label and values when the component, not the viewport, is too narrow. Keep the configured display mode.
+- Show character biographies and other text content without a decorative frame. Put edit and delete below the text, with an unfilled danger style for delete. When viewing another character, show one name, no character switcher, and one back or close action appropriate to the host.
+- Local tabs have a full-width divider and retain the active underline. Use a 12 px gap above and below material search; search and the list align to the same content edges.
+- A touch press does not leave a tooltip visible. Tooltips still work with pointer hover and keyboard focus. Opening a dialog does not leave focus on its default back or close button; keep explicit field focus and return focus to the opener when appropriate.
+- The desktop material panel places the title and type to the left of the edit and close controls, with a neutral 1 px theme divider. Long titles wrap without covering controls. Use 24 px before and between content sections, 12 px from section heading to content, and a 1.5 line height for ordinary prose.
+- Use the existing Markdown renderer for fields that support Markdown. When a card previews Markdown, display a plain-text excerpt. Do not reinterpret plain-text catalog descriptions as Markdown. Do not show empty characteristic sections or technical catalog settings in the player's read view; preserve applicable edit fields and use a single neutral message when no description is available.
