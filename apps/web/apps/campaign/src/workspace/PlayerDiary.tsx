@@ -94,7 +94,7 @@ function PlayerWorldContent({ campaignId, scope }: { campaignId: number; scope: 
 
   return <>
     <TabBar aria-label="Мир" tabs={tabs} activeTabId={tab} onSelect={id => setTab(id as WorldTab)} />
-    <CampaignSearchToolbar search={{ searchTerm: search, onSearchChange: setSearch, 'aria-label': `Поиск по разделу «${tabLabels[tab]}»` }} />
+    <CampaignSearchToolbar variant="presentation" search={{ searchTerm: search, onSearchChange: setSearch, 'aria-label': `Поиск по разделу «${tabLabels[tab]}»` }} />
     {listError && <ApiError error={listError} onRetry={tab === 'characters' ? directory?.retry : activeWorld?.reload} />}
     {errors.map(({ character, access }) => access.status === 'error'
       ? <ApiError key={character.id} error={access.error} onRetry={access.retry} />

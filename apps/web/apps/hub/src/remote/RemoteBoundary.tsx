@@ -17,6 +17,7 @@ const RemoteLoader: React.FC<RemoteBoundaryProps> = ({
   onCompleted,
   onNavigationGuardChange,
   campaignHeaderTarget,
+  mobileChromeTargets,
 }) => {
   const [mod, setMod] = useState<RemoteModule | null>(null);
   const [failed, setFailed] = useState(false);
@@ -60,6 +61,7 @@ const RemoteLoader: React.FC<RemoteBoundaryProps> = ({
       onCompleted={onCompleted}
       onNavigationGuardChange={onNavigationGuardChange}
       {...(campaignHeaderTarget !== undefined ? { campaignHeaderTarget } : {})}
+      {...(mobileChromeTargets !== undefined ? { mobileChromeTargets } : {})}
     />
   );
 };

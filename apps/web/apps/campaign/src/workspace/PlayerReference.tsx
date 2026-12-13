@@ -45,6 +45,7 @@ export default function PlayerReference() {
         />
         {tab === 'rules' ? <>
           <CampaignSearchToolbar
+            variant="presentation"
             search={{ searchTerm: search, onSearchChange: setSearch, 'aria-label': 'Поиск по правилам' }}
           />
           {rules.loading && !rules.data && <StatePanel kind="loading">Загрузка правил…</StatePanel>}

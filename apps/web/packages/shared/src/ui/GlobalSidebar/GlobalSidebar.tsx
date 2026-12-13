@@ -19,7 +19,7 @@
 // используется.
 
 import React, { useState } from 'react';
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useSidebar } from '../SidebarContext';
 import { useAuth } from '../../auth/useAuth';
@@ -39,6 +39,8 @@ interface GlobalSidebarProps {
   mode?: 'inline' | 'fixed';
   variant?: 'sidebar' | 'header';
   context?: ReactNode;
+  mobileHeadingRef?: Ref<HTMLDivElement>;
+  mobileMenuRef?: Ref<HTMLDivElement>;
   flow?: boolean;
 }
 
@@ -48,6 +50,8 @@ const GlobalSidebar: React.FC<GlobalSidebarProps> = ({
   title = 'Меню',
   variant = 'sidebar',
   context,
+  mobileHeadingRef,
+  mobileMenuRef,
   flow = false,
 }) => {
   const { isOpen, open, close } = useSidebar();
@@ -75,9 +79,11 @@ const GlobalSidebar: React.FC<GlobalSidebarProps> = ({
     <>
       <header className={`${styles.topbar} ${variant === 'header' ? styles.headerVariant : ''} ${flow && variant === 'header' ? styles.flow : ''}`}>
         <button className={styles.burger} onClick={open} aria-label="Открыть меню">
-          ☰
+          <span className={styles.legacyBurger}>☰</span>
+          <span className={styles.mobileBurger}><UiIcon icon="menu" /></span>
         </button>
         <span className={styles.brand}>{brand}</span>
+        {variant === 'header' && mobileHeadingRef && <div ref={mobileHeadingRef} className={styles.mobileHeading} />}
         {variant === 'header' && (
           <>
             <nav className={styles.headerNav} aria-label="Основная навигация">
@@ -160,6 +166,8 @@ const GlobalSidebar: React.FC<GlobalSidebarProps> = ({
             </Link>
           ))}
         </nav>
+
+        {mobileMenuRef && <div ref={mobileMenuRef} className={styles.mobileMenu} hidden={!isOpen} />}
 
         <div className={styles.drawerFooter}>
           <div className={styles.footerRow}>

@@ -20,7 +20,7 @@ Work in order. Each implementation stage must pass the production typecheck and 
 ## Navigation and interaction
 
 - [x] **T08 — Desktop shell.** Use a neutral Hub header slot and let Campaign place the existing player workspace switcher there. Remove its separate desktop content row. Preserve all five ActivityBar sections, GM chrome, standalone Campaign fallback, and permission gating. At final visual acceptance, verify switching both ways and that a read-only player is not offered GM mode.
-- [ ] **T09 — Mobile shell.** Use Hub mobile header and menu slots, the existing workspace switch action, and a five-column layout in the shared bottom navigation renderer. Keep the GM layout unchanged. Verify safe areas, scroll boundaries, stationary bars, tap targets, all five destinations at 320 px and a wider mobile viewport, and return from a full-screen detail.
+- [x] **T09 — Mobile shell.** Use neutral Hub mobile header and menu slots, the existing Campaign workspace switch action, and a five-column layout in the shared bottom navigation renderer. Keep the GM layout unchanged. At final visual acceptance, verify safe areas, scroll boundaries, stationary bars, tap targets, all five destinations at 320 px and a wider mobile viewport, and return from a full-screen detail.
 - [ ] **T10 — Scroll and focus.** Apply theme-aware scrollbar styling where supported; keep existing scroll ownership. Ensure shared tooltips dismiss on touch without losing keyboard focus indicators, descriptions, or Escape dismissal. Verify touch and keyboard interaction and nested scroll regions.
 
 ## Final acceptance

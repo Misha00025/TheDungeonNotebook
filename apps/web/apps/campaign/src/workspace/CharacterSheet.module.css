@@ -61,10 +61,8 @@
   min-inline-size: 0;
 }
 
-@media (min-width: 769px) {
-  .playerMainSheet {
-    padding: 0;
-  }
+.playerMainSheet {
+  padding: 0;
 }
 
 .sheetContent {

@@ -34,6 +34,7 @@ export type HubRemoteProps = {
   auth: AuthContextType;
   onNavigationGuardChange?: (guard: HubNavigationGuard | null) => void;
   campaignHeaderTarget?: HTMLElement | null;
+  mobileChromeTargets?: { heading: HTMLElement | null; menu: HTMLElement | null; closeMenu: () => void };
 };
 
 export const AuthContext = createContext<AuthContextType | undefined>(undefined);

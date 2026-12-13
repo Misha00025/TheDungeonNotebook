@@ -29,6 +29,36 @@
   --campaign-workspace-max-width: 1280px;
 }
 
+.layout.playerLayout {
+  --tdn-mobile-bottom-navigation-height: var(--tdn-mobile-bottom-navigation-equal-height);
+}
+
+.mobileHeading {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.15;
+}
+
+.mobileCampaignName,
+.mobileSectionName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mobileCampaignName {
+  color: var(--tdn-text-secondary);
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+
+.mobileSectionName {
+  color: var(--tdn-text-primary);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
 .layout.standalone {
   height: 100dvh;
 }

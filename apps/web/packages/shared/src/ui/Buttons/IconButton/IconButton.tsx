@@ -6,7 +6,7 @@ import { Spinner } from '../../Spinner/Spinner';
 import Tooltip from '../../Tooltip/Tooltip';
 import styles from './IconButton.module.css';
 
-export type IconType = 'edit' | 'delete' | 'add' | 'view' | 'search' | 'close' | 'check' | 'status-info' | 'status-warning' | 'status-error' | 'undo' | 'sort' | 'sort-up' | 'sort-down' | 'arrow-up' | 'arrow-down' | 'arrow-left' | 'chevron-left' | 'chevron-right' | 'chevron-down' | 'people' | 'copy' | 'more' | 'expand-all' | 'collapse-all';
+export type IconType = 'edit' | 'delete' | 'add' | 'view' | 'search' | 'close' | 'menu' | 'check' | 'status-info' | 'status-warning' | 'status-error' | 'undo' | 'sort' | 'sort-up' | 'sort-down' | 'arrow-up' | 'arrow-down' | 'arrow-left' | 'chevron-left' | 'chevron-right' | 'chevron-down' | 'people' | 'copy' | 'more' | 'expand-all' | 'collapse-all';
 
 type IconButtonVisualProps = {
   icon: IconType;
@@ -36,6 +36,7 @@ const iconGlyphs: Record<IconType, React.ReactNode> = {
   view: <g strokeWidth="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /></g>,
   search: <g strokeWidth="2"><circle cx="10.8" cy="10.8" r="6.8" /><path d="m16 16 5 5" /></g>,
   close: <path d="m6 6 12 12M18 6 6 18" />,
+  menu: <path d="M4 6h16M4 12h16M4 18h16" />,
   check: <path d="m5 12 4 4L19 6" />,
   'status-info': <><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></>,
   'status-warning': <><path d="M10.3 4.3 2.8 17.2A2 2 0 0 0 4.5 20h15a2 2 0 0 0 1.7-2.8L13.7 4.3a2 2 0 0 0-3.4 0z" /><path d="M12 9v4M12 16h.01" /></>,

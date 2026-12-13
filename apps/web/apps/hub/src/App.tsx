@@ -1,16 +1,16 @@
 import React, { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import type { Location } from 'react-router-dom';
-import { AuthProvider, ThemeProvider, SidebarProvider, useAuth, GlobalSidebar, names, Notification } from '@tdn/shared';
+import { AuthProvider, ThemeProvider, SidebarProvider, useAuth, useSidebar, GlobalSidebar, names, Notification } from '@tdn/shared';
 import { useProfile } from '@tdn/shared/auth/useProfile';
-import type { AuthContextType, HubNavigationGuard } from '@tdn/shared';
+import type { AuthContextType, HubNavigationGuard, HubRemoteProps } from '@tdn/shared';
 import { hubNavItems } from './navigation';
 import { getConfig } from '@tdn/shared/config';
 import RemoteBoundary from './remote/RemoteBoundary';
 import Login from './pages/Login';
 import styles from './App.module.css';
 
-const ProfileGate: React.FC<{ auth: AuthContextType; campaignHeaderTarget: HTMLElement | null }> = ({ auth, campaignHeaderTarget }) => {
+const ProfileGate: React.FC<{ auth: AuthContextType; campaignHeaderTarget: HTMLElement | null; mobileChromeTargets: NonNullable<HubRemoteProps['mobileChromeTargets']> }> = ({ auth, campaignHeaderTarget, mobileChromeTargets }) => {
   const { loading, error, profileNotFound, fetchProfile } = useProfile(true);
   const location = useLocation();
   const navigate = useNavigate();
@@ -91,7 +91,7 @@ const ProfileGate: React.FC<{ auth: AuthContextType; campaignHeaderTarget: HTMLE
   if (profileNotFound) return <RemoteBoundary name="campaign" module="CompleteProfile" auth={auth} onCompleted={fetchProfile} />;
   return (
     <Routes location={accepted}>
-      <Route path="/groups/*" element={<RemoteBoundary name="campaign" module="App" auth={auth} onNavigationGuardChange={onNavigationGuardChange} campaignHeaderTarget={campaignHeaderTarget} />} />
+      <Route path="/groups/*" element={<RemoteBoundary name="campaign" module="App" auth={auth} onNavigationGuardChange={onNavigationGuardChange} campaignHeaderTarget={campaignHeaderTarget} mobileChromeTargets={mobileChromeTargets} />} />
       <Route path="/profile/*" element={<RemoteBoundary name="profile" module="App" auth={auth} />} />
       <Route path="/settings" element={<SettingsPlaceholder />} />
       <Route path="/complete-registration" element={<Navigate to="/profile" replace />} />
@@ -104,8 +104,12 @@ const ProfileGate: React.FC<{ auth: AuthContextType; campaignHeaderTarget: HTMLE
 
 const AppContent: React.FC = () => {
   const auth = useAuth();
+  const { close: closeMenu } = useSidebar();
   const location = useLocation();
-  const [campaignHeaderTarget, setCampaignHeaderTarget] = useState<HTMLElement | null>(null);
+  const [campaignHeaderTarget, setCampaignHeaderTarget] = useState<HTMLDivElement | null>(null);
+  const [mobileHeadingTarget, setMobileHeadingTarget] = useState<HTMLDivElement | null>(null);
+  const [mobileMenuTarget, setMobileMenuTarget] = useState<HTMLDivElement | null>(null);
+  const mobileChromeTargets = { heading: mobileHeadingTarget, menu: mobileMenuTarget, closeMenu };
   const campaignWorkspace = /^\/groups\/[^/]+(?:\/|$)/.test(location.pathname);
   if (auth.status === 'loading') return <div>Загрузка…</div>;
   if (auth.status === 'error') return <><Notification kind="error" eventKey={auth.error}>Не удалось проверить сессию. Попробуйте ещё раз.</Notification><button onClick={() => void auth.refreshSession()}>Повторить</button></>;
@@ -118,10 +122,12 @@ const AppContent: React.FC = () => {
         variant="header"
         flow={campaignWorkspace}
         context={<div ref={setCampaignHeaderTarget} />}
+        mobileHeadingRef={setMobileHeadingTarget}
+        mobileMenuRef={setMobileMenuTarget}
       />
       <main className={`${styles.appContent} app-content ${campaignWorkspace ? styles.campaignContent : ''}`}>
         {auth.error && <Notification kind="error" eventKey={auth.error}>Не удалось выполнить действие с сессией. Попробуйте ещё раз.</Notification>}
-        <ProfileGate key={String(auth.userId)} auth={auth} campaignHeaderTarget={campaignHeaderTarget} />
+        <ProfileGate key={String(auth.userId)} auth={auth} campaignHeaderTarget={campaignHeaderTarget} mobileChromeTargets={mobileChromeTargets} />
       </main>
     </div>
   );

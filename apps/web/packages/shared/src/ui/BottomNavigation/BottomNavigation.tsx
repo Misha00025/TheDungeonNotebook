@@ -28,16 +28,17 @@ export type BottomNavigationItem = BottomNavigationItemBase & (
 export type BottomNavigationProps = {
   'aria-label': string;
   items: BottomNavigationItem[];
+  layout?: 'overflow' | 'equal';
 };
 
-export default function BottomNavigation({ items, 'aria-label': ariaLabel }: BottomNavigationProps) {
+export default function BottomNavigation({ items, 'aria-label': ariaLabel, layout = 'overflow' }: BottomNavigationProps) {
   const isMobile = useMediaQuery('(max-width: 768px)');
   const navigationRef = useRef<HTMLElement>(null);
   const measurementRef = useRef<HTMLSpanElement>(null);
   const [visibleCount, setVisibleCount] = useState(items.length);
 
   useLayoutEffect(() => {
-    if (!isMobile) return;
+    if (!isMobile || layout === 'equal') return;
     const navigation = navigationRef.current;
     const measurement = measurementRef.current;
     if (!navigation || !measurement) return;
@@ -65,16 +66,16 @@ export default function BottomNavigation({ items, 'aria-label': ariaLabel }: Bot
     }
     window.addEventListener('resize', updateCapacity);
     return () => window.removeEventListener('resize', updateCapacity);
-  }, [items.length, isMobile]);
+  }, [items.length, isMobile, layout]);
 
   if (!isMobile) return null;
 
-  const visibleItems = items.slice(0, visibleCount);
-  const overflowItems = items.slice(visibleCount);
+  const visibleItems = layout === 'equal' ? items : items.slice(0, visibleCount);
+  const overflowItems = layout === 'equal' ? [] : items.slice(visibleCount);
   const overflowActive = overflowItems.some(item => item.active);
 
   return createPortal(
-    <nav ref={navigationRef} className={styles.navigation} aria-label={ariaLabel}>
+    <nav ref={navigationRef} className={`${styles.navigation} ${layout === 'equal' ? styles.equal : ''}`} aria-label={ariaLabel}>
       {visibleItems.map(item => (
         'to' in item && item.to !== undefined ? (
           <Link key={item.id} to={item.to} className={styles.item} aria-current={item.active ? 'page' : undefined}>
@@ -109,7 +110,7 @@ export default function BottomNavigation({ items, 'aria-label': ariaLabel }: Bot
           ))}
         />
       )}
-      <span ref={measurementRef} className={styles.measurementSlot} aria-hidden="true" />
+      {layout === 'overflow' && <span ref={measurementRef} className={styles.measurementSlot} aria-hidden="true" />}
     </nav>,
     document.body
   );

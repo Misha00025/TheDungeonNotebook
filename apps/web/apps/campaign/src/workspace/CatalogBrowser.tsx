@@ -143,6 +143,7 @@ const CatalogBrowser: React.FC<CatalogBrowserProps> = ({ campaignId, kind, audie
   return <>
     <CampaignSearchToolbar
       sticky={!onSelectEntry}
+      variant={presentationOnly ? 'presentation' : undefined}
       search={{ searchTerm: search, onSearchChange: changeSearch, 'aria-label': 'Поиск по названию' }}
       sheetFocusStyle={sheetFocusStyle}
       actions={<>

@@ -109,6 +109,47 @@
   pointer-events: none;
 }
 
+.equal {
+  height: calc(var(--tdn-mobile-bottom-navigation-equal-height, 64px) + env(safe-area-inset-bottom, 0px));
+  gap: 4px;
+}
+
+.equal .item {
+  box-sizing: border-box;
+  height: 100%;
+  min-height: 44px;
+  gap: 4px;
+  padding: 0;
+}
+
+.equal .item:hover {
+  background: transparent;
+}
+
+.equal .item[aria-current='page'],
+.equal .item[aria-pressed='true'] {
+  background: transparent;
+  color: var(--tdn-accent);
+}
+
+.equal .icon {
+  box-sizing: border-box;
+  width: 48px;
+  height: 32px;
+  flex-basis: 48px;
+  border-radius: var(--tdn-radius-lg);
+}
+
+.equal .item[aria-current='page'] .icon,
+.equal .item[aria-pressed='true'] .icon {
+  background: var(--tdn-surface-selected);
+}
+
+.equal .label {
+  font-size: 11px;
+  line-height: 1.15;
+}
+
 @media (max-width: 768px) {
   .navigation {
     display: flex;

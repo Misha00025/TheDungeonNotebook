@@ -57,6 +57,7 @@ const CatalogEntries: React.FC<{ kind: CatalogKind; characterName: string }> = (
   if (catalog.schemaLoading && !catalog.definitions) return <StatePanel kind="loading">Загрузка характеристик…</StatePanel>;
   return <>
     <CampaignSearchToolbar
+      variant="presentation"
       search={{ searchTerm: search, onSearchChange: setSearch, 'aria-label': 'Поиск по названию' }}
        actions={assignedEntries.length > 0 ? addAction : undefined}
     />

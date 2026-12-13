@@ -121,6 +121,15 @@
   color: var(--text-primary);
 }
 
+.mobileHeading,
+.mobileMenu {
+  display: none;
+}
+
+.mobileBurger {
+  display: none;
+}
+
 /* ---------- Рейл (ПК, свёрнуто) ---------- */
 .rail {
   position: fixed;
@@ -341,12 +350,55 @@
     gap: 8px;
   }
 
+  .headerVariant:has(.mobileHeading:not(:empty)) {
+    box-sizing: border-box;
+    height: calc(56px + env(safe-area-inset-top, 0px));
+    min-height: calc(56px + env(safe-area-inset-top, 0px));
+    padding: env(safe-area-inset-top, 0px) 16px 0;
+  }
+
+  .headerVariant:has(.mobileHeading:not(:empty)) .brand,
+  .headerVariant:has(.mobileHeading:not(:empty)) .context {
+    display: none;
+  }
+
+  .headerVariant:has(.mobileHeading:not(:empty)) .mobileHeading {
+    display: flex;
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
   .headerVariant .burger {
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    box-sizing: border-box;
+    width: 44px;
     min-width: 44px;
+    height: 44px;
     min-height: 44px;
+  }
+
+  .headerVariant:has(.mobileHeading:not(:empty)) .burger {
+    border: 0;
+    border-radius: 0;
+    padding: 0;
+    background: transparent;
+  }
+
+  .headerVariant:has(.mobileHeading:not(:empty)) .legacyBurger {
+    display: none;
+  }
+
+  .headerVariant:has(.mobileHeading:not(:empty)) .mobileBurger {
+    display: inline-flex;
+    width: 24px;
+    height: 24px;
+  }
+
+  .mobileBurger > svg {
+    width: 24px;
+    height: 24px;
   }
 
   .headerVariant ~ .overlay {
@@ -364,6 +416,15 @@
 
   .drawer {
     width: 100vw;
+  }
+
+  .mobileMenu:not(:empty) {
+    display: block;
+    padding: 12px 16px;
+  }
+
+  .drawer.closed .mobileMenu {
+    display: none;
   }
 
   .navItem,
