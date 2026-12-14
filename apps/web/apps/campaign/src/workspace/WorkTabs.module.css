@@ -50,6 +50,7 @@
 .pageHost {
   position: absolute;
   box-sizing: border-box;
+  background-color: var(--bg-primary);
   overflow: auto;
   pointer-events: auto;
 }
