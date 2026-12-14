@@ -32,7 +32,7 @@ Apply the stages in order. Perform technical checks after each implementation st
 ### 4. Read a material and return to the originating list
 
 - Present the material name as the primary heading and the type as secondary text below it. Place the description on the page surface rather than wrapping all content in a decorative frame. Space sections by 24 px and their headings from their contents by 12 px. Use the shared table for characteristics.
-- On desktop, open a 360 px right-hand panel next to, not on top of, the main content. It scrolls independently and has a 1 px divider and 16 px inner padding. The heading area contains the name and borderless edit and close icon buttons.
+- On desktop, the right-hand panel occupies exactly 50% of the player workspace's available content width, measured inside the work area after the navigation rail and outer padding. The source content keeps the other half; the panel does not overlap it. Do not apply a fixed width or a width cap to the panel. It scrolls independently and has a 1 px divider and 16 px inner padding. The heading area contains the name and borderless edit and close icon buttons.
 - On mobile, open a full-screen view with a 56 px top bar, back on the left and edit on the right. Place the name and type below the bar, use 16 px page padding, and hide bottom navigation during reading. Show edit in either layout only when the existing permission permits it.
 - Read a long description and characteristics on an item and a skill, then close or go back to the originating list.
 
