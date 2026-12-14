@@ -1,5 +1,11 @@
 # @tdn/campaign
 
+## Shared resource links
+
+Use the **Copy link** icon in the header of an open resource to share a rule, catalog item or skill definition, lore entry, location, organization, or character. The link format is `/groups/{groupId}/resources?type={resourceType}&id={resourceId}`. The two query parameters can appear in either order. The link does not grant access.
+
+Following the link opens the resource in the existing GM workspace for a recipient with campaign write access or in the player workspace for a recipient with read-only campaign access, subject to the resource's own access rules. The browser address becomes the normal workspace URL; the shared link is an entry point, not a separate resource page.
+
 ## Component Showcase (dev-only)
 
 Отдельная галерея публичных компонентов `@tdn/shared` для ручного изучения и проверки. Она не входит в remote entry, federation или deploy build.

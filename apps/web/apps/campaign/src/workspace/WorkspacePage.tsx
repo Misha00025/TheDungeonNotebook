@@ -18,6 +18,8 @@ import { isWorkspacePageRequestAllowed } from './WorkspacePageRequest';
 import type { WorkspaceMode, WorkspacePageOpen, WorkspacePageRequest } from './WorkspacePageRequest';
 import type { WorldMaterialRef } from './WorldMaterialRef';
 import { playerSelectionKey } from './PlayerCharacterChooser';
+import CopyResourceLinkAction from './CopyResourceLinkAction';
+import { resourceLinkForRequest } from '../ResourceLink';
 import { useMaterialMetadataChanges } from './MaterialMetadataChanges';
 import type { WorkspaceEditIntentRequest } from './WorkspacePageRequest';
 import type { MaterialDetailHost } from './MaterialDetailPage';
@@ -59,6 +61,8 @@ export function WorkspacePage({
   const campaign = useCampaignWorkspace();
   const { publishMaterialCreated } = useMaterialMetadataChanges();
   const canWrite = mode === 'gm' && campaign.permissions.canWrite && !campaign.permissionsLoading;
+  const resourceLink = resourceLinkForRequest(request);
+  const shareAction = resourceLink ? <CopyResourceLinkAction campaignId={campaignId} resource={resourceLink} /> : undefined;
   const consumeEditIntent = (target: WorkspacePageRequest) =>
     hasWorkspaceEditIntent(target) ? () => onEditIntentConsumed?.(target) : undefined;
 
@@ -85,6 +89,7 @@ export function WorkspacePage({
           campaignId={campaignId}
           mode={mode}
           characterId={request.characterId}
+          shareAction={shareAction}
           playerMainSheet={mode === 'player' && playerMainSheet}
           hidePageBack={hidePageBack}
           onChoosePlayerCharacter={(characterId, title) => {
@@ -109,6 +114,7 @@ export function WorkspacePage({
           : undefined;
         return <WorldMaterialDetail
           material={material}
+          shareAction={shareAction}
           mode={mode}
           scope={`${sessionKey}:${campaignId}:${mode}:${request.kind}`}
           canWrite={canWrite}
@@ -141,6 +147,7 @@ export function WorkspacePage({
         return <CatalogEntryPage
           campaignId={campaignId}
           entryId={request.entryId}
+          shareAction={shareAction}
           kind={request.kind}
           mode={mode}
           hidePageBack={hidePageBack}

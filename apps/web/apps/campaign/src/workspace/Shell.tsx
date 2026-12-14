@@ -7,7 +7,7 @@ import type { Campaign, Permissions } from './types';
 import type { CatalogKind } from './catalogTypes';
 import { CatalogDirectoryActivationContext, CatalogDirectoryProvider } from './CatalogDirectory';
 import { CatalogCreateProvider } from './CatalogCreate';
-import { useWorkspace } from './Workspace';
+import { useAcceptedLocation, useWorkspace } from './Workspace';
 import { useVisitHistory } from './VisitHistory';
 import { useResource } from './hooks';
 import { ApiError } from './Feedback';
@@ -22,6 +22,7 @@ import { ViewDeletionProvider } from './ViewDeletion';
 import { WorkspaceDisplayProvider, WorkspaceDisplaySurface } from './WorkspaceDisplay';
 import PlayerWorkspace from './PlayerWorkspace';
 import { patchCampaignNavigation, readCampaignNavigation } from './CampaignNavigationStorage';
+import { isResourceLinkHandoff } from '../ResourceLink';
 import CampaignModeSwitcher from './CampaignModeSwitcher';
 import styles from './Shell.module.css';
 
@@ -37,6 +38,7 @@ const CampaignShell: React.FC<{ mode: 'gm' | 'player'; campaignHeaderTarget?: HT
   const { groupId = '' } = useParams();
   const id = Number(groupId);
   const { api, path, sessionKey, navigate } = useWorkspace();
+  const acceptedLocation = useAcceptedLocation();
   const { visitGroup } = useVisitHistory();
   const [mobileNavigationMode, setMobileNavigationMode] = useState<'sections' | 'work' | 'open'>('work');
   const [navigatorWidth, setNavigatorWidth] = useState(240);
@@ -50,6 +52,18 @@ const CampaignShell: React.FC<{ mode: 'gm' | 'player'; campaignHeaderTarget?: HT
   const permission = useResource(`${sessionKey}:${id}:permissions`, () => valid ? api.campaignPermissions(id) : Promise.reject(new Error('Invalid campaign id')));
   const campaigns = useResource(`${sessionKey}:campaign-list`, () => api.listCampaigns());
   const navigationScope = `${sessionKey}:${id}:${mode}`;
+  const selectResourceSection = useCallback((section: 'world' | 'reference') => {
+    setSectionState(current => current.scope === navigationScope && current.section === section
+      ? current
+      : { scope: navigationScope, section });
+    patchCampaignNavigation(sessionKey, id, mode, { lastSection: section });
+  }, [id, mode, navigationScope, sessionKey]);
+  const incomingHandoff = isResourceLinkHandoff(acceptedLocation.state, id, sessionKey)
+    ? acceptedLocation.state.resourceLinkHandoff
+    : null;
+  const resourceTab = incomingHandoff
+    ? ({ rule: 'rules', item: 'items', skill: 'skills', lore: 'lore', location: 'locations', organization: 'organizations', character: 'characters' } as const)[incomingHandoff.type]
+    : undefined;
   const [catalogActivation, setCatalogActivation] = useState<{ scope: string; kinds: Set<CatalogKind> }>({ scope: navigationScope, kinds: new Set() });
   const activeCatalogKinds = catalogActivation.scope === navigationScope
     ? catalogActivation.kinds
@@ -137,7 +151,11 @@ const CampaignShell: React.FC<{ mode: 'gm' | 'player'; campaignHeaderTarget?: HT
   if (permission.error && !permission.data) return <ApiError error={permission.error} onRetry={permission.reload} />;
   if (!permission.data) return <Notification kind="error" eventKey={permission.error}>Права кампании недоступны.</Notification>;
   if (!permission.data.canRead && !permission.data.canWrite) return <StatePanel kind="empty">Нет доступа к кампании.</StatePanel>;
-  if (mode === 'gm' && !permission.loading && !permission.error && !permission.data.canWrite) return <Navigate to={path(`/${id}/player/workspace`)} replace />;
+  if (mode === 'gm' && !permission.loading && !permission.error && !permission.data.canWrite) return <Navigate
+    to={path(`/${id}/player/workspace`)}
+    replace
+    state={incomingHandoff ? acceptedLocation.state : undefined}
+  />;
   const effective = permission.data;
   const canEnterGm = effective.canWrite;
   const targetMode = (next: 'gm' | 'player') => path(`/${id}/${next}/workspace`);
@@ -211,7 +229,15 @@ const CampaignShell: React.FC<{ mode: 'gm' | 'player'; campaignHeaderTarget?: HT
        <CampaignLocationNavigatorContext.Provider value={selectedSection === 'world'}>
             <ViewDirectoryProvider key={navigationScope} campaignId={id} scope={`${sessionKey}:${id}:gm`} routeEnabled={false}>
              <ViewDeletionProvider campaignId={id}>
-              <WorkspaceDisplayProvider campaignId={id} mode={mode} leaveCampaign={() => navigate(path('/'))} onShowWork={showWork}>
+               <WorkspaceDisplayProvider
+                 campaignId={id}
+                 mode={mode}
+                 leaveCampaign={() => navigate(path('/'))}
+                 onShowWork={showWork}
+                 resourceHandoff={acceptedLocation.state}
+                 onResourceSection={selectResourceSection}
+                 selectedPlayerSection={selectedSection}
+               >
                  {mode === 'player' ? (
                    <>
                      {Boolean(permission.error) && <ApiError error={permission.error} onRetry={permission.reload} />}
@@ -220,7 +246,8 @@ const CampaignShell: React.FC<{ mode: 'gm' | 'player'; campaignHeaderTarget?: HT
                         selectedSection={selectedSection}
                         modeSwitcher={modeSwitcherFallback}
                        isMobile={isMobile}
-                        onPlayerDetailChange={setPlayerDetailOpen}
+                         onPlayerDetailChange={setPlayerDetailOpen}
+                         resourceTab={resourceTab}
                      />
                   </>
                 ) : (

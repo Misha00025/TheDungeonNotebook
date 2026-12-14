@@ -56,6 +56,7 @@ export const CatalogEntryPage: React.FC<{
   entryId: string;
   kind: CatalogKind;
   mode: 'gm' | 'player';
+  shareAction?: React.ReactNode;
   hidePageBack?: boolean;
   renderMaterialHost?: MaterialDetailHost;
   initialMode: 'view' | 'edit';
@@ -63,7 +64,7 @@ export const CatalogEntryPage: React.FC<{
   onEditIntentConsumed?: (intent: WorkspaceEditIntent) => void;
   onClose: () => void;
   onTitleResolved?: (title: string) => void;
-}> = ({ campaignId, entryId, kind, mode, hidePageBack = false, renderMaterialHost, initialMode, editIntent, onEditIntentConsumed, onClose, onTitleResolved }) => {
+}> = ({ campaignId, entryId, kind, mode, shareAction, hidePageBack = false, renderMaterialHost, initialMode, editIntent, onEditIntentConsumed, onClose, onTitleResolved }) => {
   const { sessionKey } = useWorkspace();
   const { permissions, permissionsLoading, reloadPermissions } = useCampaignWorkspace();
   const mobileNavigatorHidesPageBack = React.useContext(CampaignMobileNavigatorContext);
@@ -74,6 +75,7 @@ export const CatalogEntryPage: React.FC<{
     key={`${sessionKey}:${campaignId}:${mode}:${kind}:${entryId}`}
     campaignId={campaignId}
     entryId={entryId}
+    shareAction={shareAction}
     initialKind={kind}
     initialMode={initialMode}
     editIntent={editIntent}

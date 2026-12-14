@@ -13,12 +13,14 @@ export default function PlayerWorkspace({
   modeSwitcher,
   isMobile,
   onPlayerDetailChange,
+  resourceTab,
 }: {
   sections: CampaignSection[];
   selectedSection: CampaignSectionId;
   modeSwitcher: React.ReactNode;
   isMobile: boolean;
   onPlayerDetailChange: (open: boolean) => void;
+  resourceTab?: string;
 }) {
   const { hasDetail, section, reset } = usePlayerLinkedDetails();
   const detailOpen = hasDetail && section === selectedSection && (selectedSection === 'characters' || selectedSection === 'world' || selectedSection === 'reference' || selectedSection === 'inventory' || selectedSection === 'skills');
@@ -32,10 +34,10 @@ export default function PlayerWorkspace({
             <WorkspacePlayerSurface selectedSection={selectedSection} />
           </section>}
           {selectedSection === 'reference' && <section key={selectedSection} className={styles.reference}>
-            <PlayerReference />
+            <PlayerReference initialTab={resourceTab === 'items' || resourceTab === 'skills' ? resourceTab : 'rules'} />
           </section>}
           {selectedSection === 'world' && <section key={selectedSection} className={styles.world}>
-            <PlayerWorld />
+            <PlayerWorld initialTab={resourceTab === 'characters' || resourceTab === 'locations' || resourceTab === 'organizations' ? resourceTab : 'lore'} />
           </section>}
           {(selectedSection === 'inventory' || selectedSection === 'skills') && <section key={selectedSection} className={styles.reference}>
             <div className={styles.characterCatalog}>

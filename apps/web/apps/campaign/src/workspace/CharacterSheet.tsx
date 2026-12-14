@@ -47,6 +47,7 @@ const sameFingerprint = (left: FieldFingerprint, right: FieldFingerprint) => lef
 type CharacterSheetProps = {
   campaignId: number;
   characterId: string;
+  shareAction?: React.ReactNode;
   mode?: 'gm' | 'player';
   pageKey?: string;
   onChoosePlayerCharacter?: (id: string, title?: string) => void;
@@ -66,7 +67,7 @@ type CharacterSheetProps = {
   hidePageBack?: boolean;
 };
 
-const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId, mode = 'player', pageKey, onChoosePlayerCharacter, openPage, onClosePage, onOpenCharacter, variant = 'sheet', cardPresentation, presentationConfig, initialMetadata, onCardStateChange, initialEditIntent, onEditIntentConsumed, onTitleResolved, playerMainSheet = false, hidePageBack = false }) => {
+const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId, shareAction, mode = 'player', pageKey, onChoosePlayerCharacter, openPage, onClosePage, onOpenCharacter, variant = 'sheet', cardPresentation, presentationConfig, initialMetadata, onCardStateChange, initialEditIntent, onEditIntentConsumed, onTitleResolved, playerMainSheet = false, hidePageBack = false }) => {
   const campaignNavigatorActive = React.useContext(CampaignNavigatorContext);
   const confirmation = useConfirmation();
   const { publishMetadataChanged } = useMaterialMetadataChanges();
@@ -1249,12 +1250,19 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
     } : undefined}
     availableCharacters={playerScreen?.availableCharacters ?? []}
   />;
+  const shareSourceLoading = playerScreenMode ? playerScreenResource.loading : metadataResource.loading;
+  const shareSourceError = playerScreenMode ? playerScreenResource.error : metadataResource.error;
+  const canShare = Boolean(
+    variant === 'sheet' && shareAction && metadataConfirmed && readAllowed && !permissionPending && !metadataError
+    && !shareSourceLoading && !shareSourceError && !sheetResource.loading && !sheetResource.error,
+  );
   const identityAside = <Badge>{importanceLabel[metadata.importance] ?? metadata.importance}</Badge>;
   const identityDescription = readAllowed && !sheetInaccessible && sheet?.description
     ? <List layout="vertical" gap="small" stretch className={characterStyles.description}><span className={characterStyles.descriptionText}>{sheet.description}</span></List>
     : undefined;
   const identityActionItems = <>
       {currentPermissions && !currentPermissions.canWrite && <Badge>Только чтение</Badge>}
+      {canShare ? shareAction : null}
       {metadataReadAllowed && editorCanWrite && variant === 'sheet' && <IconButton icon="edit" title="Редактировать персонажа" ariaLabel="Редактировать персонажа" size="small" variant="ghost" disabled={editorBusy || !metadataConfirmed} onClick={openCharacterEditor} />}
   </>;
   const renderCharacterHeader = (actions: React.ReactNode) => {

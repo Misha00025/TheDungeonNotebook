@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { PropsWithChildren } from 'react';
 import { IconButton, ModalPortal, NavigationIcon, OpenMaterialsList } from '@tdn/shared';
 import type { DockPlacement } from '@tdn/shared';
@@ -6,7 +6,7 @@ import { WorkTabs } from './WorkTabs';
 import type { WorkTabsCommand, WorkTabsState } from './WorkTabs';
 import { workTabsActiveKey } from './WorkTabs';
 import { reduceWorkTabs } from './WorkTabs';
-import { DirtyScopeProvider, useDirtyScopeLookup, useWorkspace } from './Workspace';
+import { DirtyScopeProvider, useAcceptedLocation, useDirtyScopeLookup, useWorkspace } from './Workspace';
 import { useConfirmation } from './useConfirmation';
 import { WorkspacePage } from './WorkspacePage';
 import { PlayerMaterialDetailFrame } from './PlayerMaterialDetailFrame';
@@ -21,6 +21,7 @@ import { useViewDeletion } from './ViewDeletion';
 import { useMaterialMetadataChanges } from './MaterialMetadataChanges';
 import { useViewDirectory } from './ViewDirectory';
 import { restoreWorkspaceLayout, saveWorkspaceLayout } from './WorkspaceLayoutStorage';
+import { isResourceLinkHandoff, parseResourceLink, resourceLinkRequest } from '../ResourceLink';
 import type { OpenMaterialItem } from '@tdn/shared';
 import styles from './WorkspaceDisplay.module.css';
 
@@ -71,6 +72,9 @@ export type WorkspaceDisplayProviderProps = PropsWithChildren<{
   leaveCampaign: () => void;
   onShowWork?: () => void;
   sessionKey?: string;
+  resourceHandoff?: unknown;
+  onResourceSection?: (section: 'world' | 'reference') => void;
+  selectedPlayerSection?: string;
 }>;
 
 const emptyState: DisplayState = { tabs: [], tree: null, activeGroupId: null, nextNodeId: 1 };
@@ -127,6 +131,9 @@ const WorkspaceDisplayController: React.FC<WorkspaceDisplayProviderProps & { res
   onShowWork,
   children,
   resolvedSessionKey,
+  resourceHandoff,
+  onResourceSection,
+  selectedPlayerSection,
 }) => {
   const restoredKeys = useRef<Set<string>>(new Set());
   const [state, setState] = useState<DisplayState>(() => {
@@ -461,11 +468,58 @@ const WorkspaceDisplayController: React.FC<WorkspaceDisplayProviderProps & { res
   return (
     <WorkspaceDisplayContext.Provider value={value}>
       <PlayerLinkedDetailsContext.Provider value={playerLinkedDetails}>
+        <ResourceLinkHandoff
+          value={resourceHandoff}
+          campaignId={campaignId}
+          sessionKey={resolvedSessionKey}
+          mode={mode}
+          selectedPlayerSection={selectedPlayerSection}
+          onResourceSection={onResourceSection}
+        />
         <WorkspaceShowProvider show={show}>{children}</WorkspaceShowProvider>
       </PlayerLinkedDetailsContext.Provider>
       {confirmation.dialog}
     </WorkspaceDisplayContext.Provider>
   );
+};
+
+const ResourceLinkHandoff: React.FC<{
+  value: unknown;
+  campaignId: number;
+  sessionKey: string;
+  mode: WorkspaceMode;
+  selectedPlayerSection?: string;
+  onResourceSection?: (section: 'world' | 'reference') => void;
+}> = ({ value, campaignId, sessionKey, mode, selectedPlayerSection, onResourceSection }) => {
+  const display = useContext(WorkspaceDisplayContext);
+  const linked = usePlayerLinkedDetails();
+  const location = useAcceptedLocation();
+  const { navigate } = useWorkspace();
+  const linkState = isResourceLinkHandoff(value, campaignId, sessionKey) ? value.resourceLinkHandoff : null;
+  const resourceLink = linkState ? parseResourceLink(`?type=${encodeURIComponent(linkState.type)}&id=${encodeURIComponent(linkState.id)}`) : null;
+  const request = resourceLink ? resourceLinkRequest(resourceLink) : null;
+  const targetSection = resourceLink ? (['rule', 'item', 'skill'].includes(resourceLink.type) ? 'reference' : 'world') : null;
+  const handledLocationKey = useRef<string | null>(null);
+  const sectionRequestedFor = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (!request || mode !== 'player' || !targetSection || !linkState) return;
+    if (sectionRequestedFor.current === location.key) return;
+    sectionRequestedFor.current = location.key;
+    onResourceSection?.(targetSection);
+  }, [linkState, location.key, mode, onResourceSection, request, targetSection]);
+  useEffect(() => {
+    if (!request || !linkState || (mode === 'player'
+      && (selectedPlayerSection !== targetSection || linked.section !== targetSection))) return;
+    if (handledLocationKey.current === location.key) return;
+    handledLocationKey.current = location.key;
+    if (mode === 'player') linked.show(request);
+    else display?.show(request);
+    const state = location.state && typeof location.state === 'object' && !Array.isArray(location.state)
+      ? Object.fromEntries(Object.entries(location.state).filter(([key]) => key !== 'resourceLinkHandoff'))
+      : null;
+    navigate(`${location.pathname}${location.search}${location.hash}`, { replace: true, state });
+  }, [display, linkState, linked, location, mode, navigate, request, selectedPlayerSection, targetSection]);
+  return null;
 };
 
 export function WorkspaceDisplayProvider(props: WorkspaceDisplayProviderProps) {

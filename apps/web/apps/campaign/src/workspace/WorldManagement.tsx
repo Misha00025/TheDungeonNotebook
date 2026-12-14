@@ -332,6 +332,7 @@ export const CreateWorldMaterialPage: React.FC<{
 
 export const WorldMaterialDetail: React.FC<{
   material: WorldMaterialRef;
+  shareAction?: React.ReactNode;
   mode: 'gm' | 'player';
   scope: string;
   canWrite: boolean;
@@ -345,7 +346,7 @@ export const WorldMaterialDetail: React.FC<{
   editIntent?: WorkspaceEditIntent;
   onEditIntentConsumed?: (intent: WorkspaceEditIntent) => void;
   onTitleResolved?: (title: string) => void;
-}> = ({ material, mode, scope, canWrite, permissionsLoading, onBack, hidePageBack = false, renderMaterialHost, initialMaterial, initialBody, initialEditRequested = false, editIntent, onEditIntentConsumed, onTitleResolved }) => {
+}> = ({ material, shareAction, mode, scope, canWrite, permissionsLoading, onBack, hidePageBack = false, renderMaterialHost, initialMaterial, initialBody, initialEditRequested = false, editIntent, onEditIntentConsumed, onTitleResolved }) => {
   const { campaignId, kind, materialId } = material;
   const campaignNavigatorActive = useContext(CampaignNavigatorContext);
   const mobileCampaignNavigatorActive = useContext(CampaignMobileNavigatorContext);
@@ -693,6 +694,8 @@ export const WorldMaterialDetail: React.FC<{
   useEffect(() => deletion.registerOpenRequest(material, openDeleteConfirmation), [campaignId, kind, materialId, deletion.registerOpenRequest, openDeleteConfirmation]);
 
   const backAction = hidePageBack || (campaignNavigatorActive && (kind !== 'rules' || mobileCampaignNavigatorActive)) ? null : <Button type="button" size="small" variant="secondary" onClick={onBack}>К списку</Button>;
+  const canShare = Boolean(shareAction && item && !metadata.loading && !metadata.error && !body.loading && !body.error
+    && !forbidden && !unavailableToPlayer);
   const renderPage = (title: string, children: React.ReactNode, titleAside?: React.ReactNode, actions?: React.ReactNode, closeDisabled = false) => <MaterialDetailPage
     title={title}
     typeLabel={materialLabels[kind].createLabel}
@@ -721,11 +724,13 @@ export const WorldMaterialDetail: React.FC<{
       && <p>Описание отсутствует.</p>}
   </>;
   const detailActions = <Toolbar><ActionRow justify="end">
+    {canShare ? shareAction : null}
     {editing && <Button type="button" size="small" variant="secondary" disabled={metadataSaving || bodySaving} onClick={cancelEditing}>Отменить изменения</Button>}
     {backAction}
   </ActionRow></Toolbar>;
   const titleAside = mode === 'gm' ? <ActionRow><Badge>{item.isPublished ? 'Открыт игрокам' : 'Закрыт'}</Badge></ActionRow> : undefined;
   const headerActions = editing ? detailActions : <ActionRow justify="end">
+    {canShare ? shareAction : null}
     {mode === 'gm' && <>
       <IconButton icon="edit" title={`Изменить ${materialLabels[kind].entityLabel}`} ariaLabel={`Изменить ${materialLabels[kind].entityLabel}`} size="small" variant="ghost" disabled={!writeAllowed || body.loading || !bodyData} onClick={startEditing} />
       <IconButton icon="delete" title={`Удалить ${materialLabels[kind].entityLabel}`} ariaLabel={`Удалить ${materialLabels[kind].entityLabel}`} size="small" variant="danger" disabled={!writeAllowed || deleteBusy || deleteBlocked} onClick={openDeleteConfirmation} />

@@ -25,6 +25,7 @@ type RecoverySnapshot = { metadata: CatalogMetadata; content: CatalogContentEnve
 export type CatalogDefinitionEditorProps = {
   campaignId: number;
   entryId?: string;
+  shareAction?: React.ReactNode;
   initialMode?: 'view' | 'edit';
   editIntent?: WorkspaceEditIntent;
   initialKind: CatalogKind;
@@ -110,6 +111,7 @@ function getExpectedRevision(value: Revision): number | import('lossless-json').
 export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = ({
   campaignId,
   entryId,
+  shareAction,
   initialMode = 'view',
   editIntent,
   initialKind,
@@ -661,8 +663,10 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
   const editAction = canStartEdit
     ? <IconButton icon="edit" title="Редактировать" ariaLabel="Редактировать" size="small" variant="ghost" onClick={startEditing} />
     : null;
-  const headerActions = backAction || editAction
-    ? <ActionRow justify="end">{backAction}{editAction}</ActionRow>
+  const canShare = Boolean(entryId && shareAction && !loading && !loadingError && !permissionsPending && !revoked
+    && metadataBaseline && contentBaseline && schema);
+  const headerActions = backAction || editAction || canShare
+    ? <ActionRow justify="end">{backAction}{editAction}{canShare ? shareAction : null}</ActionRow>
     : undefined;
   const canShowForm = !loading && !loadingError && schema && (!entryId || Boolean(metadataBaseline && contentBaseline));
   const footer = !canShowForm ? null : entryId

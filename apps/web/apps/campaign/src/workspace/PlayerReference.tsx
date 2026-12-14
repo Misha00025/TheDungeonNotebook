@@ -18,13 +18,13 @@ const tabs = [
   { id: 'skills', label: 'Навыки' },
 ];
 
-export default function PlayerReference() {
+export default function PlayerReference({ initialTab = 'rules' }: { initialTab?: ReferenceTab }) {
   const { groupId = '' } = useParams();
   const campaignId = Number(groupId);
   const { sessionKey } = useWorkspace();
   const { campaign, reloadPermissions } = useCampaignWorkspace();
   const linked = usePlayerLinkedDetails();
-  const [tab, setTab] = useState<ReferenceTab>('rules');
+  const [tab, setTab] = useState<ReferenceTab>(initialTab);
   const [search, setSearch] = useState('');
   const rules = useWorldMaterialList({
     campaignId,

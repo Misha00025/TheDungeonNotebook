@@ -47,21 +47,21 @@ const PlayerWorldMaterial: React.FC<{ material: WorldMaterial; kind: WorldKind }
   />;
 };
 
-export default function PlayerWorld() {
+export default function PlayerWorld({ initialTab = 'lore' }: { initialTab?: WorldTab }) {
   const { groupId = '' } = useParams();
   const { sessionKey } = useWorkspace();
   const campaignId = Number(groupId);
   const scope = `${sessionKey}:${campaignId}:player:world`;
 
   return <CharacterDirectoryProvider scope={scope} campaignId={campaignId} mode="player">
-    <PlayerWorldContent campaignId={campaignId} scope={scope} />
+    <PlayerWorldContent campaignId={campaignId} scope={scope} initialTab={initialTab} />
   </CharacterDirectoryProvider>;
 }
 
-function PlayerWorldContent({ campaignId, scope }: { campaignId: number; scope: string }) {
+function PlayerWorldContent({ campaignId, scope, initialTab }: { campaignId: number; scope: string; initialTab: WorldTab }) {
   const { sessionKey } = useWorkspace();
   const directory = useCharacterDirectory();
-  const [tab, setTab] = useState<WorldTab>('lore');
+  const [tab, setTab] = useState<WorldTab>(initialTab);
   const [search, setSearch] = useState('');
   const query = search.trim();
   const world = {
