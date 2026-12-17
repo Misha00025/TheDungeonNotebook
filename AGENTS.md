@@ -10,6 +10,23 @@ These rules apply to the entire repository. Use source code and tests as evidenc
 - Preserve existing API and data contracts unless the user explicitly requests a change. Do not invent product policy; ask questions only about genuinely blocking decisions.
 - Prefer standard framework and library capabilities. Every additional check or mechanism must serve a specific requirement or protocol correctness.
 
+## Shared Behavior
+
+When a task is framed as making one thing work like another, treat “like” as a requirement to share behavior, not as evidence that both things are the same entity. Start by identifying the referenced behavior and what its users and clients can rely on. If the task concerns distinct domain entities, preserve their identities, lifecycles, and separate persistence. Reuse the contract and implementation for shared actions, adding only the requested differences. Never copy the referenced behavior, in whole or in part. This rule applies throughout the project, including Web and Backend.
+
+Use one or a combination of these approaches:
+
+1. **One entity with variants.** Use the same entity and implementation with different paths, data, or parameters only when the requirements establish that the variants have the same domain identity and lifecycle. The fact that both can use the same implementation does not establish that they are one entity.
+2. **Base and specialization.** Put the shared contract in the simpler model. The specialization extends that model with the additional behavior. If the requested model is simpler than an existing one, make the simpler model the base and the existing model its specialization, not the reverse.
+3. **Shared parent.** If distinct entities share an operation, move its implementation to a common parent. Both entities use the parent's behavior rather than keeping their own implementations.
+4. **Composition.** Assemble both variants from the same existing building blocks and replace or extend only the block that needs different behavior.
+
+Before approving a plan, identify what remains shared and list each proposed difference. Tie each difference to the requirement that makes it necessary. Start by checking whether different inputs, paths, or access rules are enough. If the plan proposes a different contract, storage type, or mechanism for the same action, explain which requirement the existing one cannot satisfy. Remove the difference if no such requirement exists.
+
+In review, verify that consumers actually use the shared implementation and preserve the agreed behavior and contracts. Similar output, matching layouts, and shared low-level utilities do not by themselves establish reuse of the behavior.
+
+Decide the model relationship before choosing its storage mapping. In a relational schema, give every new domain entity its own table. Sharing a base model does not make one entity's row the base record of another. Do not insert or reserve a row in the referenced entity's table just to persist the new entity or mark it with a variant flag. Rows that represent shared external data, such as catalog definitions, remain with their existing owner and can be referenced by both entities.
+
 ## Task Routing
 
 Before implementation, determine whether expected behavior is changing and choose the process:
@@ -29,6 +46,7 @@ See the [TDN Spec Kit constitution](.specify/memory/constitution.md) for the app
 
 - Write project rules and development instructions in English, including every `AGENTS.md`.
 - Write all project specifications in English, including Spec Kit drafts.
+- Keep target specifications and their contracts separate from documentation of current behavior. Derive current documentation from the implementation and verified results. Do not link specifications or their target contracts from implementation documentation; link to the documentation of the current interface instead.
 - Write rules as actionable instructions: state what to do, when it applies, and the basis for the decision where it is not obvious. Use explicit prohibitions when they define a necessary safety or policy boundary; state the permitted action or alternative when one exists.
 - Keep temporary notes, handoffs, audit worklists, and instructions for immediate next steps out of the repository. Record them in ignored local files or the task tracker as appropriate. Shared documentation should contain durable guidance, verified system descriptions, and agreed decisions. Specification, plan, and task artifacts for an actual Spec Kit change are not temporary notes.
 
