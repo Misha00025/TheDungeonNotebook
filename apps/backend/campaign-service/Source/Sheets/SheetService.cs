@@ -85,28 +85,43 @@ public sealed class SheetService(
 
     public async Task<CharacterMetadataDto> PublishCharacterCreationAsync(int campaignId, CharacterCreationCommand command, Guid resourceId, Func<CancellationToken, Task> ensureLeaseAsync, CancellationToken cancellationToken)
     {
+        var metadata = await PublishResourceCreationAsync(
+            campaignId,
+            command,
+            resourceId,
+            CharacterCollection,
+            () => new CharacterMetadata { Id = resourceId, CampaignId = campaignId, Name = command.Name, Importance = command.Importance },
+            resources.CreateCharacterAsync,
+            ensureLeaseAsync,
+            cancellationToken);
+        return ToDto(metadata);
+    }
+
+    internal async Task<TResource> PublishResourceCreationAsync<TResource>(
+        int campaignId,
+        CharacterCreationCommand command,
+        Guid resourceId,
+        string collection,
+        Func<TResource> createMetadata,
+        Func<TResource, CancellationToken, Task<TResource>> publishMetadata,
+        Func<CancellationToken, Task> ensureLeaseAsync,
+        CancellationToken cancellationToken) where TResource : class
+    {
         var emptySheet = new CharacterSheet(string.Empty, []);
         await ensureLeaseAsync(cancellationToken);
         try
         {
-            await content.CreateAsync(CharacterCollection, campaignId, resourceId, emptySheet, cancellationToken);
+            await content.CreateAsync(collection, campaignId, resourceId, emptySheet, cancellationToken);
         }
         catch (ContentAlreadyPreparedException)
         {
-            throw new DomainException(503, "publication_outcome_unknown", "The character creation outcome could not be confirmed.", resourceId, command.RequestId);
+            throw new DomainException(503, "publication_outcome_unknown", "The resource creation outcome could not be confirmed.", resourceId, command.RequestId);
         }
 
         await ensureLeaseAsync(cancellationToken);
-        var metadata = new CharacterMetadata
-        {
-            Id = resourceId,
-            CampaignId = campaignId,
-            Name = command.Name,
-            Importance = command.Importance
-        };
         try
         {
-            return ToDto(await resources.CreateCharacterAsync(metadata, cancellationToken));
+            return await publishMetadata(createMetadata(), cancellationToken);
         }
         catch (DuplicateResourceException)
         {
@@ -177,78 +192,41 @@ public sealed class SheetService(
 
     public async Task<CharacterContentEnvelope> GetCharacterContentAsync(Subject? subject, int campaignId, Guid characterId, CancellationToken cancellationToken)
     {
-        await RequireCharacterAccessAsync(subject, campaignId, characterId, false, cancellationToken);
-        var current = await GetCharacterDocumentAsync(campaignId, characterId, cancellationToken);
-        return new CharacterContentEnvelope(current.Data.Body, current.ContentRevision);
+        return await GetSheetBodyAsync(CharacterCollection, campaignId, characterId,
+            async () => { await RequireCharacterAccessAsync(subject, campaignId, characterId, false, cancellationToken); },
+            cancellationToken);
     }
 
     public async Task<CharacterContentEnvelope> UpdateCharacterContentAsync(Subject? subject, int campaignId, Guid characterId, CharacterContentRequest request, CancellationToken cancellationToken)
     {
-        var expected = RequireRevision(request.ExpectedRevision);
-        if (string.IsNullOrWhiteSpace(request.Body))
-            throw BadRequest("invalid_body", "body must contain non-whitespace content.");
-        await RequireCharacterAccessAsync(subject, campaignId, characterId, true, cancellationToken);
-        var current = await GetCharacterDocumentAsync(campaignId, characterId, cancellationToken);
-        if (current.ContentRevision != expected)
-            throw RevisionConflict(characterId, "content_revision_conflict");
-        var result = await content.ReplaceAsync(CharacterCollection, campaignId, characterId, expected, current.Data with { Body = request.Body }, cancellationToken);
-        if (result is null)
-            throw RevisionConflict(characterId, "content_revision_conflict");
-        return new CharacterContentEnvelope(result.Data.Body, result.ContentRevision);
+        return await UpdateSheetBodyAsync(CharacterCollection, campaignId, characterId, request,
+            async () => { await RequireCharacterAccessAsync(subject, campaignId, characterId, true, cancellationToken); },
+            cancellationToken);
     }
 
     public async Task<CharacterContentEnvelope> DeleteCharacterContentAsync(Subject? subject, int campaignId, Guid characterId, long expectedRevision, CancellationToken cancellationToken)
     {
-        var expected = RequireRevision(expectedRevision);
-        await RequireCharacterAccessAsync(subject, campaignId, characterId, true, cancellationToken);
-        var current = await GetCharacterDocumentAsync(campaignId, characterId, cancellationToken);
-        if (current.ContentRevision != expected)
-            throw RevisionConflict(characterId, "content_revision_conflict");
-        if (current.Data.Body is null)
-            return new CharacterContentEnvelope(null, current.ContentRevision);
-        var result = await content.ReplaceAsync(CharacterCollection, campaignId, characterId, expected, current.Data with { Body = null }, cancellationToken);
-        if (result is null)
-            throw RevisionConflict(characterId, "content_revision_conflict");
-        return new CharacterContentEnvelope(result.Data.Body, result.ContentRevision);
+        return await DeleteSheetBodyAsync(CharacterCollection, campaignId, characterId, expectedRevision,
+            async () => { await RequireCharacterAccessAsync(subject, campaignId, characterId, true, cancellationToken); },
+            cancellationToken);
     }
 
     public async Task<CharacterSheetEnvelope> SetBaseValueAsync(Subject? subject, int campaignId, Guid characterId, Guid fieldId, BaseValueRequest request, CancellationToken cancellationToken)
     {
         var expected = RequireRevision(request.ExpectedRevision);
-        var (character, _) = await RequireCharacterAccessAsync(subject, campaignId, characterId, true, cancellationToken);
-        var template = await GetTemplateDocumentAsync(campaignId, cancellationToken);
-        var field = template.Data.BaseFields.SingleOrDefault(x => x.Id == fieldId) ?? throw NotFound();
-        var current = await GetCharacterDocumentAsync(campaignId, characterId, cancellationToken);
-        if (current.ContentRevision != expected)
-            throw RevisionConflict(characterId, "content_revision_conflict");
-        if (request.Value.ValueKind == JsonValueKind.Undefined)
-            throw BadRequest("invalid_value", "value is required.");
-        ValidateValue(field.ValueType, request.Value, field.Options);
-        var value = new SavedBaseValue(field.Id, field.TypeRevision, field.ValueType, request.Value.Clone());
-        var baseValues = current.Data.BaseValues.Where(x => x.BaseFieldId != fieldId).Append(value).ToArray();
-        var result = await content.ReplaceAsync(CharacterCollection, campaignId, characterId, expected, current.Data with { BaseValues = baseValues }, cancellationToken);
-        if (result is null)
-            throw RevisionConflict(characterId, "content_revision_conflict");
-        return await BuildEffectiveSheetAsync(campaignId, character, result, cancellationToken);
+        var character = await EnsureCharacterAccessAsync(subject, campaignId, characterId, true, cancellationToken);
+        var result = await SetSheetBaseValueAsync(CharacterCollection, campaignId, characterId, fieldId, expected, request.Value,
+            () => Task.CompletedTask, cancellationToken);
+        return await BuildEffectiveSheetAsync(campaignId, character, result.Sheet, cancellationToken);
     }
 
     public async Task<CharacterSheetEnvelope> DeleteBaseValueAsync(Subject? subject, int campaignId, Guid characterId, Guid fieldId, long expectedRevision, CancellationToken cancellationToken)
     {
         var expected = RequireRevision(expectedRevision);
-        var (character, _) = await RequireCharacterAccessAsync(subject, campaignId, characterId, true, cancellationToken);
-        var template = await GetTemplateDocumentAsync(campaignId, cancellationToken);
-        if (template.Data.BaseFields.All(x => x.Id != fieldId))
-            throw NotFound();
-        var current = await GetCharacterDocumentAsync(campaignId, characterId, cancellationToken);
-        if (current.ContentRevision != expected)
-            throw RevisionConflict(characterId, "content_revision_conflict");
-        if (!current.Data.BaseValues.Any(x => x.BaseFieldId == fieldId))
-            return await BuildEffectiveSheetAsync(campaignId, character, current, cancellationToken);
-        var updated = current.Data with { BaseValues = current.Data.BaseValues.Where(x => x.BaseFieldId != fieldId).ToArray() };
-        var result = await content.ReplaceAsync(CharacterCollection, campaignId, characterId, expected, updated, cancellationToken);
-        if (result is null)
-            throw RevisionConflict(characterId, "content_revision_conflict");
-        return await BuildEffectiveSheetAsync(campaignId, character, result, cancellationToken);
+        var character = await EnsureCharacterAccessAsync(subject, campaignId, characterId, true, cancellationToken);
+        var result = await DeleteSheetBaseValueAsync(CharacterCollection, campaignId, characterId, fieldId, expected,
+            () => Task.CompletedTask, false, cancellationToken);
+        return await BuildEffectiveSheetAsync(campaignId, character, result.Sheet, cancellationToken);
     }
 
     public async Task<IReadOnlyList<CharacterAssignmentDto>> ListAssignmentsAsync(Subject? subject, int campaignId, Guid characterId, CancellationToken cancellationToken)
@@ -356,6 +334,111 @@ public sealed class SheetService(
         return envelope ?? new ContentEnvelope<TemplateContent>(campaignId, Guid.Empty, 0, new TemplateContent(string.Empty, []));
     }
 
+    internal Task<ContentEnvelope<CharacterSheet>?> ReadSheetDocumentAsync(string collection, int campaignId, Guid id, CancellationToken ct) =>
+        content.GetAsync<CharacterSheet>(collection, campaignId, id, ct);
+
+    internal async Task<ContentEnvelope<CharacterSheet>> GetSheetDocumentAsync(string collection, int campaignId, Guid id, CancellationToken ct) =>
+        await ReadSheetDocumentAsync(collection, campaignId, id, ct) ?? throw ContentMissing(id);
+
+    internal Task<ContentEnvelope<CharacterSheet>?> ReplaceSheetDocumentAsync(string collection, int campaignId, Guid id, long revision, CharacterSheet sheet, CancellationToken ct) =>
+        content.ReplaceAsync(collection, campaignId, id, revision, sheet, ct);
+
+    internal async Task<CharacterSheetEnvelope> BuildCharacterSheetAsync(int campaignId, CharacterMetadata character, ContentEnvelope<CharacterSheet> sheet, CancellationToken ct) =>
+        await BuildEffectiveSheetAsync(campaignId, character, sheet, ct);
+
+    internal async Task EnsureBestiaryAdminAsync(Subject? subject, int campaignId, CancellationToken ct) =>
+        await RequireAdminAsync(subject, campaignId, ct);
+
+    internal async Task<CharacterContentEnvelope> GetSheetBodyAsync(string collection, int campaignId, Guid id, Func<Task> authorizeAsync, CancellationToken ct)
+    {
+        await authorizeAsync();
+        var sheet = await GetSheetDocumentAsync(collection, campaignId, id, ct);
+        return new CharacterContentEnvelope(sheet.Data.Body, sheet.ContentRevision);
+    }
+
+    internal async Task<CharacterContentEnvelope> UpdateSheetBodyAsync(string collection, int campaignId, Guid id, CharacterContentRequest request, Func<Task> authorizeAsync, CancellationToken ct)
+    {
+        var expected = RequireRevision(request.ExpectedRevision);
+        if (string.IsNullOrWhiteSpace(request.Body)) throw BadRequest("invalid_body", "body must contain non-whitespace content.");
+        await authorizeAsync();
+        var current = await GetSheetDocumentAsync(collection, campaignId, id, ct);
+        if (current.ContentRevision != expected) throw RevisionConflict(id, "content_revision_conflict");
+        var result = await ReplaceSheetDocumentAsync(collection, campaignId, id, expected, current.Data with { Body = request.Body }, ct);
+        return result is null ? throw RevisionConflict(id, "content_revision_conflict") : new CharacterContentEnvelope(result.Data.Body, result.ContentRevision);
+    }
+
+    internal async Task<CharacterContentEnvelope> DeleteSheetBodyAsync(string collection, int campaignId, Guid id, long revision, Func<Task> authorizeAsync, CancellationToken ct)
+    {
+        var expected = RequireRevision(revision);
+        await authorizeAsync();
+        var current = await GetSheetDocumentAsync(collection, campaignId, id, ct);
+        if (current.ContentRevision != expected) throw RevisionConflict(id, "content_revision_conflict");
+        if (current.Data.Body is null) return new CharacterContentEnvelope(null, current.ContentRevision);
+        var result = await ReplaceSheetDocumentAsync(collection, campaignId, id, expected, current.Data with { Body = null }, ct);
+        return result is null ? throw RevisionConflict(id, "content_revision_conflict") : new CharacterContentEnvelope(null, result.ContentRevision);
+    }
+
+    internal async Task<(ContentEnvelope<CharacterSheet> Sheet, ContentEnvelope<TemplateContent> Template)> SetSheetBaseValueAsync(
+        string collection,
+        int campaignId,
+        Guid id,
+        Guid fieldId,
+        long expectedRevision,
+        JsonElement value,
+        Func<Task> authorizeAsync,
+        CancellationToken ct)
+    {
+        await authorizeAsync();
+        var template = await GetTemplateDocumentAsync(campaignId, ct);
+        var field = template.Data.BaseFields.SingleOrDefault(x => x.Id == fieldId) ?? throw NotFound();
+        var current = await GetSheetDocumentAsync(collection, campaignId, id, ct);
+        if (current.ContentRevision != expectedRevision) throw RevisionConflict(id, "content_revision_conflict");
+        if (value.ValueKind == JsonValueKind.Undefined) throw BadRequest("invalid_value", "value is required.");
+        ValidateValue(field.ValueType, value, field.Options);
+        var saved = new SavedBaseValue(field.Id, field.TypeRevision, field.ValueType, value.Clone());
+        var updated = current.Data with
+        {
+            BaseValues = current.Data.BaseValues.Where(x => x.BaseFieldId != fieldId).Append(saved).ToArray(),
+            BaseRanges = (current.Data.BaseRanges ?? []).Where(x => x.BaseFieldId != fieldId).ToArray()
+        };
+        var result = await ReplaceSheetDocumentAsync(collection, campaignId, id, expectedRevision, updated, ct);
+        if (result is null) throw RevisionConflict(id, "content_revision_conflict");
+        return (result, template);
+    }
+
+    internal async Task<(ContentEnvelope<CharacterSheet> Sheet, ContentEnvelope<TemplateContent> Template)> DeleteSheetBaseValueAsync(
+        string collection,
+        int campaignId,
+        Guid id,
+        Guid fieldId,
+        long expectedRevision,
+        Func<Task> authorizeAsync,
+        bool allowUnavailableRule,
+        CancellationToken ct)
+    {
+        await authorizeAsync();
+        var template = await GetTemplateDocumentAsync(campaignId, ct);
+        var active = template.Data.BaseFields.Any(x => x.Id == fieldId);
+        if (!active && !allowUnavailableRule) throw NotFound();
+        var current = await GetSheetDocumentAsync(collection, campaignId, id, ct);
+        if (current.ContentRevision != expectedRevision) throw RevisionConflict(id, "content_revision_conflict");
+        var hasValue = current.Data.BaseValues.Any(x => x.BaseFieldId == fieldId);
+        var hasRange = (current.Data.BaseRanges ?? []).Any(x => x.BaseFieldId == fieldId);
+        if (!hasValue && !hasRange)
+        {
+            if (!active) throw NotFound();
+            return (current, template);
+        }
+        var updated = current.Data with
+        {
+            BaseValues = current.Data.BaseValues.Where(x => x.BaseFieldId != fieldId).ToArray(),
+            BaseRanges = (current.Data.BaseRanges ?? []).Where(x => x.BaseFieldId != fieldId).ToArray()
+        };
+        var result = await ReplaceSheetDocumentAsync(collection, campaignId, id, expectedRevision, updated, ct);
+        if (result is null) throw RevisionConflict(id, "content_revision_conflict");
+        return (result, template);
+    }
+
     internal async Task<ContentEnvelope<TemplateContent>> ReplaceTemplateDocumentAsync(int campaignId, long expectedRevision, TemplateContent data, CancellationToken cancellationToken)
     {
         await RequireTemplateAsync(campaignId, cancellationToken);
@@ -388,7 +471,7 @@ public sealed class SheetService(
         return new CharacterSheetEnvelope(sheet.ContentRevision, template.ContentRevision, sheet.Data.Description, fields);
     }
 
-    private static EffectiveBaseField[] ResolveEffectiveBaseValues(TemplateContent template, CharacterSheet sheet) =>
+    internal static EffectiveBaseField[] ResolveEffectiveBaseValues(TemplateContent template, CharacterSheet sheet) =>
         template.BaseFields.Select(field =>
         {
             var saved = sheet.BaseValues.SingleOrDefault(value => value.BaseFieldId == field.Id);
@@ -471,7 +554,7 @@ public sealed class SheetService(
             throw BadRequest("invalid_value", "The value is incompatible with the field type or current options.");
     }
 
-    private static bool IsValueCompatible(ValueType type, JsonElement value, ChoiceOption[] options)
+    internal static bool IsValueCompatible(ValueType type, JsonElement value, ChoiceOption[] options)
     {
         try
         {

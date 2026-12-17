@@ -169,7 +169,10 @@ public sealed class EfCampaignStore(CampaignDbContext db) : ICampaignStore
             await db.CharacterAssignments.Where(x => x.CampaignId == campaignId).ExecuteDeleteAsync(cancellationToken);
             await db.CharacterItems.Where(x => x.CampaignId == campaignId).ExecuteDeleteAsync(cancellationToken);
             await db.CharacterSkills.Where(x => x.CampaignId == campaignId).ExecuteDeleteAsync(cancellationToken);
+            await db.BestiaryItems.Where(x => x.CampaignId == campaignId).ExecuteDeleteAsync(cancellationToken);
+            await db.BestiarySkills.Where(x => x.CampaignId == campaignId).ExecuteDeleteAsync(cancellationToken);
             await db.CharacterMetadata.Where(x => x.CampaignId == campaignId).ExecuteDeleteAsync(cancellationToken);
+            await db.BestiaryCreatures.Where(x => x.CampaignId == campaignId).ExecuteDeleteAsync(cancellationToken);
             await db.FormulaMetadata.Where(x => x.CampaignId == campaignId).ExecuteDeleteAsync(cancellationToken);
             await db.ViewMetadata.Where(x => x.CampaignId == campaignId).ExecuteDeleteAsync(cancellationToken);
             await db.ItemDefinitions.Where(x => x.CampaignId == campaignId).ExecuteDeleteAsync(cancellationToken);

@@ -448,7 +448,7 @@ public sealed class CharacterCatalogService<TCatalog>(
         }
     }
 
-    private static decimal? ValidateQuantity(CatalogEntry<TCatalog> definition, decimal? quantity, bool adding)
+    internal static decimal? ValidateQuantity(CatalogEntry<TCatalog> definition, decimal? quantity, bool adding)
     {
         if (!TCatalog.HasQuantity) { if (quantity is not null) throw BadRequest("invalid_quantity", "Skills do not have a quantity."); return null; }
         if (definition.QuantityUnit == QuantityUnit.Single) { if (adding && quantity is null || quantity == 1m) return 1m; throw BadRequest("invalid_quantity", "Single entries always have quantity 1."); }
@@ -475,7 +475,7 @@ public sealed class CharacterCatalogService<TCatalog>(
     private static DomainException ContentAlreadyPrepared(Guid resourceId, Guid requestId) => new(409, "content_already_prepared", "Content for this resource is already prepared.", resourceId, requestId);
     private static DomainException PublicationOutcomeUnknown(Guid entryId, Guid catalogEntryId, Guid requestId) => new(503, "publication_outcome_unknown", "The metadata publication outcome could not be confirmed.", new { entryId, catalogEntryId }, requestId);
     private static CharacterCatalogEntryDto ToDto(CharacterCatalogEntry<TCatalog> x) => new(x.Id, x.CampaignId, x.CharacterId, x.CatalogEntryId, x.Quantity, x.MetadataRevision);
-    private static CatalogEntryDto ToDto(CatalogEntry<TCatalog> x) => new(x.Id, x.CampaignId, x.Name, x.CreatorUserId, x.IsHidden, x.QuantityUnit, x.AllowNegative, x.MetadataRevision);
+    internal static CatalogEntryDto ToDto(CatalogEntry<TCatalog> x) => new(x.Id, x.CampaignId, x.Name, x.CreatorUserId, x.IsHidden, x.QuantityUnit, x.AllowNegative, x.MetadataRevision);
     private static Guid RequireRequestId(Guid? id) => id is { } value && value != Guid.Empty ? value : throw BadRequest("invalid_request_id", "A non-empty requestId is required.");
     private static DomainException PublicationOutcomeUnknown(Guid requestId) => new(503, "publication_outcome_unknown", "The creation operation outcome could not be confirmed.", resourceId: null, requestId: requestId);
     private static DomainException BadRequest(string code, string message) => new(400, code, message);

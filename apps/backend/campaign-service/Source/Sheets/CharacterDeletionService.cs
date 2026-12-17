@@ -13,38 +13,60 @@ public sealed class CharacterDeletionService(
 {
     public async Task DeleteAsync(Subject? subject, int campaignId, Guid characterId, long expectedRevision, CancellationToken ct)
     {
-        if (expectedRevision < 1)
-            throw new DomainException(400, "invalid_revision", "expectedRevision must be at least 1.");
-        await sheets.EnsureAdminAsync(subject, campaignId, ct);
-        var character = await resources.GetCharacterAsync(campaignId, characterId, ct);
-        if (character is null) throw NotFound(characterId);
-        if (character.MetadataRevision != expectedRevision) throw Conflict(characterId);
-
-        try
-        {
-            var deleted = await resources.DeleteCharacterAsync(campaignId, characterId, expectedRevision, async () =>
+        await DeleteResourceAsync(
+            campaignId,
+            characterId,
+            expectedRevision,
+            () => sheets.EnsureAdminAsync(subject, campaignId, ct),
+            async () => (await resources.GetCharacterAsync(campaignId, characterId, ct))?.MetadataRevision,
+            cleanup => resources.DeleteCharacterAsync(campaignId, characterId, expectedRevision, cleanup, ct),
+            async () =>
             {
                 foreach (var entry in await items.ListAsync(campaignId, characterId, ct))
-                    await DeleteLocalAsync(ItemCatalog.CharacterContentsCollection, campaignId, entry.Id, ct);
+                    await DeleteOwnedContentAsync(content, ItemCatalog.CharacterContentsCollection, campaignId, entry.Id, ct);
                 foreach (var entry in await skills.ListAsync(campaignId, characterId, ct))
-                    await DeleteLocalAsync(SkillCatalog.CharacterContentsCollection, campaignId, entry.Id, ct);
-                await DeleteLocalAsync("characterSheets", campaignId, characterId, ct);
-            }, ct);
+                    await DeleteOwnedContentAsync(content, SkillCatalog.CharacterContentsCollection, campaignId, entry.Id, ct);
+                await DeleteOwnedContentAsync(content, "characterSheets", campaignId, characterId, ct);
+            },
+            "character",
+            ct);
+    }
+
+    internal static async Task DeleteResourceAsync(
+        int campaignId,
+        Guid resourceId,
+        long expectedRevision,
+        Func<Task> ensureAdminAsync,
+        Func<Task<long?>> getRevisionAsync,
+        Func<Func<Task>, Task<bool>> deleteAsync,
+        Func<Task> cleanupAsync,
+        string resourceName,
+        CancellationToken ct)
+    {
+        if (expectedRevision < 1)
+            throw new DomainException(400, "invalid_revision", "expectedRevision must be at least 1.");
+        await ensureAdminAsync();
+        var currentRevision = await getRevisionAsync();
+        if (currentRevision is null) throw NotFound(resourceId);
+        if (currentRevision.Value != expectedRevision) throw Conflict(resourceId);
+        try
+        {
+            var deleted = await deleteAsync(cleanupAsync);
             if (!deleted)
             {
-                if (await resources.GetCharacterAsync(campaignId, characterId, ct) is null) throw NotFound(characterId);
-                throw Conflict(characterId);
+                if (await getRevisionAsync() is null) throw NotFound(resourceId);
+                throw Conflict(resourceId);
             }
         }
         catch (OperationCanceledException) { throw; }
         catch (DomainException) { throw; }
         catch (Exception)
         {
-            throw new DomainException(503, "deletion_outcome_unknown", "The character deletion outcome could not be confirmed.", characterId);
+            throw new DomainException(503, "deletion_outcome_unknown", $"The {resourceName} deletion outcome could not be confirmed.", resourceId);
         }
     }
 
-    private async Task DeleteLocalAsync(string collection, int campaignId, Guid resourceId, CancellationToken ct)
+    internal static async Task DeleteOwnedContentAsync(IContentStore content, string collection, int campaignId, Guid resourceId, CancellationToken ct)
     {
         while (true)
         {

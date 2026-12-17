@@ -341,6 +341,182 @@ routes:
     auth: required
     methods: [GET, POST]
 
+  - path: /api/campaigns/{campaignId}/bestiary/{id}/items/groups/configuration
+    proxy:
+      service: campaign
+      path: /api/campaigns/{campaignId}/bestiary/{id}/items/groups/configuration
+      headers:
+        X-Subject: "{state.x_subject}"
+    pre_request_handler: campaign_upstream
+    response_handler: campaign_response
+    auth: required
+    methods: [GET]
+
+  - path: /api/campaigns/{campaignId}/bestiary/{id}/skills/groups/configuration
+    proxy:
+      service: campaign
+      path: /api/campaigns/{campaignId}/bestiary/{id}/skills/groups/configuration
+      headers:
+        X-Subject: "{state.x_subject}"
+    pre_request_handler: campaign_upstream
+    response_handler: campaign_response
+    auth: required
+    methods: [GET]
+
+  - path: /api/campaigns/{campaignId}/bestiary/{id}/items/groups
+    proxy:
+      service: campaign
+      path: /api/campaigns/{campaignId}/bestiary/{id}/items/groups
+      headers:
+        X-Subject: "{state.x_subject}"
+    pre_request_handler: campaign_upstream
+    response_handler: campaign_response
+    auth: required
+    methods: [PUT]
+
+  - path: /api/campaigns/{campaignId}/bestiary/{id}/skills/groups
+    proxy:
+      service: campaign
+      path: /api/campaigns/{campaignId}/bestiary/{id}/skills/groups
+      headers:
+        X-Subject: "{state.x_subject}"
+    pre_request_handler: campaign_upstream
+    response_handler: campaign_response
+    auth: required
+    methods: [PUT]
+
+  - path: /api/campaigns/{campaignId}/bestiary/{id}/items/{entryId}/quantity
+    proxy:
+      service: campaign
+      path: /api/campaigns/{campaignId}/bestiary/{id}/items/{entryId}/quantity
+      headers:
+        X-Subject: "{state.x_subject}"
+    pre_request_handler: campaign_upstream
+    response_handler: campaign_response
+    auth: required
+    methods: [PUT]
+
+  - path: /api/campaigns/{campaignId}/bestiary/{id}/items/{entryId}/chance
+    proxy:
+      service: campaign
+      path: /api/campaigns/{campaignId}/bestiary/{id}/items/{entryId}/chance
+      headers:
+        X-Subject: "{state.x_subject}"
+    pre_request_handler: campaign_upstream
+    response_handler: campaign_response
+    auth: required
+    methods: [PUT]
+
+  - path: /api/campaigns/{campaignId}/bestiary/{id}/skills/{entryId}/chance
+    proxy:
+      service: campaign
+      path: /api/campaigns/{campaignId}/bestiary/{id}/skills/{entryId}/chance
+      headers:
+        X-Subject: "{state.x_subject}"
+    pre_request_handler: campaign_upstream
+    response_handler: campaign_response
+    auth: required
+    methods: [PUT]
+
+  - path: /api/campaigns/{campaignId}/bestiary/{id}/items/{entryId}
+    proxy:
+      service: campaign
+      path: /api/campaigns/{campaignId}/bestiary/{id}/items/{entryId}
+      headers:
+        X-Subject: "{state.x_subject}"
+    pre_request_handler: campaign_upstream
+    response_handler: campaign_response
+    auth: required
+    methods: [GET, DELETE]
+
+  - path: /api/campaigns/{campaignId}/bestiary/{id}/skills/{entryId}
+    proxy:
+      service: campaign
+      path: /api/campaigns/{campaignId}/bestiary/{id}/skills/{entryId}
+      headers:
+        X-Subject: "{state.x_subject}"
+    pre_request_handler: campaign_upstream
+    response_handler: campaign_response
+    auth: required
+    methods: [GET, DELETE]
+
+  - path: /api/campaigns/{campaignId}/bestiary/{id}/items
+    proxy:
+      service: campaign
+      path: /api/campaigns/{campaignId}/bestiary/{id}/items
+      headers:
+        X-Subject: "{state.x_subject}"
+    pre_request_handler: campaign_upstream
+    response_handler: campaign_response
+    auth: required
+    methods: [GET, POST]
+
+  - path: /api/campaigns/{campaignId}/bestiary/{id}/skills
+    proxy:
+      service: campaign
+      path: /api/campaigns/{campaignId}/bestiary/{id}/skills
+      headers:
+        X-Subject: "{state.x_subject}"
+    pre_request_handler: campaign_upstream
+    response_handler: campaign_response
+    auth: required
+    methods: [GET, POST]
+
+  - path: /api/campaigns/{campaignId}/bestiary/{id}/content
+    proxy:
+      service: campaign
+      path: /api/campaigns/{campaignId}/bestiary/{id}/content
+      headers:
+        X-Subject: "{state.x_subject}"
+    pre_request_handler: campaign_upstream
+    response_handler: campaign_response
+    auth: required
+    methods: [GET, PUT, DELETE]
+
+  - path: /api/campaigns/{campaignId}/bestiary/{id}/sheet
+    proxy:
+      service: campaign
+      path: /api/campaigns/{campaignId}/bestiary/{id}/sheet
+      headers:
+        X-Subject: "{state.x_subject}"
+    pre_request_handler: campaign_upstream
+    response_handler: campaign_response
+    auth: required
+    methods: [GET]
+
+  - path: /api/campaigns/{campaignId}/bestiary/{id}/base-values/{fieldId}
+    proxy:
+      service: campaign
+      path: /api/campaigns/{campaignId}/bestiary/{id}/base-values/{fieldId}
+      headers:
+        X-Subject: "{state.x_subject}"
+    pre_request_handler: campaign_upstream
+    response_handler: campaign_response
+    auth: required
+    methods: [PUT, DELETE]
+
+  - path: /api/campaigns/{campaignId}/bestiary/{id}
+    proxy:
+      service: campaign
+      path: /api/campaigns/{campaignId}/bestiary/{id}
+      headers:
+        X-Subject: "{state.x_subject}"
+    pre_request_handler: campaign_upstream
+    response_handler: campaign_response
+    auth: required
+    methods: [GET, PUT, DELETE]
+
+  - path: /api/campaigns/{campaignId}/bestiary
+    proxy:
+      service: campaign
+      path: /api/campaigns/{campaignId}/bestiary
+      headers:
+        X-Subject: "{state.x_subject}"
+    pre_request_handler: campaign_upstream
+    response_handler: campaign_response
+    auth: required
+    methods: [GET, POST]
+
   - path: /api/campaigns/{campaignId}/catalog/items
     proxy:
       service: campaign

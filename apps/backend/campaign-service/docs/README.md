@@ -6,6 +6,7 @@ Current API contracts:
 - [Current resource permissions](permissions.md)
 - [Templates and base-field definitions](templates.md)
 - [Characters, assignments, and sheets](characters.md)
+- [Bestiary authoring](bestiary.md)
 - [Formulas, virtual fields, and computed sheets](formulas.md)
 - [Views and presentation contexts](views.md)
 - [Separate item and skill catalogs, schemas, and content](catalog.md)

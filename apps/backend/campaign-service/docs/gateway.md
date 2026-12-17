@@ -22,6 +22,8 @@ Skill activation commands use `POST /api/campaigns/{campaignId}/characters/{char
 
 Character Markdown content is proxied one-to-one at `/api/campaigns/{campaignId}/characters/{characterId}/content` for `GET`, `PUT`, and `DELETE`, with the existing campaign upstream/response hooks and verified `X-Subject`. It is a separate full Markdown page from short character `description`; its updates share the character sheet's `contentRevision`.
 
+[Bestiary authoring](bestiary.md) has explicit routes under `/api/campaigns/{campaignId}/bestiary`. The existing campaign proxy forwards the verified subject, query, body, and response. These routes require campaign-admin access in Campaign Service and are not PAT-enabled.
+
 View definitions are proxied under `/api/campaigns/{campaignId}/system/views`, including metadata, content, and sources routes. View deletion is available as `DELETE /api/campaigns/{campaignId}/system/views/{viewId}`. The required `expectedRevision` query is forwarded unchanged with the verified subject; campaign-service performs the administrator check and returns `204`, `409 view_in_use`/revision conflict, or an explicit `503` for an unknown or partial cleanup outcome. Presentation configuration and resolve routes remain under `/presentation`.
 
 

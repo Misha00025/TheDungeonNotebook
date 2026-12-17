@@ -70,6 +70,19 @@ public sealed class CharacterCatalogEntry<TCatalog> where TCatalog : ICatalogTyp
     public long MetadataRevision { get; set; } = 1;
 }
 
+public sealed class BestiaryCatalogChoice<TCatalog> where TCatalog : ICatalogType
+{
+    public Guid Id { get; set; }
+    public int CampaignId { get; set; }
+    public Guid CreatureId { get; set; }
+    public BestiaryCreature? Creature { get; set; }
+    public Guid CatalogEntryId { get; set; }
+    public CatalogEntry<TCatalog>? CatalogEntry { get; set; }
+    public decimal? Quantity { get; set; }
+    public double? Chance { get; set; }
+    public long MetadataRevision { get; set; } = 1;
+}
+
 public record CatalogEntryDto(Guid Id, int CampaignId, string Name, int? CreatorUserId, bool IsHidden, QuantityUnit? QuantityUnit, bool AllowNegative, long MetadataRevision);
 public sealed record CatalogAttributeDefinition(Guid Id, string Title, string TypeKey, ChoiceOption[] Options);
 public sealed record CatalogAttributeSchema(CatalogAttributeDefinition[] Definitions);
@@ -124,6 +137,35 @@ public sealed record CharacterCatalogEntryEnvelope(CharacterCatalogEntryDto Reco
     public bool? IsActive { get; init; }
 }
 public sealed record CharacterCatalogAddResponse(Guid RequestId, CharacterCatalogEntryEnvelope Entry);
+
+public sealed record BestiaryChoiceRecord(Guid Id, int CampaignId, Guid CharacterId, Guid CatalogEntryId, decimal? Quantity, long MetadataRevision);
+public sealed record BestiaryChoiceEnvelope(BestiaryChoiceRecord Record, CatalogEntryDto Definition, string DefinitionDescription, CatalogAttributeValue[] EffectiveAttributes, long DefinitionContentRevision, double? Chance);
+public sealed record BestiaryChoiceAddResponse(Guid RequestId, BestiaryChoiceEnvelope Entry);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed class BestiaryChoiceAddRequest
+{
+    [Required] public Guid? RequestId { get; init; }
+    [Required] public Guid? CatalogEntryId { get; init; }
+    public decimal? Quantity { get; init; }
+    public double? Chance { get; init; }
+    [Required] public CatalogAttributeValue[]? Attributes { get; init; }
+}
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed class BestiaryChoiceQuantityRequest
+{
+    [Required, Range(1, long.MaxValue)] public long? ExpectedRevision { get; init; }
+    [Required] public decimal? Quantity { get; init; }
+}
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed class BestiaryChoiceChanceRequest
+{
+    [Required, Range(1, long.MaxValue)] public long? ExpectedRevision { get; init; }
+    [JsonRequired]
+    public double? Chance { get; init; }
+}
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record SetSkillActiveRequest

@@ -12,6 +12,7 @@ public sealed class CampaignDbContext(DbContextOptions<CampaignDbContext> option
     public DbSet<CampaignMember> CampaignMembers => Set<CampaignMember>();
     public DbSet<TemplateMetadata> TemplateMetadata => Set<TemplateMetadata>();
     public DbSet<CharacterMetadata> CharacterMetadata => Set<CharacterMetadata>();
+    public DbSet<BestiaryCreature> BestiaryCreatures => Set<BestiaryCreature>();
     public DbSet<CharacterAssignment> CharacterAssignments => Set<CharacterAssignment>();
     public DbSet<FormulaMetadata> FormulaMetadata => Set<FormulaMetadata>();
     public DbSet<ViewMetadata> ViewMetadata => Set<ViewMetadata>();
@@ -19,6 +20,8 @@ public sealed class CampaignDbContext(DbContextOptions<CampaignDbContext> option
     public DbSet<CatalogEntry<SkillCatalog>> SkillDefinitions => Set<CatalogEntry<SkillCatalog>>();
     public DbSet<CharacterCatalogEntry<ItemCatalog>> CharacterItems => Set<CharacterCatalogEntry<ItemCatalog>>();
     public DbSet<CharacterCatalogEntry<SkillCatalog>> CharacterSkills => Set<CharacterCatalogEntry<SkillCatalog>>();
+    public DbSet<BestiaryCatalogChoice<ItemCatalog>> BestiaryItems => Set<BestiaryCatalogChoice<ItemCatalog>>();
+    public DbSet<BestiaryCatalogChoice<SkillCatalog>> BestiarySkills => Set<BestiaryCatalogChoice<SkillCatalog>>();
     public DbSet<WorldMaterial> WorldMaterials => Set<WorldMaterial>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -57,6 +60,15 @@ public sealed class CampaignDbContext(DbContextOptions<CampaignDbContext> option
         character.Property(x => x.MetadataRevision).IsRequired().IsConcurrencyToken();
         character.HasOne(x => x.Campaign).WithMany().HasForeignKey(x => x.CampaignId).OnDelete(DeleteBehavior.Restrict);
 
+        var creature = modelBuilder.Entity<BestiaryCreature>();
+        creature.ToTable("BestiaryCreatures", table => table.HasCheckConstraint("CK_BestiaryCreatures_MetadataRevision", "MetadataRevision >= 1"));
+        creature.HasKey(x => x.Id);
+        creature.HasAlternateKey(x => new { x.CampaignId, x.Id });
+        creature.Property(x => x.Id).ValueGeneratedNever();
+        creature.Property(x => x.Name).IsRequired().HasColumnType("longtext");
+        creature.Property(x => x.MetadataRevision).IsRequired().IsConcurrencyToken();
+        creature.HasOne(x => x.Campaign).WithMany().HasForeignKey(x => x.CampaignId).OnDelete(DeleteBehavior.Restrict);
+
         var assignment = modelBuilder.Entity<CharacterAssignment>();
         assignment.ToTable("CharacterAssignments", table => table.HasCheckConstraint("CK_CharacterAssignments_MetadataRevision", "MetadataRevision >= 1"));
         assignment.HasKey(x => new { x.CampaignId, x.CharacterId, x.UserId });
@@ -83,6 +95,8 @@ public sealed class CampaignDbContext(DbContextOptions<CampaignDbContext> option
 
         ConfigureCatalog<ItemCatalog>(modelBuilder);
         ConfigureCatalog<SkillCatalog>(modelBuilder);
+        ConfigureBestiaryChoice<ItemCatalog>(modelBuilder);
+        ConfigureBestiaryChoice<SkillCatalog>(modelBuilder);
         var material = modelBuilder.Entity<WorldMaterial>();
         material.ToTable("WorldMaterials", table => table.HasCheckConstraint("CK_WorldMaterials_MetadataRevision", "MetadataRevision >= 1"));
         material.HasKey(x => x.Id);
@@ -129,5 +143,22 @@ public sealed class CampaignDbContext(DbContextOptions<CampaignDbContext> option
         characterEntry.HasOne(x => x.Character).WithMany().HasForeignKey(x => new { x.CampaignId, x.CharacterId }).HasPrincipalKey(x => new { x.CampaignId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         characterEntry.HasOne(x => x.CatalogEntry).WithMany().HasForeignKey(x => new { x.CampaignId, x.CatalogEntryId }).HasPrincipalKey(x => new { x.CampaignId, x.Id }).OnDelete(DeleteBehavior.Restrict);
 
+    }
+
+    private static void ConfigureBestiaryChoice<TCatalog>(ModelBuilder modelBuilder) where TCatalog : ICatalogType
+    {
+        var choice = modelBuilder.Entity<BestiaryCatalogChoice<TCatalog>>();
+        var table = typeof(TCatalog) == typeof(ItemCatalog) ? "BestiaryItemChoices" : "BestiarySkillChoices";
+        choice.ToTable(table, t => t.HasCheckConstraint($"CK_{table}_MetadataRevision", "MetadataRevision >= 1"));
+        choice.HasKey(x => x.Id);
+        choice.Property(x => x.Id).ValueGeneratedNever();
+        if (TCatalog.HasQuantity) choice.Property(x => x.Quantity).HasColumnType("decimal(65,28)");
+        else choice.Ignore(x => x.Quantity);
+        choice.Property(x => x.Chance).HasColumnType("double");
+        choice.Property(x => x.MetadataRevision).IsRequired().IsConcurrencyToken();
+        choice.HasIndex(x => new { x.CampaignId, x.CreatureId });
+        choice.HasIndex(x => new { x.CampaignId, x.CatalogEntryId });
+        choice.HasOne(x => x.Creature).WithMany().HasForeignKey(x => new { x.CampaignId, x.CreatureId }).HasPrincipalKey(x => new { x.CampaignId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        choice.HasOne(x => x.CatalogEntry).WithMany().HasForeignKey(x => new { x.CampaignId, x.CatalogEntryId }).HasPrincipalKey(x => new { x.CampaignId, x.Id }).OnDelete(DeleteBehavior.Restrict);
     }
 }

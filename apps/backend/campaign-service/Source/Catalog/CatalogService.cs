@@ -17,7 +17,8 @@ public sealed class CatalogService<TCatalog>(
     ICharacterCatalogStore<TCatalog> characterCatalog,
     RedisOperationExecutor? operations = null,
     IResourceStore? resources = null,
-    SheetService? sheets = null) where TCatalog : ICatalogType
+    SheetService? sheets = null,
+    IBestiaryCatalogStore<TCatalog>? bestiaryChoices = null) where TCatalog : ICatalogType
 {
     private IResourceStore ResourceStore => resources ?? throw new InvalidOperationException("The resource store is required for skill activation.");
     private SheetService SheetService => sheets ?? throw new InvalidOperationException("The sheet service is required for skill activation.");
@@ -195,8 +196,10 @@ public sealed class CatalogService<TCatalog>(
                     await DeleteLocalContentAsync(TCatalog.CharacterContentsCollection, campaignId, instance.Id, ct);
 
                 await RemoveGroupReferencesAsync(campaignId, id, ct);
+                await RemoveBestiaryReferencesAsync(campaignId, id, ct);
                 await DeleteSharedContentAsync(campaignId, id, ct);
                 await characterCatalog.DeleteByCatalogEntryAsync(campaignId, id, ct);
+                if (bestiaryChoices is not null) await bestiaryChoices.DeleteByDefinitionAsync(campaignId, id, ct);
                 if (!await store.DeleteAsync(campaignId, id, expectedRevision, ct))
                 {
                     if (await store.GetAsync(campaignId, id, ct) is null) throw NotFound();
@@ -386,8 +389,29 @@ public sealed class CatalogService<TCatalog>(
                 .Select(group => group.EntryIds.Contains(id) ? group with { EntryIds = group.EntryIds.Where(entryId => entryId != id).ToArray() } : group)
                 .ToArray();
             if (groups.Zip(current.Data.Groups).All(pair => ReferenceEquals(pair.First, pair.Second) || pair.First == pair.Second)) return;
-            if (await content.ReplaceAsync(TCatalog.GroupsCollection, campaignId, Guid.Empty, current.ContentRevision,
+            if (await CatalogConfigurationContent.ReplaceAsync(content, TCatalog.GroupsCollection, campaignId, Guid.Empty, current.ContentRevision,
                     new CatalogGroupConfiguration(groups), ct) is not null) return;
+        }
+    }
+
+    private async Task RemoveBestiaryReferencesAsync(int campaignId, Guid id, CancellationToken ct)
+    {
+        var collection = typeof(TCatalog) == typeof(ItemCatalog) ? "bestiaryItemGroups" : "bestiarySkillGroups";
+        foreach (var listed in await content.ListAsync<BestiaryGroupConfiguration>(collection, campaignId, ct))
+        {
+            while (true)
+            {
+                var current = await content.GetAsync<BestiaryGroupConfiguration>(collection, campaignId, listed.ResourceId, ct);
+                if (current is null) break;
+                var groups = current.Data.Groups.Select(group => group with
+                {
+                    Alternatives = group.Alternatives.Where(x => x.CatalogEntryId != id).ToArray()
+                }).Where(group => group.Alternatives.Length > 0).ToArray();
+                if (groups.Length == current.Data.Groups.Length && groups.Zip(current.Data.Groups).All(x => x.First.Alternatives.Length == x.Second.Alternatives.Length))
+                    break;
+                if (await CatalogConfigurationContent.ReplaceAsync(content, collection, campaignId, current.ResourceId, current.ContentRevision, new BestiaryGroupConfiguration(groups), ct) is not null)
+                    break;
+            }
         }
     }
     private async Task<CatalogAttributeSchemaEnvelope> ReadSchema(int campaignId, CancellationToken ct)

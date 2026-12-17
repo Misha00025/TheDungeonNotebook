@@ -30,6 +30,15 @@ public interface IResourceStore
     Task<bool> DeleteViewAsync(int campaignId, Guid viewId, long expectedRevision, CancellationToken cancellationToken);
 }
 
+public interface IBestiaryResourceStore
+{
+    Task<IReadOnlyList<BestiaryCreature>> ListCreaturesAsync(int campaignId, CancellationToken cancellationToken);
+    Task<BestiaryCreature?> GetCreatureAsync(int campaignId, Guid id, CancellationToken cancellationToken);
+    Task<BestiaryCreature> CreateCreatureAsync(BestiaryCreature creature, CancellationToken cancellationToken);
+    Task<bool> RenameCreatureAsync(int campaignId, Guid id, string name, long expectedRevision, CancellationToken cancellationToken);
+    Task<bool> DeleteCreatureAsync(int campaignId, Guid id, long expectedRevision, Func<Task> cleanup, CancellationToken cancellationToken);
+}
+
 public sealed class DuplicateResourceException : Exception
 {
 }

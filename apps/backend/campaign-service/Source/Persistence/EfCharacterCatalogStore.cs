@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 using MySqlConnector;
 using Tdn.Campaigns.Campaigns;
 using Tdn.Campaigns.Catalog;
+using Tdn.Campaigns.Sheets;
 
 namespace Tdn.Campaigns.Persistence;
 
@@ -15,13 +16,15 @@ public sealed class EfCharacterCatalogStore<TCatalog>(CampaignDbContext db) : IC
 
     public async Task<CharacterCatalogEntry<TCatalog>> CreateAsync(CharacterCatalogEntry<TCatalog> entry, CancellationToken ct)
     {
-        db.Set<CharacterCatalogEntry<TCatalog>>().Add(entry);
-        try { await db.SaveChangesAsync(ct); return entry; }
-        catch (DbUpdateException exception) when (IsDuplicate(exception)) { db.ChangeTracker.Clear(); throw new DuplicateCharacterCatalogException(); }
+        try { return await EfCatalogRecordOperations.CreateAsync(db, db.Set<CharacterCatalogEntry<TCatalog>>(), entry, ct); }
+        catch (DuplicateResourceException) { throw new DuplicateCharacterCatalogException(); }
     }
 
-    public async Task<bool> UpdateQuantityAsync(int campaignId, Guid characterId, Guid entryId, decimal? quantity, long expectedRevision, CancellationToken ct) => await db.Set<CharacterCatalogEntry<TCatalog>>().Where(x => x.CampaignId == campaignId && x.CharacterId == characterId && x.Id == entryId && x.MetadataRevision == expectedRevision).ExecuteUpdateAsync(s => s.SetProperty(x => x.Quantity, quantity).SetProperty(x => x.MetadataRevision, x => x.MetadataRevision + 1), ct) == 1;
-    public async Task<bool> DeleteAsync(int campaignId, Guid characterId, Guid entryId, long expectedRevision, CancellationToken ct) => await db.Set<CharacterCatalogEntry<TCatalog>>().Where(x => x.CampaignId == campaignId && x.CharacterId == characterId && x.Id == entryId && x.MetadataRevision == expectedRevision).ExecuteDeleteAsync(ct) == 1;
+    public Task<bool> UpdateQuantityAsync(int campaignId, Guid characterId, Guid entryId, decimal? quantity, long expectedRevision, CancellationToken ct) =>
+        EfCatalogRecordOperations.UpdateAsync(db.Set<CharacterCatalogEntry<TCatalog>>().Where(x => x.CampaignId == campaignId && x.CharacterId == characterId && x.Id == entryId), x => x.MetadataRevision, expectedRevision,
+            setters => setters.SetProperty(x => x.Quantity, quantity).SetProperty(x => x.MetadataRevision, x => x.MetadataRevision + 1), ct);
+    public Task<bool> DeleteAsync(int campaignId, Guid characterId, Guid entryId, long expectedRevision, CancellationToken ct) =>
+        EfCatalogRecordOperations.DeleteAsync(db.Set<CharacterCatalogEntry<TCatalog>>().Where(x => x.CampaignId == campaignId && x.CharacterId == characterId && x.Id == entryId), x => x.MetadataRevision, expectedRevision, ct);
     public async Task DeleteByCatalogEntryAsync(int campaignId, Guid catalogEntryId, CancellationToken ct)
     {
         await db.Set<CharacterCatalogEntry<TCatalog>>().Where(x => x.CampaignId == campaignId && x.CatalogEntryId == catalogEntryId).ExecuteDeleteAsync(ct);

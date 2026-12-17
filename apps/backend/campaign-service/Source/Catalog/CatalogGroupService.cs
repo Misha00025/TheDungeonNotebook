@@ -37,13 +37,7 @@ public sealed class CatalogGroupService<TCatalog>(CampaignService campaigns, Cat
         var schema = await catalog.GetAttributesAsync(subject, campaignId, ct);
         var groups = await BuildGroups(campaignId, request.Groups, current.Data.Groups, schema.Data, ct);
         var configuration = new CatalogGroupConfiguration(groups);
-        ContentEnvelope<CatalogGroupConfiguration>? result;
-        if (request.ExpectedRevision.Value == 0)
-        {
-            try { result = await content.CreateAsync(Collection, campaignId, Guid.Empty, configuration, ct); }
-            catch (ContentAlreadyPreparedException) { throw Conflict(campaignId); }
-        }
-        else result = await content.ReplaceAsync(Collection, campaignId, Guid.Empty, request.ExpectedRevision.Value, configuration, ct);
+        var result = await CatalogConfigurationContent.ReplaceAsync(content, Collection, campaignId, Guid.Empty, request.ExpectedRevision.Value, configuration, ct);
         if (result is null) throw Conflict(campaignId);
         return ToEnvelope(campaignId, result, schema.Data);
     }
@@ -354,9 +348,8 @@ public sealed class CatalogGroupService<TCatalog>(CampaignService campaigns, Cat
                     foreach (var nestedId in TypedAttributeIds(child)) yield return nestedId;
     }
 
-    private async Task<ContentEnvelope<CatalogGroupConfiguration>> ReadConfiguration(int campaignId, CancellationToken ct) =>
-        await content.GetAsync<CatalogGroupConfiguration>(Collection, campaignId, Guid.Empty, ct)
-        ?? new ContentEnvelope<CatalogGroupConfiguration>(campaignId, Guid.Empty, 0, new CatalogGroupConfiguration([]));
+    private Task<ContentEnvelope<CatalogGroupConfiguration>> ReadConfiguration(int campaignId, CancellationToken ct) =>
+        CatalogConfigurationContent.ReadOrEmptyAsync(content, Collection, campaignId, Guid.Empty, new CatalogGroupConfiguration([]), ct);
 
     private static CatalogGroupConfigurationEnvelope ToEnvelope(int campaignId, ContentEnvelope<CatalogGroupConfiguration> current, CatalogAttributeSchema schema)
     {

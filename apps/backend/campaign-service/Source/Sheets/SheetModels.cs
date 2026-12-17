@@ -44,6 +44,40 @@ public sealed record CharacterSheet(string Description, SavedBaseValue[] BaseVal
     public Tdn.Campaigns.Computation.VirtualFormulaOverride[] VirtualFormulaOverrides { get; init; } = [];
     public Tdn.Campaigns.Computation.VirtualField[] CustomVirtualFields { get; init; } = [];
     public string? Body { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SavedBaseRange[]? BaseRanges { get; init; }
+}
+
+public sealed record SavedBaseRange(Guid BaseFieldId, long TypeRevision, ValueType ValueType, JsonElement Min, JsonElement Max);
+public sealed record BaseRangeInput(JsonElement Min, JsonElement Max);
+public sealed record BestiaryCreatureDto(Guid Id, int CampaignId, string Name, long MetadataRevision);
+public sealed record BestiaryRule(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] JsonElement? Value,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] BaseRangeInput? Range);
+public sealed record BestiaryEffectiveField(Guid Id, string Key, string Title, string Description, ValueType ValueType, long TypeRevision, ChoiceOption[] Options, JsonElement EffectiveValue, bool IsExplicit, BestiaryRule? Rule, string RuleStatus);
+public sealed record BestiaryUnavailableRule(Guid FieldId, BestiaryRule Rule);
+public sealed record BestiarySheetEnvelope(long ContentRevision, long TemplateContentRevision, string Description, IReadOnlyList<BestiaryEffectiveField> BaseFields, IReadOnlyList<BestiaryUnavailableRule> UnavailableRules);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed class BestiaryCreateRequest
+{
+    [Required] public Guid? RequestId { get; init; }
+    [Required] public string? Name { get; init; }
+}
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed class BestiaryRenameRequest
+{
+    [Required] public string? Name { get; init; }
+    [Required, Range(1, long.MaxValue)] public long? ExpectedRevision { get; init; }
+}
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed class BestiaryFieldRequest
+{
+    [Required, Range(1, long.MaxValue)] public long? ExpectedRevision { get; init; }
+    public JsonElement Value { get; init; }
+    public BaseRangeInput? Range { get; init; }
 }
 
 public sealed class BaseFieldInput

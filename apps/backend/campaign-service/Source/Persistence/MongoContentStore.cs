@@ -105,7 +105,8 @@ public sealed class MongoContentStore(IMongoDatabase database) : IContentStore
         [
             "campaignTemplates", "characterSheets", "formulaContents", "viewContents", "campaignPresentationConfigs",
             "itemAttributeDefinitions", "itemContents", "characterItemContents", "itemGroups",
-            "skillAttributeDefinitions", "skillContents", "characterSkillContents", "skillGroups"
+            "skillAttributeDefinitions", "skillContents", "characterSkillContents", "skillGroups",
+            "bestiarySheets", "bestiaryItemGroups", "bestiarySkillGroups"
         ];
         try
         {

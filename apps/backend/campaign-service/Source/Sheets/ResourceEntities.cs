@@ -20,6 +20,15 @@ public sealed class CharacterMetadata
     public long MetadataRevision { get; set; } = 1;
 }
 
+public sealed class BestiaryCreature
+{
+    public Guid Id { get; set; }
+    public int CampaignId { get; set; }
+    public Campaign? Campaign { get; set; }
+    public required string Name { get; set; }
+    public long MetadataRevision { get; set; } = 1;
+}
+
 public sealed class CharacterAssignment
 {
     public int CampaignId { get; set; }

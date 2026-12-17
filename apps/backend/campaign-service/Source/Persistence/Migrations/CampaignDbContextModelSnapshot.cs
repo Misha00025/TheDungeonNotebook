@@ -17,6 +17,43 @@ public sealed class CampaignDbContextModelSnapshot : ModelSnapshot
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
         BuildFrozenModel(modelBuilder);
+        ConfigureBestiary(modelBuilder);
+    }
+
+    private static void ConfigureBestiary(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<BestiaryCreature>(entity =>
+        {
+            entity.Property(x => x.Id).ValueGeneratedNever().HasColumnType("char(36)");
+            entity.Property(x => x.CampaignId).HasColumnType("int");
+            entity.Property(x => x.Name).IsRequired().HasColumnType("longtext");
+            entity.Property(x => x.MetadataRevision).IsConcurrencyToken().HasColumnType("bigint");
+            entity.HasKey(x => x.Id);
+            entity.HasAlternateKey(x => new { x.CampaignId, x.Id });
+            entity.ToTable("BestiaryCreatures", table => table.HasCheckConstraint("CK_BestiaryCreatures_MetadataRevision", "MetadataRevision >= 1"));
+        });
+        modelBuilder.Entity<BestiaryCreature>().HasOne(x => x.Campaign).WithMany().HasForeignKey(x => x.CampaignId).OnDelete(DeleteBehavior.Restrict).IsRequired();
+        ConfigureBestiaryChoice<ItemCatalog>(modelBuilder, "BestiaryItemChoices");
+        ConfigureBestiaryChoice<SkillCatalog>(modelBuilder, "BestiarySkillChoices");
+    }
+
+    private static void ConfigureBestiaryChoice<TCatalog>(ModelBuilder modelBuilder, string table) where TCatalog : ICatalogType
+    {
+        var choice = modelBuilder.Entity<BestiaryCatalogChoice<TCatalog>>();
+        choice.ToTable(table, t => t.HasCheckConstraint($"CK_{table}_MetadataRevision", "MetadataRevision >= 1"));
+        choice.HasKey(x => x.Id);
+        choice.Property(x => x.Id).ValueGeneratedNever().HasColumnType("char(36)");
+        choice.Property(x => x.CampaignId).HasColumnType("int");
+        choice.Property(x => x.CreatureId).HasColumnType("char(36)");
+        choice.Property(x => x.CatalogEntryId).HasColumnType("char(36)");
+        if (TCatalog.HasQuantity) choice.Property(x => x.Quantity).HasColumnType("decimal(65,28)");
+        else choice.Ignore(x => x.Quantity);
+        choice.Property(x => x.Chance).HasColumnType("double");
+        choice.Property(x => x.MetadataRevision).IsConcurrencyToken().HasColumnType("bigint");
+        choice.HasIndex(x => new { x.CampaignId, x.CreatureId });
+        choice.HasIndex(x => new { x.CampaignId, x.CatalogEntryId });
+        choice.HasOne(x => x.Creature).WithMany().HasForeignKey(x => new { x.CampaignId, x.CreatureId }).HasPrincipalKey(x => new { x.CampaignId, x.Id }).OnDelete(DeleteBehavior.Restrict).IsRequired();
+        choice.HasOne(x => x.CatalogEntry).WithMany().HasForeignKey(x => new { x.CampaignId, x.CatalogEntryId }).HasPrincipalKey(x => new { x.CampaignId, x.Id }).OnDelete(DeleteBehavior.Restrict).IsRequired();
     }
 
     public static void BuildFrozenModel(ModelBuilder modelBuilder)

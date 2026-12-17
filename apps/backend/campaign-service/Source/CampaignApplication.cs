@@ -114,8 +114,10 @@ public static class CampaignApplication
         builder.Services.AddSingleton<IMongoClient>(services => new MongoClient(services.GetRequiredService<IOptions<MongoOptions>>().Value.ConnectionString));
         builder.Services.AddSingleton<IMongoDatabase>(services => services.GetRequiredService<IMongoClient>().GetDatabase(services.GetRequiredService<IOptions<MongoOptions>>().Value.Database));
         builder.Services.AddScoped<IResourceStore, EfResourceStore>();
+        builder.Services.AddScoped<IBestiaryResourceStore>(services => (EfResourceStore)services.GetRequiredService<IResourceStore>());
         builder.Services.AddScoped(typeof(ICatalogStore<>), typeof(EfCatalogStore<>));
         builder.Services.AddScoped(typeof(ICharacterCatalogStore<>), typeof(EfCharacterCatalogStore<>));
+        builder.Services.AddScoped(typeof(IBestiaryCatalogStore<>), typeof(EfBestiaryCatalogStore<>));
         builder.Services.AddScoped<IContentStore, MongoContentStore>();
         builder.Services.AddScoped<IAppliedModifierProvider, SkillAppliedModifierProvider>();
         builder.Services.AddScoped(typeof(CatalogService<>));
@@ -123,8 +125,11 @@ public static class CampaignApplication
         builder.Services.AddScoped<IWorldMaterialStore, EfWorldMaterialStore>();
         builder.Services.AddScoped<WorldMaterialService>();
         builder.Services.AddScoped(typeof(CharacterCatalogService<>));
+        builder.Services.AddScoped(typeof(BestiaryCatalogService<>));
+        builder.Services.AddScoped(typeof(BestiaryGroupService<>));
         builder.Services.AddScoped(typeof(CatalogGroupService<>));
         builder.Services.AddScoped<SheetService>();
+        builder.Services.AddScoped<BestiaryService>();
         builder.Services.AddScoped<RedisOperationExecutor>();
         builder.Services.AddScoped<CharacterCreationExecutor>();
         builder.Services.AddScoped<CharacterDeletionService>();
