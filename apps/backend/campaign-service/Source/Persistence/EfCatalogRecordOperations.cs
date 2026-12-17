@@ -1,5 +1,7 @@
+using System.Data;
 using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.EntityFrameworkCore.Query;
 using MySqlConnector;
 using Tdn.Campaigns.Sheets;
@@ -50,7 +52,29 @@ internal static class EfCatalogRecordOperations
         return await query.Where(predicate).ExecuteDeleteAsync(ct) == 1;
     }
 
-    private static bool IsDuplicate(Exception exception)
+    internal static async Task<bool> LockAsync(CampaignDbContext db, string table, string idColumn, int campaignId, Guid? id, CancellationToken ct)
+    {
+        await using var command = db.Database.GetDbConnection().CreateCommand();
+        command.Transaction = db.Database.CurrentTransaction!.GetDbTransaction();
+        command.CommandText = id is null
+            ? $"SELECT 1 FROM `{table}` WHERE `Id` = @campaignId FOR UPDATE"
+            : $"SELECT 1 FROM `{table}` WHERE `CampaignId` = @campaignId AND `{idColumn}` = @id FOR UPDATE";
+        var campaign = command.CreateParameter();
+        campaign.ParameterName = "@campaignId";
+        campaign.Value = campaignId;
+        command.Parameters.Add(campaign);
+        if (id is { } resourceId)
+        {
+            var value = command.CreateParameter();
+            value.ParameterName = "@id";
+            value.DbType = DbType.String;
+            value.Value = resourceId.ToString("D");
+            command.Parameters.Add(value);
+        }
+        return await command.ExecuteScalarAsync(ct) is not null;
+    }
+
+    internal static bool IsDuplicate(Exception exception)
     {
         for (Exception? current = exception; current is not null; current = current.InnerException)
             if (current is MySqlException mysql && mysql.Number == 1062) return true;

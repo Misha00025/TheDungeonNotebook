@@ -70,6 +70,8 @@ Character Markdown content uses explicit `GET`, `PUT`, and `DELETE` methods on `
 
 [Bestiary authoring](../campaign-service/docs/bestiary.md) uses explicit routes under `/api/campaigns/{campaignId}/bestiary` with standard campaign proxy hooks and verified subject forwarding. Campaign Service requires campaign-admin access; these routes are not PAT-enabled.
 
+`POST /api/campaigns/{campaignId}/bestiary/commands` forwards the `CreateCharacterFromCreature` command and preserves the generated ordinary character's `Location`. It uses the same Bestiary access rules.
+
 Campaign deletion uses `DELETE /api/campaigns/{campaignId}?expectedRevision={revision}` on the existing campaign route. Gateway forwards the verified subject and revision unchanged; campaign-service enforces campaign-admin access and removes campaign-owned SQL, MongoDB, and world-content data.
 
 The template proxy exposes only GET/PUT on `/api/campaigns/{campaignId}/system/template`, `/system/template/content`, and `/system/template/virtual-fields`. The former `/template` paths are not active; plural template catalog/create routes and template-GUID routes are also not active. Gateway/BFF transport and verified `X-Subject` forwarding are unchanged; see the [singleton-template Web handoff](../campaign-service/docs/singleton-template-web.md) for client contract changes.

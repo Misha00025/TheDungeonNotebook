@@ -13,7 +13,7 @@ public sealed class BestiaryService(
     IContentStore content,
     RedisOperationExecutor operations)
 {
-    private const string Collection = "bestiarySheets";
+    internal const string Collection = "bestiarySheets";
 
     public async Task<IReadOnlyList<BestiaryCreatureDto>> ListAsync(Subject? subject, int campaignId, CancellationToken ct)
     {
@@ -94,7 +94,7 @@ public sealed class BestiaryService(
                     ? new BestiaryRule(null, new BaseRangeInput(range.Min.Clone(), range.Max.Clone()))
                     : null;
             var compatible = value is not null && field.IsExplicit;
-            var rangeCompatible = range is not null && range.TypeRevision == field.TypeRevision && range.ValueType == field.ValueType && (field.ValueType is ValueType.Integer or ValueType.Number);
+            var rangeCompatible = range is not null && SheetService.IsSavedRangeCompatible(field.TypeRevision, field.ValueType, range);
             return new BestiaryEffectiveField(field.Id, field.Key, field.Title, field.Description, field.ValueType, field.TypeRevision, field.Options,
                 compatible ? value!.Value.Clone() : field.EffectiveValue.Clone(), compatible, rule,
                 rule is null ? "unset" : compatible || rangeCompatible ? "compatible" : "incompatible");

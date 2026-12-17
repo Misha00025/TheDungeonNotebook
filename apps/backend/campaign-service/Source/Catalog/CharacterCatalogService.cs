@@ -351,6 +351,9 @@ public sealed class CharacterCatalogService<TCatalog>(
     {
         await content.CreateAsync(LocalCollection, campaignId, id, new CharacterCatalogContent(values), ct);
     }
+
+    internal Task CreateGeneratedLocalContentAsync(int campaignId, Guid id, CancellationToken ct) =>
+        CreateLocalContent(campaignId, id, [], ct);
     private async Task DeleteLocalContentAsync(int campaignId, Guid id, CancellationToken ct)
     {
         while (true)
@@ -396,8 +399,25 @@ public sealed class CharacterCatalogService<TCatalog>(
         return effective.ToArray();
     }
     private async Task<CharacterCatalogEntry<TCatalog>> RequireRecord(int campaignId, Guid characterId, Guid entryId, CancellationToken ct) => await store.GetAsync(campaignId, characterId, entryId, ct) ?? throw NotFound(entryId);
-    private static bool IsStackable(CatalogEntry<TCatalog> definition) =>
+    internal static bool IsStackable(CatalogEntry<TCatalog> definition) =>
         TCatalog.HasQuantity && definition.QuantityUnit is QuantityUnit.Whole or QuantityUnit.Fractional;
+
+    internal static decimal AddQuantity(decimal current, decimal added)
+    {
+        try
+        {
+            var result = checked(current + added);
+            if (result - current != added || result - added != current) throw BadRequest("quantity_overflow", "The resulting quantity exceeds the decimal range.");
+            return result;
+        }
+        catch (OverflowException) { throw BadRequest("quantity_overflow", "The resulting quantity exceeds the decimal range."); }
+    }
+
+    internal static void ValidateExistingQuantity(CatalogEntry<TCatalog> definition, decimal quantity)
+    {
+        if (definition.QuantityUnit == QuantityUnit.Whole && decimal.Truncate(quantity) != quantity || !definition.AllowNegative && quantity < 0)
+            throw BadRequest("invalid_quantity", "Quantity violates the current item policy.");
+    }
 
     private static string OperationScope(Guid characterId) => $"character.{CatalogKind}.{characterId:N}.catalog-add-create";
 
@@ -455,20 +475,6 @@ public sealed class CharacterCatalogService<TCatalog>(
         if (quantity is null) throw BadRequest("invalid_quantity", "A quantity is required for this item.");
         ValidateExistingQuantity(definition, quantity.Value);
         return quantity;
-    }
-    private static void ValidateExistingQuantity(CatalogEntry<TCatalog> definition, decimal quantity)
-    {
-        if (definition.QuantityUnit == QuantityUnit.Whole && decimal.Truncate(quantity) != quantity || !definition.AllowNegative && quantity < 0) throw BadRequest("invalid_quantity", "Quantity violates the current item policy.");
-    }
-    private static decimal AddQuantity(decimal current, decimal added)
-    {
-        try
-        {
-            var result = checked(current + added);
-            if (result - current != added || result - added != current) throw BadRequest("quantity_overflow", "The resulting quantity exceeds the decimal range.");
-            return result;
-        }
-        catch (OverflowException) { throw BadRequest("quantity_overflow", "The resulting quantity exceeds the decimal range."); }
     }
     private static bool IsSqlWriteFailure(Exception exception) => exception is DbException or DbUpdateException or ResourceStoreException or CampaignStoreException;
     private static DomainException AlreadyPublished(Guid entryId, Guid requestId) => new(409, "already_published", "The resource has already been published.", entryId, requestId);

@@ -127,6 +127,16 @@ public sealed class CharacterCreateRequest
     public Importance? Importance { get; init; }
 }
 
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed class BestiaryCommandRequest
+{
+    [Required] public string? Command { get; init; }
+    [Required] public Guid? CreatureId { get; init; }
+    [Required] public Guid? RequestId { get; init; }
+    [Required] public string? Name { get; init; }
+    public Importance? Importance { get; init; }
+}
+
 public sealed class CharacterUpdateRequest
 {
     [Required]

@@ -1,4 +1,4 @@
-# Bestiary authoring
+# Bestiary
 
 Bestiary routes are scoped to `/api/campaigns/{campaignId}/bestiary` and require campaign-admin access. Gateway forwards the verified subject using the standard campaign proxy. These routes are not PAT-enabled. A creature's `id` belongs to the Bestiary, not to the ordinary character collection.
 
@@ -40,6 +40,23 @@ A choice returns `record`, `definition`, `definitionDescription`, `effectiveAttr
 Groups have an optional inclusion chance and nonempty `alternatives`. Every alternative has a `catalogEntryId` and a positive integer `weight`; item alternatives include nullable `quantity` in responses, and skill alternatives have no `quantity`. Groups are ordered, and authoring does not roll them. Item and skill configurations have independent content revisions. An absent configuration reads as `{contentRevision:0, groups:[]}`.
 
 Stale metadata or choice writes return `409 revision_conflict`; stale sheet or group writes return `409 content_revision_conflict`. Definition deletion removes matching authored choices and group alternatives, dropping emptied groups without changing surviving weights. Creature deletion also removes its sheet, direct choices, and group configurations without deleting catalog definitions.
+
+## Create a character from a creature
+
+`POST /api/campaigns/{campaignId}/bestiary/commands` takes a command and the source creature's ID:
+
+```json
+{
+  "command": "CreateCharacterFromCreature",
+  "creatureId": "11111111-1111-4111-8111-111111111111",
+  "requestId": "22222222-2222-4222-8222-222222222222",
+  "name": "Grey Wolf"
+}
+```
+
+`importance` is optional and follows [ordinary character creation](characters.md#post-apicampaignscampaignidcharacters). Success is `201` with ordinary character metadata and `Location` under `/api/campaigns/{campaignId}/characters/{characterId}`. The new ID belongs to an ordinary character. Its sheet has compatible initialized values, an independent copy of the creature's Markdown if present, and the selected items and skills. Unset or incompatible rules do not become explicit values. Generation does not modify the source.
+
+The server evaluates each inclusion once and chooses one alternative from each included group according to its weights. Matching completed requests within operation retention replay the original character response; they do not roll again or overwrite that character's data. Reusing the request ID for different accepted input conflicts. Ordinary `POST /api/campaigns/{campaignId}/characters` remains the route for creation without a creature.
 
 ## Storage
 

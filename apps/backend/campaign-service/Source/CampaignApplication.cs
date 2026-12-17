@@ -115,6 +115,7 @@ public static class CampaignApplication
         builder.Services.AddSingleton<IMongoDatabase>(services => services.GetRequiredService<IMongoClient>().GetDatabase(services.GetRequiredService<IOptions<MongoOptions>>().Value.Database));
         builder.Services.AddScoped<IResourceStore, EfResourceStore>();
         builder.Services.AddScoped<IBestiaryResourceStore>(services => (EfResourceStore)services.GetRequiredService<IResourceStore>());
+        builder.Services.AddScoped<IBestiaryGenerationStore, EfBestiaryGenerationStore>();
         builder.Services.AddScoped(typeof(ICatalogStore<>), typeof(EfCatalogStore<>));
         builder.Services.AddScoped(typeof(ICharacterCatalogStore<>), typeof(EfCharacterCatalogStore<>));
         builder.Services.AddScoped(typeof(IBestiaryCatalogStore<>), typeof(EfBestiaryCatalogStore<>));
@@ -130,6 +131,7 @@ public static class CampaignApplication
         builder.Services.AddScoped(typeof(CatalogGroupService<>));
         builder.Services.AddScoped<SheetService>();
         builder.Services.AddScoped<BestiaryService>();
+        builder.Services.AddScoped<BestiaryGenerationService>();
         builder.Services.AddScoped<RedisOperationExecutor>();
         builder.Services.AddScoped<CharacterCreationExecutor>();
         builder.Services.AddScoped<CharacterDeletionService>();

@@ -118,6 +118,9 @@ public sealed class BestiaryGroupService<TCatalog>(BestiaryService bestiary, Cat
         return value;
     }
 
+    internal Task<ContentEnvelope<BestiaryGroupConfiguration>> ReadForGenerationAsync(int campaignId, Guid creatureId, CancellationToken ct) =>
+        Read(campaignId, creatureId, ct);
+
     private Task<ContentEnvelope<BestiaryGroupConfiguration>> Read(int campaignId, Guid creatureId, CancellationToken ct) =>
         CatalogConfigurationContent.ReadOrEmptyAsync(content, Collection, campaignId, creatureId, new BestiaryGroupConfiguration([]), ct);
 

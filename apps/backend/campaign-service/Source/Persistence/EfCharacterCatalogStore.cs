@@ -1,4 +1,3 @@
-using System.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using MySqlConnector;
@@ -59,14 +58,7 @@ public sealed class EfCharacterCatalogStore<TCatalog>(CampaignDbContext db) : IC
     }
 
     private async Task<bool> LockRowAsync(string table, string idColumn, int campaignId, Guid id, CancellationToken ct)
-    {
-        await using var command = db.Database.GetDbConnection().CreateCommand();
-        command.Transaction = db.Database.CurrentTransaction!.GetDbTransaction();
-        command.CommandText = $"SELECT 1 FROM `{table}` WHERE `CampaignId` = @campaignId AND `{idColumn}` = @id FOR UPDATE";
-        var cp = command.CreateParameter(); cp.ParameterName = "@campaignId"; cp.Value = campaignId; command.Parameters.Add(cp);
-        var ip = command.CreateParameter(); ip.ParameterName = "@id"; ip.DbType = DbType.String; ip.Value = id.ToString("D"); command.Parameters.Add(ip);
-        return await command.ExecuteScalarAsync(ct) is not null;
-    }
+        => await EfCatalogRecordOperations.LockAsync(db, table, idColumn, campaignId, id, ct);
 
     private static bool IsDuplicate(Exception exception)
     {

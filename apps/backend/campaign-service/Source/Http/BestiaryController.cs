@@ -6,7 +6,7 @@ namespace Tdn.Campaigns.Http;
 
 [ApiController]
 [Route("api/campaigns/{campaignId:int}/bestiary")]
-public sealed class BestiaryController(BestiaryService bestiary) : ControllerBase
+public sealed class BestiaryController(BestiaryService bestiary, BestiaryGenerationService generation) : ControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<IReadOnlyList<BestiaryCreatureDto>>> List(int campaignId, CancellationToken ct) =>
@@ -17,6 +17,13 @@ public sealed class BestiaryController(BestiaryService bestiary) : ControllerBas
     {
         var (creature, _) = await bestiary.CreateAsync(ReadSubject(), campaignId, request, ct);
         return Created($"/api/campaigns/{campaignId}/bestiary/{creature.Id}", creature);
+    }
+
+    [HttpPost("commands")]
+    public async Task<IActionResult> Command(int campaignId, [FromBody] BestiaryCommandRequest request, CancellationToken ct)
+    {
+        var result = await generation.CreateAsync(ReadSubject(), campaignId, request, ct);
+        return Created($"/api/campaigns/{campaignId}/characters/{result.Id}", result);
     }
 
     [HttpGet("{id:guid}/content")]

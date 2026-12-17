@@ -22,7 +22,7 @@ public sealed class CharacterCreationExecutor(
         var command = await sheets.PrepareCharacterCreationAsync(subject, campaignId, request, cancellationToken);
         var acceptedSubject = await sheets.RequireAdminSubjectAsync(subject, campaignId, cancellationToken);
         var fingerprint = Fingerprint(command);
-        return await operations.ExecuteAsync(
+        return await ExecuteAsync(
             OperationScope,
             campaignId,
             acceptedSubject,
@@ -32,6 +32,16 @@ public sealed class CharacterCreationExecutor(
                 sheets.PublishCharacterCreationAsync(campaignId, command, resourceId, ensureLeaseAsync, token),
             cancellationToken);
     }
+
+    internal Task<CharacterMetadataDto> ExecuteAsync(
+        string scope,
+        int campaignId,
+        Subject subject,
+        Guid requestId,
+        string fingerprint,
+        Func<Guid, Func<CancellationToken, Task>, CancellationToken, Task<CharacterMetadataDto>> publishAsync,
+        CancellationToken cancellationToken) =>
+        operations.ExecuteAsync(scope, campaignId, subject, requestId, fingerprint, publishAsync, cancellationToken);
 
     private static string Fingerprint(CharacterCreationCommand command)
     {

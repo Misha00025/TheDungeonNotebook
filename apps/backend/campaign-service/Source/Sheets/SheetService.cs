@@ -105,19 +105,23 @@ public sealed class SheetService(
         Func<TResource> createMetadata,
         Func<TResource, CancellationToken, Task<TResource>> publishMetadata,
         Func<CancellationToken, Task> ensureLeaseAsync,
-        CancellationToken cancellationToken) where TResource : class
+        CancellationToken cancellationToken,
+        CharacterSheet? initialSheet = null,
+        Func<Guid, Func<CancellationToken, Task>, CancellationToken, Task>? prepareAsync = null) where TResource : class
     {
-        var emptySheet = new CharacterSheet(string.Empty, []);
+        var sheet = initialSheet ?? new CharacterSheet(string.Empty, []);
         await ensureLeaseAsync(cancellationToken);
         try
         {
-            await content.CreateAsync(collection, campaignId, resourceId, emptySheet, cancellationToken);
+            await content.CreateAsync(collection, campaignId, resourceId, sheet, cancellationToken);
         }
         catch (ContentAlreadyPreparedException)
         {
             throw new DomainException(503, "publication_outcome_unknown", "The resource creation outcome could not be confirmed.", resourceId, command.RequestId);
         }
 
+        if (prepareAsync is not null)
+            await prepareAsync(resourceId, ensureLeaseAsync, cancellationToken);
         await ensureLeaseAsync(cancellationToken);
         try
         {
@@ -488,6 +492,11 @@ public sealed class SheetService(
                 explicitValue);
         }).ToArray();
 
+    internal static bool IsSavedRangeCompatible(long typeRevision, ValueType valueType, SavedBaseRange range) =>
+        range.TypeRevision == typeRevision &&
+        range.ValueType == valueType &&
+        valueType is ValueType.Integer or ValueType.Number;
+
     private static BaseField[] BuildFields(BaseFieldInput[] inputs, BaseField[] previous)
     {
         var oldById = previous.ToDictionary(x => x.Id);
@@ -636,7 +645,7 @@ public sealed class SheetService(
     }
 
     private static TemplateMetadataDto ToDto(TemplateMetadata template) => new(template.CampaignId, template.Name, template.MetadataRevision);
-    private static CharacterMetadataDto ToDto(CharacterMetadata character) => new(character.Id, character.CampaignId, character.Name, character.Importance, character.MetadataRevision);
+    internal static CharacterMetadataDto ToDto(CharacterMetadata character) => new(character.Id, character.CampaignId, character.Name, character.Importance, character.MetadataRevision);
     private static CharacterAssignmentDto ToDto(CharacterAssignment assignment) => new(assignment.CampaignId, assignment.CharacterId, assignment.UserId, assignment.CanWrite, assignment.MetadataRevision);
     private static DomainException Forbidden() => new(403, "forbidden", "The operation is not permitted.");
     private static DomainException NotFound() => new(404, "not_found", "The requested resource was not found.");
