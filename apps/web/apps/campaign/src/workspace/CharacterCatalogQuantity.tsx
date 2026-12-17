@@ -6,8 +6,9 @@ import Decimal from 'decimal.js';
 import type { JsonNumber } from './types';
 import type { CharacterCatalogEntryEnvelope } from './catalogTypes';
 import { CampaignApiError } from './api';
-import { useCharacterCatalog } from './CharacterCatalogContext';
+import { characterEntryFromBestiaryChoice, useCharacterCatalog } from './CharacterCatalogContext';
 import { useDirtyDraft, useWorkspace } from './Workspace';
+import { useBestiaryDirectory } from './BestiaryDirectory';
 import { characterQuantityToRaw, validateCharacterQuantity } from './characterCatalogModel';
 import type { CharacterQuantityIssue } from './characterCatalogModel';
 import { ApiError } from './Feedback';
@@ -43,6 +44,7 @@ const quantityDisplay = (entry: CharacterCatalogEntryEnvelope) => {
 
 const CharacterCatalogQuantity: React.FC<CharacterCatalogQuantityProps> = ({ entry, readOnly = false, preview = false, presentation = 'table', onStateChange, onSaved }) => {
   const catalog = useCharacterCatalog();
+  const bestiary = useBestiaryDirectory();
   const { api, sessionKey } = useWorkspace();
   const id = useId();
   const editorRef = useRef<HTMLDivElement>(null);
@@ -60,6 +62,12 @@ const CharacterCatalogQuantity: React.FC<CharacterCatalogQuantityProps> = ({ ent
   const [recoveryError, setRecoveryError] = useState<unknown>();
   const [failure, setFailure] = useState<unknown>();
   const [unavailable, setUnavailable] = useState(false);
+  const editingRef = useRef(editing);
+  const rawRef = useRef(raw);
+  const idleWaiters = useRef<(() => void)[]>([]);
+  const saveRef = useRef<(nextRaw?: string) => Promise<void>>(async () => {});
+  editingRef.current = editing;
+  rawRef.current = raw;
   const writable = catalog.canWrite && !catalog.permissionsPending && !readOnly && !preview;
   const policyEntry = baselineRef.current ?? entry;
   const draftRaw = editing ? raw : characterQuantityToRaw(entry.record.quantity);
@@ -154,10 +162,15 @@ const CharacterCatalogQuantity: React.FC<CharacterCatalogQuantityProps> = ({ ent
     setBusy(true);
     setFailure(undefined);
     try {
-      const updated = await catalog.runWrite(() => api.putCharacterEntryQuantity(catalog.campaignId, catalog.characterId, baseline.record.id, {
-        expectedRevision: baseline.record.metadataRevision,
-        quantity: saveValidation.value as JsonNumber,
-      }));
+      const updated = await catalog.runWrite(async () => catalog.resourceKind === 'bestiary'
+        ? characterEntryFromBestiaryChoice(await api.putBestiaryCreatureChoiceQuantity(catalog.campaignId, catalog.characterId, baseline.record.id, {
+          expectedRevision: baseline.record.metadataRevision,
+          quantity: saveValidation.value as JsonNumber,
+        }))
+        : await api.putCharacterEntryQuantity(catalog.campaignId, catalog.characterId, baseline.record.id, {
+          expectedRevision: baseline.record.metadataRevision,
+          quantity: saveValidation.value as JsonNumber,
+        }));
       if (!mountedRef.current) return;
       catalog.upsert(updated);
       onSaved?.(updated);
@@ -182,8 +195,35 @@ const CharacterCatalogQuantity: React.FC<CharacterCatalogQuantityProps> = ({ ent
     } finally {
       busyRef.current = false;
       if (mountedRef.current) setBusy(false);
+      idleWaiters.current.splice(0).forEach(resolve => resolve());
     }
   };
+  saveRef.current = save;
+  useEffect(() => {
+    if (catalog.resourceKind !== 'bestiary') return;
+    return bestiary?.registerEditor(catalog.characterId, {
+      hasDraft: () => {
+        const baseline = baselineRef.current;
+        if (!baseline) return busyRef.current || blockedRef.current;
+        const current = validateCharacterQuantity(rawRef.current, {
+          kind: 'Item',
+          quantityUnit: baseline.definition.quantityUnit,
+          allowNegative: baseline.definition.allowNegative,
+        });
+        return busyRef.current || blockedRef.current || editingRef.current && (current.issue !== undefined || current.value === undefined
+          ? rawRef.current !== characterQuantityToRaw(baseline.record.quantity)
+          : current.value === null
+            ? baseline.record.quantity !== null
+            : baseline.record.quantity === null || compareNumber(String(current.value), String(baseline.record.quantity)) !== 0);
+      },
+      waitForIdle: async () => { if (busyRef.current) await new Promise<void>(resolve => idleWaiters.current.push(resolve)); },
+      save: async () => {
+        await saveRef.current();
+        return !baselineRef.current && !blockedRef.current;
+      },
+      focusProblem: () => editorRef.current?.focus(),
+    }, `quantity-${catalog.kind}-${entry.record.id}`);
+  }, [bestiary, catalog.resourceKind, catalog.characterId, catalog.kind, entry.record.id]);
 
   const reconcile = async () => {
     if (busyRef.current || recoveryBusy || !blockedRef.current) return;
@@ -192,7 +232,9 @@ const CharacterCatalogQuantity: React.FC<CharacterCatalogQuantityProps> = ({ ent
     setRecoveryError(undefined);
     setUnavailable(false);
     try {
-      const latest = await api.getCharacterEntry(catalog.campaignId, 'Item', catalog.characterId, entry.record.id);
+      const latest = catalog.resourceKind === 'bestiary'
+        ? characterEntryFromBestiaryChoice(await api.getBestiaryCreatureChoice(catalog.campaignId, catalog.characterId, 'Item', entry.record.id))
+        : await api.getCharacterEntry(catalog.campaignId, 'Item', catalog.characterId, entry.record.id);
       if (!mountedRef.current) return;
       setRecoveryEntry(latest);
     } catch (error) {

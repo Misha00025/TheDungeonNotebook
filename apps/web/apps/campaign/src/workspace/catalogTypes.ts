@@ -42,6 +42,7 @@ export type CharacterCatalogEntryEnvelope = {
   definitionContentRevision: Revision;
   localContentRevision: Revision;
   isActive?: boolean;
+  chance?: number | null;
 };
 export type CharacterCatalogAddResponse = { requestId: string; entry: CharacterCatalogEntryEnvelope };
 export type CharacterCatalogAddRequest = { requestId: string; catalogEntryId: string; quantity?: JsonNumber | null; attributes: CatalogAttributeOccurrence[] };
@@ -51,3 +52,24 @@ export type CharacterCatalogQuantityUpdateRequest = { expectedRevision: Revision
 export type CharacterCatalogAttributesUpdateRequest = { expectedRevision: Revision; attributes: CatalogAttributeOccurrence[] };
 export type SetSkillActiveRequest = { command: 'SetSkillActive'; skillEntryId: string; active: boolean; expectedContentRevision: Revision };
 export type SetSkillActiveResponse = { skillEntryId: string; isActive: boolean; localContentRevision: Revision };
+
+export type BestiaryChoiceRecord = { id: string; campaignId: number; characterId: string; catalogEntryId: string; quantity: JsonNumber | null; metadataRevision: Revision };
+export type BestiaryChoiceDto = {
+  record: BestiaryChoiceRecord;
+  definition: CatalogMetadataDto;
+  definitionDescription: string;
+  effectiveAttributes: CatalogAttributeOccurrence[];
+  definitionContentRevision: Revision;
+  chance: number | null;
+};
+export type BestiaryChoice = Omit<BestiaryChoiceDto, 'definition'> & { definition: CatalogMetadata };
+export type BestiaryChoiceAddRequest = { requestId: string; catalogEntryId: string; quantity?: JsonNumber | null; chance?: number | null };
+export type BestiaryChoiceAddResponse = { requestId: string; entry: BestiaryChoice };
+export type BestiaryGroupAlternative = { catalogEntryId: string; weight: number; quantity: JsonNumber | null };
+export type BestiarySkillGroupAlternative = Omit<BestiaryGroupAlternative, 'quantity'>;
+export type BestiaryGroup = { chance: number | null; alternatives: BestiaryGroupAlternative[] };
+export type BestiarySkillGroup = { chance: number | null; alternatives: BestiarySkillGroupAlternative[] };
+export type BestiaryGroupInput = { chance?: number | null; alternatives: ({ catalogEntryId: string; weight: number; quantity?: JsonNumber | null })[] };
+export type BestiarySkillGroupInput = { chance?: number | null; alternatives: { catalogEntryId: string; weight: number }[] };
+export type BestiaryGroupConfiguration<TGroup = BestiaryGroup | BestiarySkillGroup> = { contentRevision: Revision; groups: TGroup[] };
+export type BestiarySkillGroupConfiguration = BestiaryGroupConfiguration<BestiarySkillGroup>;

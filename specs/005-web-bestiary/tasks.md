@@ -1,6 +1,7 @@
 # Campaign Web Bestiary — implementation tasks
 
-**Status:** Draft for approval  
+**Status:** Approved
+
 **Inputs:** [Specification](spec.md) · [Approved plan](plan.md) · [Bestiary HTTP contract](../004-campaign-bestiary/web-api-contract.md)
 
 One Web delivery. Complete T001–T012 before changing tests. Source paths are relative to `apps/web/apps/campaign/src/workspace` unless otherwise stated. Run all commands from `apps/web`.

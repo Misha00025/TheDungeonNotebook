@@ -9,6 +9,7 @@ export type CharacterCatalogProviderProps = React.PropsWithChildren<{
   campaignId: number;
   characterId: string;
   kind: CatalogKind;
+  resourceKind?: 'character' | 'bestiary';
   canRead: boolean;
   canWrite: boolean;
   permissionsPending?: boolean;
@@ -20,6 +21,7 @@ export type CharacterCatalogContextValue = {
   campaignId: number;
   characterId: string;
   kind: CatalogKind;
+  resourceKind: 'character' | 'bestiary';
   entries?: CharacterCatalogEntryEnvelope[];
   definitions?: CatalogAttributeSchemaEnvelope['data']['definitions'];
   entriesLoading: boolean;
@@ -40,6 +42,12 @@ export type CharacterCatalogContextValue = {
   onSkillActivationChanged?: () => void;
 };
 
+export const characterEntryFromBestiaryChoice = (choice: import('./catalogTypes').BestiaryChoice): CharacterCatalogEntryEnvelope => ({
+  ...choice,
+  explicitAttributes: choice.effectiveAttributes,
+  localContentRevision: choice.record.metadataRevision,
+});
+
 type InternalCharacterCatalogContextValue = CharacterCatalogContextValue & { activate: () => void };
 const CharacterCatalogContext = createContext<InternalCharacterCatalogContextValue | undefined>(undefined);
 const CharacterCatalogRegistryContext = createContext<Partial<Record<CatalogKind, InternalCharacterCatalogContextValue>>>({});
@@ -51,6 +59,7 @@ const ScopedCharacterCatalogProvider: React.FC<CharacterCatalogProviderProps & {
   campaignId,
   characterId,
   kind,
+  resourceKind = 'character',
   canRead,
   canWrite,
   permissionsPending = false,
@@ -72,7 +81,7 @@ const ScopedCharacterCatalogProvider: React.FC<CharacterCatalogProviderProps & {
   const onForbiddenRef = useRef(onForbidden);
   onForbiddenRef.current = onForbidden;
 
-  const scope = `${sessionKey}:${campaignId}:${characterId}:${kind}`;
+  const scope = `${sessionKey}:${campaignId}:${resourceKind}:${characterId}:${kind}`;
   const accessDenied = revoked;
   const readEnabled = requested && canRead && !accessDenied;
   canWriteRef.current = canWrite && canRead && !permissionsPending && !accessDenied;
@@ -81,7 +90,15 @@ const ScopedCharacterCatalogProvider: React.FC<CharacterCatalogProviderProps & {
 
   const entriesResource = useResource(
     `${scope}:character-catalog-entries`,
-    () => api.listCharacterEntries(campaignId, kind, characterId),
+    async () => {
+      if (resourceKind === 'character') return api.listCharacterEntries(campaignId, kind, characterId);
+      return (await api.listBestiaryCreatureChoices(campaignId, characterId, kind)).map(choice => ({
+        ...choice,
+        record: { ...choice.record, characterId },
+        explicitAttributes: choice.effectiveAttributes,
+        localContentRevision: choice.record.metadataRevision,
+      }));
+    },
     readEnabled,
   );
   const schemaResource = useResource(
@@ -187,6 +204,7 @@ const ScopedCharacterCatalogProvider: React.FC<CharacterCatalogProviderProps & {
     campaignId,
     characterId,
     kind,
+    resourceKind,
     entries,
     definitions,
     entriesLoading,
@@ -206,7 +224,7 @@ const ScopedCharacterCatalogProvider: React.FC<CharacterCatalogProviderProps & {
     reportAccessFailure,
     onSkillActivationChanged,
     activate,
-  }), [campaignId, characterId, kind, entries, definitions, entriesLoading, schemaLoading, requested, readEnabled, entriesResource.loading, schemaResource.loading, entriesResource.error, schemaResource.error, effectiveCanRead, effectiveCanWrite, permissionsPending, reload, upsert, remove, runWrite, reportAccessFailure, onSkillActivationChanged, activate]);
+  }), [campaignId, characterId, kind, resourceKind, entries, definitions, entriesLoading, schemaLoading, requested, readEnabled, entriesResource.loading, schemaResource.loading, entriesResource.error, schemaResource.error, effectiveCanRead, effectiveCanWrite, permissionsPending, reload, upsert, remove, runWrite, reportAccessFailure, onSkillActivationChanged, activate]);
 
   const registry = useMemo(() => ({ ...inheritedRegistry, [kind]: value }), [inheritedRegistry, kind, value]);
   return <CharacterCatalogRegistryContext.Provider value={registry}><CharacterCatalogContext.Provider value={value}>{children}</CharacterCatalogContext.Provider></CharacterCatalogRegistryContext.Provider>;
@@ -214,7 +232,7 @@ const ScopedCharacterCatalogProvider: React.FC<CharacterCatalogProviderProps & {
 
 export const CharacterCatalogProvider: React.FC<CharacterCatalogProviderProps> = props => {
   const { sessionKey } = useWorkspace();
-  const scope = `${sessionKey}:${props.campaignId}:${props.characterId}:${props.kind}`;
+  const scope = `${sessionKey}:${props.campaignId}:${props.resourceKind ?? 'character'}:${props.characterId}:${props.kind}`;
   return <ScopedCharacterCatalogProvider key={scope} {...props} sessionKey={sessionKey} />;
 };
 

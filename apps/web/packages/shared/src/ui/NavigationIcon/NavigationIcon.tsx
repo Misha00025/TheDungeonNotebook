@@ -1,6 +1,6 @@
 import React from 'react';
 
-export type NavigationIconName = 'home' | 'people' | 'document' | 'function' | 'layout' | 'access' | 'settings' | 'arrow-left' | 'chart' | 'globe' | 'archive';
+export type NavigationIconName = 'home' | 'people' | 'document' | 'function' | 'layout' | 'access' | 'settings' | 'arrow-left' | 'chart' | 'globe' | 'archive' | 'dragon';
 
 export type NavigationIconProps = {
   name: NavigationIconName;
@@ -18,6 +18,7 @@ const paths: Record<NavigationIconName, React.ReactNode> = {
   chart: <><path d="M4 20V4M4 20h17" /><rect x="7" y="12" width="3" height="6" rx="0.5" /><rect x="12" y="8" width="3" height="10" rx="0.5" /><rect x="17" y="5" width="3" height="13" rx="0.5" /></>,
   globe: <><circle cx="12" cy="12" r="9" /><path d="M3.5 9h17M3.5 15h17M12 3c2.3 2.4 3.5 5.4 3.5 9s-1.2 6.6-3.5 9c-2.3-2.4-3.5-5.4-3.5-9S9.7 5.4 12 3z" /></>,
   archive: <><path d="M4 7h16v13H4zM3 4h18v3H3zM9 11h6M10 15h4" /><path d="m8 4 1-2h6l1 2" /></>,
+  dragon: <><path d="m4 17 4-2-1-3 2-2 2-6 3 5 3 1 4 3-3 1 3 2h-6l-3 4-4-1z" /><circle cx="16" cy="12" r=".7" /></>,
 };
 
 export default function NavigationIcon({ name }: NavigationIconProps) {

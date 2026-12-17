@@ -37,6 +37,7 @@ export type PresentationCatalogProviderProps = Omit<CharacterCatalogProviderProp
 export const PresentationCatalogProvider: React.FC<PresentationCatalogProviderProps> = ({
   campaignId,
   characterId,
+  resourceKind,
   canRead,
   canWrite,
   permissionsPending,
@@ -50,8 +51,8 @@ export const PresentationCatalogProvider: React.FC<PresentationCatalogProviderPr
   preview = false,
   children,
 }) => <CatalogViewContext.Provider value={{ campaignId, audience, characterName, canPublishDefinition, definitionPermissionsPending, onDefinitionForbidden, preview }}>
-  <CharacterCatalogProvider campaignId={campaignId} characterId={characterId} kind="Item" canRead={canRead} canWrite={preview ? false : canWrite} permissionsPending={permissionsPending} onForbidden={onForbidden} onSkillActivationChanged={onSkillActivationChanged}>
-    <CharacterCatalogProvider campaignId={campaignId} characterId={characterId} kind="Skill" canRead={canRead} canWrite={preview ? false : canWrite} permissionsPending={permissionsPending} onForbidden={onForbidden} onSkillActivationChanged={onSkillActivationChanged}>
+  <CharacterCatalogProvider campaignId={campaignId} characterId={characterId} resourceKind={resourceKind} kind="Item" canRead={canRead} canWrite={preview ? false : canWrite} permissionsPending={permissionsPending} onForbidden={onForbidden} onSkillActivationChanged={onSkillActivationChanged}>
+    <CharacterCatalogProvider campaignId={campaignId} characterId={characterId} resourceKind={resourceKind} kind="Skill" canRead={canRead} canWrite={preview ? false : canWrite} permissionsPending={permissionsPending} onForbidden={onForbidden} onSkillActivationChanged={onSkillActivationChanged}>
       {children}
     </CharacterCatalogProvider>
   </CharacterCatalogProvider>

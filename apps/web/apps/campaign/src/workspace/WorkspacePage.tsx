@@ -21,6 +21,8 @@ import { playerSelectionKey } from './PlayerCharacterChooser';
 import CopyResourceLinkAction from './CopyResourceLinkAction';
 import { resourceLinkForRequest } from '../ResourceLink';
 import { useMaterialMetadataChanges } from './MaterialMetadataChanges';
+import { StatePanel } from './CampaignSheetUI';
+import BestiaryCreatureSheet from './BestiaryCreatureSheet';
 import type { WorkspaceEditIntentRequest } from './WorkspacePageRequest';
 import type { MaterialDetailHost } from './MaterialDetailPage';
 import styles from './WorkspacePage.module.css';
@@ -102,6 +104,18 @@ export function WorkspacePage({
           onEditIntentConsumed={consumeEditIntent(request)}
           onTitleResolved={onTitleResolved}
         />;
+      case 'bestiary-creature':
+        return canWrite
+          ? <BestiaryCreatureSheet
+              key={`${sessionKey}:${campaignId}:${request.creatureId}`}
+              campaignId={campaignId}
+              creatureId={request.creatureId}
+              onTitleResolved={onTitleResolved}
+              closePage={closePage}
+            />
+          : campaign.permissionsLoading
+            ? <StatePanel kind="loading">Проверка доступа к Бестиарию…</StatePanel>
+            : <StatePanel kind="error" title="Доступ к Бестиарию недоступен." />;
       case 'material': {
         const material: WorldMaterialRef = { campaignId, kind: request.kind, materialId: request.materialId };
         const seedCandidate = request.seedMaterial;
@@ -191,5 +205,5 @@ export function WorkspacePage({
 
   return ((request.type === 'material' || request.type === 'catalog-entry') && Boolean(renderMaterialHost))
     ? page
-    : <section className={styles.page} aria-label={workspacePageTitle(request)}>{page}</section>;
+    : <section className={styles.page} aria-label={request.type === 'bestiary-creature' ? 'Существо' : workspacePageTitle(request)}>{page}</section>;
 }

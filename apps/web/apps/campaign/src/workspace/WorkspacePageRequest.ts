@@ -12,6 +12,7 @@ export type WorkspacePageRequest =
   | Titled<{ readonly type: 'characters'; readonly list?: 'general' | 'world'; readonly compact?: boolean }>
   | Titled<{ readonly type: 'player-character-entry' }>
   | Titled<{ readonly type: 'character'; readonly characterId: string; readonly editIntent?: WorkspaceEditIntent }>
+  | Titled<{ readonly type: 'bestiary-creature'; readonly creatureId: string }>
   | Titled<{
       readonly type: 'material';
       readonly kind: MaterialKind;
@@ -51,6 +52,7 @@ export function hasWorkspaceEditIntent(request: WorkspacePageRequest): request i
 
 export function isWorkspacePageRequestAllowed(request: WorkspacePageRequest, mode: WorkspaceMode): boolean {
   if (request.type === 'player-character-entry') return mode === 'player';
+  if (request.type === 'bestiary-creature') return mode === 'gm';
   if (mode === 'gm') return true;
   return ![
     'overview', 'material-create', 'templates', 'formulas', 'view-create',
@@ -64,6 +66,7 @@ function requestIdentity(request: WorkspacePageRequest): readonly string[] {
     case 'characters': return ['characters', request.list ?? 'general'];
     case 'player-character-entry': return ['tool', 'player-character-entry'];
     case 'character': return ['character', request.characterId];
+    case 'bestiary-creature': return ['bestiary-creature', request.creatureId];
     case 'material': return ['material', request.kind, request.materialId];
     case 'material-create': return ['material-create', request.kind];
     case 'catalog-entry': return ['catalog-entry', request.kind, request.entryId];
@@ -88,6 +91,7 @@ const defaultTitle = (request: WorkspacePageRequest): string => {
     case 'characters': return request.list === 'world' ? 'Персонажи мира' : 'Персонажи';
     case 'player-character-entry': return 'Мой персонаж';
     case 'character': return 'Персонаж';
+    case 'bestiary-creature': return 'Существо';
     case 'material': return materialLabels[request.kind].tabLabel;
     case 'material-create': return materialLabels[request.kind].createTitle;
     case 'catalog-entry': return request.kind === 'Item' ? 'Предмет каталога' : 'Навык каталога';

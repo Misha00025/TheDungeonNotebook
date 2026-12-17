@@ -14,10 +14,12 @@ import {
 import type { BottomNavigationItem, NavigationIconName, NavigationTreeNode } from '@tdn/shared';
 import { CharacterDirectoryProvider, useCharacterDirectory } from './CharacterDirectory';
 import type { CharacterDirectoryRecord } from './CharacterDirectory';
+import { useBestiaryDirectory } from './BestiaryDirectory';
 import { CampaignMobileNavigatorContext, CampaignNavigatorContext, useCampaignWorkspace } from './Shell';
 import { useWorkspace } from './Workspace';
 import { useWorldMaterialList } from './World';
 import CreateCharacter from './CreateCharacter';
+import CreateBestiaryCreature from './CreateBestiaryCreature';
 import type { CharacterMetadata, MaterialKind, WorldKind } from './types';
 import { materialLabels } from './materialLabels';
 import { CatalogDirectoryActivationContext, useCatalogDirectory } from './CatalogDirectory';
@@ -46,12 +48,12 @@ import styles from './Shell.module.css';
 import { patchCampaignNavigation } from './CampaignNavigationStorage';
 import type { CampaignNavigationSnapshot } from './CampaignNavigationStorage';
 
-export type CampaignSectionId = 'overview' | 'characters' | 'world' | 'catalog' | 'system' | 'management' | 'adventure' | 'diary' | 'reference' | 'inventory' | 'skills';
+export type CampaignSectionId = 'overview' | 'characters' | 'bestiary' | 'world' | 'catalog' | 'system' | 'management' | 'adventure' | 'diary' | 'reference' | 'inventory' | 'skills';
 export type CampaignSection = { id: CampaignSectionId; label: string; icon: NavigationIconName };
 type ExpansionMap = Partial<Record<CampaignSectionId, string[]>>;
 type ExpansionState = { scope: string; values: ExpansionMap };
 
-export const getCampaignSections = (mode: 'gm' | 'player', canWrite: boolean): CampaignSection[] => {
+export const getCampaignSections = (mode: 'gm' | 'player', canWrite: boolean, bestiaryAllowed: boolean): CampaignSection[] => {
   if (mode === 'player') return [
     { id: 'characters', label: 'Персонаж', icon: 'people' },
     { id: 'inventory', label: 'Инвентарь', icon: 'archive' },
@@ -63,6 +65,7 @@ export const getCampaignSections = (mode: 'gm' | 'player', canWrite: boolean): C
     ? [
       { id: 'overview', label: 'Обзор', icon: 'home' },
       { id: 'characters', label: 'Персонажи', icon: 'people' },
+      ...(bestiaryAllowed ? [{ id: 'bestiary' as const, label: 'Бестиарий', icon: 'dragon' as const }] : []),
       { id: 'world', label: 'Мир', icon: 'globe' },
       { id: 'catalog', label: 'Каталог', icon: 'archive' },
       { id: 'system', label: 'Система', icon: 'function' },
@@ -161,6 +164,7 @@ const CampaignNavigatorView: React.FC<{
   const show = useWorkspaceShow();
   const auth = useAuth();
   const directory = useCharacterDirectory();
+  const bestiaryDirectory = useBestiaryDirectory();
   const viewDirectory = useViewDirectory();
   const viewDeletion = useViewDeletion();
   const activateViewDirectory = useActivateViewDirectory();
@@ -253,6 +257,18 @@ const CampaignNavigatorView: React.FC<{
     ? `${metadataChanges.created.scope}:${metadataChanges.created.id}`
     : '');
   const [characterCreateOpen, setCharacterCreateOpen] = useState(false);
+  const [bestiaryCreateOpen, setBestiaryCreateOpen] = useState(false);
+  const [createFromCreatureId, setCreateFromCreatureId] = useState<string>();
+  useEffect(() => {
+    const handleGeneration = (event: Event) => {
+      const creatureId = (event as CustomEvent<{ creatureId?: string }>).detail?.creatureId;
+      if (!creatureId) return;
+      setCreateFromCreatureId(creatureId);
+      setCharacterCreateOpen(true);
+    };
+    window.addEventListener('tdn:create-character-from-creature', handleGeneration);
+    return () => window.removeEventListener('tdn:create-character-from-creature', handleGeneration);
+  }, []);
   const expandedValues: ExpansionMap = expansions.scope === expansionScope
     ? expansions.values
     : defaultExpandedValues();
@@ -476,6 +492,20 @@ const CampaignNavigatorView: React.FC<{
     : mode === 'gm' && characterSectionEmpty
       ? [{ id: 'characters-empty', label: 'Пусто', state: 'empty', disabled: true }]
       : characterNodes;
+  const bestiaryEnabled = mode === 'gm' && canWrite && !permissionsLoading;
+  const bestiaryNodes: NavigationTreeNode[] = !bestiaryEnabled
+    ? []
+    : bestiaryDirectory?.loading && !bestiaryDirectory.creatures
+      ? [{ id: 'bestiary:loading', label: 'Загрузка...', state: 'loading', disabled: true }]
+      : bestiaryDirectory?.error && !bestiaryDirectory.creatures
+        ? [{ id: 'bestiary:error', label: 'Список недоступен', disabled: true }]
+        : bestiaryDirectory?.creatures?.length
+          ? bestiaryDirectory.creatures.map(creature => {
+            const nodeId = `bestiary-creature:${creature.id}`;
+            workspaceRequests.set(nodeId, { type: 'bestiary-creature', creatureId: creature.id, title: creature.name });
+            return { id: nodeId, label: creature.name };
+          })
+          : [{ id: 'bestiary:empty', label: 'Пусто', state: 'empty', disabled: true }];
 
   const createAction = (kind: WorldKind) => mode === 'gm' && canWrite && !permissionsLoading
     ? <IconButton
@@ -649,6 +679,8 @@ const CampaignNavigatorView: React.FC<{
         return [{ id: 'overview', label: 'Обзор кампании' }];
       case 'characters':
         return visibleCharacterNodes;
+      case 'bestiary':
+        return bestiaryNodes;
       case 'world':
         return worldKinds.map(kind => ({
           id: `world-kind:${kind}`,
@@ -867,8 +899,10 @@ const CampaignNavigatorView: React.FC<{
   const catalogStatus = activeCatalogStatusKind ? catalogModels[activeCatalogStatusKind] : undefined;
   const navigatorSearchLoading = selectedSection === 'world'
     ? worldSearchQuery ? worldSearchLoading : worldList.loading
-    : selectedSection === 'characters'
-      ? Boolean(directory?.loading || directory?.records.some(record => record.access.status === 'checking') || assignmentResource.loading)
+      : selectedSection === 'characters'
+        ? Boolean(directory?.loading || directory?.records.some(record => record.access.status === 'checking') || assignmentResource.loading)
+        : selectedSection === 'bestiary'
+          ? Boolean(bestiaryEnabled && bestiaryDirectory?.loading)
       : selectedSection === 'catalog'
         ? catalogKinds.some(kind => !catalogModels[kind].source.enabled || catalogModels[kind].source.catalog.loading || catalogModels[kind].source.groups.loading || catalogModels[kind].source.memberships.loading)
         : selectedSection === 'system' && searchQuery
@@ -924,6 +958,8 @@ const CampaignNavigatorView: React.FC<{
               >Повторить проверку</Button>}
             >Не удалось проверить доступ к части персонажей. Их имена скрыты.</StatePanel>
             : undefined
+      : selectedSection === 'bestiary' && bestiaryDirectory?.error
+        ? <StatePanel kind="error" actions={<Button size="small" variant="secondary" onClick={() => bestiaryDirectory?.reload()}>Повторить</Button>}>Не удалось загрузить список существ.</StatePanel>
       : selectedSection === 'system' && (viewDirectory.error && !viewDirectory.data || rulesList.error)
         ? <>
           {viewDirectory.error && !viewDirectory.data && <StatePanel kind="error" actions={<Button size="small" variant="secondary" onClick={viewDirectory.reload}>Повторить</Button>}>Не удалось загрузить отображения.</StatePanel>}
@@ -1091,7 +1127,7 @@ const CampaignNavigatorView: React.FC<{
           <div className={[styles.desktopNavigator, isMobile && !mobileNavigatorOpen && styles.navigatorHiddenMobile].filter(Boolean).join(' ')}>
         <NavigatorPanel
           title={selectedSection === 'characters' && mode === 'player' ? 'Мои персонажи' : sections.find(section => section.id === selectedSection)?.label ?? 'Навигатор'}
-          actions={isMobile && mobileModeSwitcher || selectedSection === 'characters' ? <>
+          actions={isMobile && mobileModeSwitcher || selectedSection === 'characters' || selectedSection === 'bestiary' ? <>
             {isMobile && mobileModeSwitcher}
             {selectedSection === 'characters' ? <>
              <DropdownMenu
@@ -1123,6 +1159,14 @@ const CampaignNavigatorView: React.FC<{
               onClick={() => setCharacterCreateOpen(true)}
             />}
             </> : null}
+            {mode === 'gm' && selectedSection === 'bestiary' && canWrite && !permissionsLoading && <IconButton
+              icon="add"
+              title="Создать существо"
+              ariaLabel="Создать существо"
+              size="small"
+              variant="ghost"
+              onClick={() => setBestiaryCreateOpen(true)}
+            />}
           </> : undefined}
           width={width}
           collapsed={isMobile ? false : collapsed}
@@ -1159,10 +1203,23 @@ const CampaignNavigatorView: React.FC<{
     </div>
     {characterCreateOpen && <CreateCharacter
       campaignId={campaignId}
-      onClose={() => setCharacterCreateOpen(false)}
+      initialCreatureId={createFromCreatureId}
+      onClose={() => { setCharacterCreateOpen(false); setCreateFromCreatureId(undefined); }}
       onCreated={(characterId, title) => {
         if (directory?.scope === directoryScope) directory.retry();
         show({ type: 'character', characterId, title });
+      }}
+    />}
+    {bestiaryCreateOpen && <CreateBestiaryCreature
+      campaignId={campaignId}
+      onClose={() => setBestiaryCreateOpen(false)}
+      onCreated={(creatureId, title) => {
+        bestiaryDirectory?.reload();
+        setBestiaryCreateOpen(false);
+        const request = { type: 'bestiary-creature' as const, creatureId, title };
+        workspaceRequests.set(`bestiary-creature:${creatureId}`, request);
+        setSelectedNode(`bestiary-creature:${creatureId}`);
+        show(request);
       }}
     />}
     <CatalogCreationHost campaignId={campaignId} mode={mode} kind="Item" />

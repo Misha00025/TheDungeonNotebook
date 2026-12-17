@@ -1,10 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActionRow, Button, ModalPortal, StatePanel } from './CampaignSheetUI';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { ActionRow, Button, Field, Input, ModalPortal, StatePanel } from './CampaignSheetUI';
 import { useAuth } from '@tdn/shared';
 import { compareNumber } from 'lossless-json';
 import type { JsonNumber } from './types';
 import type { CatalogAttributeDefinition, CatalogAttributeOccurrence, CatalogKind, CharacterCatalogEntryEnvelope } from './catalogTypes';
-import { useCharacterCatalog } from './CharacterCatalogContext';
+import { characterEntryFromBestiaryChoice, useCharacterCatalog } from './CharacterCatalogContext';
 import { CampaignApiError } from './api';
 import { useDirtyDraft, useWorkspace } from './Workspace';
 import { ApiError } from './Feedback';
@@ -16,11 +16,12 @@ import { useConfirmation } from './useConfirmation';
 import { stringifyJson } from './json';
 import { characterQuantityToRaw, supportsCharacterAttributes, validateCharacterQuantity } from './characterCatalogModel';
 import { CatalogAttributeReadout } from './CatalogAttributeReadout';
+import { useBestiaryDirectory } from './BestiaryDirectory';
 import styles from './CharacterCatalogDialog.module.css';
 
 type QuantityBaseline = { value: JsonNumber | null; revision: CharacterCatalogEntryEnvelope['record']['metadataRevision'] };
 type AttributesBaseline = { values: CatalogAttributeOccurrence[]; revision: CharacterCatalogEntryEnvelope['localContentRevision'] };
-type Domain = 'quantity' | 'attributes';
+type Domain = 'quantity' | 'attributes' | 'chance';
 type EntrySnapshot = { entry: CharacterCatalogEntryEnvelope; definitions: CatalogAttributeDefinition[] };
 type SnapshotReadResult = { ok: true; snapshot: EntrySnapshot } | { ok: false; source: 'entry' | 'schema'; error: unknown };
 
@@ -67,14 +68,20 @@ function sameQuantity(left: JsonNumber | null, right: JsonNumber | null): boolea
   return compareNumber(String(left), String(right)) === 0;
 }
 
+const chanceToRaw = (chance: number | null | undefined) => chance == null ? '' : String(chance * 100);
+
 const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = ({ entryId, readOnly = false, preview = false, characterName, audience = 'player', canAdminDefinition = false, definitionPermissionsPending = false, onDefinitionForbidden = noop, onClose }) => {
   const confirmation = useConfirmation();
+  const bestiary = useBestiaryDirectory();
   const { api, sessionKey } = useWorkspace();
   const catalog = useCharacterCatalog();
   const auth = useAuth();
+  const editorId = useId();
   const mountedRef = useRef(false);
   const busyRef = useRef(false);
   const recoveryBusyRef = useRef(false);
+  const idleWaiters = useRef<(() => void)[]>([]);
+  const saveRef = useRef<() => Promise<boolean>>(async () => false);
   const initialReadBusyRef = useRef(false);
   const initialLoadStartedRef = useRef(false);
   const generationRef = useRef(0);
@@ -89,6 +96,9 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
   const [quantityBaseline, setQuantityBaseline] = useState<QuantityBaseline>();
   const [attributesBaseline, setAttributesBaseline] = useState<AttributesBaseline>();
   const [quantityRaw, setQuantityRaw] = useState('');
+  const [chanceRaw, setChanceRaw] = useState('');
+  const [chanceBusy, setChanceBusy] = useState(false);
+  const chanceBusyRef = useRef(false);
   const [attributesDraft, setAttributesDraft] = useState<CatalogAttributeOccurrence[]>([]);
   const [attributesInvalid, setAttributesInvalid] = useState(false);
   const [attributesEditorGeneration, setAttributesEditorGeneration] = useState(0);
@@ -121,7 +131,14 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
   const quantityValidation = quantityPolicy
     ? validateCharacterQuantity(quantityRaw, quantityPolicy)
     : { value: undefined, issue: undefined };
-  const supportsLocalAttributes = Boolean(entry && supportsCharacterAttributes(entry.definition));
+  const supportsLocalAttributes = catalog.resourceKind === 'character' && Boolean(entry && supportsCharacterAttributes(entry.definition));
+  const parsedChance = chanceRaw.trim() === '' ? null : Number(chanceRaw);
+  const parsedChanceValue = parsedChance === null ? null : parsedChance / 100;
+  const chanceValid = parsedChanceValue === null || Number.isFinite(parsedChanceValue) && parsedChanceValue >= 0 && parsedChanceValue <= 1;
+  const chanceBaselineRaw = entry?.chance == null ? '' : String(entry.chance * 100);
+  const chanceDirty = catalog.resourceKind === 'bestiary' && entry && (
+    chanceValid ? parsedChanceValue !== (entry.chance ?? null) : chanceRaw !== chanceBaselineRaw
+  );
   const quantityEditable = Boolean(entry && entry.definition.kind === 'Item' && (entry.definition.quantityUnit === 'Whole' || entry.definition.quantityUnit === 'Fractional'));
   const quantityBaselineRaw = characterQuantityToRaw(quantityBaseline?.value);
   const quantityDirty = Boolean(quantityEditable && quantityBaseline && (
@@ -140,11 +157,25 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
   blockedDomainsRef.current = blockedDomains;
   quantityDirtyRef.current = quantityDirty;
   attributesDirtyRef.current = attributesDirty;
-  const dirty = quantityDirty || attributesDirty;
-  const invalid = Boolean(quantityDirty && quantityValidation.issue) || attributesInvalid;
+  const dirty = quantityDirty || attributesDirty || Boolean(chanceDirty);
+  const invalid = Boolean(quantityDirty && quantityValidation.issue) || attributesInvalid
+    || catalog.resourceKind === 'bestiary' && Boolean(chanceDirty) && !chanceValid;
   const writeBlocked = blockedDomains.size > 0 || deleteBlocked;
   const controlsDisabled = busy || recovering || deleting || writeBlocked || readOnly || !catalog.canWrite || catalog.permissionsPending;
   const owner = `character-catalog-entry-${sessionKey}-${catalog.campaignId}-${catalog.kind}-${catalog.characterId}-${entryId}`;
+  const directoryEditorOwner = `entry-dialog-${sessionKey}-${catalog.campaignId}-${catalog.characterId}-${catalog.kind}-${entryId}-${editorId}`;
+  const dirtyRef = useRef(dirty);
+  const invalidRef = useRef(invalid);
+  const writeBlockedRef = useRef(writeBlocked);
+  const missingDraftRef = useRef(missingDraft);
+  dirtyRef.current = dirty;
+  invalidRef.current = invalid || catalog.resourceKind === 'bestiary' && Boolean(chanceDirty) && !chanceValid;
+  writeBlockedRef.current = writeBlocked;
+  missingDraftRef.current = missingDraft;
+  const notifyIdle = () => {
+    if (busyRef.current || recoveryBusyRef.current || chanceBusyRef.current) return;
+    idleWaiters.current.splice(0).forEach(resolve => resolve());
+  };
   const deleteScope = `${sessionKey}:${catalog.campaignId}:${catalog.kind}:${catalog.characterId}:${entryId}`;
   useEffect(() => { confirmation.cancel(); }, [deleteScope]);
   useDirtyDraft(owner, dirty || invalid || writeBlocked || missingDraft);
@@ -166,6 +197,7 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
     setQuantityBaseline(nextBaseline);
     setAttributesBaseline({ values: snapshot.entry.explicitAttributes, revision: snapshot.entry.localContentRevision });
     setQuantityRaw(characterQuantityToRaw(snapshot.entry.record.quantity));
+    setChanceRaw(chanceToRaw(snapshot.entry.chance));
     setAttributesDraft(snapshot.entry.explicitAttributes);
     setAttributesInvalid(false);
     setAttributesEditorGeneration(value => value + 1);
@@ -175,7 +207,9 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
   const readSnapshot = async (): Promise<SnapshotReadResult> => {
     let currentEntry: CharacterCatalogEntryEnvelope;
     try {
-      currentEntry = await api.getCharacterEntry(catalog.campaignId, catalog.kind, catalog.characterId, entryId);
+      currentEntry = catalog.resourceKind === 'bestiary'
+        ? characterEntryFromBestiaryChoice(await api.getBestiaryCreatureChoice(catalog.campaignId, catalog.characterId, catalog.kind, entryId))
+        : await api.getCharacterEntry(catalog.campaignId, catalog.kind, catalog.characterId, entryId);
     } catch (error) {
       return { ok: false, source: 'entry', error };
     }
@@ -236,7 +270,7 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
       initialReadBusyRef.current = false;
       if (mountedRef.current && generation === generationRef.current) setLoading(false);
     }
-  }, [api, catalog.canRead, catalog.permissionsPending, catalog.campaignId, catalog.characterId, catalog.reportAccessFailure, catalog.upsert, entryId]);
+  }, [api, catalog.canRead, catalog.permissionsPending, catalog.campaignId, catalog.characterId, catalog.kind, catalog.resourceKind, catalog.reportAccessFailure, catalog.upsert, entryId]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -262,6 +296,7 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
     setQuantityBaseline(nextBaseline);
     setAttributesBaseline({ values: snapshot.entry.explicitAttributes, revision: snapshot.entry.localContentRevision });
     setQuantityRaw(characterQuantityToRaw(snapshot.entry.record.quantity));
+    setChanceRaw(chanceToRaw(snapshot.entry.chance));
     setAttributesDraft(snapshot.entry.explicitAttributes);
     setAttributesInvalid(false);
     setAttributesEditorGeneration(value => value + 1);
@@ -270,11 +305,56 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
     catalog.upsert(snapshot.entry);
   };
 
-  const save = async () => {
-    if (busyRef.current || recoveryBusyRef.current) return;
-    if (!editing || readOnly || !entry || !quantityBaseline || !attributesBaseline || !catalog.canWrite || controlsDisabled || invalid || !dirty) return;
+  const saveChance = async (withinSave = false): Promise<boolean> => {
+    const currentEntry = entryRef.current;
+    if (!chanceDirty) return true;
+    if (!currentEntry || !chanceValid || !catalog.canWrite || readOnly || catalog.permissionsPending
+      || busyRef.current && !withinSave || recoveryBusyRef.current || deleting || blockedDomainsRef.current.has('chance')
+      || chanceBusyRef.current) return false;
+    chanceBusyRef.current = true;
+    setChanceBusy(true);
+    setFailure(undefined);
+    try {
+      const updated = characterEntryFromBestiaryChoice(await catalog.runWrite(() => api.putBestiaryCreatureChoiceChance(
+        catalog.campaignId,
+        catalog.characterId,
+        catalog.kind,
+        currentEntry.record.id,
+        { chance: parsedChanceValue, expectedRevision: currentEntry.record.metadataRevision },
+      )));
+      if (!mountedRef.current) return false;
+      entryRef.current = updated;
+      setEntry(updated);
+      const quantityNext = { value: updated.record.quantity, revision: updated.record.metadataRevision };
+      quantityBaselineRef.current = quantityNext;
+      setQuantityBaseline(quantityNext);
+      setChanceRaw(chanceToRaw(updated.chance));
+      catalog.upsert(updated);
+      setStatus('Вероятность сохранена.');
+      return true;
+    } catch (error) {
+      if (mountedRef.current) {
+        setFailure(error);
+        setFailureDomain('chance');
+        if (isRecoverableWriteFailure(error)) setBlockedDomains(current => new Set(current).add('chance'));
+      }
+      return false;
+    } finally {
+      chanceBusyRef.current = false;
+      if (mountedRef.current) setChanceBusy(false);
+      notifyIdle();
+    }
+  };
+
+  const save = async (): Promise<boolean> => {
+    if (busyRef.current || recoveryBusyRef.current || chanceBusyRef.current) return false;
+    if (!dirty && !invalid && !writeBlocked && !missingDraft) return true;
+    if (!editing || readOnly || !entry || !quantityBaseline || !attributesBaseline || !catalog.canWrite
+      || controlsDisabled || invalid || writeBlocked || missingDraft
+      || catalog.resourceKind === 'bestiary' && Boolean(chanceDirty) && !chanceValid) return false;
     const quantityWasDirty = quantityDirty;
     const attributesWereDirty = attributesDirty;
+    const chanceWasDirty = Boolean(chanceDirty);
     busyRef.current = true;
     setBusy(true);
     setFailure(undefined);
@@ -284,14 +364,15 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
     let quantityConfirmed = false;
     try {
       if (quantityWasDirty) {
-        if (quantityValidation.value === undefined || quantityValidation.value === null) return;
-        const updated = await catalog.runWrite(() => api.putCharacterEntryQuantity(
-          catalog.campaignId,
-          catalog.characterId,
-          entryId,
-          { expectedRevision: quantityBaseline.revision, quantity: quantityValidation.value as JsonNumber },
-        ));
-        if (!mountedRef.current) return;
+        if (quantityValidation.value === undefined || quantityValidation.value === null) return false;
+        const updated = await catalog.runWrite(async () => catalog.resourceKind === 'bestiary'
+          ? characterEntryFromBestiaryChoice(await api.putBestiaryCreatureChoiceQuantity(catalog.campaignId, catalog.characterId, entryId, {
+            expectedRevision: quantityBaseline.revision, quantity: quantityValidation.value as JsonNumber,
+          }))
+          : await api.putCharacterEntryQuantity(catalog.campaignId, catalog.characterId, entryId, {
+            expectedRevision: quantityBaseline.revision, quantity: quantityValidation.value as JsonNumber,
+          }));
+        if (!mountedRef.current) return false;
         entryRef.current = updated;
         setEntry(updated);
         const nextBaseline = { value: updated.record.quantity, revision: updated.record.metadataRevision };
@@ -313,13 +394,13 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
           setStatus(quantityWasDirty
             ? 'Количество сохранено. Личные характеристики недоступны для этого типа предмета; черновик характеристик не отправлен.'
             : 'Личные характеристики недоступны для этого типа предмета; черновик характеристик не отправлен.');
-          return;
+          return false;
         }
         if (!canWriteRef.current) {
           setStatus(quantityWasDirty
             ? 'Количество сохранено. Запись характеристик остановлена, так как право доступа изменилось.'
             : 'Запись характеристик остановлена, так как право доступа изменилось.');
-          return;
+          return false;
         }
         activeDomain = 'attributes';
         const updated = await catalog.runWrite(() => api.putCharacterEntryAttributes(
@@ -329,7 +410,7 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
           entryId,
           { expectedRevision: attributesBaseline.revision, attributes: attributesDraft },
         ));
-        if (!mountedRef.current) return;
+        if (!mountedRef.current) return false;
         entryRef.current = updated;
         setEntry(updated);
         setAttributesBaseline({ values: updated.explicitAttributes, revision: updated.localContentRevision });
@@ -342,9 +423,14 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
         catalog.upsert(updated);
         setStatus(quantityWasDirty ? 'Изменения сохранены.' : 'Характеристики сохранены.');
       }
+      if (chanceWasDirty && !await saveChance(true)) {
+        if (quantityConfirmed) setStatus('Количество сохранено. Шанс не подтверждён; черновик оставлен.');
+        return false;
+      }
       if (mountedRef.current) setEditing(false);
+      return true;
     } catch (error) {
-      if (!mountedRef.current) return;
+      if (!mountedRef.current) return false;
       setFailure(error);
       if (quantityConfirmed) setStatus('Количество сохранено. Характеристики сохранить не удалось; черновик остался.');
       const statusCode = (error as { status?: number })?.status;
@@ -356,11 +442,29 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
         setFailureDomain(activeDomain);
         if (isRecoverableWriteFailure(error)) setBlockedDomains(current => new Set(current).add(activeDomain));
       }
+      return false;
     } finally {
       busyRef.current = false;
       if (mountedRef.current) setBusy(false);
+      notifyIdle();
     }
   };
+  saveRef.current = save;
+
+  useEffect(() => {
+    if (catalog.resourceKind !== 'bestiary') return;
+    return bestiary?.registerEditor(catalog.characterId, {
+      hasDraft: () => dirtyRef.current || invalidRef.current || writeBlockedRef.current || missingDraftRef.current
+        || busyRef.current || chanceBusyRef.current || recoveryBusyRef.current,
+      waitForIdle: async () => {
+        if (busyRef.current || chanceBusyRef.current || recoveryBusyRef.current) {
+          await new Promise<void>(resolve => idleWaiters.current.push(resolve));
+        }
+      },
+      save: () => saveRef.current(),
+      focusProblem: () => document.getElementById(`${entryId}-chance`)?.focus(),
+    }, directoryEditorOwner);
+  }, [bestiary, catalog.characterId, catalog.resourceKind, directoryEditorOwner, entryId]);
 
   const readRecovery = async (domain: Domain) => {
     if (busyRef.current || recoveryBusyRef.current || recovering) return;
@@ -390,6 +494,7 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
     } finally {
       recoveryBusyRef.current = false;
       if (mountedRef.current) setRecovering(false);
+      notifyIdle();
     }
   };
 
@@ -415,6 +520,12 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
         setAttributesDraft(snapshot.entry.explicitAttributes);
         setAttributesEditorGeneration(value => value + 1);
       }
+    } else if (domain === 'chance') {
+      const nextBaseline = { value: snapshot.entry.record.quantity, revision: snapshot.entry.record.metadataRevision };
+      quantityBaselineRef.current = nextBaseline;
+      setQuantityBaseline(nextBaseline);
+      if (action === 'accept') setChanceRaw(chanceToRaw(snapshot.entry.chance));
+      if (!quantityDirtyRef.current) setQuantityRaw(characterQuantityToRaw(snapshot.entry.record.quantity));
     } else {
       setAttributesBaseline({ values: snapshot.entry.explicitAttributes, revision: snapshot.entry.localContentRevision });
       if (action === 'accept') {
@@ -443,7 +554,7 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
     setFailureDomain(undefined);
     setMissingDraft(false);
     setStatus(action === 'accept'
-      ? `Использованы актуальные значения: ${domain === 'quantity' ? 'количества' : 'характеристик'}.`
+      ? `Использованы актуальные значения: ${domain === 'quantity' ? 'количества' : domain === 'chance' ? 'шанса' : 'характеристик'}.`
       : 'Черновик оставлен. Для сохранения нажмите «Сохранить изменения».');
     catalog.upsert(snapshot.entry);
   };
@@ -453,12 +564,13 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
     if (action === 'keep') { applyRecovery(domain, action, snapshot); return; }
     confirmation.confirm({
       title: 'Принять актуальные значения?',
-      message: `Заменить черновик ${domain === 'quantity' ? 'количества' : 'характеристик'} актуальными значениями?`,
+      message: `Заменить черновик ${domain === 'quantity' ? 'количества' : domain === 'chance' ? 'шанса' : 'характеристик'} актуальными значениями?`,
       confirmLabel: 'Принять значения',
       onConfirm: () => {
         const current = recoverySnapshotsRef.current[domain];
-        const targetRevision = domain === 'quantity' ? snapshot.entry.record.metadataRevision : snapshot.entry.localContentRevision;
-        const currentRevision = domain === 'quantity' ? current?.entry.record.metadataRevision : current?.entry.localContentRevision;
+        const usesMetadataRevision = domain === 'quantity' || domain === 'chance';
+        const targetRevision = usesMetadataRevision ? snapshot.entry.record.metadataRevision : snapshot.entry.localContentRevision;
+        const currentRevision = usesMetadataRevision ? current?.entry.record.metadataRevision : current?.entry.localContentRevision;
         if (
           !current
           || current.entry.record.id !== snapshot.entry.record.id
@@ -503,6 +615,7 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
     } finally {
       recoveryBusyRef.current = false;
       if (mountedRef.current) setRecovering(false);
+      notifyIdle();
     }
   };
 
@@ -551,13 +664,9 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
     setFailure(undefined);
     setFailureDomain(undefined);
     try {
-      await catalog.runWrite(() => api.deleteCharacterEntry(
-         target.campaignId,
-         target.kind,
-         target.characterId,
-         target.entryId,
-         target.revision,
-      ));
+      await catalog.runWrite(() => catalog.resourceKind === 'bestiary'
+        ? api.deleteBestiaryCreatureChoice(target.campaignId, target.characterId, target.kind, target.entryId, target.revision)
+        : api.deleteCharacterEntry(target.campaignId, target.kind, target.characterId, target.entryId, target.revision));
       if (!mountedRef.current) return;
       catalog.remove(entryId);
       entryRef.current = undefined;
@@ -628,6 +737,7 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
   const finishCancelEditing = () => {
     if (busyRef.current || recoveryBusyRef.current || recovering || deleting || writeBlocked) return;
     if (quantityBaseline) setQuantityRaw(characterQuantityToRaw(quantityBaseline.value));
+    if (catalog.resourceKind === 'bestiary') setChanceRaw(chanceToRaw(entryRef.current?.chance));
     if (attributesBaseline) setAttributesDraft(attributesBaseline.values);
     setAttributesInvalid(false);
     setAttributesEditorGeneration(value => value + 1);
@@ -687,6 +797,14 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
     {!loading && !readError && !notFound && entry && visible ? <>
       <div className={styles.content}>
         <p className={styles.description}>{entry.definitionDescription || 'Описание отсутствует.'}</p>
+        {catalog.resourceKind === 'bestiary' && <section className={styles.section}>
+          <Field label="Вероятность включения (%)" htmlFor={`${entryId}-chance`}>
+            <Input variant="single-line" id={`${entryId}-chance`} type="number" min="0" max="100" step="any" value={chanceRaw} disabled={!editing || readOnly || !catalog.canWrite || chanceBusy || busy} onChange={event => setChanceRaw(event.target.value)} />
+          </Field>
+          <p>Пустое значение означает гарантированное включение.</p>
+          {editing && <Button type="button" disabled={!chanceValid || !chanceDirty || controlsDisabled || chanceBusy || busy} busy={chanceBusy} onClick={() => void saveChance()}>Сохранить шанс</Button>}
+          {!chanceValid && <p role="alert">Укажите процент от 0 до 100.</p>}
+        </section>}
         {entry.definition.kind === 'Item' && <section className={styles.section}>
           <CharacterQuantityInput
             metadata={entry.definition}
@@ -727,7 +845,7 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
         {[...blockedDomains].map(domain => {
           const snapshot = recoverySnapshots[domain];
           return <div key={domain}>
-            <p>{domain === 'quantity' ? 'Количество' : 'Характеристики'} не сохранены. Проверьте актуальные данные перед продолжением.</p>
+            <p>{domain === 'quantity' ? 'Количество' : domain === 'chance' ? 'Шанс' : 'Характеристики'} не сохранены. Проверьте актуальные данные перед продолжением.</p>
             {!snapshot
               ? <Button type="button" disabled={recovering || busy || !catalog.canRead} onClick={() => void readRecovery(domain)}>Проверить актуальные данные</Button>
               : <>

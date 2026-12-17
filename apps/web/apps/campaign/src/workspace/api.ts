@@ -1,8 +1,8 @@
 import { makeAuthenticatedRequest } from '@tdn/shared';
 import type { AuthenticatedRequest } from '@tdn/shared';
 import { parseJson, stringifyJson } from './json';
-import type { Assignment, BaseFieldInput, Campaign, CharacterContentEnvelope, CharacterMetadata, CharacterSheetEnvelope, ComputedSheet, ContentRevisionDto, DefinitionCreate, DefinitionMetadata, FormulaContent, FormulaContentEnvelope, FormulaMetadata, Importance, JsonValue, MaterialKind, Member, OverridesEnvelope, Permissions, PlayerCharacterScreen, PlayerCharactersResponse, PresentationEnvelope, ResolvedPresentation, TemplateContentEnvelope, TemplateMetadata, User, ViewContentEnvelope, ViewMetadata, ViewNode, ViewSourcesResponse, VirtualFieldInput, VirtualFieldsEnvelope, WorldKind, WorldMaterial, WorldMaterialBody, WorldMaterialBodyUpdateRequest, WorldMaterialCreateRequest, WorldMaterialCreateResult, WorldMaterialSecret, WorldMaterialSecretUpdateRequest, WorldMaterialUpdateRequest } from './types';
-import type { CatalogAttributeSchemaEnvelope, CatalogContentEnvelope, CatalogCreateRequest, CatalogCreateResult, CatalogCreateResultDto, CatalogGroupConfigurationEnvelope, CatalogGroupEntriesDto, CatalogGroupInput, CatalogGroupsEnvelope, CatalogKind, CatalogMetadata, CatalogMetadataDto, CharacterCatalogAddRequest, CharacterCatalogAddResponse, CharacterCatalogAttributesUpdateRequest, CharacterCatalogCreateRequest, CharacterCatalogEntryDto, CharacterCatalogEntryEnvelope, CharacterCatalogQuantityUpdateRequest, SetSkillActiveRequest, SetSkillActiveResponse } from './catalogTypes';
+import type { Assignment, BaseFieldInput, BestiaryCreature, Campaign, CharacterContentEnvelope, CharacterMetadata, CharacterSheetEnvelope, ComputedSheet, ContentRevisionDto, CreatureFieldRule, CreatureSheetEnvelope, DefinitionCreate, DefinitionMetadata, FormulaContent, FormulaContentEnvelope, FormulaMetadata, Importance, JsonValue, MaterialKind, Member, OverridesEnvelope, Permissions, PlayerCharacterScreen, PlayerCharactersResponse, PresentationEnvelope, ResolvedPresentation, Revision, TemplateContentEnvelope, TemplateMetadata, User, ViewContentEnvelope, ViewMetadata, ViewNode, ViewSourcesResponse, VirtualFieldInput, VirtualFieldsEnvelope, WorldKind, WorldMaterial, WorldMaterialBody, WorldMaterialBodyUpdateRequest, WorldMaterialCreateRequest, WorldMaterialCreateResult, WorldMaterialSecret, WorldMaterialSecretUpdateRequest, WorldMaterialUpdateRequest } from './types';
+import type { BestiaryChoice, BestiaryChoiceAddRequest, BestiaryChoiceAddResponse, BestiaryChoiceDto, BestiaryGroupConfiguration, BestiaryGroupInput, BestiarySkillGroupConfiguration, BestiarySkillGroupInput, CatalogAttributeSchemaEnvelope, CatalogContentEnvelope, CatalogCreateRequest, CatalogCreateResult, CatalogCreateResultDto, CatalogGroupConfigurationEnvelope, CatalogGroupEntriesDto, CatalogGroupInput, CatalogGroupsEnvelope, CatalogKind, CatalogMetadata, CatalogMetadataDto, CharacterCatalogAddRequest, CharacterCatalogAddResponse, CharacterCatalogAttributesUpdateRequest, CharacterCatalogCreateRequest, CharacterCatalogEntryDto, CharacterCatalogEntryEnvelope, CharacterCatalogQuantityUpdateRequest, SetSkillActiveRequest, SetSkillActiveResponse } from './catalogTypes';
 
 export interface Problem { code: string; title: string; detail: string; errors?: Record<string, string[]>; resourceId?: string; requestId?: string }
 export class CampaignApiError extends Error {
@@ -82,6 +82,8 @@ export function createCampaignApi(request: AuthenticatedRequest) {
   const system = (id: number) => `${c(id)}/system`;
   const template = (id: number) => `${system(id)}/template`;
   const characters = (id: number) => `${c(id)}/characters`;
+  const bestiary = (id: number) => `${c(id)}/bestiary`;
+  const bestiaryCreature = (id: number, creatureId: Id) => `${bestiary(id)}/${enc(creatureId)}`;
   const formulas = (id: number) => `${system(id)}/formulas`;
   const views = (id: number) => `${system(id)}/views`;
   const materialCollection = (id: number, kind: MaterialKind) => kind === 'rules'
@@ -90,9 +92,11 @@ export function createCampaignApi(request: AuthenticatedRequest) {
   const materialPath = (id: number, kind: MaterialKind, materialId: Id) => `${materialCollection(id, kind)}/${enc(materialId)}`;
   const catalog = (id: number, kind: CatalogKind) => `${c(id)}/catalog/${kind === 'Item' ? 'items' : 'skills'}`;
   const characterEntries = (id: number, characterId: Id, kind: CatalogKind) => `${characters(id)}/${enc(characterId)}/${kind === 'Item' ? 'items' : 'skills'}`;
+  const bestiaryChoices = (id: number, creatureId: Id, kind: CatalogKind) => `${bestiaryCreature(id, creatureId)}/${kind === 'Item' ? 'items' : 'skills'}`;
   const enrichMetadata = (metadata: CatalogMetadataDto, kind: CatalogKind): CatalogMetadata => ({ ...metadata, kind });
   const enrichCharacterEntry = (entry: CharacterCatalogEntryDto, kind: CatalogKind): CharacterCatalogEntryEnvelope => ({ ...entry, definition: enrichMetadata(entry.definition, kind) });
   const enrichCharacterResponse = (response: { requestId: string; entry: CharacterCatalogEntryDto }, kind: CatalogKind): CharacterCatalogAddResponse => ({ ...response, entry: enrichCharacterEntry(response.entry, kind) });
+  const enrichBestiaryChoice = (choice: BestiaryChoiceDto, kind: CatalogKind): BestiaryChoice => ({ ...choice, definition: enrichMetadata(choice.definition, kind) });
   const wireOccurrences = (attributes: import('./catalogTypes').CatalogAttributeOccurrence[]) => attributes.map(({ id, attributeId, value, editLevel }) => ({ id, attributeId, value, editLevel }));
   const wireCondition = (condition: import('./catalogTypes').CatalogGroupInput['condition']): import('./catalogTypes').CatalogGroupInput['condition'] => condition ? ({
     operator: condition.operator,
@@ -103,6 +107,9 @@ export function createCampaignApi(request: AuthenticatedRequest) {
   const put = <T>(path: string, body: unknown) => send<T>(path, 'PUT', body);
   const create = <T>(path: string, body: unknown) => send<T>(path, 'POST', body);
   const revQuery = (expectedRevision: RevisionPayload['expectedRevision']) => ({ expectedRevision: String(expectedRevision) });
+  const getContent = (basePath: string) => send<CharacterContentEnvelope>(`${basePath}/content`);
+  const putContent = (basePath: string, body: { body: string; expectedRevision: RevisionPayload['expectedRevision'] }) => put<CharacterContentEnvelope>(`${basePath}/content`, body);
+  const deleteContent = (basePath: string, expectedRevision: RevisionPayload['expectedRevision']) => send<CharacterContentEnvelope>(`${basePath}/content`, 'DELETE', undefined, revQuery(expectedRevision));
   const listMaterials = (id: number, kind: MaterialKind, search?: string) => send<WorldMaterial[]>(materialCollection(id, kind), 'GET', undefined, search === undefined ? undefined : { search });
   const getMaterial = (id: number, kind: MaterialKind, materialId: Id) => send<WorldMaterial>(materialPath(id, kind, materialId));
   const getMaterialBody = (id: number, kind: MaterialKind, materialId: Id) => send<WorldMaterialBody>(`${materialPath(id, kind, materialId)}/body`);
@@ -137,12 +144,44 @@ export function createCampaignApi(request: AuthenticatedRequest) {
     deleteCharacter: (id: number, charId: Id, expectedRevision: RevisionPayload['expectedRevision']) => send<void>(`${characters(id)}/${enc(charId)}`, 'DELETE', undefined, revQuery(expectedRevision)),
     createCharacter: (id: number, body: { requestId: Id; name: string; importance?: Importance }) => create<CharacterMetadata>(characters(id), body),
     putCharacter: (id: number, charId: Id, body: { name: string; importance: Importance; expectedRevision: RevisionPayload['expectedRevision'] }) => put<CharacterMetadata>(`${characters(id)}/${enc(charId)}`, body),
+    listBestiaryCreatures: (id: number) => send<BestiaryCreature[]>(bestiary(id)),
+    getBestiaryCreature: (id: number, creatureId: Id) => send<BestiaryCreature>(bestiaryCreature(id, creatureId)),
+    putBestiaryCreature: (id: number, creatureId: Id, body: { name: string; expectedRevision: RevisionPayload['expectedRevision'] }) => put<BestiaryCreature>(bestiaryCreature(id, creatureId), body),
+    createBestiaryCreature: (id: number, body: { requestId: Id; name: string }) => create<BestiaryCreature>(bestiary(id), body),
+    renameBestiaryCreature: (id: number, creatureId: Id, body: { name: string; expectedRevision: Revision }) => put<BestiaryCreature>(bestiaryCreature(id, creatureId), body),
+    deleteBestiaryCreature: (id: number, creatureId: Id, expectedRevision: Revision) => send<void>(bestiaryCreature(id, creatureId), 'DELETE', undefined, revQuery(expectedRevision)),
+    createCharacterFromCreature: (id: number, body: { command: 'CreateCharacterFromCreature'; creatureId: Id; requestId: Id; name: string; importance?: Importance }) => create<CharacterMetadata>(`${bestiary(id)}/commands`, body),
     characterPermissions: (id: number, charId: Id) => send<Permissions>(`${characters(id)}/${enc(charId)}/permissions`, 'GET', undefined, undefined, true),
     getSheet: (id: number, charId: Id) => send<CharacterSheetEnvelope>(`${characters(id)}/${enc(charId)}/sheet`),
     getComputedSheet: (id: number, charId: Id) => send<ComputedSheet>(`${characters(id)}/${enc(charId)}/computed-sheet`),
-    getCharacterContent: (id: number, charId: Id) => send<CharacterContentEnvelope>(`${characters(id)}/${enc(charId)}/content`),
-    putCharacterContent: (id: number, charId: Id, body: { body: string; expectedRevision: RevisionPayload['expectedRevision'] }) => put<CharacterContentEnvelope>(`${characters(id)}/${enc(charId)}/content`, body),
-    deleteCharacterContent: (id: number, charId: Id, expectedRevision: RevisionPayload['expectedRevision']) => send<CharacterContentEnvelope>(`${characters(id)}/${enc(charId)}/content`, 'DELETE', undefined, revQuery(expectedRevision)),
+    getCharacterContent: (id: number, charId: Id) => getContent(`${characters(id)}/${enc(charId)}`),
+    putCharacterContent: (id: number, charId: Id, body: { body: string; expectedRevision: RevisionPayload['expectedRevision'] }) => putContent(`${characters(id)}/${enc(charId)}`, body),
+    deleteCharacterContent: (id: number, charId: Id, expectedRevision: RevisionPayload['expectedRevision']) => deleteContent(`${characters(id)}/${enc(charId)}`, expectedRevision),
+    getBestiaryCreatureContent: (id: number, creatureId: Id) => getContent(bestiaryCreature(id, creatureId)),
+    putBestiaryCreatureContent: (id: number, creatureId: Id, body: { body: string; expectedRevision: RevisionPayload['expectedRevision'] }) => putContent(bestiaryCreature(id, creatureId), body),
+    deleteBestiaryCreatureContent: (id: number, creatureId: Id, expectedRevision: RevisionPayload['expectedRevision']) => deleteContent(bestiaryCreature(id, creatureId), expectedRevision),
+    getBestiaryCreatureSheet: (id: number, creatureId: Id) => send<CreatureSheetEnvelope>(`${bestiaryCreature(id, creatureId)}/sheet`),
+    putBestiaryCreatureBaseValue: (id: number, creatureId: Id, fieldId: Id, body: CreatureFieldRule & { expectedRevision: Revision }) => put<CreatureSheetEnvelope>(`${bestiaryCreature(id, creatureId)}/base-values/${enc(fieldId)}`, body),
+    resetBestiaryCreatureBaseValue: (id: number, creatureId: Id, fieldId: Id, expectedRevision: Revision) => send<CreatureSheetEnvelope>(`${bestiaryCreature(id, creatureId)}/base-values/${enc(fieldId)}`, 'DELETE', undefined, revQuery(expectedRevision)),
+    listBestiaryCreatureChoices: async (id: number, creatureId: Id, kind: CatalogKind) => (await send<BestiaryChoiceDto[]>(bestiaryChoices(id, creatureId, kind))).map(choice => enrichBestiaryChoice(choice, kind)),
+    getBestiaryCreatureChoice: async (id: number, creatureId: Id, kind: CatalogKind, entryId: Id) => enrichBestiaryChoice(await send<BestiaryChoiceDto>(`${bestiaryChoices(id, creatureId, kind)}/${enc(entryId)}`), kind),
+    addBestiaryCreatureChoice: async (id: number, creatureId: Id, kind: CatalogKind, body: BestiaryChoiceAddRequest): Promise<BestiaryChoiceAddResponse> => {
+      const result = await create<{ requestId: string; entry: BestiaryChoiceDto }>(bestiaryChoices(id, creatureId, kind), {
+        requestId: body.requestId,
+        catalogEntryId: body.catalogEntryId,
+        ...(body.quantity === undefined ? {} : { quantity: body.quantity }),
+        attributes: [],
+        ...(body.chance === undefined ? {} : { chance: body.chance }),
+      });
+      return { ...result, entry: enrichBestiaryChoice(result.entry, kind) };
+    },
+    putBestiaryCreatureChoiceQuantity: async (id: number, creatureId: Id, entryId: Id, body: CharacterCatalogQuantityUpdateRequest) => enrichBestiaryChoice(await put<BestiaryChoiceDto>(`${bestiaryChoices(id, creatureId, 'Item')}/${enc(entryId)}/quantity`, body), 'Item'),
+    putBestiaryCreatureChoiceChance: async (id: number, creatureId: Id, kind: CatalogKind, entryId: Id, body: { chance: number | null; expectedRevision: Revision }) => enrichBestiaryChoice(await put<BestiaryChoiceDto>(`${bestiaryChoices(id, creatureId, kind)}/${enc(entryId)}/chance`, body), kind),
+    deleteBestiaryCreatureChoice: (id: number, creatureId: Id, kind: CatalogKind, entryId: Id, expectedRevision: Revision) => send<void>(`${bestiaryChoices(id, creatureId, kind)}/${enc(entryId)}`, 'DELETE', undefined, revQuery(expectedRevision)),
+    getBestiaryCreatureItemGroups: (id: number, creatureId: Id) => send<BestiaryGroupConfiguration>(`${bestiaryChoices(id, creatureId, 'Item')}/groups/configuration`),
+    putBestiaryCreatureItemGroups: (id: number, creatureId: Id, body: { expectedRevision: Revision; groups: BestiaryGroupInput[] }) => put<BestiaryGroupConfiguration>(`${bestiaryChoices(id, creatureId, 'Item')}/groups`, body),
+    getBestiaryCreatureSkillGroups: (id: number, creatureId: Id) => send<BestiarySkillGroupConfiguration>(`${bestiaryChoices(id, creatureId, 'Skill')}/groups/configuration`),
+    putBestiaryCreatureSkillGroups: (id: number, creatureId: Id, body: { expectedRevision: Revision; groups: BestiarySkillGroupInput[] }) => put<BestiarySkillGroupConfiguration>(`${bestiaryChoices(id, creatureId, 'Skill')}/groups`, body),
     putDescription: (id: number, charId: Id, body: { description: string; expectedRevision: RevisionPayload['expectedRevision'] }) => put<ContentRevisionDto>(`${characters(id)}/${enc(charId)}/description`, body),
     putBaseValue: (id: number, charId: Id, fieldId: Id, body: { value: JsonValue; expectedRevision: RevisionPayload['expectedRevision'] }) => put<CharacterSheetEnvelope>(`${characters(id)}/${enc(charId)}/base-values/${enc(fieldId)}`, body),
     resetBaseValue: (id: number, charId: Id, fieldId: Id, expectedRevision: RevisionPayload['expectedRevision']) => send<CharacterSheetEnvelope>(`${characters(id)}/${enc(charId)}/base-values/${enc(fieldId)}`, 'DELETE', undefined, revQuery(expectedRevision)),

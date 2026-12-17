@@ -43,6 +43,9 @@ const parseRequest = (value: unknown, mode: WorkspaceMode): WorkspacePageRequest
     case 'character':
       if (strictKeys(value, ['type', 'characterId']) && string(value.characterId)) request = { type: 'character', characterId: value.characterId };
       break;
+    case 'bestiary-creature':
+      if (strictKeys(value, ['type', 'creatureId']) && string(value.creatureId)) request = { type: 'bestiary-creature', creatureId: value.creatureId };
+      break;
     case 'material':
       if (strictKeys(value, ['type', 'kind', 'materialId']) && materialKinds.includes(value.kind as MaterialKind) && string(value.materialId)) {
         request = { type: 'material', kind: value.kind as MaterialKind, materialId: value.materialId };
@@ -168,6 +171,9 @@ export function saveWorkspaceLayout(sessionKey: string, campaignId: number, mode
           break;
         case 'character':
           candidate = { type: source.type, characterId: source.characterId };
+          break;
+        case 'bestiary-creature':
+          candidate = { type: source.type, creatureId: source.creatureId };
           break;
         case 'material':
           candidate = { type: source.type, kind: source.kind, materialId: source.materialId };

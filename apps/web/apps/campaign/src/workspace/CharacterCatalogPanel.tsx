@@ -11,11 +11,13 @@ import { compileCatalogFilter } from './catalogFilter';
 import { CatalogEntryTableRow, getCatalogAttributeCellProps } from './CatalogEntryTable';
 import CharacterCatalogQuantity from './CharacterCatalogQuantity';
 import CharacterSkillActivation from './CharacterSkillActivation';
+import BestiaryGroups from './BestiaryGroups';
 
 export type CharacterCatalogPanelProps = {
   kind: CatalogKind;
   canPublishDefinition?: boolean;
   readOnly?: boolean;
+  includeGroups?: boolean;
   characterName?: string;
   audience?: 'gm' | 'player';
   definitionPermissionsPending?: boolean;
@@ -27,7 +29,7 @@ export type CharacterCatalogPanelProps = {
   sheetFocusStyle?: boolean;
 };
 
-const CharacterCatalogPanel: React.FC<CharacterCatalogPanelProps> = ({ canPublishDefinition = false, readOnly = false, characterName, audience = 'player', definitionPermissionsPending = false, onDefinitionForbidden, layout = false, condition = null, preview = false, attributeIds, sheetFocusStyle = false }) => {
+const CharacterCatalogPanel: React.FC<CharacterCatalogPanelProps> = ({ canPublishDefinition = false, readOnly = false, includeGroups = false, characterName, audience = 'player', definitionPermissionsPending = false, onDefinitionForbidden, layout = false, condition = null, preview = false, attributeIds, sheetFocusStyle = false }) => {
   const catalog = useCharacterCatalog();
   const kind = catalog.kind;
   const [search, setSearch] = useState('');
@@ -73,7 +75,7 @@ const CharacterCatalogPanel: React.FC<CharacterCatalogPanelProps> = ({ canPublis
     {kind === 'Item' && <DataTableCell as="th" scope="col" sizing="control">Количество</DataTableCell>}
     {kind === 'Skill' && <DataTableCell as="th" scope="col" sizing="control">Действие</DataTableCell>}
   </tr></thead>;
-  const tableRows = (items: readonly CharacterCatalogEntryEnvelope[]) => <tbody>{items.map(entry => <CatalogEntryTableRow key={entry.record.id} name={entry.definition.name} nameSizing="fill" onOpen={() => openEntry(entry)} openDisabled={activeQuantityIds.has(entry.record.id)} note={activeQuantityIds.has(entry.record.id) && !entries.some(item => item.record.id === entry.record.id) ? 'Вне текущего отбора' : undefined} definitions={catalog.definitions} values={entry.effectiveAttributes} attributesLoading={catalog.schemaLoading} attributesError={catalog.schemaError} onRetryAttributes={catalog.reload} quantity={quantityFor(entry)} action={kind === 'Skill' ? <CharacterSkillActivation entry={entry} audience={audience} readOnly={readOnly} preview={preview} /> : undefined} attributeIds={layout ? selectedAttributeIds : undefined} />)}</tbody>;
+  const tableRows = (items: readonly CharacterCatalogEntryEnvelope[]) => <tbody>{items.map(entry => <CatalogEntryTableRow key={entry.record.id} name={entry.definition.name} nameSizing="fill" onOpen={() => openEntry(entry)} openDisabled={activeQuantityIds.has(entry.record.id)} note={activeQuantityIds.has(entry.record.id) && !entries.some(item => item.record.id === entry.record.id) ? 'Вне текущего отбора' : undefined} definitions={catalog.definitions} values={entry.effectiveAttributes} attributesLoading={catalog.schemaLoading} attributesError={catalog.schemaError} onRetryAttributes={catalog.reload} quantity={quantityFor(entry)} action={kind === 'Skill' && catalog.resourceKind === 'character' ? <CharacterSkillActivation entry={entry} audience={audience} readOnly={readOnly} preview={preview} /> : undefined} attributeIds={layout ? selectedAttributeIds : undefined} />)}</tbody>;
 
   useEffect(() => {
     if (!selectedEntryId || !catalog.entries) return;
@@ -138,6 +140,7 @@ const CharacterCatalogPanel: React.FC<CharacterCatalogPanelProps> = ({ canPublis
 
   if (layout) return <section ref={sectionRef} tabIndex={-1} aria-busy={catalog.loading}>
     {view}
+    {catalog.resourceKind === 'bestiary' && includeGroups && <BestiaryGroups kind={kind} />}
     {!catalog.canRead && !catalog.permissionsPending && <StatePanel kind="error">Доступ к записям этого персонажа не подтверждён.</StatePanel>}
     {catalog.canRead && catalog.loading && !catalog.entries && <StatePanel kind="loading">Загрузка записей персонажа…</StatePanel>}
     {catalog.canRead && condition && catalog.schemaLoading && !catalog.definitions && <StatePanel kind="loading">Загрузка схемы характеристик…</StatePanel>}
@@ -160,6 +163,7 @@ const CharacterCatalogPanel: React.FC<CharacterCatalogPanelProps> = ({ canPublis
 
   return <section aria-busy={catalog.loading}>
     {view}
+    {catalog.resourceKind === 'bestiary' && includeGroups && <BestiaryGroups kind={kind} />}
     {!catalog.canRead && !catalog.permissionsPending && <StatePanel kind="error">Доступ к записям этого персонажа не подтверждён.</StatePanel>}
     {catalog.canRead && catalog.loading && !catalog.entries && <StatePanel kind="loading">Загрузка записей персонажа…</StatePanel>}
     {catalog.canRead && condition && catalog.schemaLoading && !catalog.definitions && <StatePanel kind="loading">Загрузка схемы характеристик…</StatePanel>}

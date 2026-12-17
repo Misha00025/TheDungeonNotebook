@@ -1,11 +1,18 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import CreateCharacter from './CreateCharacter';
-import { CampaignApiError } from './api';
+import { CampaignApiError, createCampaignApi } from './api';
+import type { AuthenticatedRequest } from '@tdn/shared';
+import BestiaryCreatureSheet from './BestiaryCreatureSheet';
+import { BestiaryDirectoryProvider } from './BestiaryDirectory';
 
-const shared = vi.hoisted(() => ({ mode: 'gm' as 'gm' | 'player', canWrite: true, permissionsLoading: false, api: { createCharacter: vi.fn(), getCharacter: vi.fn() }, navigate: vi.fn(), close: vi.fn() }));
-vi.mock('./Workspace', () => ({ useWorkspace: () => ({ api: shared.api, path: (value: string) => `/app${value}`, navigate: shared.navigate, sessionKey: 'user' }), useDirtyDraft: () => vi.fn() }));
+const shared = vi.hoisted(() => ({ mode: 'gm' as 'gm' | 'player', canWrite: true, permissionsLoading: false, api: { createCharacter: vi.fn(), getCharacter: vi.fn() }, realApi: undefined as unknown, navigate: vi.fn(), close: vi.fn() }));
+vi.mock('./Workspace', async importOriginal => ({
+  ...await importOriginal<typeof import('./Workspace')>(),
+  useWorkspace: () => ({ api: shared.realApi ?? shared.api, path: (value: string) => `/app${value}`, navigate: shared.navigate, sessionKey: 'user' }),
+  useDirtyDraft: () => vi.fn(),
+}));
 vi.mock('./Shell', () => ({ useCampaignWorkspace: () => ({ campaign: { id: 4 }, mode: shared.mode, permissions: { canWrite: shared.canWrite && !shared.permissionsLoading }, lastKnownPermissions: { canWrite: shared.canWrite }, permissionsLoading: shared.permissionsLoading }) }));
 
 const character = { id: '550e8400-e29b-41d4-a716-446655440000', campaignId: 4, name: 'Hero', importance: 'Key', metadataRevision: 1 };
@@ -19,6 +26,7 @@ const renderForm = () => render(tree());
 describe('CreateCharacter', () => {
   beforeEach(() => {
     shared.mode = 'gm'; shared.canWrite = true; shared.permissionsLoading = false;
+    shared.realApi = undefined;
     shared.navigate.mockReset(); shared.close.mockReset();
     Object.values(shared.api).forEach(method => method.mockReset());
     shared.api.createCharacter.mockResolvedValue(character);
@@ -152,5 +160,105 @@ describe('CreateCharacter', () => {
     view.unmount();
     resolveCreate(character);
     await waitFor(() => expect(shared.navigate).not.toHaveBeenCalled());
+  });
+
+  it('creates from a creature only after saving its edited health', async () => {
+    const creatureId = 'creature-health-source';
+    const ordinaryCharacterId = 'ordinary-character-confirmed';
+    const creature = { id: creatureId, campaignId: 4, name: 'Creature', metadataRevision: 3 };
+    const healthField = {
+      id: 'health-id',
+      key: 'health',
+      title: 'Health',
+      description: '',
+      valueType: 'Integer',
+      typeRevision: 1,
+      options: [],
+      effectiveValue: 12,
+      isExplicit: false,
+      rule: null,
+      ruleStatus: 'unset',
+    };
+    const initialSheet = {
+      contentRevision: 7,
+      templateContentRevision: 1,
+      description: '',
+      baseFields: [healthField],
+      unavailableRules: [],
+    };
+    const savedSheet = {
+      ...initialSheet,
+      contentRevision: 8,
+      baseFields: [{ ...healthField, effectiveValue: 16, isExplicit: true, rule: { value: 16 }, ruleStatus: 'compatible' }],
+    };
+    let currentSheet: typeof initialSheet | typeof savedSheet = initialSheet;
+    const response = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+    const calls: Array<{ url: string; method: string; body?: string }> = [];
+    let resolveFieldPut!: (value: Response) => void;
+    const fieldPutResponse = new Promise<Response>(resolve => { resolveFieldPut = resolve; });
+    let resolveCreate!: (value: Response) => void;
+    const createResponse = new Promise<Response>(resolve => { resolveCreate = resolve; });
+    const request = vi.fn(async (url: string, options?: RequestInit) => {
+      const method = options?.method ?? 'GET';
+      calls.push({ url, method, body: typeof options?.body === 'string' ? options.body : undefined });
+      if (url === '/api/campaigns/4/bestiary') return response([creature]);
+      if (url === `/api/campaigns/4/bestiary/${creatureId}/sheet` && method === 'GET') return response(currentSheet);
+      if (url === `/api/campaigns/4/bestiary/${creatureId}` && method === 'GET') return response(creature);
+      if (url === `/api/campaigns/4/bestiary/${creatureId}/content`) return response({ body: null, contentRevision: 7 });
+      if (url === `/api/campaigns/4/bestiary/${creatureId}/base-values/health-id` && method === 'PUT') return fieldPutResponse.then(result => {
+        currentSheet = savedSheet;
+        return result;
+      });
+      if (url === '/api/campaigns/4/presentation') return response({ contentRevision: 1, defaults: {}, contextParams: {} });
+      if (url.includes('/groups/configuration')) return response({ contentRevision: 7, groups: [] });
+      if (url.endsWith('/attributes')) return response({ campaignId: 4, contentRevision: 1, data: { definitions: [] } });
+      if (url.includes('/catalog/')) return response([]);
+      if (url === `/api/campaigns/4/bestiary/commands` && method === 'POST') return createResponse;
+      return response([]);
+    });
+    const api = createCampaignApi(request as unknown as AuthenticatedRequest);
+    shared.realApi = api;
+    const onCreated = vi.fn();
+
+    render(
+      <MemoryRouter>
+        <BestiaryDirectoryProvider campaignId={4} enabled>
+          <>
+            <BestiaryCreatureSheet campaignId={4} creatureId={creatureId} />
+            <CreateCharacter campaignId={4} initialCreatureId={creatureId} onClose={shared.close} onCreated={onCreated} />
+          </>
+        </BestiaryDirectoryProvider>
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Изменить показатель Health' }));
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Health' }), { target: { value: '16' } });
+    const createDialog = await screen.findByRole('dialog', { name: 'Создать персонажа' });
+    fireEvent.change(within(createDialog).getByLabelText('Имя'), { target: { value: 'Hero' } });
+    fireEvent.click(within(createDialog).getByRole('button', { name: 'Создать' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Сохранить и продолжить' }));
+
+    await waitFor(() => expect(calls.some(call => call.method === 'PUT' && call.url.endsWith('/base-values/health-id'))).toBe(true));
+    const putIndex = calls.findIndex(call => call.method === 'PUT' && call.url.endsWith('/base-values/health-id'));
+    expect(JSON.parse(calls[putIndex]!.body!)).toEqual({ value: 16, expectedRevision: 7 });
+    expect(calls.some(call => call.method === 'POST' && call.url.endsWith('/bestiary/commands'))).toBe(false);
+    expect(onCreated).not.toHaveBeenCalled();
+
+    await act(async () => { resolveFieldPut(response(savedSheet)); });
+    await waitFor(() => expect(calls.some(call => call.method === 'POST' && call.url.endsWith('/bestiary/commands'))).toBe(true));
+    const postIndex = calls.findIndex(call => call.method === 'POST' && call.url.endsWith('/bestiary/commands'));
+    expect(putIndex).toBeLessThan(postIndex);
+    expect(JSON.parse(calls[postIndex]!.body!)).toEqual({
+      command: 'CreateCharacterFromCreature',
+      creatureId,
+      requestId: expect.any(String),
+      name: 'Hero',
+    });
+    expect(onCreated).not.toHaveBeenCalled();
+
+    await act(async () => { resolveCreate(response({ id: ordinaryCharacterId, campaignId: 4, name: 'Hero', importance: 'Background', metadataRevision: 1 })); });
+    await waitFor(() => expect(onCreated).toHaveBeenCalledWith(ordinaryCharacterId, 'Hero'));
+    expect(onCreated).toHaveBeenCalledTimes(1);
+    expect(onCreated).not.toHaveBeenCalledWith(creatureId, expect.anything());
   });
 });

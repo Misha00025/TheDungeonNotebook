@@ -18,6 +18,7 @@ import { CatalogDeletionProvider } from './CatalogDeletion';
 import { CharacterDeletionProvider } from './CharacterDeletion';
 import { MaterialMetadataChangesProvider } from './MaterialMetadataChanges';
 import { ViewDirectoryProvider } from './ViewDirectory';
+import { BestiaryDirectoryProvider } from './BestiaryDirectory';
 import { ViewDeletionProvider } from './ViewDeletion';
 import { WorkspaceDisplayProvider, WorkspaceDisplaySurface } from './WorkspaceDisplay';
 import PlayerWorkspace from './PlayerWorkspace';
@@ -74,7 +75,8 @@ const CampaignShell: React.FC<{ mode: 'gm' | 'player'; campaignHeaderTarget?: HT
     kinds.add(kind);
     return { scope: navigationScope, kinds };
   }), [navigationScope]);
-  const sections = getCampaignSections(mode, permission.data?.canWrite ?? false);
+  const bestiaryAllowed = mode === 'gm' && Boolean(permission.data?.canWrite && !permission.loading && !permission.error);
+  const sections = getCampaignSections(mode, permission.data?.canWrite ?? false, bestiaryAllowed);
   const initialSection: CampaignSectionId = mode === 'gm' ? 'overview' : 'characters';
   const savedSection = readCampaignNavigation(sessionKey, id, mode).lastSection;
   const normalizedSavedSection = mode === 'player'
@@ -125,7 +127,7 @@ const CampaignShell: React.FC<{ mode: 'gm' | 'player'; campaignHeaderTarget?: HT
         patchCampaignNavigation(sessionKey, id, mode, { lastSection: restoredSection });
       }
     } else if (!permission.loading && !permission.error && permission.data) {
-      const available = getCampaignSections(mode, permission.data.canWrite);
+      const available = getCampaignSections(mode, permission.data.canWrite, mode === 'gm' && !permission.loading && !permission.error);
       if (!available.some(section => section.id === sectionState.section)) {
         setSectionState({ scope: navigationScope, section: initialSection });
         if (mode === 'player') patchCampaignNavigation(sessionKey, id, mode, { lastSection: initialSection });
@@ -195,6 +197,7 @@ const CampaignShell: React.FC<{ mode: 'gm' | 'player'; campaignHeaderTarget?: HT
   return <CampaignContext.Provider value={{ campaign: campaign.data, permissions: effective, lastKnownPermissions: permission.data, permissionsLoading: permission.loading || Boolean(permission.error), mode, reloadCampaign: campaign.reload, reloadPermissions: permission.reload, updateCampaign }}>
     {modeSwitcherPortal}
     {playerMobileHeading}
+    <BestiaryDirectoryProvider campaignId={id} enabled={mode === 'gm' && effective.canWrite && !permission.loading && !permission.error}>
     <MaterialMetadataChangesProvider key={`${sessionKey}:${id}:${mode}`} scope={`${sessionKey}:${id}:${mode}`}>
     <WorldMaterialDeletionProvider key={`${sessionKey}:${id}`} campaignId={id} scope={`${sessionKey}:${id}`} reloadPermissions={permission.reload}>
      <CatalogDeletionProvider key={`${sessionKey}:${id}:${mode}:catalog-delete`} campaignId={id} scope={`${sessionKey}:${id}:${mode}`} reloadPermissions={permission.reload}>
@@ -284,6 +287,7 @@ const CampaignShell: React.FC<{ mode: 'gm' | 'player'; campaignHeaderTarget?: HT
     </CatalogDeletionProvider>
     </WorldMaterialDeletionProvider>
     </MaterialMetadataChangesProvider>
+    </BestiaryDirectoryProvider>
   </CampaignContext.Provider>;
 };
 const Shell: React.FC<{ mode: 'gm' | 'player'; campaignHeaderTarget?: HTMLElement | null; mobileChromeTargets?: HubRemoteProps['mobileChromeTargets'] }> = ({ mode, campaignHeaderTarget, mobileChromeTargets }) => { const { groupId = '' } = useParams(); return <CampaignShell key={`${groupId}:${mode}`} mode={mode} campaignHeaderTarget={campaignHeaderTarget} mobileChromeTargets={mobileChromeTargets} />; };

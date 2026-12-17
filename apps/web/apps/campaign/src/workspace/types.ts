@@ -25,6 +25,7 @@ export interface DefinitionMetadata { id: string; key: string; campaignId: numbe
 export interface DefinitionCreate extends DefinitionMetadata { contentRevision: Revision }
 export interface TemplateMetadata { campaignId: number; name: string; metadataRevision: Revision }
 export interface CharacterMetadata { id: string; campaignId: number; name: string; importance: Importance; metadataRevision: Revision }
+export interface BestiaryCreature { id: string; campaignId: number; name: string; metadataRevision: Revision }
 export interface User { id: number; nickname: string; visibleName: string; imageLink?: string }
 export interface ChoiceOption { optionKey: string; title: string }
 export interface BaseFieldInput { id?: string; key: string; title: string; description: string; valueType: ValueType; value: JsonValue; options: ChoiceOption[] }
@@ -38,6 +39,11 @@ export interface TemplateContent { description: string; baseFields: BaseField[];
 export interface ContentEnvelope<T> { campaignId: number; resourceId: string; contentRevision: Revision; data: T }
 export interface TemplateContentEnvelope { campaignId: number; contentRevision: Revision; data: TemplateContent }
 export interface BasicSheet { contentRevision: Revision; templateContentRevision: Revision; description: string; baseFields: EffectiveBaseField[] }
+export type CreatureFieldRule =
+  | { value: JsonValue; range?: never }
+  | { range: { min: JsonNumber; max: JsonNumber }; value?: never };
+export interface CreatureBaseField extends EffectiveBaseField { rule: CreatureFieldRule | null; ruleStatus: 'unset' | 'compatible' | 'incompatible' }
+export interface CreatureSheetEnvelope extends BasicSheet { baseFields: CreatureBaseField[]; unavailableRules: { fieldId: string; rule: CreatureFieldRule }[] }
 export interface Diagnostic { code: string; message: string }
 export interface FormulaRevision { id: string; contentRevision: Revision }
 export interface ComputedField { id: string; key: string; title: string; description: string; resultType: NumericResultType; value: JsonValue; diagnostic: Diagnostic | null }

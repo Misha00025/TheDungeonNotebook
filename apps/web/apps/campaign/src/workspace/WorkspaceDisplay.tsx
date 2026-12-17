@@ -98,6 +98,8 @@ function openMaterialDescriptor(tab: DisplayState['tabs'][number]): OpenMaterial
       };
     case 'character':
       return { id: tab.key, title: tab.title, context: 'Персонаж', icon: <NavigationIcon name="people" /> };
+    case 'bestiary-creature':
+      return { id: tab.key, title: tab.title, context: 'Существо', icon: <NavigationIcon name="dragon" /> };
     case 'view':
       return { id: tab.key, title: tab.title, context: 'Отображение', icon: <NavigationIcon name="layout" /> };
     case 'characters':

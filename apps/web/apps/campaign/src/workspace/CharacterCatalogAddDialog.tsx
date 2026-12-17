@@ -4,7 +4,7 @@ import { useAuth } from '@tdn/shared';
 import { compareNumber } from 'lossless-json';
 import { useResource } from './hooks';
 import { useWorkspace, useDirtyDraft } from './Workspace';
-import { useCharacterCatalog } from './CharacterCatalogContext';
+import { characterEntryFromBestiaryChoice, useCharacterCatalog } from './CharacterCatalogContext';
 import { CampaignApiError } from './api';
 import { ApiError } from './Feedback';
 import { CatalogAttributeValuesEditor } from './CatalogAttributeValuesEditor';
@@ -200,7 +200,7 @@ const CharacterCatalogAddDialog: React.FC<CharacterCatalogAddDialogProps> = ({
   const ownDraftDirty = stringifyJson(ownDraft) !== stringifyJson(ownBaseline);
   const localAttributesDirty = localAttributes.length > 0;
   const quantityPolicy = mode === 'own' ? ownDraft : selectedSource?.metadata;
-  const allowsLocalAttributes = Boolean(quantityPolicy && supportsCharacterAttributes(quantityPolicy));
+  const allowsLocalAttributes = catalog.resourceKind === 'character' && Boolean(quantityPolicy && supportsCharacterAttributes(quantityPolicy));
   const quantityValidation = quantityPolicy
     ? validateCharacterQuantity(quantityRaw, quantityPolicy)
     : undefined;
@@ -299,9 +299,29 @@ const CharacterCatalogAddDialog: React.FC<CharacterCatalogAddDialogProps> = ({
     setBusy(true);
     setFailure(undefined);
     try {
-      const response = mode === 'catalog'
-        ? await catalog.runWrite(() => api.addCharacterEntry(catalog.campaignId, kind, catalog.characterId, payload as CharacterCatalogAddRequest))
-        : await catalog.runWrite(() => api.createOwnCharacterEntry(catalog.campaignId, kind, catalog.characterId, payload as CharacterCatalogCreateRequest));
+      let response: { requestId: string; entry: CharacterCatalogEntryEnvelope };
+      if (mode === 'catalog' && catalog.resourceKind === 'bestiary') {
+        const result = await catalog.runWrite(() => api.addBestiaryCreatureChoice(catalog.campaignId, catalog.characterId, kind, {
+          requestId,
+          catalogEntryId: (payload as CharacterCatalogAddRequest).catalogEntryId,
+          quantity: (payload as CharacterCatalogAddRequest).quantity,
+        }));
+        response = { requestId: result.requestId, entry: characterEntryFromBestiaryChoice(result.entry) };
+      } else if (mode === 'catalog') {
+        response = await catalog.runWrite(() => api.addCharacterEntry(
+          catalog.campaignId,
+          kind,
+          catalog.characterId,
+          payload as CharacterCatalogAddRequest,
+        ));
+      } else {
+        response = await catalog.runWrite(() => api.createOwnCharacterEntry(
+          catalog.campaignId,
+          kind,
+          catalog.characterId,
+          payload as CharacterCatalogCreateRequest,
+        ));
+      }
       if (!mountedRef.current) return;
       if (response.requestId !== requestId) {
         const mismatch = new CampaignApiError(0, { code: 'unknown_outcome', title: 'Unknown outcome', detail: 'The publication response did not match the submitted operation.' }, true);
@@ -469,7 +489,7 @@ const CharacterCatalogAddDialog: React.FC<CharacterCatalogAddDialogProps> = ({
     <div className={styles.content}>
         {!previewEntryId && <ActionRow className={styles.modeActions}>
           <Button type="button" size="small" variant={mode === 'catalog' ? 'primary' : 'secondary'} disabled={busy || blocked || !canWriteRef.current} onClick={() => changeMode('catalog')}>Из каталога</Button>
-          <Button type="button" size="small" variant={mode === 'own' ? 'primary' : 'secondary'} disabled={busy || blocked || !canWriteRef.current} onClick={() => changeMode('own')}>Создать своё</Button>
+          {catalog.resourceKind === 'character' && <Button type="button" size="small" variant={mode === 'own' ? 'primary' : 'secondary'} disabled={busy || blocked || !canWriteRef.current} onClick={() => changeMode('own')}>Создать своё</Button>}
         </ActionRow>}
 
         {catalog.permissionsPending && <p role="status">Проверка прав. Запись до её завершения отключена.</p>}

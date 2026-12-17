@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ActionRow, Badge, Button, Field, FieldFeedback, FieldSet, IconButton, List, ModalPortal, Notification, PageHeader, StatePanel } from './CampaignSheetUI';
+import { ActionRow, Badge, Button, Field, FieldFeedback, FieldSet, IconButton, List, ModalPortal, Notification, StatePanel } from './CampaignSheetUI';
 import ConfirmationDialog from './ConfirmationDialog';
 import { useConfirmation } from './useConfirmation';
 import type { NotificationKind } from '@tdn/shared';
-import { useWorkspace, useDirtyDraft, DirtyScopeProvider, useDirtyScope } from './Workspace';
+import { useWorkspace, useDirtyDraft, useDirtyScope } from './Workspace';
 import { CampaignNavigatorContext, useOptionalCampaignWorkspace } from './Shell';
 import { useMaterialMetadataChanges } from './MaterialMetadataChanges';
 import { useOptionalCharacterDeletion } from './CharacterDeletion';
@@ -28,10 +28,11 @@ import { CharacterCatalogScope } from './CharacterCatalogContext';
 import CharacterCatalogPanel from './CharacterCatalogPanel';
 import { PresentationCatalogProvider } from './PresentationCatalog';
 import { PlayerCharacterChooser } from './PlayerCharacterChooser';
-import { LocalCampaignTabbedScreen } from './TabbedScreen';
-import type { LocalCampaignTabItem, LocalCampaignTabGroup } from './TabbedScreen';
 import type { WorkspacePageOpen } from './WorkspacePageRequest';
 import { SheetCheckbox, SheetInput, SheetSelect, SheetTextarea, sheetFocusClassName } from './CharacterSheetControls';
+import CharacterSheetComposition from './CharacterSheetComposition';
+import NameField from './NameField';
+import { runContentWrite } from './runContentWrite';
 
 const importanceLabel: Record<string, string> = { Background: 'Фоновый', Secondary: 'Второстепенный', Key: 'Ключевой' };
 type MetadataDraft = { name: string; importance: CharacterMetadata['importance'] };
@@ -327,19 +328,6 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
     const notify = onCardStateChange;
     return () => notify(characterId, { dirty: false, busy: false });
   }, [variant, characterId, onCardStateChange]);
-  const pageTabs: LocalCampaignTabItem[] = [
-    ...(variant === 'sheet' && contentReadAllowed && contentTabVisible ? [{ id: 'content', label: 'О персонаже' }] : []),
-    ...pages.map(page => ({ id: page.key, label: page.title })),
-  ];
-  const toolTabs: LocalCampaignTabItem[] = [
-    { id: 'all-stats', label: 'Все характеристики' },
-    { id: 'inventory', label: 'Инвентарь' },
-    { id: 'skills', label: 'Навыки' },
-  ];
-  const characterTabGroups: LocalCampaignTabGroup[] = [
-    { ariaLabel: 'Страницы персонажа', tabs: pageTabs, showLabel: mode === 'gm' },
-    ...(mode === 'gm' ? [{ ariaLabel: 'Инструменты мастера', tabs: toolTabs, wrapperClassName: characterStyles.toolTabs, showLabel: true }] : []),
-  ];
   const routeDirty = contentDirty || characterPageDirty || metadataDirty;
   const selectTab = (nextTabId: string) => {
     if (nextTabId === selectedTabId) return;
@@ -623,30 +611,31 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
     characterEditorWrite = false
   ) => {
     if (!(characterEditorWrite && contentPage ? contentCanWrite : canWriteRef.current) || blockedRef.current || contentBusyRef.current || computedReadBusyRef.current || snapshotBusyRef.current || characterEditorBusyRef.current && !characterEditorWrite || contentRevisionRef.current === undefined) return false;
-    contentBusyRef.current = true;
-    setContentBusy(true);
     setWriteError(undefined);
-    const expectedRevision = contentRevisionRef.current;
-    try {
-      const result = await operation(expectedRevision);
-      if (!activeRef.current) return false;
-      contentRevisionRef.current = result.contentRevision;
-      confirmed(result);
-      if (refreshComputed) await refreshComputedSheet(true);
-      return true;
-    } catch (error) {
-      if (!activeRef.current) return false;
-      stopPendingFields();
-      setWriteError(error);
-      setWriteStatus('');
-      if (error instanceof CampaignApiError && error.status === 403) { setPermissionCheckError(undefined); refreshPermissions(); }
-      setSnapshotError(undefined); blockedRef.current = true; setSheetBlocked(true);
-      return false;
-    } finally {
-      contentBusyRef.current = false;
-      if (activeRef.current) setContentBusy(false);
-      if (refreshQueuedRef.current && activeRef.current && !processorBusyRef.current && !characterEditorBusyRef.current) { refreshQueuedRef.current = false; void refreshAll(); }
-    }
+    return runContentWrite({
+      lock: contentBusyRef,
+      isActive: () => activeRef.current,
+      getRevision: () => contentRevisionRef.current,
+      operation,
+      onStarted: () => setContentBusy(true),
+      onConfirmed: async result => {
+        contentRevisionRef.current = result.contentRevision;
+        confirmed(result);
+        if (refreshComputed) await refreshComputedSheet(true);
+      },
+      onFailed: error => {
+        stopPendingFields();
+        setWriteError(error);
+        setWriteStatus('');
+        if (error instanceof CampaignApiError && error.status === 403) { setPermissionCheckError(undefined); refreshPermissions(); }
+        setSnapshotError(undefined); blockedRef.current = true; setSheetBlocked(true);
+      },
+      onFinished: () => {
+        if (!activeRef.current) return;
+        setContentBusy(false);
+        if (refreshQueuedRef.current && !processorBusyRef.current && !characterEditorBusyRef.current) { refreshQueuedRef.current = false; void refreshAll(); }
+      },
+    });
   };
   runContentRef.current = runContent;
 
@@ -1265,24 +1254,16 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
       {canShare ? shareAction : null}
       {metadataReadAllowed && editorCanWrite && variant === 'sheet' && <IconButton icon="edit" title="Редактировать персонажа" ariaLabel="Редактировать персонажа" size="small" variant="ghost" disabled={editorBusy || !metadataConfirmed} onClick={openCharacterEditor} />}
   </>;
-  const renderCharacterHeader = (actions: React.ReactNode) => {
-    const identityActions = <ActionRow justify="end">{identityActionItems}{actions}</ActionRow>;
-    const titleLeading = !hidePageBack && !isPlayerMainSheet && variant === 'sheet' && !campaignNavigatorActive
-      ? <IconButton icon="arrow-left" onClick={() => openPage
-        ? openPage({ type: 'characters', list: 'world' })
-        : onClosePage?.()} size="small" variant="ghost" title="К списку персонажей" ariaLabel="К списку персонажей" />
-      : undefined;
-    const title = isPlayerMainSheet ? playerCharacterChooser : identityTitle;
-    const identity = headerViewKey
-      ? <PresentationSurfaceFrame surface="header" title={title} titleLeading={titleLeading} titleAside={identityAside} description={identityDescription} actions={identityActions} headingLevel={2}>
-        {readAllowed && presentationSheet && !sheetInaccessible && <CharacterPresentation campaignId={campaignId} characterId={characterId} pageKey={surfaceContextKeys.header} surface="header" sheet={presentationSheet} conditionSheet={sheet} refreshKey={presentationRefreshKey} resolvedPresentation={playerScreen?.resolvedPresentations[surfaceContextKeys.header]} onRetryResolved={playerScreenMode ? () => void refreshAll() : undefined} renderValue={editorAllowed ? renderValue : undefined} onVisibleFieldsChange={onHeaderVisibleFieldsChange} />}
-      </PresentationSurfaceFrame>
-      : <PageHeader title={title} headingLevel={2} titleLeading={titleLeading} titleAside={identityAside} subtitle={identityDescription} actions={identityActions} inset="none" />;
-    return <>
-      {identity}
-      {presentationUnavailable && <ApiError error={presentationError ?? presentationResource.error} onRetry={() => { if (playerScreenMode) void refreshAll(); else presentationResource.reload(); setPresentationError(undefined); }} />}
-    </>;
-  };
+  const titleLeading = !hidePageBack && !isPlayerMainSheet && variant === 'sheet' && !campaignNavigatorActive
+    ? <IconButton icon="arrow-left" onClick={() => openPage
+      ? openPage({ type: 'characters', list: 'world' })
+      : onClosePage?.()} size="small" variant="ghost" title="К списку персонажей" ariaLabel="К списку персонажей" />
+    : undefined;
+  const title = isPlayerMainSheet ? playerCharacterChooser : identityTitle;
+  const configuredHeader = headerViewKey ? {
+    content: readAllowed && presentationSheet && !sheetInaccessible && <CharacterPresentation campaignId={campaignId} characterId={characterId} pageKey={surfaceContextKeys.header} surface="header" sheet={presentationSheet} conditionSheet={sheet} refreshKey={presentationRefreshKey} resolvedPresentation={playerScreen?.resolvedPresentations[surfaceContextKeys.header]} onRetryResolved={playerScreenMode ? () => void refreshAll() : undefined} renderValue={editorAllowed ? renderValue : undefined} onVisibleFieldsChange={onHeaderVisibleFieldsChange} />,
+  } : undefined;
+  const headerFeedback = presentationUnavailable && <ApiError error={presentationError ?? presentationResource.error} onRetry={() => { if (playerScreenMode) void refreshAll(); else presentationResource.reload(); setPresentationError(undefined); }} />;
   const openCurrentPage = () => { if (pages[0]) goToPage(pages[0].key); };
   const baseEntryWithDraft = Boolean(!gmStatsPage && !gmCatalogPage && !selectedTabId && pages[0] && (routeDirty || hasUnconfirmedDrafts()));
   const displayedPageKey = selectedTabId ?? (baseEntryWithDraft ? pages[0]?.key : undefined);
@@ -1341,16 +1322,22 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
     {!(contentPage ? contentReadAllowed : gmCatalogPage ? catalogCanRead : readAllowed) ? <div className={characterStyles.accessState}>
        {Boolean(permissionError || snapshotError) ? <><ApiError error={permissionError ?? snapshotError} onRetry={() => void refreshAll()} /><Button variant="secondary" type="button" onClick={() => void refreshAll()}>Проверить доступ и данные</Button></> : <Notification kind="warning" eventKey={`${scope}:permission`}>Доступ к актуальным данным персонажа не подтверждён.</Notification>}
        {Boolean(writeError) && <ApiError error={writeError} onRetry={() => void refreshAll()} />}{Boolean(metadataError) && <ApiError error={metadataError} onRetry={() => void refreshAll()} />}
-       </div> : <List layout="vertical" gap="medium" stretch className={characterStyles.sheetContent}>
-      <LocalCampaignTabbedScreen
-        renderHeader={renderCharacterHeader}
-        containerClassName={characterStyles.tabNavigation}
-        tabGroups={characterTabGroups}
-        activeTabId={selectedTabId ?? null}
-        onSelect={selectTab}
-        content={<DirtyScopeProvider scope={internalContentScope}>{activePageContent}</DirtyScopeProvider>}
-      />
-    </List>}
+        </div> : <CharacterSheetComposition
+      mode={mode}
+      showContentTab={variant === 'sheet' && contentReadAllowed && contentTabVisible}
+      pages={pages}
+      activeTabId={selectedTabId ?? null}
+      onSelect={selectTab}
+      internalContentScope={internalContentScope}
+      content={activePageContent}
+      title={title}
+      titleLeading={titleLeading}
+      titleAside={identityAside}
+      description={identityDescription}
+      identityActions={identityActionItems}
+      configuredHeader={configuredHeader}
+      headerFeedback={headerFeedback}
+    />}
     {loadedRecovery.length > 0 && <section className={characterStyles.recoveryTray} aria-label="Неподтверждённые значения"><h2>Неподтверждённые значения</h2>{loadedRecovery}</section>}
     {characterEditorOpen && <ModalPortal isOpen onClose={closeCharacterEditor} title="Редактировать персонажа" footer={<ActionRow justify="end">
       <Button type="button" variant="secondary" disabled={editorBusy} onClick={closeCharacterEditor}>Отмена</Button>
@@ -1358,9 +1345,7 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
     </ActionRow>} dismissDisabled={characterEditorBusy || editorBusy || confirmation.pending || Boolean(pendingDeletion?.scope === scope)}>
       <>
       {metadataDraft && <List layout="vertical" stretch>
-        <Field label="Имя" htmlFor={`${scope}-character-name`}>
-          <SheetInput variant="single-line" id={`${scope}-character-name`} autoFocus value={metadataDraft.name} disabled={!editorCanWrite || editorBusy || permissionPending || metadataBlocked} onChange={event => { setCharacterEditorStatus(''); setMetadataDraft(current => current ? { ...current, name: event.target.value } : current); }} />
-        </Field>
+        <NameField sheet id={`${scope}-character-name`} label="Имя" autoFocus value={metadataDraft.name} disabled={!editorCanWrite || editorBusy || permissionPending || metadataBlocked} onChange={name => { setCharacterEditorStatus(''); setMetadataDraft(current => current ? { ...current, name } : current); }} />
         <Field label="Важность" htmlFor={`${scope}-character-importance`}>
           <SheetSelect variant="single-line" id={`${scope}-character-importance`} value={metadataDraft.importance} disabled={!editorCanWrite || editorBusy || permissionPending || metadataBlocked} onChange={event => { setCharacterEditorStatus(''); setMetadataDraft(current => current ? { ...current, importance: event.target.value as CharacterMetadata['importance'] } : current); }}>
             <option value="Background">Фоновый</option><option value="Secondary">Второстепенный</option><option value="Key">Ключевой</option>
