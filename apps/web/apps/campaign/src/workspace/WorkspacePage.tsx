@@ -23,7 +23,9 @@ import { resourceLinkForRequest } from '../ResourceLink';
 import { useMaterialMetadataChanges } from './MaterialMetadataChanges';
 import { StatePanel } from './CampaignSheetUI';
 import BestiaryCreatureSheet from './BestiaryCreatureSheet';
-import { CalendarPage } from './Calendar';
+import { JournalCalendarPage } from './JournalCalendar';
+import { JournalPage, JournalRecordPage } from './Journal';
+import { JournalStatusesPage } from './JournalStatuses';
 import type { WorkspaceEditIntentRequest } from './WorkspacePageRequest';
 import type { MaterialDetailHost } from './MaterialDetailPage';
 import styles from './WorkspacePage.module.css';
@@ -198,7 +200,30 @@ export function WorkspacePage({
       case 'settings':
         return <CampaignSettingsPage campaignId={campaignId} onDeleted={leaveCampaign} />;
       case 'calendar':
-        return <CalendarPage campaignId={campaignId} mode={mode} canWrite={canWrite} permissionsLoading={Boolean(campaign.permissionsLoading)} onForbidden={campaign.reloadPermissions} />;
+        return <JournalCalendarPage campaignId={campaignId} mode={mode} canWrite={canWrite}
+          permissionsLoading={Boolean(campaign.permissionsLoading)} onForbidden={campaign.reloadPermissions} openPage={openPage} />;
+      case 'journal':
+        return <JournalPage
+          campaignId={campaignId}
+          mode={mode}
+          characterId={request.characterId}
+          characterName={request.characterName}
+          recordId={request.recordId}
+          openPage={openPage}
+          closePage={closePage}
+          onTitleResolved={onTitleResolved}
+        />;
+      case 'journal-record':
+        return <JournalRecordPage
+          campaignId={campaignId}
+          sessionKey={sessionKey}
+          mode={mode}
+          recordId={request.recordId}
+          onClose={closePage}
+          onTitleResolved={onTitleResolved}
+        />;
+      case 'journal-statuses':
+        return <JournalStatusesPage campaignId={campaignId} canManage={canWrite} permissionsLoading={Boolean(campaign.permissionsLoading)} />;
       case 'members':
         return <MembersPageRoute campaignId={campaignId} />;
       case 'export':

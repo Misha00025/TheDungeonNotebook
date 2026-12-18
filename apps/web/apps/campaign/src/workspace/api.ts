@@ -1,10 +1,10 @@
 import { makeAuthenticatedRequest } from '@tdn/shared';
 import type { AuthenticatedRequest } from '@tdn/shared';
 import { parseJson, stringifyJson } from './json';
-import type { Assignment, BaseFieldInput, BestiaryCreature, CalendarMonthView, CalendarRules, CalendarShiftCommand, CalendarState, Campaign, CharacterContentEnvelope, CharacterMetadata, CharacterSheetEnvelope, ComputedSheet, ContentRevisionDto, CreatureFieldRule, CreatureSheetEnvelope, DefinitionCreate, DefinitionMetadata, FormulaContent, FormulaContentEnvelope, FormulaMetadata, Importance, JsonValue, MaterialKind, Member, OverridesEnvelope, Permissions, PlayerCharacterScreen, PlayerCharactersResponse, PresentationEnvelope, ResolvedPresentation, Revision, TemplateContentEnvelope, TemplateMetadata, User, ViewContentEnvelope, ViewMetadata, ViewNode, ViewSourcesResponse, VirtualFieldInput, VirtualFieldsEnvelope, WorldKind, WorldMaterial, WorldMaterialBody, WorldMaterialBodyUpdateRequest, WorldMaterialCreateRequest, WorldMaterialCreateResult, WorldMaterialSecret, WorldMaterialSecretUpdateRequest, WorldMaterialUpdateRequest } from './types';
+import type { Assignment, BaseFieldInput, BestiaryCreature, CalendarDueResponse, CalendarDeadlineBlocker, CalendarMonthView, CalendarRules, CalendarShiftCommand, CalendarState, Campaign, CharacterContentEnvelope, CharacterMetadata, CharacterSheetEnvelope, ComputedSheet, ContentRevisionDto, CreatureFieldRule, CreatureSheetEnvelope, DefinitionCreate, DefinitionMetadata, FormulaContent, FormulaContentEnvelope, FormulaMetadata, Importance, JsonValue, JournalChangeRecord, JournalCreateRecord, JournalKind, JournalRecord, JournalRecordSummary, JournalStatus, JournalStatusCreate, JournalStatusUpdate, MaterialKind, Member, OverridesEnvelope, Permissions, PlayerCharacterScreen, PlayerCharactersResponse, PresentationEnvelope, ResolvedPresentation, Revision, TemplateContentEnvelope, TemplateMetadata, User, ViewContentEnvelope, ViewMetadata, ViewNode, ViewSourcesResponse, VirtualFieldInput, VirtualFieldsEnvelope, WorldKind, WorldMaterial, WorldMaterialBody, WorldMaterialBodyUpdateRequest, WorldMaterialCreateRequest, WorldMaterialCreateResult, WorldMaterialSecret, WorldMaterialSecretUpdateRequest, WorldMaterialUpdateRequest } from './types';
 import type { BestiaryChoice, BestiaryChoiceAddRequest, BestiaryChoiceAddResponse, BestiaryChoiceDto, BestiaryGroupConfiguration, BestiaryGroupInput, BestiarySkillGroupConfiguration, BestiarySkillGroupInput, CatalogAttributeSchemaEnvelope, CatalogContentEnvelope, CatalogCreateRequest, CatalogCreateResult, CatalogCreateResultDto, CatalogGroupConfigurationEnvelope, CatalogGroupEntriesDto, CatalogGroupInput, CatalogGroupsEnvelope, CatalogKind, CatalogMetadata, CatalogMetadataDto, CharacterCatalogAddRequest, CharacterCatalogAddResponse, CharacterCatalogAttributesUpdateRequest, CharacterCatalogCreateRequest, CharacterCatalogEntryDto, CharacterCatalogEntryEnvelope, CharacterCatalogQuantityUpdateRequest, SetSkillActiveRequest, SetSkillActiveResponse } from './catalogTypes';
 
-export interface Problem { code: string; title: string; detail: string; errors?: Record<string, string[]>; resourceId?: string; requestId?: string }
+export interface Problem { code: string; title: string; detail: string; errors?: Record<string, string[]>; resourceId?: string; requestId?: string; blockers?: CalendarDeadlineBlocker[] }
 export class CampaignApiError extends Error {
   readonly conflict: boolean;
   readonly unknownOutcome: boolean;
@@ -47,6 +47,7 @@ export function createCampaignApi(request: AuthenticatedRequest) {
       if (value.errors && typeof value.errors === 'object') p.errors = value.errors as Record<string, string[]>;
       if (value.resourceId !== undefined) p.resourceId = String(value.resourceId);
       if (value.requestId !== undefined) p.requestId = String(value.requestId);
+      if (Array.isArray(value.blockers)) p.blockers = value.blockers as CalendarDeadlineBlocker[];
        const uncertainCode = ['write_outcome_unknown', 'publication_outcome_unknown', 'content_write_outcome_unknown', 'deletion_outcome_unknown', 'unknown_outcome'].includes(p.code);
       const uncertainGateway = response.status === 502 || response.status === 504;
       throw new CampaignApiError(response.status, p, method !== 'GET' && (uncertainCode || uncertainGateway));
@@ -121,6 +122,9 @@ export function createCampaignApi(request: AuthenticatedRequest) {
   const deleteMaterial = (id: number, kind: MaterialKind, materialId: Id, expectedRevision: RevisionPayload['expectedRevision']) => send<void>(materialPath(id, kind, materialId), 'DELETE', undefined, revQuery(expectedRevision));
   const deleteMaterialSecrets = (id: number, kind: MaterialKind, materialId: Id, expectedVersion: string) => send<void>(`${materialPath(id, kind, materialId)}/secrets`, 'DELETE', undefined, { expectedVersion });
   const chronology = (id: number) => `${c(id)}/chronology`;
+  const journalRecords = (id: number) => `${chronology(id)}/records`;
+  const journalStatuses = (id: number) => `${chronology(id)}/statuses`;
+  const journalScope = (characterId?: Id) => characterId === undefined ? undefined : { characterId };
   return {
     listCampaigns: () => send<Campaign[]>(''),
     getCampaign: (id: number) => send<Campaign>(c(id)),
@@ -267,6 +271,25 @@ export function createCampaignApi(request: AuthenticatedRequest) {
     deleteWorldMaterial: (id: number, kind: WorldKind, materialId: Id, expectedRevision: RevisionPayload['expectedRevision']) => deleteMaterial(id, kind, materialId, expectedRevision),
     deleteWorldSecrets: (id: number, kind: WorldKind, materialId: Id, expectedVersion: string) => deleteMaterialSecrets(id, kind, materialId, expectedVersion),
     getCalendar: (id: number) => send<{ calendar: CalendarState | null }>(`${chronology(id)}/calendar`),
+    listJournalRecords: (id: number, scope?: { characterId?: Id }, filters?: { kind?: JournalKind; closed?: boolean }) => send<JournalRecordSummary[]>(
+      journalRecords(id), 'GET', undefined,
+      { ...(scope?.characterId === undefined ? {} : journalScope(scope.characterId)), ...(filters?.kind === undefined ? {} : { kind: filters.kind }), ...(filters?.closed === undefined ? {} : { closed: String(filters.closed) }) },
+      true,
+    ),
+    getJournalRecord: (id: number, recordId: Id, scope?: { characterId?: Id }) => send<JournalRecord>(`${journalRecords(id)}/${enc(recordId)}`, 'GET', undefined, journalScope(scope?.characterId), true),
+    createJournalRecord: (id: number, body: JournalCreateRecord, scope?: { characterId?: Id }) => send<JournalRecord>(journalRecords(id), 'POST', body, journalScope(scope?.characterId)),
+    changeJournalRecord: (id: number, recordId: Id, body: JournalChangeRecord, scope?: { characterId?: Id }) => send<JournalRecord | undefined>(`${journalRecords(id)}/${enc(recordId)}`, 'PATCH', body, journalScope(scope?.characterId)),
+    deleteJournalRecord: (id: number, recordId: Id, expectedRevision: RevisionPayload['expectedRevision'], scope?: { characterId?: Id }) => send<void>(`${journalRecords(id)}/${enc(recordId)}`, 'DELETE', undefined, { ...revQuery(expectedRevision), ...(scope?.characterId === undefined ? {} : journalScope(scope.characterId)) }),
+    listJournalDue: (id: number, year: number, month: number, calendarRevision: RevisionPayload['expectedRevision'], scope?: { characterId?: Id }) => send<CalendarDueResponse>(
+      `${journalRecords(id)}/due`, 'GET', undefined,
+      { year, month, calendarRevision: String(calendarRevision), ...(scope?.characterId === undefined ? {} : journalScope(scope.characterId)) },
+      true,
+    ),
+    listJournalStatuses: (id: number) => send<JournalStatus[]>(journalStatuses(id), 'GET', undefined, undefined, true),
+    getJournalStatus: (id: number, statusId: Id) => send<JournalStatus>(`${journalStatuses(id)}/${enc(statusId)}`, 'GET', undefined, undefined, true),
+    createJournalStatus: (id: number, body: JournalStatusCreate) => create<JournalStatus>(journalStatuses(id), body),
+    updateJournalStatus: (id: number, statusId: Id, body: JournalStatusUpdate) => put<JournalStatus>(`${journalStatuses(id)}/${enc(statusId)}`, body),
+    deleteJournalStatus: (id: number, statusId: Id, expectedRevision: RevisionPayload['expectedRevision']) => send<void>(`${journalStatuses(id)}/${enc(statusId)}`, 'DELETE', undefined, revQuery(expectedRevision)),
     createCalendar: (id: number, body: { rules: CalendarRules; currentDate: CalendarState['currentDate'] }) => create<CalendarState>(`${chronology(id)}/calendar`, body),
     putCalendar: (id: number, body: { expectedRevision: RevisionPayload['expectedRevision']; rules: CalendarRules }) => put<CalendarState>(`${chronology(id)}/calendar`, body),
     deleteCalendar: (id: number, expectedRevision: RevisionPayload['expectedRevision']) => send<void>(`${chronology(id)}/calendar`, 'DELETE', undefined, revQuery(expectedRevision)),

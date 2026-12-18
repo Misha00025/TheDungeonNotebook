@@ -48,7 +48,7 @@ import styles from './Shell.module.css';
 import { patchCampaignNavigation } from './CampaignNavigationStorage';
 import type { CampaignNavigationSnapshot } from './CampaignNavigationStorage';
 
-export type CampaignSectionId = 'overview' | 'characters' | 'bestiary' | 'world' | 'calendar' | 'catalog' | 'system' | 'management' | 'adventure' | 'diary' | 'reference' | 'inventory' | 'skills';
+export type CampaignSectionId = 'overview' | 'characters' | 'bestiary' | 'world' | 'calendar' | 'catalog' | 'system' | 'management' | 'adventure' | 'diary' | 'journal' | 'reference' | 'inventory' | 'skills';
 export type CampaignSection = { id: CampaignSectionId; label: string; icon: NavigationIconName };
 type ExpansionMap = Partial<Record<CampaignSectionId, string[]>>;
 type ExpansionState = { scope: string; values: ExpansionMap };
@@ -60,6 +60,7 @@ export const getCampaignSections = (mode: 'gm' | 'player', canWrite: boolean, be
     { id: 'skills', label: 'Навыки', icon: 'function' },
     { id: 'world', label: 'Мир', icon: 'globe' },
     { id: 'calendar', label: 'Календарь', icon: 'document' },
+    { id: 'journal', label: 'Задания и обещания', icon: 'document' },
     { id: 'reference', label: 'Справочник', icon: 'document' },
   ];
   return canWrite
@@ -69,6 +70,7 @@ export const getCampaignSections = (mode: 'gm' | 'player', canWrite: boolean, be
       ...(bestiaryAllowed ? [{ id: 'bestiary' as const, label: 'Бестиарий', icon: 'dragon' as const }] : []),
       { id: 'world', label: 'Мир', icon: 'globe' },
       { id: 'calendar', label: 'Календарь', icon: 'document' },
+      { id: 'journal', label: 'Задания и обещания', icon: 'document' },
       { id: 'catalog', label: 'Каталог', icon: 'archive' },
       { id: 'system', label: 'Система', icon: 'function' },
       { id: 'management', label: 'Управление', icon: 'settings' },
@@ -76,6 +78,7 @@ export const getCampaignSections = (mode: 'gm' | 'player', canWrite: boolean, be
     : [
       { id: 'world', label: 'Мир', icon: 'globe' },
       { id: 'calendar', label: 'Календарь', icon: 'document' },
+      { id: 'journal', label: 'Задания и обещания', icon: 'document' },
       { id: 'system', label: 'Система', icon: 'function' },
     ];
 };
@@ -694,6 +697,17 @@ const CampaignNavigatorView: React.FC<{
       case 'calendar':
         workspaceRequests.set('campaign-calendar', { type: 'calendar' });
         return [{ id: 'campaign-calendar', label: 'Календарь' }];
+      case 'journal':
+        workspaceRequests.set('campaign-journal', { type: 'journal' });
+        {
+          const nodes: NavigationTreeNode[] = [{ id: 'campaign-journal', label: 'Задания и обещания' }];
+          if (mode === 'gm' && canWrite && !permissionsLoading) {
+            const request = { type: 'journal-statuses', title: 'Управление статусами' } as const;
+            workspaceRequests.set('campaign-journal-statuses', request);
+            nodes.push({ id: 'campaign-journal-statuses', label: request.title });
+          }
+          return nodes;
+        }
       case 'catalog':
         return catalogKinds.map(kind => ({
           id: catalogKindNode(kind),
@@ -827,10 +841,11 @@ const CampaignNavigatorView: React.FC<{
           return { id: entry.id, label: entry.label };
         });
       case 'adventure':
-      case 'diary':
       case 'reference':
       case 'inventory':
       case 'skills':
+        return [];
+      default:
         return [];
     }
   })();

@@ -13,7 +13,7 @@ import {
   Panel as SdkPanel, SearchBar as SdkSearchBar, Section as SdkSection, Select as SdkSelect,
   StatePanel as SdkStatePanel, Textarea as SdkTextarea, Toolbar as SdkToolbar, UiIcon as SdkUiIcon,
   Accordion as SdkAccordion, ConfirmationDialog as SdkConfirmationDialog, DropdownMenu as SdkDropdownMenu,
-  ProgressBar as SdkProgressBar, Statistic as SdkStatistic, TabBar as SdkTabBar,
+   ProgressBar as SdkProgressBar, Statistic as SdkStatistic, TabBar as SdkTabBar, Tooltip as SdkTooltip,
 } from '@tdn/shared';
 import styles from './CharacterSheetControls.module.css';
 
@@ -78,6 +78,7 @@ export const DropdownMenu = (props: Props<typeof SdkDropdownMenu>) => <SdkDropdo
 export const ProgressBar = (props: Props<typeof SdkProgressBar>) => <SdkProgressBar {...props} />;
 export const Statistic = (props: Props<typeof SdkStatistic>) => <SdkStatistic {...props} />;
 export const TabBar = (props: Props<typeof SdkTabBar>) => <SdkTabBar {...props} />;
+export const Tooltip = (props: Props<typeof SdkTooltip>) => <SdkTooltip {...props} />;
 
 export const SheetInput = forwardRef<HTMLInputElement, InputProps>((props, ref) =>
   <Input {...props} ref={ref} className={[props.className, styles.focusUnderline].filter(Boolean).join(' ')} />);

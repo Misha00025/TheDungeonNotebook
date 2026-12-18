@@ -6,6 +6,8 @@ import styles from './PlayerWorkspace.module.css';
 import PlayerReference from './PlayerReference';
 import PlayerWorld from './PlayerDiary';
 import PlayerCharacterCatalog from './PlayerCharacterCatalog';
+import { PlayerJournal } from './Journal';
+import { useCampaignWorkspace } from './Shell';
 
 export default function PlayerWorkspace({
   sections,
@@ -22,8 +24,9 @@ export default function PlayerWorkspace({
   onPlayerDetailChange: (open: boolean) => void;
   resourceTab?: string;
 }) {
-  const { hasDetail, section, reset } = usePlayerLinkedDetails();
-  const detailOpen = hasDetail && section === selectedSection && (selectedSection === 'characters' || selectedSection === 'world' || selectedSection === 'reference' || selectedSection === 'inventory' || selectedSection === 'skills');
+  const { hasDetail, section, reset, show } = usePlayerLinkedDetails();
+  const { campaign } = useCampaignWorkspace();
+  const detailOpen = hasDetail && section === selectedSection && (selectedSection === 'characters' || selectedSection === 'world' || selectedSection === 'reference' || selectedSection === 'inventory' || selectedSection === 'skills' || selectedSection === 'journal');
   React.useLayoutEffect(() => reset(selectedSection), [reset, selectedSection]);
   React.useEffect(() => onPlayerDetailChange(detailOpen), [detailOpen, onPlayerDetailChange]);
   return (
@@ -47,7 +50,10 @@ export default function PlayerWorkspace({
               <PlayerCharacterCatalog kind={selectedSection === 'inventory' ? 'Item' : 'Skill'} />
             </div>
           </section>}
-          {selectedSection !== 'characters' && selectedSection !== 'world' && selectedSection !== 'reference' && selectedSection !== 'inventory' && selectedSection !== 'skills' && (
+          {selectedSection === 'journal' && <section key={selectedSection}>
+            <PlayerJournal campaignId={campaign.id} openPage={show} />
+          </section>}
+          {selectedSection !== 'characters' && selectedSection !== 'world' && selectedSection !== 'reference' && selectedSection !== 'inventory' && selectedSection !== 'skills' && selectedSection !== 'journal' && (
             <StatePanel kind="empty">
               Раздел «{sections.find(section => section.id === selectedSection)?.label}» пока не реализован.
             </StatePanel>

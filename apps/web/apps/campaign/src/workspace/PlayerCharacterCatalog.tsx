@@ -8,13 +8,10 @@ import CharacterCatalogQuantity from './CharacterCatalogQuantity';
 import CampaignSearchToolbar from './CampaignSearchToolbar';
 import CharacterCatalogAddDialog from './CharacterCatalogAddDialog';
 import { ApiError } from './Feedback';
-import { playerSelectionKey } from './PlayerCharacterChooser';
 import { usePlayerLinkedDetails } from './WorkspaceDisplay';
-import { useWorkspace } from './Workspace';
-import { useResource } from './hooks';
-import type { PlayerCharactersResponse } from './types';
 import { useCampaignWorkspace } from './Shell';
 import CharacterSkillActivation from './CharacterSkillActivation';
+import { usePlayableCharacter } from './usePlayableCharacter';
 
 const noop = () => {};
 
@@ -80,16 +77,10 @@ const SelectedCharacterCatalog: React.FC<{ campaignId: number; characterId: stri
 
 export default function PlayerCharacterCatalog({ kind }: { kind: CatalogKind }) {
   const { groupId = '' } = useParams();
-  const { api, sessionKey } = useWorkspace();
   const { campaign } = useCampaignWorkspace();
   const campaignId = Number(groupId);
-  const characters = useResource<PlayerCharactersResponse>(
-    `${sessionKey}:${campaign.id}:player-entry`,
-    () => api.listPlayerScreenCharacters(campaignId),
-  );
-  const eligible = characters.data?.characters ?? [];
-  const storedId = window.localStorage.getItem(playerSelectionKey(sessionKey, campaign.id));
-  const selected = eligible.find(character => character.id === storedId) ?? (eligible.length === 1 ? eligible[0] : undefined);
+  const characters = usePlayableCharacter(campaign.id);
+  const { eligible, selected } = characters;
 
   if (characters.loading && !characters.data) return <StatePanel kind="loading">Загрузка персонажей…</StatePanel>;
   if (characters.error && !characters.data) return <ApiError error={characters.error} onRetry={characters.reload} />;

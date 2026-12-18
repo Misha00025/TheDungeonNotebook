@@ -1251,6 +1251,7 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
     : undefined;
   const identityActionItems = <>
       {currentPermissions && !currentPermissions.canWrite && <Badge>Только чтение</Badge>}
+      {mode === 'player' && variant === 'sheet' && !isPlayerMainSheet && metadataReadAllowed && openPage && <IconButton icon="view" title="Задания и обещания" ariaLabel={`Открыть задания и обещания персонажа ${metadata.name}`} size="small" variant="ghost" onClick={() => openPage({ type: 'journal', characterId, characterName: metadata.name })} />}
       {canShare ? shareAction : null}
       {metadataReadAllowed && editorCanWrite && variant === 'sheet' && <IconButton icon="edit" title="Редактировать персонажа" ariaLabel="Редактировать персонажа" size="small" variant="ghost" disabled={editorBusy || !metadataConfirmed} onClick={openCharacterEditor} />}
   </>;

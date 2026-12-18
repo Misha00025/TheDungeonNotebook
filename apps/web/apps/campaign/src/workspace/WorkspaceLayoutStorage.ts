@@ -28,9 +28,30 @@ const parseRequest = (value: unknown, mode: WorkspaceMode): WorkspacePageRequest
     case 'view-create':
     case 'view-assignments':
     case 'settings':
+    case 'calendar':
+    case 'journal-statuses':
     case 'members':
     case 'export':
       if (strictKeys(value, ['type'])) request = { type: value.type };
+      break;
+    case 'journal':
+      if (hasOnlyKeys(value, ['type', 'characterId', 'characterName', 'recordId', 'returnToCalendar'])
+        && (value.characterId === undefined || string(value.characterId))
+        && (value.characterName === undefined || typeof value.characterName === 'string')
+        && (value.recordId === undefined || string(value.recordId))
+        && (value.returnToCalendar === undefined || typeof value.returnToCalendar === 'boolean')
+        && (value.returnToCalendar !== true || Boolean(value.characterId && value.recordId))) {
+        request = {
+          type: 'journal',
+          ...(value.characterId === undefined ? {} : { characterId: value.characterId as string }),
+          ...(value.characterName === undefined ? {} : { characterName: value.characterName as string }),
+          ...(value.recordId === undefined ? {} : { recordId: value.recordId as string }),
+          ...(value.returnToCalendar === undefined ? {} : { returnToCalendar: value.returnToCalendar as boolean }),
+        };
+      }
+      break;
+    case 'journal-record':
+      if (strictKeys(value, ['type', 'recordId']) && string(value.recordId)) request = { type: 'journal-record', recordId: value.recordId };
       break;
     case 'characters':
       {
@@ -162,9 +183,23 @@ export function saveWorkspaceLayout(sessionKey: string, campaignId: number, mode
         case 'view-create':
         case 'view-assignments':
         case 'settings':
+        case 'calendar':
+        case 'journal-statuses':
         case 'members':
         case 'export':
           candidate = { type: source.type };
+          break;
+        case 'journal':
+          candidate = {
+            type: source.type,
+            ...(source.characterId === undefined ? {} : { characterId: source.characterId }),
+            ...(source.characterName === undefined ? {} : { characterName: source.characterName }),
+            ...(source.recordId === undefined ? {} : { recordId: source.recordId }),
+            ...(source.returnToCalendar === undefined ? {} : { returnToCalendar: source.returnToCalendar }),
+          };
+          break;
+        case 'journal-record':
+          candidate = { type: source.type, recordId: source.recordId };
           break;
         case 'characters':
           candidate = { type: source.type, ...(source.list ? { list: source.list } : {}) };

@@ -26,12 +26,13 @@ import type { OpenMaterialItem } from '@tdn/shared';
 import styles from './WorkspaceDisplay.module.css';
 
 type DisplayState = WorkTabsState<WorkspacePageRequest>;
-type PlayerDetail = { key: string; request: WorkspacePageRequest };
+type PlayerDetail = { key: string; request: WorkspacePageRequest; returnFocus?: HTMLElement | null; contentReturnFocus?: HTMLElement | null };
 type PlayerLinkedDetailsValue = {
   show: (request: WorkspacePageRequest) => void;
   close: () => void;
   resolveTitle: (key: string, title: string) => void;
   current: WorkspacePageRequest | null;
+  details: PlayerDetail[];
   hasDetail: boolean;
   section: string;
   reset: (section: string) => void;
@@ -120,6 +121,12 @@ function openMaterialDescriptor(tab: DisplayState['tabs'][number]): OpenMaterial
       return { id: tab.key, title: tab.title, icon: <NavigationIcon name="settings" /> };
     case 'calendar':
       return { id: tab.key, title: tab.title, context: 'Календарь', icon: <NavigationIcon name="document" /> };
+    case 'journal':
+      return { id: tab.key, title: tab.title, context: 'Задания и обещания', icon: <NavigationIcon name="document" /> };
+    case 'journal-record':
+      return { id: tab.key, title: tab.title, context: 'Запись журнала', icon: <NavigationIcon name="document" /> };
+    case 'journal-statuses':
+      return { id: tab.key, title: tab.title, context: 'Управление статусами', icon: <NavigationIcon name="document" /> };
     case 'material-create':
       return { id: tab.key, title: tab.title, icon: <NavigationIcon name={request.kind === 'rules' || request.kind === 'lore' ? 'document' : 'globe'} /> };
   }
@@ -157,10 +164,16 @@ const WorkspaceDisplayController: React.FC<WorkspaceDisplayProviderProps & { res
     mode === 'player' ? { type: 'player-character-entry' } : null);
   const playerMainRef = useRef(playerMainRequest);
   playerMainRef.current = playerMainRequest;
-  const [playerDetail, setPlayerDetail] = useState<PlayerDetail | null>(null);
+  const [playerDetails, setPlayerDetails] = useState<PlayerDetail[]>([]);
   const [playerSection, setPlayerSection] = useState('');
-  const playerDetailRef = useRef(playerDetail);
-  playerDetailRef.current = playerDetail;
+  const playerDetailsRef = useRef(playerDetails);
+  playerDetailsRef.current = playerDetails;
+  const focusRestoreRef = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const target = focusRestoreRef.current;
+    focusRestoreRef.current = null;
+    if (target?.isConnected) target.focus();
+  }, [playerDetails]);
   const stateRef = useRef(state);
   stateRef.current = state;
   const apply = useCallback((command: WorkTabsCommand<WorkspacePageRequest>) => {
@@ -315,19 +328,42 @@ const WorkspaceDisplayController: React.FC<WorkspaceDisplayProviderProps & { res
   }, [apply, campaignId, mode, onShowWork]);
 
   const showPlayerDetail = useCallback((request: WorkspacePageRequest) => {
-    if (mode !== 'player' || (request.type !== 'material' && request.type !== 'catalog-entry' && request.type !== 'character')
+    if (mode !== 'player' || (request.type !== 'material' && request.type !== 'catalog-entry' && request.type !== 'character' && request.type !== 'journal')
       || !isWorkspacePageRequestAllowed(request, mode)) return;
     const key = workspacePageKey(campaignId, request);
-    setPlayerDetail({ key, request });
+    const stack = playerDetailsRef.current;
+    const current = stack[stack.length - 1];
+    if (current?.key === key) {
+      const opensJournalRecord = current.request.type === 'journal' && !current.request.recordId
+        && request.type === 'journal' && Boolean(request.recordId);
+      const returnsToJournalList = current.request.type === 'journal' && Boolean(current.request.recordId)
+        && request.type === 'journal' && !request.recordId;
+      if (returnsToJournalList) focusRestoreRef.current = current.contentReturnFocus ?? null;
+      setPlayerDetails([...stack.slice(0, -1), {
+        ...current,
+        request,
+        contentReturnFocus: opensJournalRecord && document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : returnsToJournalList ? undefined : current.contentReturnFocus,
+      }]);
+      return;
+    }
+    const returnFocus = request.type === 'journal' && (request.recordId || request.characterId && current?.request.type === 'character')
+      ? document.activeElement instanceof HTMLElement ? document.activeElement : null
+      : undefined;
+    setPlayerDetails(request.type === 'journal' && request.characterId && current?.request.type === 'character'
+      ? [...stack, { key, request, returnFocus }]
+      : [{ key, request, returnFocus }]);
   }, [campaignId, mode]);
   const show = useCallback((request: WorkspacePageRequest) => {
-    if (mode === 'player' && (request.type === 'material' || request.type === 'catalog-entry')) showPlayerDetail(request);
+    if (mode === 'player' && (request.type === 'material' || request.type === 'catalog-entry'
+      || request.type === 'journal' && (request.characterId !== undefined || request.recordId !== undefined))) showPlayerDetail(request);
     else showWorkPage(request);
   }, [mode, showPlayerDetail, showWorkPage]);
   const resetPlayerSection = useCallback((section: string) => {
     if (section === playerSection) return;
     setPlayerSection(section);
-    setPlayerDetail(null);
+    setPlayerDetails([]);
     if (playerSection === 'characters' || section === 'characters') {
       const landing: WorkspacePageRequest = { type: 'player-character-entry' };
       playerMainRef.current = landing;
@@ -335,10 +371,12 @@ const WorkspaceDisplayController: React.FC<WorkspaceDisplayProviderProps & { res
     }
   }, [playerSection]);
   const requestClosePlayerDetail = useCallback(() => {
-    const current = playerDetailRef.current;
+    const stack = playerDetailsRef.current;
+    const current = stack[stack.length - 1];
     if (!current) return;
     if (!isDirtyRef.current(current.key)) {
-      setPlayerDetail(item => item?.key === current.key ? null : item);
+      if (current.returnFocus) focusRestoreRef.current = current.returnFocus;
+      setPlayerDetails(items => items[items.length - 1]?.key === current.key ? items.slice(0, -1) : items);
       return;
     }
     confirmation.confirm({
@@ -346,7 +384,10 @@ const WorkspaceDisplayController: React.FC<WorkspaceDisplayProviderProps & { res
       message: 'Есть несохранённые изменения. Закрыть эту страницу?',
       confirmLabel: 'Закрыть страницу',
       confirmVariant: 'danger',
-      onConfirm: () => setPlayerDetail(item => item?.key === current.key ? null : item),
+      onConfirm: () => {
+        if (current.returnFocus) focusRestoreRef.current = current.returnFocus;
+        setPlayerDetails(items => items[items.length - 1]?.key === current.key ? items.slice(0, -1) : items);
+      },
     });
   }, [confirmation.confirm]);
 
@@ -404,12 +445,13 @@ const WorkspaceDisplayController: React.FC<WorkspaceDisplayProviderProps & { res
     if (!hasWorkspaceEditIntent(consumed)) return;
     const key = workspacePageKey(campaignId, consumed);
     const current = stateRef.current.tabs.find(tab => tab.key === key);
-    const detail = playerDetailRef.current;
+    const stack = playerDetailsRef.current;
+    const detail = stack[stack.length - 1];
     if (detail?.key === key && hasWorkspaceEditIntent(detail.request)
       && detail.request.type === consumed.type
       && detail.request.editIntent?.token === consumed.editIntent.token) {
       const { editIntent: _consumedIntent, ...remainingRequest } = detail.request;
-      setPlayerDetail({ ...detail, request: remainingRequest });
+      setPlayerDetails([...stack.slice(0, -1), { ...detail, request: remainingRequest }]);
       return;
     }
     const mainRequest = playerMainRef.current;
@@ -435,17 +477,19 @@ const WorkspaceDisplayController: React.FC<WorkspaceDisplayProviderProps & { res
   }, [apply, campaignId, mode]);
 
   const resolvePlayerDetailTitle = useCallback((key: string, title: string) => {
-    setPlayerDetail(item => {
-      if (!item || item.key !== key || !title || item.request.title === title) return item;
-      return { ...item, request: { ...item.request, title } };
+    setPlayerDetails(items => {
+      const current = items[items.length - 1];
+      if (!current || current.key !== key || !title || current.request.title === title) return items;
+      return [...items.slice(0, -1), { ...current, request: { ...current.request, title } }];
     });
   }, []);
   const playerLinkedDetails: PlayerLinkedDetailsValue = {
     show: showPlayerDetail,
     close: requestClosePlayerDetail,
     resolveTitle: resolvePlayerDetailTitle,
-    current: playerDetail?.request ?? null,
-    hasDetail: playerDetail !== null,
+    current: playerDetails[playerDetails.length - 1]?.request ?? null,
+    details: playerDetails,
+    hasDetail: playerDetails.length > 0,
     section: playerSection,
     reset: resetPlayerSection,
   };
@@ -643,45 +687,61 @@ export function WorkspacePlayerLinkedDetail({ isMobile }: { isMobile: boolean })
   if (!display) throw new Error('WorkspacePlayerLinkedDetail requires WorkspaceDisplayProvider');
   const detail = playerDetailFrom(display, linked.current);
   if (!detail) return null;
+  const closeDetail = detail.request.type === 'journal' && detail.request.returnToCalendar
+    ? linked.close
+    : closeJournalRecord(detail.request, linked.show) ?? linked.close;
   const isMaterialDetail = detail.request.type === 'material' || detail.request.type === 'catalog-entry';
-  const renderMaterialHost: MaterialDetailHost | undefined = isMaterialDetail
-    ? parts => <PlayerMaterialDetailFrame
-        title={parts.title}
-        typeLabel={parts.typeLabel}
-        titleAside={parts.titleAside}
-        mobile={isMobile}
-        onClose={linked.close}
-        closeDisabled={parts.closeDisabled}
-        editAction={parts.actions}
-      >{parts.children}</PlayerMaterialDetailFrame>
-    : undefined;
-  const page = (
-      <DirtyScopeProvider scope={tabDirtyScope(display.sessionKey, display.campaignId, display.mode, detail.key)}>
+  const pages = linked.details.map((item, index) => {
+    const active = index === linked.details.length - 1;
+    const itemKey = workspacePageKey(display.campaignId, item.request);
+    const itemClose = item.request.type === 'journal' && item.request.returnToCalendar
+      ? linked.close
+      : closeJournalRecord(item.request, linked.show) ?? linked.close;
+    const renderMaterialHost: MaterialDetailHost | undefined = item.request.type === 'material' || item.request.type === 'catalog-entry'
+      ? parts => <PlayerMaterialDetailFrame
+          title={parts.title}
+          typeLabel={parts.typeLabel}
+          titleAside={parts.titleAside}
+          mobile={isMobile}
+          onClose={linked.close}
+          closeDisabled={parts.closeDisabled}
+          editAction={parts.actions}
+        >{parts.children}</PlayerMaterialDetailFrame>
+      : undefined;
+    return <div key={item.key} hidden={!active}>
+      <DirtyScopeProvider scope={tabDirtyScope(display.sessionKey, display.campaignId, display.mode, itemKey)}>
         <WorkspacePage
           campaignId={display.campaignId}
           mode="player"
-          request={detail.request}
+          request={item.request}
           openPage={linked.show}
-          closePage={linked.close}
+          closePage={itemClose}
           leaveCampaign={display.leaveCampaign}
-          onTitleResolved={title => linked.resolveTitle(detail.key, title)}
+          onTitleResolved={title => linked.resolveTitle(itemKey, title)}
           onEditIntentConsumed={display.consumeWorkspaceEditIntent}
           hidePageBack
           renderMaterialHost={renderMaterialHost}
         />
       </DirtyScopeProvider>
-  );
-  if (isMaterialDetail) return page;
-  const content = <div className={styles.playerDetailContent} aria-label={workspacePageTitle(detail.request)}>{page}</div>;
+    </div>;
+  });
+  if (isMaterialDetail) return <>{pages}</>;
+  const content = <div className={styles.playerDetailContent} aria-label={workspacePageTitle(detail.request)}>{pages}</div>;
   return isMobile
-    ? <ModalPortal isOpen onClose={linked.close} title={workspacePageTitle(detail.request)} showTitle={false} mobilePresentation="fullscreen">{content}</ModalPortal>
+    ? <ModalPortal isOpen onClose={closeDetail} title={workspacePageTitle(detail.request)} showTitle={false} mobilePresentation="fullscreen">{content}</ModalPortal>
     : <aside className={styles.playerDetail}>
-        <header><IconButton icon="close" title="Закрыть" ariaLabel="Закрыть" onClick={linked.close} /></header>
+        <header><IconButton icon="close" title="Закрыть" ariaLabel="Закрыть" onClick={closeDetail} /></header>
         {content}
       </aside>;
 }
 
+function closeJournalRecord(request: WorkspacePageRequest, show: (request: WorkspacePageRequest) => void): (() => void) | undefined {
+  if (request.type !== 'journal' || !request.recordId || !request.characterId) return undefined;
+  const { characterId, characterName } = request;
+  return () => show({ type: 'journal', characterId, characterName });
+}
+
 function playerDetailFrom(display: WorkspaceDisplayContextValue, request: WorkspacePageRequest | null) {
-  if (!request || (request.type !== 'material' && request.type !== 'catalog-entry' && request.type !== 'character')) return null;
+  if (!request || (request.type !== 'material' && request.type !== 'catalog-entry' && request.type !== 'character' && request.type !== 'journal')) return null;
   return { key: workspacePageKey(display.campaignId, request), request };
 }

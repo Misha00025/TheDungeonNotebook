@@ -107,3 +107,54 @@ export interface CalendarShiftCommand {
   command: 'shift';
   days: number;
 }
+export interface CalendarDueEntry { id: string; day: number; title: string; closed: boolean }
+export interface CalendarDueResponse {
+  calendarRevision: Revision;
+  year: number;
+  month: number;
+  entries: CalendarDueEntry[];
+}
+export interface CalendarDeadlineBlocker { id: string; title: string; date: CalendarDate }
+
+export type JournalKind = 'quest' | 'promise';
+export type JournalParticipant = { characterId: string } | { name: string };
+export type JournalVisibleParticipant = { name: string; characterId?: string };
+export type JournalParties = { first: JournalParticipant[]; second: JournalParticipant[] };
+export type JournalVisibleParties = { first: JournalVisibleParticipant[]; second: JournalVisibleParticipant[] };
+export type JournalParticipantChange =
+  | { op: 'add'; side: 'first' | 'second'; participant: JournalParticipant }
+  | { op: 'replace'; side: 'first' | 'second'; index: number; participant: JournalParticipant }
+  | { op: 'remove'; side: 'first' | 'second'; index: number };
+export type JournalDeadline = { date: CalendarDate; monthName: string } | { text: string } | null;
+export interface JournalStatus { id: string; name: string; revision: Revision }
+export interface JournalStatusCreate { name: string }
+export interface JournalStatusUpdate { expectedRevision: Revision; name: string }
+export interface JournalRecordSummary {
+  id: string;
+  revision: Revision;
+  kind: JournalKind;
+  title: string;
+  parties: JournalVisibleParties;
+  closed: boolean;
+  status: JournalStatus | null;
+  deadline: JournalDeadline;
+  canManage: boolean;
+}
+export interface JournalRecord extends JournalRecordSummary { description: string }
+export interface JournalCreateRecord {
+  kind: JournalKind;
+  title: string;
+  description: string;
+  parties: JournalParties;
+  deadline?: JournalLiveDate | null;
+}
+export interface JournalLiveDate { date: CalendarDate; calendarRevision: Revision }
+export interface JournalChangeRecord {
+  expectedRevision: Revision;
+  title?: string;
+  description?: string;
+  participantChanges?: JournalParticipantChange[];
+  closed?: boolean;
+  statusId?: string | null;
+  deadline?: JournalLiveDate | null;
+}

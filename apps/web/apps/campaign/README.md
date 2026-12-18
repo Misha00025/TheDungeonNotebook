@@ -146,3 +146,13 @@ GM также может редактировать общую схему тип
 ## Campaign calendar
 
 The Calendar section is available in both GM and player workspaces. Both roles can view the current date and browse calendar months. A GM with confirmed write permission can create or edit calendar rules, delete the calendar, set an exact date, or shift the saved date by one day or a signed number of days. After a write conflict or an uncertain result, further writes remain blocked until the GM explicitly rereads the calendar; a rejected shift keeps its input available for correction.
+
+## Quests and promises
+
+The campaign navigation places **Quests and Promises** immediately after **Calendar** in GM and player workspaces. The GM uses the campaign navigation tree and keyed work tabs for records. A player's journal uses the current playable character's scope. Opening a journal from another character's sheet is read-only and scoped to that inspected character; it does not change the playable character.
+
+The journal lists quests and promises with independent kind and open/closed filters. Permitted users can create, edit, close, reopen, and delete records. Closing or reopening a record does not change its status. The GM manages the campaign's shared status labels from the journal; eligible record managers can assign or clear a label.
+
+With a configured calendar, record editors can set, replace, or clear a live deadline using the saved calendar date rules. Without a calendar, records can still be saved without a deadline. Details distinguish **No deadline** from **Former deadline**; historical text comes from the server and is not scheduled. Calendar days show accessible live-deadline titles for the GM or current playable character, mark closed records in text, and open the same record detail. Returning from a player calendar link restores the originating calendar context and focus.
+
+If calendar rule changes are blocked by live deadlines, the GM sees the blocking records and dates and can open their existing work tabs. The unsaved calendar draft remains available for an explicit retry after those records are corrected. The calendar deletion confirmation explains that live deadlines become historical text; those dates no longer appear as calendar entries. Record revision conflicts and uncertain write results require an explicit reread before retry; writes are not replayed automatically.

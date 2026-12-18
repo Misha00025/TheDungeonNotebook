@@ -1,16 +1,28 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { Button, Checkbox, ConfirmationDialog, DragHandle, Field, Input, NumberInput, Select, StatePanel } from '@tdn/shared';
+import type { ReactNode } from 'react';
+import { Button, Checkbox, ConfirmationDialog, DragHandle, Field, Input, Notification, NumberInput, Select, StatePanel } from '@tdn/shared';
 import { CampaignApiError } from './api';
 import { useDirtyDraft, useWorkspace } from './Workspace';
 import { useConfirmation } from './useConfirmation';
+import { CalendarDatePicker, dateDraft, positiveInt, toDate } from './CalendarDateFields';
+import type { DateDraft } from './CalendarDateFields';
 import type { CalendarDate, CalendarMonthView, CalendarRules, CalendarState } from './types';
 import type { WorkspaceMode } from './WorkspacePageRequest';
 import styles from './Calendar.module.css';
 
-type Props = { campaignId: number; mode: WorkspaceMode; canWrite: boolean; permissionsLoading: boolean; onForbidden: () => void };
+export type CalendarMonthContext = { year: number; month: number; revision: CalendarState['revision'] };
+export type CalendarDayContentContext = CalendarMonthContext & { day: number; monthName: string };
+type Props = {
+  campaignId: number; mode: WorkspaceMode; canWrite: boolean; permissionsLoading: boolean; onForbidden: () => void;
+  onMonthContext?: (context: CalendarMonthContext | null) => void;
+  renderDayContent?: (context: CalendarDayContentContext) => ReactNode;
+  deleteWarning?: ReactNode;
+  onWriteError?: (error: unknown) => boolean;
+  onWriteSuccess?: () => void;
+  externalRevisionConflict?: number;
+};
 const sameRevision = (a: CalendarState, b: CalendarMonthView) => String(a.revision) === String(b.revision);
 const dateText = (date: CalendarDate) => `${date.day}.${date.month}.${date.year}`;
-type DateDraft = { year: string; month: string; day: string };
 type MonthDraft = { name: string; ordinaryDays: string; leapDays: string; leapOnly: boolean };
 type RulesDraft = {
   weekdays: string[];
@@ -18,18 +30,6 @@ type RulesDraft = {
   cycleEnabled: boolean;
   leapCycle: { firstYear: string; interval: string };
   anchor: { date: DateDraft; weekday: string };
-};
-const dateDraft = (date: CalendarDate): DateDraft => ({ year: String(date.year), month: String(date.month), day: String(date.day) });
-const toDate = (date: DateDraft): CalendarDate | undefined => {
-  const year = positiveInt(date.year);
-  const month = positiveInt(date.month);
-  const day = positiveInt(date.day);
-  return year && month && day ? { year, month, day } : undefined;
-};
-const positiveInt = (value: string): number | undefined => {
-  if (!/^\d+$/.test(value)) return undefined;
-  const number = Number(value);
-  return Number.isSafeInteger(number) && number > 0 && number <= 2_147_483_647 ? number : undefined;
 };
 const signedInt32 = (value: string): number | undefined => {
   if (!/^[+-]?\d+$/.test(value)) return undefined;
@@ -99,7 +99,10 @@ const emptyRules = (): CalendarRules => ({
   anchor: { date: { year: 1, month: 1, day: 1 }, weekday: 1 },
 });
 
-export function CalendarPage({ campaignId, mode, canWrite, permissionsLoading, onForbidden }: Props) {
+export function CalendarPage({
+  campaignId, mode, canWrite, permissionsLoading, onForbidden, onMonthContext, renderDayContent,
+  deleteWarning, onWriteError, onWriteSuccess, externalRevisionConflict = 0,
+}: Props) {
   const { api, sessionKey } = useWorkspace();
   const [state, setState] = useState<CalendarState | null | undefined>(undefined);
   const [viewed, setViewed] = useState<{ year: number; month: number } | undefined>(undefined);
@@ -125,19 +128,27 @@ export function CalendarPage({ campaignId, mode, canWrite, permissionsLoading, o
   const [reconcile, setReconcile] = useState(false);
   const [reconcileKind, setReconcileKind] = useState<'conflict' | 'unknown' | undefined>(undefined);
   const [message, setMessage] = useState('');
-  const [writeCode, setWriteCode] = useState('');
+  const [writeErrorEvent, setWriteErrorEvent] = useState(0);
   const confirmation = useConfirmation();
   const draftBaseline = useRef('');
   const exactBaseline = useRef<string | undefined>(undefined);
   const shiftLock = useRef(false);
   const shiftBaseline = useRef('');
   const pendingScrollRevision = useRef<string | undefined>(undefined);
+  const seenExternalConflict = useRef(externalRevisionConflict);
   const todayCellRef = useRef<HTMLDivElement | null>(null);
   const campaignRef = useRef(campaignId);
   campaignRef.current = campaignId;
   const requestId = useRef(0);
   const active = useRef(true);
   useEffect(() => { active.current = true; return () => { active.current = false; requestId.current++; }; }, []);
+  useEffect(() => {
+    if (externalRevisionConflict <= seenExternalConflict.current) return;
+    seenExternalConflict.current = externalRevisionConflict;
+    setReconcile(true);
+    setReconcileKind('conflict');
+    setMessage('Ревизия календаря изменилась. Перечитайте календарь перед продолжением.');
+  }, [externalRevisionConflict]);
 
   const load = async (targetCampaign = campaignId, preserveView = false, retry = 0): Promise<boolean> => {
     const id = ++requestId.current;
@@ -204,6 +215,13 @@ export function CalendarPage({ campaignId, mode, canWrite, permissionsLoading, o
       if (reason instanceof CampaignApiError && reason.status === 403) onForbidden();
     });
   }, [api, campaignId, monthAttempt, onForbidden, state, viewed]);
+  const monthContext = state && view && viewed && sameRevision(state, view)
+    && view.year === viewed.year && view.month === viewed.month
+    ? { year: view.year, month: view.month, revision: state.revision }
+    : null;
+  useEffect(() => {
+    onMonthContext?.(monthContext);
+  }, [onMonthContext, monthContext?.year, monthContext?.month, monthContext?.revision]);
   useEffect(() => {
     if (shiftOpen) setShiftStart(state ?? undefined);
   }, [shiftOpen, state]);
@@ -221,7 +239,8 @@ export function CalendarPage({ campaignId, mode, canWrite, permissionsLoading, o
   const clearDirty = useDirtyDraft(`calendar-${sessionKey}:${campaignId}`, draftDirty || exactDraftDirty || shiftDraftDirty);
 
   const refreshAfterWrite = (saved: CalendarState, scrollToday = false) => {
-    setState(saved); setEditor(false); setDraft(undefined); setReconcile(false); setReconcileKind(undefined); setWriteCode(''); clearDirty();
+    onWriteSuccess?.();
+    setState(saved); setEditor(false); setDraft(undefined); setReconcile(false); setReconcileKind(undefined); clearDirty();
     setShiftOpen(false); setShiftStart(undefined); setShiftDays(''); setShiftSubmitted(false); shiftBaseline.current = '';
     const savedDateDraft = dateDraft(saved.currentDate);
     setExact(savedDateDraft); exactBaseline.current = JSON.stringify(savedDateDraft); setExactSubmitted(false);
@@ -229,15 +248,22 @@ export function CalendarPage({ campaignId, mode, canWrite, permissionsLoading, o
     if (scrollToday) pendingScrollRevision.current = String(saved.revision);
   };
   const writeError = (reason: unknown) => {
+    if (onWriteError?.(reason)) {
+      setMessage('');
+      return;
+    }
     const e = reason instanceof CampaignApiError ? reason : undefined;
-    setWriteCode(e?.problem.code ?? '');
     if (e?.status === 403) onForbidden();
     if (e?.status === 409 || e?.unknownOutcome) {
       setReconcile(true);
       setReconcileKind(e?.status === 409 ? 'conflict' : 'unknown');
     }
-    setMessage(e?.problem.detail || 'Не удалось сохранить календарь.');
+    setMessage('');
+    setWriteErrorEvent(event => event + 1);
   };
+  const writeErrorNotification = writeErrorEvent > 0
+    ? <Notification kind="error" eventKey={writeErrorEvent}>Не получилось записать изменения</Notification>
+    : null;
   const readFresh = async () => {
     setBusy(true);
     try {
@@ -322,7 +348,7 @@ export function CalendarPage({ campaignId, mode, canWrite, permissionsLoading, o
     setPendingDelete(false); setBusy(true);
     try {
       await api.deleteCalendar(campaignId, state.revision);
-      if (active.current && campaignRef.current === campaignId) { clearDirty(); setState(null); setView(undefined); setViewed(undefined); setEditor(false); setDraft(undefined); setExact(undefined); exactBaseline.current = undefined; }
+      if (active.current && campaignRef.current === campaignId) { onWriteSuccess?.(); clearDirty(); setState(null); setView(undefined); setViewed(undefined); setEditor(false); setDraft(undefined); setExact(undefined); exactBaseline.current = undefined; }
     } catch (reason) { if (active.current && campaignRef.current === campaignId) writeError(reason); }
     finally { setBusy(false); }
   };
@@ -347,8 +373,8 @@ export function CalendarPage({ campaignId, mode, canWrite, permissionsLoading, o
     value={draft ?? toRulesDraft(state?.rules ?? emptyRules())}
     disabled={!editable || busy || reconcile}
     busy={busy}
-    onChange={rules => { setDraft(rules); setMessage(''); setWriteCode(''); }}
-    onInitialChange={date => { setInitial(date); setMessage(''); setWriteCode(''); }}
+    onChange={rules => { setDraft(rules); setMessage(''); }}
+    onInitialChange={date => { setInitial(date); setMessage(''); }}
     onCancel={cancelEditor}
     onSave={() => void saveRules()}
     onDelete={() => setPendingDelete(true)}
@@ -357,11 +383,12 @@ export function CalendarPage({ campaignId, mode, canWrite, permissionsLoading, o
     reconcile={reconcile}
     reconcileKind={reconcileKind}
     onReadFresh={() => void readFresh()}
-    writeCode={writeCode}
   />
+  {writeErrorNotification}
   {confirmation.dialog}
   <ConfirmationDialog isOpen={pendingDelete} title="Удалить календарь?" confirmLabel="Удалить календарь" disabled={busy} onConfirm={() => void deleteCalendar()} onCancel={() => setPendingDelete(false)}>
     Будут удалены правила календаря и текущая дата.{draftDirty && ' Изменённый черновик также будет потерян.'}
+    {deleteWarning}
   </ConfirmationDialog>
   </>;
   if (!state) return <section><h1>Календарь</h1><p>Календарь не настроен.</p>{editable && <Button type="button" onClick={() => {
@@ -389,14 +416,14 @@ export function CalendarPage({ campaignId, mode, canWrite, permissionsLoading, o
     {editable && <div className={styles.commands}>
       <CalendarDatePicker value={exact ?? dateDraft(state.currentDate)} onChange={date => {
         if (exact && (positiveInt(exact.year) !== positiveInt(date.year) || positiveInt(exact.month) !== positiveInt(date.month))) setExactMonthValid(false);
-        setExact(date); setMessage(''); setWriteCode('');
+        setExact(date); setMessage('');
       }} campaignId={campaignId} revision={state.revision} choices showErrors={exactSubmitted} disabled={busy || reconcile} onChoicesReady={(ready, valid, revision) => { setExactMonthsReady(ready); setExactMonthValid(valid); setExactChoicesRevision(revision); }} onRevisionMismatch={() => void load(campaignId, true)} onForbidden={onForbidden} />
       <Button type="button" disabled={busy || reconcile || !exactMonthsReady || !exactMonthValid || exactChoicesRevision !== String(state.revision)} onClick={() => void setToday()}>{busy ? 'Сохранение…' : 'Установить дату'}</Button>
       {exactDirty && <Button type="button" variant="secondary" disabled={busy} onClick={() => confirmation.confirm({
         title: 'Отказаться от изменения даты?',
         message: 'Отказаться от черновика точной даты?',
         confirmLabel: 'Отказаться',
-        onConfirm: () => { const date = dateDraft(state.currentDate); setExact(date); exactBaseline.current = JSON.stringify(date); setExactSubmitted(false); setMessage(''); setWriteCode(''); clearDirty(); },
+        onConfirm: () => { const date = dateDraft(state.currentDate); setExact(date); exactBaseline.current = JSON.stringify(date); setExactSubmitted(false); setMessage(''); clearDirty(); },
       })}>Отмена</Button>}
       <Button type="button" variant="secondary" disabled={busy || reconcile} onClick={() => void submitShift('-1')}>−1 день</Button>
       <Button type="button" variant="secondary" disabled={busy || reconcile} onClick={() => void submitShift('1')}>+1 день</Button>
@@ -408,14 +435,14 @@ export function CalendarPage({ campaignId, mode, canWrite, permissionsLoading, o
           <p>Начальная дата: {dateText(shiftStart?.currentDate ?? state.currentDate)}</p>
           <Field label="Сдвиг в днях" htmlFor="calendar-shift-days" error={shiftSubmitted && signedInt32(shiftDays) === undefined ? 'Введите целое число от −2 147 483 648 до 2 147 483 647.' : undefined}>
             {field => <NumberInput {...field} id="calendar-shift-days" value={shiftDays} disabled={busy || reconcile} onValueChange={value => {
-              setShiftDays(value); setMessage(''); setWriteCode('');
+              setShiftDays(value); setMessage('');
             }} />}
           </Field>
           <Button type="button" disabled={busy || reconcile || signedInt32(shiftDays) === undefined} onClick={() => void submitShift(shiftDays)}>{busy ? 'Сдвигаем…' : 'Применить сдвиг'}</Button>
           <Button type="button" variant="secondary" disabled={busy} onClick={cancelShift}>Отмена</Button>
         </div>}
-      {writeCode === 'invalid_calendar_date' && <p role="alert">{message}</p>}
     </div>}
+    {writeErrorNotification}
     {reconcile && <div><p role="status">{reconcileKind === 'unknown' ? 'Результат записи не подтверждён. Не повторяйте её до явного перечитывания.' : 'Ревизия календаря изменилась. Перечитайте актуальное состояние перед повторной записью.'} {message}</p><Button type="button" disabled={busy} onClick={() => void readFresh()}>Перечитать календарь</Button></div>}
     {!reconcile && message && <p role="status">{message}</p>}
     <div className={styles.navigation}>
@@ -430,84 +457,19 @@ export function CalendarPage({ campaignId, mode, canWrite, permissionsLoading, o
     {!validView ? error
       ? <StatePanel kind="error" title={error instanceof CampaignApiError && error.status === 403 ? 'Нет доступа к календарю.' : 'Не удалось загрузить месяц календаря.'}><Button type="button" onClick={() => setMonthAttempt(attempt => attempt + 1)}>Повторить</Button></StatePanel>
       : <StatePanel kind="loading">Загрузка месяца…</StatePanel>
-      : <CalendarGrid state={state} view={view!} onTodayCell={node => { todayCellRef.current = node; }} />}
+      : <CalendarGrid state={state} view={view!} onTodayCell={node => { todayCellRef.current = node; }} renderDayContent={renderDayContent} />}
     <ConfirmationDialog isOpen={pendingDelete} title="Удалить календарь?" confirmLabel="Удалить календарь" disabled={busy} onConfirm={() => void deleteCalendar()} onCancel={() => setPendingDelete(false)}>
       Будут удалены правила календаря и текущая дата.
+      {deleteWarning}
     </ConfirmationDialog>
     {confirmation.dialog}
   </section>;
 }
 
-function CalendarDatePicker({ value, onChange, campaignId, revision, choices = false, showErrors = false, disabled, onRevisionMismatch, onChoicesReady, onForbidden }: {
-  value: DateDraft;
-  onChange: (date: DateDraft) => void;
-  campaignId?: number;
-  revision?: CalendarState['revision'];
-  choices?: boolean;
-  showErrors?: boolean;
-  disabled?: boolean;
-  onRevisionMismatch?: () => void;
-  onChoicesReady?: (ready: boolean, selectedMonthValid: boolean, revision?: string) => void;
-  onForbidden?: () => void;
+function CalendarGrid({ state, view, onTodayCell, renderDayContent }: {
+  state: CalendarState; view: CalendarMonthView; onTodayCell: (node: HTMLDivElement | null) => void;
+  renderDayContent?: (context: CalendarDayContentContext) => ReactNode;
 }) {
-  const id = useId();
-  const { api } = useWorkspace();
-  const [monthNames, setMonthNames] = useState<string[] | undefined>(undefined);
-  const [monthAttempt, setMonthAttempt] = useState(0);
-  const mismatchRef = useRef(onRevisionMismatch);
-  const readyRef = useRef(onChoicesReady);
-  const forbiddenRef = useRef(onForbidden);
-  mismatchRef.current = onRevisionMismatch;
-  readyRef.current = onChoicesReady;
-  forbiddenRef.current = onForbidden;
-  const year = positiveInt(value.year);
-  useEffect(() => {
-    if (!choices || !campaignId || !year) { setMonthNames(undefined); return; }
-    let active = true;
-    setMonthNames(undefined);
-    void api.getCalendarMonth(campaignId, year, 1).then(result => {
-      if (!active) return;
-      if (revision !== undefined && String(result.revision) !== String(revision)) {
-        setMonthNames([]);
-        mismatchRef.current?.();
-        return;
-      }
-      setMonthNames(result.months);
-    }).catch(reason => {
-      if (!active) return;
-      setMonthNames([]);
-      if (reason instanceof CampaignApiError && reason.status === 403) forbiddenRef.current?.();
-    });
-    return () => { active = false; };
-  }, [api, campaignId, choices, monthAttempt, revision, year]);
-  const set = (key: keyof DateDraft, next: string) => onChange({ ...value, [key]: next });
-  const yearError = showErrors && !positiveInt(value.year) ? 'Введите положительный год до 2 147 483 647.' : undefined;
-  const parsedMonth = positiveInt(value.month);
-  const monthError = showErrors && (!parsedMonth || Boolean(choices && monthNames?.length && (!monthNames[parsedMonth - 1]))) ? 'Укажите существующий положительный номер месяца для выбранного года.' : undefined;
-  const dayError = showErrors && !positiveInt(value.day) ? 'Введите положительный день до 2 147 483 647.' : undefined;
-  const monthOptions = (monthNames ?? []).map((name, index) => ({ value: String(index + 1), name }));
-  const currentMonthExists = Boolean(parsedMonth && monthNames?.[parsedMonth - 1]);
-  useEffect(() => {
-    const ready = !choices || Boolean(monthNames?.length);
-    readyRef.current?.(ready, !choices || Boolean(parsedMonth && monthNames?.[parsedMonth - 1]), choices && ready ? String(revision) : undefined);
-  }, [choices, monthNames, parsedMonth, revision]);
-  return <div className={styles.datePicker}>
-    <Field label="Год" htmlFor={`${id}-year`} error={yearError}>{field => <NumberInput {...field} value={value.year} onValueChange={v => set('year', v)} disabled={disabled} />}</Field>
-    {choices ? <Field label="Месяц" htmlFor={`${id}-month`} error={monthError}>
-      {field => <Select {...field} value={value.month} onChange={e => set('month', e.target.value)} disabled={disabled || !monthNames?.length}>
-        {!monthNames?.length && <option value={value.month}>{monthNames ? 'Месяцы недоступны' : 'Загрузка месяцев…'}</option>}
-        {Boolean(monthNames?.length) && !currentMonthExists && <option value={value.month}>№ {value.month} — отсутствует в году</option>}
-        {monthOptions.map(option => <option key={option.value} value={Number(option.value) === parsedMonth ? value.month : option.value}>{option.name}</option>)}
-      </Select>}
-    </Field> : <Field label="Месяц" htmlFor={`${id}-month`} error={monthError}>
-      {field => <NumberInput {...field} value={value.month} onValueChange={v => set('month', v)} disabled={disabled} />}
-    </Field>}
-    {choices && monthNames?.length === 0 && <Button type="button" variant="secondary" disabled={disabled} onClick={() => setMonthAttempt(attempt => attempt + 1)}>Повторить загрузку месяцев</Button>}
-    <Field label="День" htmlFor={`${id}-day`} error={dayError}>{field => <NumberInput {...field} value={value.day} onValueChange={v => set('day', v)} disabled={disabled} />}</Field>
-  </div>;
-}
-
-function CalendarGrid({ state, view, onTodayCell }: { state: CalendarState; view: CalendarMonthView; onTodayCell: (node: HTMLDivElement | null) => void }) {
   const columns = state.rules.weekdays.length;
   const monthCells: Array<number | null> = Array(view.firstWeekday - 1).fill(null);
   for (let day = 1; day <= view.dayCount; day++) monthCells.push(day);
@@ -519,25 +481,28 @@ function CalendarGrid({ state, view, onTodayCell }: { state: CalendarState; view
       {cells.map((day, index) => {
         const isToday = day === today.day && view.year === today.year && view.month === today.month;
         const past = view.year < today.year || view.year === today.year && (view.month < today.month || view.month === today.month && (day ?? Infinity) < today.day);
-        return <CalendarDay key={index} day={day} monthName={view.months[view.month - 1]} year={view.year} isToday={isToday} past={past} todayRef={isToday ? onTodayCell : undefined} />;
+        return <CalendarDay key={index} day={day} monthName={view.months[view.month - 1]} year={view.year} isToday={isToday} past={past} todayRef={isToday ? onTodayCell : undefined}
+          content={day === null ? undefined : renderDayContent?.({ day, monthName: view.months[view.month - 1], year: view.year, month: view.month, revision: state.revision })} />;
       })}
     </div>
   </div>;
 }
 
-function CalendarDay({ day, monthName, year, isToday, past, todayRef }: { day: number | null; monthName: string; year: number; isToday: boolean; past: boolean; todayRef?: (node: HTMLDivElement | null) => void }) {
+function CalendarDay({ day, monthName, year, isToday, past, todayRef, content }: {
+  day: number | null; monthName: string; year: number; isToday: boolean; past: boolean;
+  todayRef?: (node: HTMLDivElement | null) => void; content?: ReactNode;
+}) {
   const label = day ? `${day} ${monthName} ${year}${isToday ? ', Сегодня' : ''}` : undefined;
   return <div ref={todayRef} role={day ? 'group' : undefined} aria-label={label} className={`${styles.day} ${past ? styles.past : ''} ${isToday ? styles.today : ''}`}>
-    {day}{isToday && <span>Сегодня</span>}
+     {day}{isToday && <span>Сегодня</span>}{content}
   </div>;
 }
 
-function CalendarEditor({ initial, state, value, disabled, busy, onChange, onInitialChange, onCancel, onSave, onDelete, message, showErrors, reconcile, reconcileKind, onReadFresh, writeCode }: {
+function CalendarEditor({ initial, state, value, disabled, busy, onChange, onInitialChange, onCancel, onSave, onDelete, message, showErrors, reconcile, reconcileKind, onReadFresh }: {
   initial: DateDraft; state: CalendarState | null; value: RulesDraft; disabled: boolean; busy: boolean;
   onChange: (rules: RulesDraft) => void; onInitialChange: (date: DateDraft) => void; onCancel: () => void; onSave: () => void; onDelete: () => void;
   message: string; showErrors: boolean;
   reconcile: boolean; reconcileKind?: 'conflict' | 'unknown'; onReadFresh: () => void;
-  writeCode: string;
 }) {
   const id = useId();
   const updateWeekday = (index: number, name: string) => onChange({ ...value, weekdays: value.weekdays.map((item, i) => i === index ? name : item) });
@@ -605,14 +570,11 @@ function CalendarEditor({ initial, state, value, disabled, busy, onChange, onIni
             {value.weekdays.map((day, index) => <option key={index} value={index + 1}>{day || `День ${index + 1}`}</option>)}
           </Select>}
         </Field>
-        {writeCode === 'invalid_calendar_anchor' && <p role="alert">{message}</p>}
       </section>
       {!state && <section><h2>Начальная дата</h2><p>Для даты укажите числовой номер месяца в выбранном году.</p><CalendarDatePicker value={initial} showErrors={showErrors} disabled={disabled} onChange={onInitialChange} />
-        {writeCode === 'invalid_calendar_date' && <p role="alert">{message}</p>}
       </section>}
     </div>
     {state && <p>Текущая дата: {dateText(state.currentDate)}. Измените её отдельно на странице календаря.</p>}
-    {writeCode === 'current_date_invalidated' && <p role="alert">{message} Сначала измените текущую дату отдельно на странице календаря.</p>}
     <div className={styles.actions}><Button type="button" disabled={busy} onClick={onSave}>{busy ? 'Сохранение…' : 'Сохранить'}</Button><Button type="button" variant="secondary" disabled={busy} onClick={onCancel}>Отмена</Button>{state && <Button type="button" variant="danger" disabled={busy || disabled} onClick={onDelete}>Удалить календарь</Button>}</div>
   </section>;
 }

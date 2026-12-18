@@ -29,7 +29,10 @@ export type WorkspacePageRequest =
   | Titled<{ readonly type: 'view'; readonly viewId: string; readonly initialSurface?: PresentationSurface; readonly focusSurface?: 'header' | 'card'; readonly createdInWorkspace?: boolean }>
   | Titled<{ readonly type: 'view-assignments'; readonly editIntent?: ViewAssignmentEditIntent }>
    | Titled<{ readonly type: 'settings' }>
-   | Titled<{ readonly type: 'calendar' }>
+  | Titled<{ readonly type: 'calendar' }>
+   | Titled<{ readonly type: 'journal'; readonly characterId?: string; readonly characterName?: string; readonly recordId?: string; readonly returnToCalendar?: boolean }>
+  | Titled<{ readonly type: 'journal-record'; readonly recordId: string }>
+  | Titled<{ readonly type: 'journal-statuses' }>
   | Titled<{ readonly type: 'members' }>
   | Titled<{ readonly type: 'export' }>;
 
@@ -54,6 +57,9 @@ export function hasWorkspaceEditIntent(request: WorkspacePageRequest): request i
 export function isWorkspacePageRequestAllowed(request: WorkspacePageRequest, mode: WorkspaceMode): boolean {
   if (request.type === 'player-character-entry') return mode === 'player';
   if (request.type === 'bestiary-creature') return mode === 'gm';
+  if (request.type === 'journal-record') return mode === 'gm';
+  if (request.type === 'journal-statuses') return mode === 'gm';
+  if (request.type === 'journal' && request.characterId !== undefined) return mode === 'player';
   if (mode === 'gm') return true;
   return ![
     'overview', 'material-create', 'templates', 'formulas', 'view-create',
@@ -78,6 +84,9 @@ function requestIdentity(request: WorkspacePageRequest): readonly string[] {
     case 'view-assignments': return ['tool', 'view-assignments'];
     case 'settings': return ['tool', 'settings'];
     case 'calendar': return ['tool', 'calendar'];
+    case 'journal': return ['tool', 'journal', request.characterId ?? ''];
+    case 'journal-record': return ['journal-record', request.recordId];
+    case 'journal-statuses': return ['tool', 'journal-statuses'];
     case 'members': return ['tool', 'members'];
     case 'export': return ['tool', 'export'];
   }
@@ -104,6 +113,9 @@ const defaultTitle = (request: WorkspacePageRequest): string => {
     case 'view-assignments': return 'Назначения отображений';
     case 'settings': return 'Общее';
     case 'calendar': return 'Календарь';
+    case 'journal': return 'Задания и обещания';
+    case 'journal-record': return 'Запись журнала';
+    case 'journal-statuses': return 'Управление статусами';
     case 'members': return 'Участники';
     case 'export': return 'Экспорт';
   }
