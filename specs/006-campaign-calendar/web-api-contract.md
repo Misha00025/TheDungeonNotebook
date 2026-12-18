@@ -4,7 +4,7 @@
 
 ## Addressing and access
 
-All paths below are relative to `/api/campaigns/{campaignId}/time`. `campaignId` is a
+All paths below are relative to `/api/campaigns/{campaignId}/chronology`. `campaignId` is a
 positive int32. The public Gateway authenticates the caller and supplies the verified
 subject to Campaign Service. Clients do not supply `X-Subject`. The existing
 [campaign access rules](../../apps/backend/campaign-service/docs/campaigns.md) apply:
@@ -21,7 +21,7 @@ notation. Dates and weekdays describe game time, not timestamps.
 | Method and path | Request | Success |
 |---|---|---|
 | `GET /calendar` | No body | `200` with `{"calendar":null}` or `{"calendar":State}` |
-| `POST /calendar` | `{rules: Rules, currentDate: Date}` | `201 State`; `Location: /api/campaigns/{campaignId}/time/calendar` |
+| `POST /calendar` | `{rules: Rules, currentDate: Date}` | `201 State`; `Location: /api/campaigns/{campaignId}/chronology/calendar` |
 | `PUT /calendar` | `{expectedRevision: Revision, rules: Rules}` | `200 State`; replace the complete rules including the anchor, retaining the numeric current date |
 | `DELETE /calendar?expectedRevision={revision}` | No body | `204` without a body; subsequent `GET /calendar` returns `{"calendar":null}` |
 | `GET /calendar/month?year={year}&month={month}` | Both coordinates required; no body | `200 MonthView`; does not change the current date or revision |
@@ -69,7 +69,7 @@ command; zero is a valid shift that leaves the date unchanged.
 
 ## Example
 
-`POST /api/campaigns/7/time/calendar`:
+`POST /api/campaigns/7/chronology/calendar`:
 
 ```json
 {
@@ -88,7 +88,7 @@ command; zero is a valid shift that leaves the date unchanged.
 }
 ```
 
-For a saved revision of `17`, `GET /api/campaigns/7/time/calendar/month?year=3&month=2`
+For a saved revision of `17`, `GET /api/campaigns/7/chronology/calendar/month?year=3&month=2`
 returns:
 
 ```json
@@ -100,7 +100,7 @@ returns:
 }
 ```
 
-`POST /api/campaigns/7/time/day/commands` with
+`POST /api/campaigns/7/chronology/day/commands` with
 `{"expectedRevision":17,"command":"shift","days":3}` returns `200` with the same
 rules, a new revision, `currentDate: {"year":3,"month":2,"day":2}` and `currentWeekday: 5`.
 
