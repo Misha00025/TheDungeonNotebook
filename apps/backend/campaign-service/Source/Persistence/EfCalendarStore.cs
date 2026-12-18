@@ -1,4 +1,3 @@
-using System.Data;
 using System.Data.Common;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
@@ -17,8 +16,8 @@ public sealed class EfCalendarStore(CampaignDbContext db) : ICalendarStore
 
     public async Task<(CalendarWriteResult Result, CalendarEntity? Entity)> CreateAsync(int campaignId, CalendarRules rules, CalendarDate date, CancellationToken ct)
     {
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
-        var counter = await LockCampaignAsync(campaignId, tx.GetDbTransaction(), ct);
+        var (tx, owner, counter) = await BeginOrJoinAsync(campaignId, ct);
+        await using var owned = owner ? tx : null;
         if (counter is null) return (CalendarWriteResult.CampaignMissing, null);
         if (await db.Calendars.AnyAsync(x => x.CampaignId == campaignId, ct)) return (CalendarWriteResult.Exists, null);
         var entity = new CalendarEntity
@@ -28,7 +27,7 @@ public sealed class EfCalendarStore(CampaignDbContext db) : ICalendarStore
         };
         db.Calendars.Add(entity);
         await db.SaveChangesAsync(ct);
-        await CommitAsync(tx, ct);
+        if (owner) await CampaignCalendarTransaction.CommitAsync(tx, ct);
         return (CalendarWriteResult.Success, entity);
     }
 
@@ -40,8 +39,8 @@ public sealed class EfCalendarStore(CampaignDbContext db) : ICalendarStore
 
     private async Task<(CalendarWriteResult Result, CalendarEntity? Entity)> UpdateAsync(int campaignId, long expected, Action<CalendarEntity> update, CancellationToken ct)
     {
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
-        var counter = await LockCampaignAsync(campaignId, tx.GetDbTransaction(), ct);
+        var (tx, owner, counter) = await BeginOrJoinAsync(campaignId, ct);
+        await using var owned = owner ? tx : null;
         if (counter is null) return (CalendarWriteResult.CampaignMissing, null);
         var entity = await db.Calendars.SingleOrDefaultAsync(x => x.CampaignId == campaignId, ct);
         if (entity is null) return (CalendarWriteResult.NotFound, null);
@@ -49,21 +48,21 @@ public sealed class EfCalendarStore(CampaignDbContext db) : ICalendarStore
         entity.Revision = await NextRevisionAsync(campaignId, counter.Value, ct);
         update(entity);
         await db.SaveChangesAsync(ct);
-        await CommitAsync(tx, ct);
+        if (owner) await CampaignCalendarTransaction.CommitAsync(tx, ct);
         return (CalendarWriteResult.Success, entity);
     }
 
     public async Task<CalendarWriteResult> DeleteAsync(int campaignId, long expected, CancellationToken ct)
     {
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
-        var counter = await LockCampaignAsync(campaignId, tx.GetDbTransaction(), ct);
+        var (tx, owner, counter) = await BeginOrJoinAsync(campaignId, ct);
+        await using var owned = owner ? tx : null;
         if (counter is null) return CalendarWriteResult.CampaignMissing;
         var entity = await db.Calendars.SingleOrDefaultAsync(x => x.CampaignId == campaignId, ct);
         if (entity is null) return CalendarWriteResult.NotFound;
         if (entity.Revision != expected) return CalendarWriteResult.Conflict;
         db.Calendars.Remove(entity);
         await db.SaveChangesAsync(ct);
-        await CommitAsync(tx, ct);
+        if (owner) await CampaignCalendarTransaction.CommitAsync(tx, ct);
         return CalendarWriteResult.Success;
     }
 
@@ -78,22 +77,20 @@ public sealed class EfCalendarStore(CampaignDbContext db) : ICalendarStore
         return next;
     }
 
-    private static async Task<long?> LockCampaignAsync(int campaignId, DbTransaction transaction, CancellationToken ct)
+    private async Task<(IDbContextTransaction Transaction, bool Owner, long? Revision)> BeginOrJoinAsync(int campaignId, CancellationToken ct)
     {
-        await using var command = transaction.Connection!.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = "SELECT `CalendarRevision` FROM `Campaigns` WHERE `Id` = @campaignId FOR UPDATE";
-        var id = command.CreateParameter();
-        id.ParameterName = "@campaignId"; id.DbType = DbType.Int32; id.Value = campaignId; command.Parameters.Add(id);
-        var value = await command.ExecuteScalarAsync(ct);
-        return value is null or DBNull ? null : Convert.ToInt64(value);
-    }
-
-    private static async Task CommitAsync(IDbContextTransaction transaction, CancellationToken ct)
-    {
-        try { await transaction.CommitAsync(ct); }
-        catch (OperationCanceledException) { throw; }
-        catch (DbUpdateException) { throw new CampaignStoreException(true); }
-        catch (DbException) { throw new CampaignStoreException(true); }
+        if (db.Database.CurrentTransaction is { } current)
+            return (current, false, await CampaignCalendarRowLock.LockAsync(campaignId, current.GetDbTransaction(), ct));
+        var transaction = await db.Database.BeginTransactionAsync(ct);
+        try
+        {
+            var revision = await CampaignCalendarRowLock.LockAsync(campaignId, transaction.GetDbTransaction(), ct);
+            return (transaction, true, revision);
+        }
+        catch
+        {
+            await transaction.DisposeAsync();
+            throw;
+        }
     }
 }

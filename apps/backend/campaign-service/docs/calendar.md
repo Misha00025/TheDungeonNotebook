@@ -75,6 +75,15 @@ after the last day of year `2147483647`. It does not traverse individual days. A
 successful delete removes the calendar; a later recreation receives a revision
 greater than the deleted calendar's last revision.
 
+Calendar rule replacement and deletion also coordinate with journal deadlines.
+Replacement retains each live deadline's numeric coordinates and rejects rules that
+would make any such date invalid, including dates on closed records. Deletion
+converts live deadlines to historical display text using the removed calendar's
+month names, advances affected record revisions, and removes the calendar together
+with those changes. Existing historical text is preserved; recreating a calendar
+does not restore historical dates as live deadlines. See the [Journal API](journal.md)
+for the blocker response and deadline formats.
+
 Revision comparison and writes are atomic. If a shift response is lost or the
 service reports `write_outcome_unknown`, the shift may have been committed; read
 `GET /calendar` before deciding what to do. Do not automatically replay a shift.
@@ -101,14 +110,11 @@ errors retain their framework or Gateway response formats.
 | `409` | `calendar_already_exists` | Creation would replace an existing calendar |
 | `409` | `revision_conflict` | Supplied revision is stale |
 | `409` | `current_date_invalidated` | Proposed rules invalidate the saved current date |
+| `409` | `journal_deadline_conflict` | Proposed rules invalidate live journal deadlines; `blockers` identifies the affected records |
 | `503` | `dependency_unavailable` | Required storage is unavailable |
 | `503` | `write_outcome_unknown` | A write or commit outcome could not be confirmed |
 
 ## Verification record
 
-On 2026-12-18, the production Docker build (`docker build -f
-apps/backend/campaign-service/Dockerfile apps/backend`) and Gateway build
-(`make build-api-gateway`) completed successfully. The focused service tests
-`CalendarServiceTests.ReadLeapMonth` and `CalendarServiceTests.ShiftAcrossMonth`
-also passed individually. No live HTTP or cross-service integration check is
-claimed here.
+On 2026-12-18, the production Docker and Gateway builds and selected focused unit
+tests for calendar and journal behavior completed successfully.

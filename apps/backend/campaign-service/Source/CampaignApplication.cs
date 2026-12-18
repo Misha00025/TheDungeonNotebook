@@ -17,6 +17,7 @@ using MongoDB.Driver;
 using StackExchange.Redis;
 using Tdn.Campaigns.Operations;
 using Tdn.Campaigns.Calendar;
+using Tdn.Campaigns.Journal;
 
 namespace Tdn.Campaigns;
 
@@ -96,6 +97,13 @@ public static class CampaignApplication
         builder.Services.AddScoped<CampaignDeletionService>();
         builder.Services.AddScoped<ICalendarStore, EfCalendarStore>();
         builder.Services.AddScoped<CalendarService>();
+        builder.Services.AddScoped<IJournalStore, EfJournalStore>();
+        builder.Services.AddScoped<IJournalStatusStore>(services => (EfJournalStore)services.GetRequiredService<IJournalStore>());
+        builder.Services.AddScoped<IJournalStatusAssignmentStore>(services => (EfJournalStore)services.GetRequiredService<IJournalStore>());
+        builder.Services.AddScoped<IJournalDeadlineStore>(services => (EfJournalStore)services.GetRequiredService<IJournalStore>());
+        builder.Services.AddScoped<CampaignCalendarTransaction>();
+        builder.Services.AddScoped<JournalService>();
+        builder.Services.AddScoped<JournalCalendarCoordinator>();
         builder.Services.AddOptions<SheetOptions>()
             .Configure(options =>
             {

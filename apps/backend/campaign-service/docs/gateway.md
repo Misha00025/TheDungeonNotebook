@@ -48,6 +48,23 @@ Calendar routes are not registered in the Gateway PAT route policy. See the
 [Campaign Calendar API](calendar.md) for request and response fields, revision
 semantics, errors, and the recorded verification scope.
 
+## Campaign journal
+
+Journal routes are explicitly proxied one-to-one under
+`/api/campaigns/{campaignId}/chronology`: `GET`/`POST /records`,
+`GET /records/due`, `GET`/`PATCH`/`DELETE /records/{recordId}`,
+`GET`/`POST /statuses`, and `GET`/`PUT`/`DELETE /statuses/{statusId}`.
+The `due` collection route is registered separately from record-ID routes. The
+proxy forwards the verified `X-Subject`, query, and body and passes upstream status
+and response headers through. Campaign Service applies record visibility and
+write permissions, and status-administration rules. These routes are not PAT-enabled.
+See the [Journal API](journal.md) for record, status, deadline, and revision behavior.
+
+The existing calendar `PUT` and `DELETE` routes remain unchanged externally.
+Campaign Service coordinates them with journal deadlines; rule replacement may
+return `409 journal_deadline_conflict`, and deletion converts live dates to historical
+text. Gateway forwards these responses without rewriting them.
+
 
 ## Authentication and identity
 

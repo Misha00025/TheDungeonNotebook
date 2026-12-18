@@ -9,6 +9,7 @@ using Tdn.Campaigns.Persistence;
 using Tdn.Campaigns.Sheets;
 using Tdn.Campaigns.WorldContent;
 using Tdn.Campaigns.Calendar;
+using Tdn.Campaigns.Journal;
 
 namespace Tdn.Campaigns.Persistence.Migrations;
 
@@ -20,6 +21,62 @@ public sealed class CampaignDbContextModelSnapshot : ModelSnapshot
         BuildFrozenModel(modelBuilder);
         ConfigureBestiary(modelBuilder);
         ConfigureCalendar(modelBuilder);
+        ConfigureJournal(modelBuilder);
+    }
+
+    private static void ConfigureJournal(ModelBuilder modelBuilder)
+    {
+        var record = modelBuilder.Entity<JournalRecord>();
+        record.Property(x => x.Id).ValueGeneratedNever().HasColumnType("char(36)");
+        record.Property(x => x.CampaignId).HasColumnType("int");
+        record.Property(x => x.AuthorType).HasColumnType("int");
+        record.Property(x => x.AuthorId).HasColumnType("int");
+        record.Property(x => x.Kind).HasColumnType("int");
+        record.Property(x => x.Title).IsRequired().HasColumnType("longtext");
+        record.Property(x => x.Description).IsRequired().HasColumnType("longtext");
+        record.Property(x => x.Closed).HasColumnType("tinyint(1)");
+        record.Property(x => x.Revision).IsConcurrencyToken().HasColumnType("bigint");
+        record.Property(x => x.StatusId).IsRequired(false).HasColumnType("char(36)");
+        record.Property(x => x.DeadlineYear).IsRequired(false).HasColumnType("int");
+        record.Property(x => x.DeadlineMonth).IsRequired(false).HasColumnType("int");
+        record.Property(x => x.DeadlineDay).IsRequired(false).HasColumnType("int");
+        record.Property(x => x.HistoricalDeadline).IsRequired(false).HasColumnType("longtext");
+        record.HasKey(x => x.Id);
+        record.HasAlternateKey(x => new { x.CampaignId, x.Id });
+        record.HasIndex(x => new { x.CampaignId, x.Kind, x.Closed });
+        record.HasIndex(x => new { x.CampaignId, x.StatusId });
+        record.ToTable("JournalRecords", t =>
+        {
+            t.HasCheckConstraint("CK_JournalRecords_Revision", "Revision >= 1");
+            t.HasCheckConstraint("CK_JournalRecords_Deadline", "((DeadlineYear IS NULL AND DeadlineMonth IS NULL AND DeadlineDay IS NULL) OR (DeadlineYear IS NOT NULL AND DeadlineMonth IS NOT NULL AND DeadlineDay IS NOT NULL)) AND NOT (DeadlineYear IS NOT NULL AND HistoricalDeadline IS NOT NULL)");
+        });
+        record.HasOne<Campaign>().WithMany().HasForeignKey(x => x.CampaignId).OnDelete(DeleteBehavior.Restrict).IsRequired();
+        record.HasOne(x => x.Status).WithMany().HasForeignKey(x => new { x.CampaignId, x.StatusId }).HasPrincipalKey(x => new { x.CampaignId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+
+        var status = modelBuilder.Entity<JournalStatus>();
+        status.Property(x => x.Id).ValueGeneratedNever().HasColumnType("char(36)");
+        status.Property(x => x.CampaignId).HasColumnType("int");
+        status.Property(x => x.Name).IsRequired().HasColumnType("longtext");
+        status.Property(x => x.Revision).IsConcurrencyToken().HasColumnType("bigint");
+        status.HasKey(x => x.Id);
+        status.HasAlternateKey(x => new { x.CampaignId, x.Id });
+        status.HasIndex(x => x.CampaignId);
+        status.ToTable("JournalStatuses", t => t.HasCheckConstraint("CK_JournalStatuses_Revision", "Revision >= 1"));
+        status.HasOne<Campaign>().WithMany().HasForeignKey(x => x.CampaignId).OnDelete(DeleteBehavior.Restrict).IsRequired();
+
+        var participant = modelBuilder.Entity<JournalParticipant>();
+        participant.Property(x => x.CampaignId).HasColumnType("int");
+        participant.Property(x => x.RecordId).HasColumnType("char(36)");
+        participant.Property(x => x.Side).HasColumnType("int");
+        participant.Property(x => x.Position).HasColumnType("int");
+        participant.Property(x => x.CharacterId).IsRequired(false).HasColumnType("char(36)");
+        participant.Property(x => x.Name).IsRequired(false).HasColumnType("longtext");
+        participant.HasKey(x => new { x.CampaignId, x.RecordId, x.Side, x.Position });
+        participant.HasIndex(x => new { x.CampaignId, x.Side, x.Position });
+        participant.HasIndex(x => new { x.CampaignId, x.CharacterId, x.RecordId });
+        participant.ToTable("JournalParticipants", t => t.HasCheckConstraint("CK_JournalParticipants_Identity", "(CharacterId IS NULL AND Name IS NOT NULL) OR (CharacterId IS NOT NULL AND Name IS NULL)"));
+        participant.HasOne(x => x.Record).WithMany(x => x.Participants).HasForeignKey(x => new { x.CampaignId, x.RecordId }).HasPrincipalKey(x => new { x.CampaignId, x.Id }).OnDelete(DeleteBehavior.Cascade).IsRequired();
+        participant.HasOne(x => x.Character).WithMany().HasForeignKey(x => new { x.CampaignId, x.CharacterId }).HasPrincipalKey(x => new { x.CampaignId, x.Id }).OnDelete(DeleteBehavior.Restrict);
     }
 
     private static void ConfigureBestiary(ModelBuilder modelBuilder)

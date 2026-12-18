@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Tdn.Campaigns.Campaigns;
 using Tdn.Campaigns.Persistence;
 using Tdn.Campaigns.Sheets;
+using Tdn.Campaigns.Journal;
 
 namespace Tdn.Campaigns.Http;
 
@@ -25,6 +26,7 @@ public sealed class CampaignExceptionHandler : IExceptionHandler
         var (status, code, title, message, resourceId, requestId) = exception switch
         {
             DomainException domain => (domain.StatusCode, domain.Code, domain.Message, domain.Message, domain.ResourceId, domain.RequestId),
+            JournalDeadlineConflictException => (409, "journal_deadline_conflict", "Calendar change blocked", "The proposed calendar would invalidate a deadline.", (object?)null, (Guid?)null),
             CampaignStoreException store => (503, store.WriteOutcomeUnknown ? "write_outcome_unknown" : "dependency_unavailable", "Service unavailable", "The campaign store is temporarily unavailable.", (object?)null, (Guid?)null),
             DbUpdateException => (503, "write_outcome_unknown", "Service unavailable", "The write outcome could not be confirmed.", (object?)null, (Guid?)null),
             DbException => (503, "dependency_unavailable", "Service unavailable", "The campaign store is temporarily unavailable.", (object?)null, (Guid?)null),
@@ -44,6 +46,8 @@ public sealed class CampaignExceptionHandler : IExceptionHandler
             problem.Extensions["resourceId"] = resourceId;
         if (requestId is not null)
             problem.Extensions["requestId"] = requestId;
+        if (exception is JournalDeadlineConflictException deadlineConflict)
+            problem.Extensions["blockers"] = deadlineConflict.Blockers;
         await httpContext.Response.WriteAsJsonAsync(problem, options: null, contentType: "application/problem+json", cancellationToken: cancellationToken);
         return true;
     }

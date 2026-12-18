@@ -2,12 +2,13 @@ using Microsoft.AspNetCore.Mvc;
 using System.ComponentModel.DataAnnotations;
 using Tdn.Campaigns.Access;
 using Tdn.Campaigns.Calendar;
+using Tdn.Campaigns.Journal;
 
 namespace Tdn.Campaigns.Http;
 
 [ApiController]
 [Route("api/campaigns/{campaignId:int}/chronology")]
-public sealed class CalendarController(CalendarService calendar) : ControllerBase
+public sealed class CalendarController(CalendarService calendar, JournalCalendarCoordinator journalCalendar) : ControllerBase
 {
     [HttpGet("calendar")]
     public async Task<ActionResult<CalendarReadDto>> Get(int campaignId, CancellationToken ct) =>
@@ -22,12 +23,12 @@ public sealed class CalendarController(CalendarService calendar) : ControllerBas
 
     [HttpPut("calendar")]
     public async Task<ActionResult<CalendarState>> Replace(int campaignId, [FromBody] CalendarReplaceRequest request, CancellationToken ct) =>
-        Ok(await calendar.ReplaceRulesAsync(ReadSubject(), campaignId, request, ct));
+        Ok(await journalCalendar.ReplaceRulesAsync(ReadSubject(), campaignId, request, ct));
 
     [HttpDelete("calendar")]
     public async Task<IActionResult> Delete(int campaignId, [FromQuery, Range(1, 9007199254740991)] long expectedRevision, CancellationToken ct)
     {
-        await calendar.DeleteAsync(ReadSubject(), campaignId, expectedRevision, ct);
+        await journalCalendar.DeleteAsync(ReadSubject(), campaignId, expectedRevision, ct);
         return NoContent();
     }
 

@@ -154,6 +154,61 @@ routes:
     auth: required
     methods: [GET]
 
+  - path: /api/campaigns/{campaignId}/chronology/records/due
+    proxy:
+      service: campaign
+      path: /api/campaigns/{campaignId}/chronology/records/due
+      headers:
+        X-Subject: "{state.x_subject}"
+    pre_request_handler: campaign_upstream
+    response_handler: campaign_response
+    auth: required
+    methods: [GET]
+
+  - path: /api/campaigns/{campaignId}/chronology/records
+    proxy:
+      service: campaign
+      path: /api/campaigns/{campaignId}/chronology/records
+      headers:
+        X-Subject: "{state.x_subject}"
+    pre_request_handler: campaign_upstream
+    response_handler: campaign_response
+    auth: required
+    methods: [GET, POST]
+
+  - path: /api/campaigns/{campaignId}/chronology/statuses
+    proxy:
+      service: campaign
+      path: /api/campaigns/{campaignId}/chronology/statuses
+      headers:
+        X-Subject: "{state.x_subject}"
+    pre_request_handler: campaign_upstream
+    response_handler: campaign_response
+    auth: required
+    methods: [GET, POST]
+
+  - path: /api/campaigns/{campaignId}/chronology/statuses/{statusId}
+    proxy:
+      service: campaign
+      path: /api/campaigns/{campaignId}/chronology/statuses/{statusId}
+      headers:
+        X-Subject: "{state.x_subject}"
+    pre_request_handler: campaign_upstream
+    response_handler: campaign_response
+    auth: required
+    methods: [GET, PUT, DELETE]
+
+  - path: /api/campaigns/{campaignId}/chronology/records/{recordId}
+    proxy:
+      service: campaign
+      path: /api/campaigns/{campaignId}/chronology/records/{recordId}
+      headers:
+        X-Subject: "{state.x_subject}"
+    pre_request_handler: campaign_upstream
+    response_handler: campaign_response
+    auth: required
+    methods: [GET, PATCH, DELETE]
+
   - path: /api/campaigns/{campaignId}/chronology/calendar
     proxy:
       service: campaign

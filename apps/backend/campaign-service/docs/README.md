@@ -10,6 +10,7 @@ Current API contracts:
 - [Formulas, virtual fields, and computed sheets](formulas.md)
 - [Views and presentation contexts](views.md)
 - [Campaign calendar and current date](calendar.md)
+- [Campaign journal, statuses, and deadlines](journal.md)
 - [Separate item and skill catalogs, schemas, and content](catalog.md)
 - [Character items and skills, quantities, local state, and Redis-backed add idempotency](character-catalog.md)
 - [Independent item and skill groups and conditional selection](catalog-groups.md)

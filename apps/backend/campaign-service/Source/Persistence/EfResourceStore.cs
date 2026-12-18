@@ -89,12 +89,24 @@ public sealed class EfResourceStore(CampaignDbContext db) : IResourceStore, IBes
         await using (var command = db.Database.GetDbConnection().CreateCommand())
         {
             command.Transaction = transaction.GetDbTransaction();
-            command.CommandText = "SELECT `MetadataRevision` FROM `CharacterMetadata` WHERE `CampaignId` = @campaignId AND `Id` = @id FOR UPDATE";
+            command.CommandText = "SELECT `MetadataRevision`, `Name` FROM `CharacterMetadata` WHERE `CampaignId` = @campaignId AND `Id` = @id FOR UPDATE";
             var campaign = command.CreateParameter(); campaign.ParameterName = "@campaignId"; campaign.Value = campaignId; command.Parameters.Add(campaign);
             var id = command.CreateParameter(); id.ParameterName = "@id"; id.DbType = DbType.String; id.Value = characterId.ToString("D"); command.Parameters.Add(id);
-            var revision = await command.ExecuteScalarAsync(cancellationToken);
-            if (revision is null) return false;
-            if (Convert.ToInt64(revision) != expectedRevision) return false;
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+            if (!await reader.ReadAsync(cancellationToken)) return false;
+            if (Convert.ToInt64(reader.GetValue(0)) != expectedRevision) return false;
+            var lastName = reader.GetString(1);
+            await reader.DisposeAsync();
+            var recordIds = await db.JournalParticipants.Where(x => x.CampaignId == campaignId && x.CharacterId == characterId)
+                .Select(x => x.RecordId).Distinct().OrderBy(x => x).ToArrayAsync(cancellationToken);
+            if (recordIds.Length > 0)
+            {
+                await db.JournalParticipants.Where(x => x.CampaignId == campaignId && x.CharacterId == characterId)
+                    .ExecuteUpdateAsync(s => s.SetProperty(x => x.CharacterId, (Guid?)null).SetProperty(x => x.Name, lastName), cancellationToken);
+                foreach (var recordId in recordIds)
+                    await db.JournalRecords.Where(x => x.CampaignId == campaignId && x.Id == recordId)
+                        .ExecuteUpdateAsync(s => s.SetProperty(x => x.Revision, x => x.Revision + 1), cancellationToken);
+            }
         }
 
         await cleanup();
