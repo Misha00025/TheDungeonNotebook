@@ -23,6 +23,7 @@ import { resourceLinkForRequest } from '../ResourceLink';
 import { useMaterialMetadataChanges } from './MaterialMetadataChanges';
 import { StatePanel } from './CampaignSheetUI';
 import BestiaryCreatureSheet from './BestiaryCreatureSheet';
+import { CalendarPage } from './Calendar';
 import type { WorkspaceEditIntentRequest } from './WorkspacePageRequest';
 import type { MaterialDetailHost } from './MaterialDetailPage';
 import styles from './WorkspacePage.module.css';
@@ -196,6 +197,8 @@ export function WorkspacePage({
         />;
       case 'settings':
         return <CampaignSettingsPage campaignId={campaignId} onDeleted={leaveCampaign} />;
+      case 'calendar':
+        return <CalendarPage campaignId={campaignId} mode={mode} canWrite={canWrite} permissionsLoading={Boolean(campaign.permissionsLoading)} onForbidden={campaign.reloadPermissions} />;
       case 'members':
         return <MembersPageRoute campaignId={campaignId} />;
       case 'export':

@@ -118,6 +118,8 @@ function openMaterialDescriptor(tab: DisplayState['tabs'][number]): OpenMaterial
       return { id: tab.key, title: tab.title, icon: <NavigationIcon name="layout" /> };
     case 'settings':
       return { id: tab.key, title: tab.title, icon: <NavigationIcon name="settings" /> };
+    case 'calendar':
+      return { id: tab.key, title: tab.title, context: 'Календарь', icon: <NavigationIcon name="document" /> };
     case 'material-create':
       return { id: tab.key, title: tab.title, icon: <NavigationIcon name={request.kind === 'rules' || request.kind === 'lore' ? 'document' : 'globe'} /> };
   }
@@ -609,11 +611,11 @@ export function WorkspacePlayerSurface({ selectedSection }: { selectedSection: s
   const display = useContext(WorkspaceDisplayContext);
   if (!display) throw new Error('WorkspacePlayerSurface requires WorkspaceDisplayProvider');
 
-  const request = display.playerMainRequest;
+  const request = selectedSection === 'calendar' ? { type: 'calendar' as const } : display.playerMainRequest;
   const key = request ? workspacePageKey(display.campaignId, request) : null;
   return (
     <div className={styles.playerPages}>
-      {request && key && selectedSection === 'characters' && (
+      {request && key && (selectedSection === 'characters' || selectedSection === 'calendar') && (
         <section key={key} aria-label={workspacePageTitle(request)}>
           <DirtyScopeProvider scope={tabDirtyScope(display.sessionKey, display.campaignId, display.mode, key)}>
             <WorkspacePage

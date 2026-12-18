@@ -48,7 +48,7 @@ import styles from './Shell.module.css';
 import { patchCampaignNavigation } from './CampaignNavigationStorage';
 import type { CampaignNavigationSnapshot } from './CampaignNavigationStorage';
 
-export type CampaignSectionId = 'overview' | 'characters' | 'bestiary' | 'world' | 'catalog' | 'system' | 'management' | 'adventure' | 'diary' | 'reference' | 'inventory' | 'skills';
+export type CampaignSectionId = 'overview' | 'characters' | 'bestiary' | 'world' | 'calendar' | 'catalog' | 'system' | 'management' | 'adventure' | 'diary' | 'reference' | 'inventory' | 'skills';
 export type CampaignSection = { id: CampaignSectionId; label: string; icon: NavigationIconName };
 type ExpansionMap = Partial<Record<CampaignSectionId, string[]>>;
 type ExpansionState = { scope: string; values: ExpansionMap };
@@ -59,6 +59,7 @@ export const getCampaignSections = (mode: 'gm' | 'player', canWrite: boolean, be
     { id: 'inventory', label: 'Инвентарь', icon: 'archive' },
     { id: 'skills', label: 'Навыки', icon: 'function' },
     { id: 'world', label: 'Мир', icon: 'globe' },
+    { id: 'calendar', label: 'Календарь', icon: 'document' },
     { id: 'reference', label: 'Справочник', icon: 'document' },
   ];
   return canWrite
@@ -67,12 +68,14 @@ export const getCampaignSections = (mode: 'gm' | 'player', canWrite: boolean, be
       { id: 'characters', label: 'Персонажи', icon: 'people' },
       ...(bestiaryAllowed ? [{ id: 'bestiary' as const, label: 'Бестиарий', icon: 'dragon' as const }] : []),
       { id: 'world', label: 'Мир', icon: 'globe' },
+      { id: 'calendar', label: 'Календарь', icon: 'document' },
       { id: 'catalog', label: 'Каталог', icon: 'archive' },
       { id: 'system', label: 'Система', icon: 'function' },
       { id: 'management', label: 'Управление', icon: 'settings' },
     ]
     : [
       { id: 'world', label: 'Мир', icon: 'globe' },
+      { id: 'calendar', label: 'Календарь', icon: 'document' },
       { id: 'system', label: 'Система', icon: 'function' },
     ];
 };
@@ -688,6 +691,9 @@ const CampaignNavigatorView: React.FC<{
           actions: createAction(kind),
           children: materialChildren(kind, 'world'),
         }));
+      case 'calendar':
+        workspaceRequests.set('campaign-calendar', { type: 'calendar' });
+        return [{ id: 'campaign-calendar', label: 'Календарь' }];
       case 'catalog':
         return catalogKinds.map(kind => ({
           id: catalogKindNode(kind),

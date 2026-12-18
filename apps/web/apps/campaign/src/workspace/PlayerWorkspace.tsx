@@ -33,6 +33,9 @@ export default function PlayerWorkspace({
           {selectedSection === 'characters' && <section key={selectedSection} className={styles.character}>
             <WorkspacePlayerSurface selectedSection={selectedSection} />
           </section>}
+          {selectedSection === 'calendar' && <section key={selectedSection}>
+            <WorkspacePlayerSurface selectedSection={selectedSection} />
+          </section>}
           {selectedSection === 'reference' && <section key={selectedSection} className={styles.reference}>
             <PlayerReference initialTab={resourceTab === 'items' || resourceTab === 'skills' ? resourceTab : 'rules'} />
           </section>}

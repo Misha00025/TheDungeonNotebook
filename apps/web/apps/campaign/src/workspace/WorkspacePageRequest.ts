@@ -28,7 +28,8 @@ export type WorkspacePageRequest =
   | Titled<{ readonly type: 'view-create' }>
   | Titled<{ readonly type: 'view'; readonly viewId: string; readonly initialSurface?: PresentationSurface; readonly focusSurface?: 'header' | 'card'; readonly createdInWorkspace?: boolean }>
   | Titled<{ readonly type: 'view-assignments'; readonly editIntent?: ViewAssignmentEditIntent }>
-  | Titled<{ readonly type: 'settings' }>
+   | Titled<{ readonly type: 'settings' }>
+   | Titled<{ readonly type: 'calendar' }>
   | Titled<{ readonly type: 'members' }>
   | Titled<{ readonly type: 'export' }>;
 
@@ -76,6 +77,7 @@ function requestIdentity(request: WorkspacePageRequest): readonly string[] {
     case 'view': return ['view', request.viewId];
     case 'view-assignments': return ['tool', 'view-assignments'];
     case 'settings': return ['tool', 'settings'];
+    case 'calendar': return ['tool', 'calendar'];
     case 'members': return ['tool', 'members'];
     case 'export': return ['tool', 'export'];
   }
@@ -101,6 +103,7 @@ const defaultTitle = (request: WorkspacePageRequest): string => {
     case 'view': return 'Отображение';
     case 'view-assignments': return 'Назначения отображений';
     case 'settings': return 'Общее';
+    case 'calendar': return 'Календарь';
     case 'members': return 'Участники';
     case 'export': return 'Экспорт';
   }

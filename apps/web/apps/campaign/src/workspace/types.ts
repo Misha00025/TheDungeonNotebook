@@ -78,3 +78,32 @@ export interface CharacterContentEnvelope { body: string | null; contentRevision
 export interface VirtualFieldsEnvelope { contentRevision: Revision; virtualFields: VirtualField[] }
 export interface OverridesEnvelope { contentRevision: Revision; overrides: { virtualFieldId: string; expression: string }[] }
 export interface ContentRevisionDto { contentRevision: Revision }
+export interface CalendarDate { year: number; month: number; day: number }
+export interface CalendarMonthRule { name: string; ordinaryDays: number | null; leapDays: number | null }
+export interface CalendarCycle { firstYear: number; interval: number }
+export interface CalendarRules {
+  weekdays: string[];
+  months: CalendarMonthRule[];
+  leapCycle: CalendarCycle | null;
+  anchor: { date: CalendarDate; weekday: number };
+}
+export interface CalendarState {
+  revision: Revision;
+  rules: CalendarRules;
+  currentDate: CalendarDate;
+  currentWeekday: number;
+}
+export interface CalendarMonthRef { year: number; month: number }
+export interface CalendarMonthView extends CalendarMonthRef {
+  revision: Revision;
+  months: string[];
+  dayCount: number;
+  firstWeekday: number;
+  previous: CalendarMonthRef | null;
+  next: CalendarMonthRef | null;
+}
+export interface CalendarShiftCommand {
+  expectedRevision: Revision;
+  command: 'shift';
+  days: number;
+}
