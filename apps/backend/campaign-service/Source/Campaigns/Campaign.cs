@@ -9,6 +9,7 @@ public sealed class Campaign
     public int Id { get; set; }
     public required string Name { get; set; }
     public long MetadataRevision { get; set; } = 1;
+    public long CalendarRevision { get; set; }
     public TemplateMetadata? Template { get; set; }
     public Guid CreationRequestId { get; set; }
     public SubjectType CreatedByType { get; set; }

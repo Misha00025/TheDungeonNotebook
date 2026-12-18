@@ -8,6 +8,7 @@ using Tdn.Campaigns.Catalog;
 using Tdn.Campaigns.Persistence;
 using Tdn.Campaigns.Sheets;
 using Tdn.Campaigns.WorldContent;
+using Tdn.Campaigns.Calendar;
 
 namespace Tdn.Campaigns.Persistence.Migrations;
 
@@ -18,6 +19,7 @@ public sealed class CampaignDbContextModelSnapshot : ModelSnapshot
     {
         BuildFrozenModel(modelBuilder);
         ConfigureBestiary(modelBuilder);
+        ConfigureCalendar(modelBuilder);
     }
 
     private static void ConfigureBestiary(ModelBuilder modelBuilder)
@@ -35,6 +37,20 @@ public sealed class CampaignDbContextModelSnapshot : ModelSnapshot
         modelBuilder.Entity<BestiaryCreature>().HasOne(x => x.Campaign).WithMany().HasForeignKey(x => x.CampaignId).OnDelete(DeleteBehavior.Restrict).IsRequired();
         ConfigureBestiaryChoice<ItemCatalog>(modelBuilder, "BestiaryItemChoices");
         ConfigureBestiaryChoice<SkillCatalog>(modelBuilder, "BestiarySkillChoices");
+    }
+
+    private static void ConfigureCalendar(ModelBuilder modelBuilder)
+    {
+        var calendar = modelBuilder.Entity<CalendarEntity>();
+        calendar.Property(x => x.CampaignId).ValueGeneratedNever().HasColumnType("int");
+        calendar.Property(x => x.Revision).IsConcurrencyToken().HasColumnType("bigint");
+        calendar.Property(x => x.RulesJson).IsRequired().HasColumnType("longtext");
+        calendar.Property(x => x.CurrentYear).HasColumnType("int");
+        calendar.Property(x => x.CurrentMonth).HasColumnType("int");
+        calendar.Property(x => x.CurrentDay).HasColumnType("int");
+        calendar.HasKey(x => x.CampaignId);
+        calendar.ToTable("CampaignCalendars", table => table.HasCheckConstraint("CK_CampaignCalendars_Revision", "Revision >= 1"));
+        calendar.HasOne<Campaign>().WithMany().HasForeignKey(x => x.CampaignId).OnDelete(DeleteBehavior.Cascade).IsRequired();
     }
 
     private static void ConfigureBestiaryChoice<TCatalog>(ModelBuilder modelBuilder, string table) where TCatalog : ICatalogType
@@ -68,12 +84,17 @@ public sealed class CampaignDbContextModelSnapshot : ModelSnapshot
                 .HasAnnotation("MySql:ValueGenerationStrategy", MySqlValueGenerationStrategy.IdentityColumn);
             entity.Property(x => x.Name).IsRequired().HasColumnType("longtext");
             entity.Property(x => x.MetadataRevision).IsConcurrencyToken().HasColumnType("bigint");
+            entity.Property(x => x.CalendarRevision).HasColumnType("bigint");
             entity.Property(x => x.CreationRequestId).HasColumnType("char(36)");
             entity.Property(x => x.CreatedByType).HasColumnType("int");
             entity.Property(x => x.CreatedById).HasColumnType("int");
             entity.HasKey(x => x.Id);
             entity.HasIndex(x => x.CreationRequestId).IsUnique();
-            entity.ToTable("Campaigns", table => table.HasCheckConstraint("CK_Campaigns_MetadataRevision", "MetadataRevision >= 1"));
+            entity.ToTable("Campaigns", table =>
+            {
+                table.HasCheckConstraint("CK_Campaigns_MetadataRevision", "MetadataRevision >= 1");
+                table.HasCheckConstraint("CK_Campaigns_CalendarRevision", "CalendarRevision >= 0");
+            });
         });
 
         modelBuilder.Entity<CampaignMember>(entity =>

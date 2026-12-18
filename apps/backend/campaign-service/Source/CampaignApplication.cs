@@ -16,6 +16,7 @@ using Tdn.Campaigns.WorldContent;
 using MongoDB.Driver;
 using StackExchange.Redis;
 using Tdn.Campaigns.Operations;
+using Tdn.Campaigns.Calendar;
 
 namespace Tdn.Campaigns;
 
@@ -93,6 +94,8 @@ public static class CampaignApplication
         builder.Services.AddScoped<ICampaignStore, EfCampaignStore>();
         builder.Services.AddScoped<CampaignService>();
         builder.Services.AddScoped<CampaignDeletionService>();
+        builder.Services.AddScoped<ICalendarStore, EfCalendarStore>();
+        builder.Services.AddScoped<CalendarService>();
         builder.Services.AddOptions<SheetOptions>()
             .Configure(options =>
             {

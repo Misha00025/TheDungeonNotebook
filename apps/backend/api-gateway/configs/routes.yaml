@@ -143,6 +143,50 @@ routes:
     auth: required
     methods: [GET]
 
+  - path: /api/campaigns/{campaignId}/chronology/calendar/month
+    proxy:
+      service: campaign
+      path: /api/campaigns/{campaignId}/chronology/calendar/month
+      headers:
+        X-Subject: "{state.x_subject}"
+    pre_request_handler: campaign_upstream
+    response_handler: campaign_response
+    auth: required
+    methods: [GET]
+
+  - path: /api/campaigns/{campaignId}/chronology/calendar
+    proxy:
+      service: campaign
+      path: /api/campaigns/{campaignId}/chronology/calendar
+      headers:
+        X-Subject: "{state.x_subject}"
+    pre_request_handler: campaign_upstream
+    response_handler: campaign_response
+    auth: required
+    methods: [GET, POST, PUT, DELETE]
+
+  - path: /api/campaigns/{campaignId}/chronology/day
+    proxy:
+      service: campaign
+      path: /api/campaigns/{campaignId}/chronology/day
+      headers:
+        X-Subject: "{state.x_subject}"
+    pre_request_handler: campaign_upstream
+    response_handler: campaign_response
+    auth: required
+    methods: [PUT]
+
+  - path: /api/campaigns/{campaignId}/chronology/day/commands
+    proxy:
+      service: campaign
+      path: /api/campaigns/{campaignId}/chronology/day/commands
+      headers:
+        X-Subject: "{state.x_subject}"
+    pre_request_handler: campaign_upstream
+    response_handler: campaign_response
+    auth: required
+    methods: [POST]
+
   - path: /api/campaigns/{campaignId}/members
     proxy:
       service: campaign

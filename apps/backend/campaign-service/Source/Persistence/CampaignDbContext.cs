@@ -3,6 +3,7 @@ using Tdn.Campaigns.Campaigns;
 using Tdn.Campaigns.Sheets;
 using Tdn.Campaigns.Catalog;
 using Tdn.Campaigns.WorldContent;
+using Tdn.Campaigns.Calendar;
 
 namespace Tdn.Campaigns.Persistence;
 
@@ -23,15 +24,21 @@ public sealed class CampaignDbContext(DbContextOptions<CampaignDbContext> option
     public DbSet<BestiaryCatalogChoice<ItemCatalog>> BestiaryItems => Set<BestiaryCatalogChoice<ItemCatalog>>();
     public DbSet<BestiaryCatalogChoice<SkillCatalog>> BestiarySkills => Set<BestiaryCatalogChoice<SkillCatalog>>();
     public DbSet<WorldMaterial> WorldMaterials => Set<WorldMaterial>();
+    public DbSet<CalendarEntity> Calendars => Set<CalendarEntity>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         var campaign = modelBuilder.Entity<Campaign>();
-        campaign.ToTable("Campaigns", table => table.HasCheckConstraint("CK_Campaigns_MetadataRevision", "MetadataRevision >= 1"));
+        campaign.ToTable("Campaigns", table =>
+        {
+            table.HasCheckConstraint("CK_Campaigns_MetadataRevision", "MetadataRevision >= 1");
+            table.HasCheckConstraint("CK_Campaigns_CalendarRevision", "CalendarRevision >= 0");
+        });
         campaign.HasKey(x => x.Id);
         campaign.Property(x => x.Id).ValueGeneratedOnAdd();
         campaign.Property(x => x.Name).IsRequired().HasColumnType("longtext");
         campaign.Property(x => x.MetadataRevision).IsRequired().IsConcurrencyToken();
+        campaign.Property(x => x.CalendarRevision).IsRequired();
         campaign.Property(x => x.CreationRequestId).IsRequired();
         campaign.HasIndex(x => x.CreationRequestId).IsUnique();
 
@@ -111,6 +118,14 @@ public sealed class CampaignDbContext(DbContextOptions<CampaignDbContext> option
         material.Property(x => x.MetadataRevision).IsRequired().IsConcurrencyToken();
         material.HasIndex(x => new { x.CampaignId, x.Scope, x.Kind });
         material.HasOne(x => x.Campaign).WithMany().HasForeignKey(x => x.CampaignId).OnDelete(DeleteBehavior.Restrict);
+
+        var calendar = modelBuilder.Entity<CalendarEntity>();
+        calendar.ToTable("CampaignCalendars", table => table.HasCheckConstraint("CK_CampaignCalendars_Revision", "Revision >= 1"));
+        calendar.HasKey(x => x.CampaignId);
+        calendar.Property(x => x.CampaignId).ValueGeneratedNever();
+        calendar.Property(x => x.Revision).IsRequired().IsConcurrencyToken();
+        calendar.Property(x => x.RulesJson).IsRequired().HasColumnType("longtext");
+        calendar.HasOne<Campaign>().WithMany().HasForeignKey(x => x.CampaignId).OnDelete(DeleteBehavior.Cascade);
     }
 
     private static void ConfigureCatalog<TCatalog>(ModelBuilder modelBuilder) where TCatalog : ICatalogType
