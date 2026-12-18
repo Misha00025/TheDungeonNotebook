@@ -2,7 +2,7 @@ import React, { useLayoutEffect, useRef, useState } from 'react';
 import styles from './InlineValueEditor.module.css';
 import EditableValue from './EditableValue';
 
-const InlineValueEditor: React.FC<{ display: React.ReactNode; label: string; disabled: boolean; issue?: string; onCommit: () => void; children: React.ReactNode; compactNumeric?: boolean; empty?: boolean; focusStyle?: boolean; fullBleed?: boolean; fillArea?: boolean }> = ({ display, label, disabled, issue, onCommit, children, compactNumeric = false, empty = false, focusStyle = false, fullBleed = false, fillArea = false }) => {
+const InlineValueEditor: React.FC<{ display: React.ReactNode; label: string; disabled: boolean; issue?: string; onCommit: () => void; onCancel?: () => void; children: React.ReactNode; accessory?: React.ReactNode; compactNumeric?: boolean; empty?: boolean; focusStyle?: boolean; fullBleed?: boolean; fillArea?: boolean }> = ({ display, label, disabled, issue, onCommit, onCancel, children, accessory, compactNumeric = false, empty = false, focusStyle = false, fullBleed = false, fillArea = false }) => {
   const [editing, setEditing] = useState(false);
   const editingRef = useRef(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -28,9 +28,10 @@ const InlineValueEditor: React.FC<{ display: React.ReactNode; label: string; dis
     setDisplaySnapshot(undefined);
     setEmptySnapshot(false);
     if (commit && !disabled) onCommit();
+    else if (!commit) onCancel?.();
   };
 
-  return <div ref={rootRef} className={[styles.editor, compactNumeric ? styles.compactNumeric : '', fillArea ? styles.fillArea : '', editing ? styles.editing : ''].filter(Boolean).join(' ')} onBlur={event => {
+  return <div ref={rootRef} className={[styles.editor, compactNumeric ? styles.compactNumeric : '', accessory ? styles.withAccessory : '', fillArea ? styles.fillArea : '', editing ? styles.editing : ''].filter(Boolean).join(' ')} onBlur={event => {
     if (!editingRef.current) return;
     if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
     finish(true);
@@ -60,7 +61,8 @@ const InlineValueEditor: React.FC<{ display: React.ReactNode; label: string; dis
         }}
       >
         {displayContent}
-      </EditableValue>
+       </EditableValue>
+       {accessory && <span onClickCapture={() => finish(false)}>{accessory}</span>}
   </div>;
 };
 

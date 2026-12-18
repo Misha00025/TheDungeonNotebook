@@ -920,7 +920,7 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
   const renderValue = (reference: FieldReference, label: string, display?: React.ReactNode, numericPrefix = '', textMode?: PresentationTextMode): React.ReactNode => {
     if (reference.kind !== 'Base' || !editorAllowed || permissionError) return undefined;
     const field = sheetRef.current?.baseFields.find(item => item.id === reference.fieldId);
-    if (!field) return <span role="status">Характеристика недоступна.</span>;
+    if (!field) return <span role="status">—</span>;
     const inlineDisabled = permissionPending || !canWrite || sheetBlocked || snapshotBusy || contentBusy || computedReadBusy;
     const fingerprint = fieldFingerprints[field.id];
     const fingerprintMismatch = Boolean(fingerprint && !sameFingerprint(fingerprint, fieldFingerprint(field)));

@@ -16,6 +16,18 @@
   max-inline-size: 100%;
 }
 
+.editor.withAccessory {
+  display: inline-flex;
+  align-items: center;
+  width: auto;
+  max-width: 100%;
+}
+
+.withAccessory > .trigger {
+  flex: 1 1 auto;
+  width: auto;
+}
+
 .trigger.trigger {
   display: block;
   min-inline-size: 0;

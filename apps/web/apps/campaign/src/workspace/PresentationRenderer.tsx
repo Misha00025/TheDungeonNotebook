@@ -106,11 +106,11 @@ export function resolveField(sheet: ComputedSheet | undefined, reference: FieldR
   if (!sheet) return { status: 'missing', reference, label: 'Характеристика', message: 'Данные листа недоступны.' };
   if (reference.kind === 'Base') {
     const field = sheet.baseFields.find(item => item.id === reference.fieldId);
-    if (!field) return { status: 'missing', reference, label: 'Характеристика', message: 'Характеристика недоступна.' };
+    if (!field) return { status: 'missing', reference, label: 'Характеристика', message: '—' };
     return { status: 'value', reference, label: fieldTitle(field), value: field.effectiveValue, valueType: field.valueType, options: field.options };
   }
   const field = sheet.virtualFields.find(item => item.id === reference.fieldId);
-  if (!field) return { status: 'missing', reference, label: 'Характеристика', message: 'Характеристика недоступна.' };
+  if (!field) return { status: 'missing', reference, label: 'Характеристика', message: '—' };
   if (field.diagnostic) return { status: 'diagnostic', reference, label: fieldTitle(field), message: 'Не удалось вычислить характеристику.', valueType: field.resultType };
   if (sample && field.value === null) return { status: 'uncomputed', reference, label: fieldTitle(field), valueType: field.resultType };
   return { status: 'value', reference, label: fieldTitle(field), value: field.value, valueType: field.resultType };
@@ -188,7 +188,7 @@ const NodeContent: React.FC<{ node: PresentationNode; sheet?: ComputedSheet; con
      const primaryPartIndex = primary ? params.parts.findIndex(part => 'source' in part && part.source.kind === 'Base' && part.source.fieldId === primary.fieldId) : -1;
      const renderEditable = Boolean(primary && primaryResult?.status === 'value' && renderValue && primaryPartIndex >= 0);
       const partsContent = params.parts.map((part, index) => {
-         const value = valueForPart(part, sheet, sample);
+          const value = valueForPart(part, sheet, sample);
          if ('text' in part) return <React.Fragment key={`text-${index}`}>{part.text}</React.Fragment>;
            const displayed = value.error
               ? <span className={styles.diagnostic}>{value.error}</span>
@@ -222,16 +222,16 @@ const NodeContent: React.FC<{ node: PresentationNode; sheet?: ComputedSheet; con
     const numericMaximum = maximumValue !== undefined && isNumeric(maximumValue) ? Number(String(maximumValue)) : undefined;
     const hasValidMaximum = Boolean(currentNumeric && maximumNumeric && numericCurrent !== undefined && numericMaximum !== undefined && Number.isFinite(numericCurrent) && Number.isFinite(numericMaximum) && numericMaximum > 0);
     const barWidth = hasValidMaximum && numericCurrent !== undefined && numericMaximum !== undefined ? Math.max(0, Math.min(100, numericCurrent / numericMaximum * 100)) : undefined;
-     const currentEditor = currentEditable && params.current && current?.status === 'value' ? renderValue!(params.current, current.label, displayResolved(current, sample)) : undefined;
-     const maximumEditor = maximumEditable && params.maximum && maximum?.status === 'value' ? renderValue!(params.maximum, maximum.label, displayResolved(maximum, sample)) : undefined;
+      const currentEditor = currentEditable && params.current && current?.status === 'value' ? renderValue!(params.current, current.label, displayResolved(current, sample)) : undefined;
+      const maximumEditor = maximumEditable && params.maximum && maximum?.status === 'value' ? renderValue!(params.maximum, maximum.label, displayResolved(maximum, sample)) : undefined;
      const hasCurrentEditor = currentEditor !== undefined && currentEditor !== null;
      const hasMaximumEditor = maximumEditor !== undefined && maximumEditor !== null;
         content = <Resource
           label={node.title || 'Ресурс'}
           size={params.size}
            surface={params.size === 'compact' ? 'plain' : 'subtle'}
-        value={current?.status === 'value' && !currentNumeric ? <span className={styles.diagnostic}>Для ресурса нужна числовая характеристика.</span> : hasCurrentEditor ? currentEditor : current ? displayResolved(current, sample) : <span className={styles.placeholder}>Выберите характеристику</span>}
-        secondaryValue={params.maximum ? maximum?.status === 'value' && !maximumNumeric ? <span className={styles.diagnostic}>Максимум должен быть числовым.</span> : hasMaximumEditor ? maximumEditor : maximum ? displayResolved(maximum, sample) : <span className={styles.placeholder}>Максимум недоступен</span> : undefined}
+          value={current?.status === 'value' && !currentNumeric ? <span className={styles.diagnostic}>Для ресурса нужна числовая характеристика.</span> : hasCurrentEditor ? currentEditor : current ? displayResolved(current, sample) : <span className={styles.placeholder}>Выберите характеристику</span>}
+          secondaryValue={params.maximum ? maximum?.status === 'value' && !maximumNumeric ? <span className={styles.diagnostic}>Максимум должен быть числовым.</span> : hasMaximumEditor ? maximumEditor : maximum ? displayResolved(maximum, sample) : <span className={styles.placeholder}>Максимум недоступен</span> : undefined}
          progress={params.showBar && hasValidMaximum && barWidth !== undefined ? { value: barWidth / 100, label: sample ? 'Образец соотношения текущего значения и максимума' : 'Соотношение текущего значения и максимума', variant: 'default', ...(params.colorScale ? { fillColor: resourceColor(params.colorScale, barWidth / 100) } : {}) } : undefined}
          alignCompact={alignCompact}
         />;
@@ -245,8 +245,8 @@ const NodeContent: React.FC<{ node: PresentationNode; sheet?: ComputedSheet; con
        const display = <TextFieldDisplay text={text} mode={params.mode} fontSize={params.fontSize} visibleLines={params.visibleLines} renderValue={renderValue} reference={params.source ?? undefined} title={title} editable={editable} storedNewlines={hasStoredNewlines} />;
       const value = !params.source
         ? <span className={styles.placeholder}>Выберите текстовое поле.</span>
-        : !resolved || resolved.status !== 'value'
-          ? <span className={styles.placeholder}>{resolved?.status === 'missing' || resolved?.status === 'diagnostic' ? resolved.message : 'Текстовое поле недоступно.'}</span>
+         : !resolved || resolved.status !== 'value'
+            ? <span className={styles.placeholder}>{resolved?.status === 'missing' ? resolved.message : resolved?.status === 'diagnostic' ? resolved.message : 'Текстовое поле недоступно.'}</span>
           : !textField
             ? <span className={styles.placeholder}>Источник не является текстовым полем.</span>
             : hasStoredNewlines
@@ -270,8 +270,8 @@ const NodeContent: React.FC<{ node: PresentationNode; sheet?: ComputedSheet; con
       const display = text === 'Не выбрано' || text === 'Неизвестный вариант' ? <span className={styles.placeholder}>{text}</span> : <span className={styles.value}>{text}</span>;
       const value = !params.source
         ? <span className={styles.placeholder}>Выберите поле с вариантами.</span>
-        : !resolved || resolved.status !== 'value'
-          ? <span className={styles.diagnostic}>{resolved?.status === 'missing' || resolved?.status === 'diagnostic' ? resolved.message : 'Поле с вариантами недоступно.'}</span>
+         : !resolved || resolved.status !== 'value'
+            ? <span className={styles.diagnostic}>{resolved?.status === 'missing' ? resolved.message : resolved?.status === 'diagnostic' ? resolved.message : 'Поле с вариантами недоступно.'}</span>
           : !choiceField
             ? <span className={styles.diagnostic}>Источник не является полем выбора.</span>
             : !sample && renderValue ? renderValue(params.source, title, display) ?? display : display;
@@ -295,10 +295,10 @@ const NodeContent: React.FC<{ node: PresentationNode; sheet?: ComputedSheet; con
         const key = `${entry.source.kind}:${entry.source.fieldId}:${index}`;
         if (field.status !== 'value') {
               const plainValue = field.status === 'missing' || field.status === 'diagnostic'
-                ? sample ? field.status === 'diagnostic' ? 'Недоступно' : 'Выберите характеристику' : field.message
+               ? sample ? field.status === 'diagnostic' ? 'Недоступно' : 'Выберите характеристику' : field.message
                 : '—';
               widthValues.push({ label, value: plainValue });
-              mainRows.push({ id: key, label, value: displayResolved(field, sample), variant: 'compact', surface: 'subtle', valueLayout: valueLayoutForType(field.valueType) });
+                mainRows.push({ id: key, label, value: displayResolved(field, sample), variant: 'compact', surface: 'subtle', valueLayout: valueLayoutForType(field.valueType) });
         return;
       }
        const sourceValue = field.value;
@@ -324,11 +324,11 @@ const NodeContent: React.FC<{ node: PresentationNode; sheet?: ComputedSheet; con
     </>;
   }
   return content;
-     }, [node.params, node.children, node.title, sheet, conditionSheet, sample, surface, renderValue, onDropNode, onDropMarker, renderNodeActions, read, params, statFormat, statCondition, alignCompact]);
+      }, [node.params, node.children, node.title, sheet, conditionSheet, sample, surface, renderValue, onDropNode, onDropMarker, renderNodeActions, read, params, statFormat, statCondition, alignCompact]);
      const invisibleGroup = params?.type === 'group' && params.appearance === 'invisible';
     const invisibleGroupEditor = invisibleGroup && Boolean(renderNodeActions);
     const emptyGroupEditor = params?.type === 'group' && node.children.length === 0 && Boolean(renderNodeActions);
-    const nestedChildren = params?.type !== 'group' && node.children.length > 0 ? <div className={styles.children}>{node.children.map(child => <NodeContent key={child.nodeKey} node={child} sheet={sheet} conditionSheet={conditionSheet} sample={sample} surface={surface} renderValue={renderValue} onDropNode={onDropNode} onDropMarker={onDropMarker} renderNodeActions={renderNodeActions} />)}</div> : null;
+      const nestedChildren = params?.type !== 'group' && node.children.length > 0 ? <div className={styles.children}>{node.children.map(child => <NodeContent key={child.nodeKey} node={child} sheet={sheet} conditionSheet={conditionSheet} sample={sample} surface={surface} renderValue={renderValue} onDropNode={onDropNode} onDropMarker={onDropMarker} renderNodeActions={renderNodeActions} />)}</div> : null;
   const handleDrop = (event: React.DragEvent<HTMLElement>) => {
     event.stopPropagation();
     const ownMime = Array.from(event.dataTransfer.types).includes('application/x-tdn-presentation');
@@ -347,7 +347,7 @@ const NodeContent: React.FC<{ node: PresentationNode; sheet?: ComputedSheet; con
       {renderNodeActions && <div className={styles.nodeControls} role="group" aria-label="Действия компонента" onClick={event => event.stopPropagation()} onPointerDown={event => event.stopPropagation()} onPointerUp={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()} onKeyUp={event => event.stopPropagation()} onDragStart={event => { event.preventDefault(); event.stopPropagation(); }} onDragOver={event => event.stopPropagation()} onDragLeave={event => event.stopPropagation()} onDrop={event => { event.preventDefault(); event.stopPropagation(); const nodeElement = event.currentTarget.parentElement; if (nodeElement instanceof HTMLElement) onDropMarker?.(nodeElement, null); }} onDragEnd={event => event.stopPropagation()}>{renderNodeActions(node)}</div>}
        {node.title && (invisibleGroup ? invisibleGroupEditor : params?.type !== 'group' && params?.type !== 'resource' && params?.type !== 'composite' && params?.type !== 'catalog' && params?.type !== 'text-field' && params?.type !== 'choice') && <h3 className={styles.nodeTitle}>{node.title}</h3>}
       {read.status !== 'supported' ? <p className={styles.diagnostic} role="status">{read.message}</p> : <>{body}{nestedChildren}</>}
-          {read.status !== 'supported' && node.children.length > 0 && <div className={styles.children}>{node.children.map(child => <NodeContent key={child.nodeKey} node={child} sheet={sheet} conditionSheet={conditionSheet} sample={sample} surface={surface} renderValue={renderValue} onDropNode={onDropNode} onDropMarker={onDropMarker} renderNodeActions={renderNodeActions} />)}</div>}
+            {read.status !== 'supported' && node.children.length > 0 && <div className={styles.children}>{node.children.map(child => <NodeContent key={child.nodeKey} node={child} sheet={sheet} conditionSheet={conditionSheet} sample={sample} surface={surface} renderValue={renderValue} onDropNode={onDropNode} onDropMarker={onDropMarker} renderNodeActions={renderNodeActions} />)}</div>}
    </article>;
 });
 
@@ -390,7 +390,7 @@ const PresentationRenderer: React.FC<PresentationRendererProps> = React.memo(({ 
   }, [onDropNode, markDrop]);
   const marker = onDropNode ? markDrop : undefined;
    return <div className={`${styles.roots} ${surface !== 'page' ? styles.compactRoots : ''}`} data-surface={surface} ref={rootRef}>
-      {roots.map(node => <NodeContent key={node.nodeKey} node={node} sheet={sheet} conditionSheet={conditionSheet} sample={sample} surface={surface} orientation={surface === 'page' ? 'column' : 'row'} renderValue={renderValue} onDropNode={onDropNode} onDropMarker={marker} renderNodeActions={renderNodeActions} />)}
+       {roots.map(node => <NodeContent key={node.nodeKey} node={node} sheet={sheet} conditionSheet={conditionSheet} sample={sample} surface={surface} orientation={surface === 'page' ? 'column' : 'row'} renderValue={renderValue} onDropNode={onDropNode} onDropMarker={marker} renderNodeActions={renderNodeActions} />)}
   </div>;
 });
 

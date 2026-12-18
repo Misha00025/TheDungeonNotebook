@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActionRow, Button, Field, FieldSet, IconButton, Input, List, ModalPortal, Notification, StatePanel } from './CampaignSheetUI';
+import { ActionRow, Button, Field, IconButton, Input, List, ModalPortal, Notification, StatePanel } from './CampaignSheetUI';
 import { useDirtyDraft, useWorkspace } from './Workspace';
 import { useResource } from './hooks';
 import { CampaignApiError } from './api';
@@ -34,7 +34,6 @@ const rawFromValue = (valueType: CreatureBaseField['valueType'], value: JsonValu
   valueType === 'MultiChoice' && Array.isArray(value) ? value.join('\u001f') : String(value);
 
 type BestiaryFieldRuleEditorProps = {
-  scope: string;
   field: CreatureBaseField;
   draft: BestiaryFieldDraft;
   display: React.ReactNode;
@@ -42,45 +41,22 @@ type BestiaryFieldRuleEditorProps = {
   disabled: boolean;
   onDraftChange: (patch: Partial<BestiaryFieldDraft>) => void;
   onCommit: () => void;
-  onSave: () => void;
-  onReset: () => void;
+  onCancel: () => void;
 };
 
 const BestiaryFieldRuleEditor: React.FC<BestiaryFieldRuleEditorProps> = ({
-  scope, field, draft, display, label, disabled, onDraftChange, onCommit, onSave, onReset,
+  field, draft, display, label, disabled, onDraftChange, onCommit, onCancel,
 }) => {
-  const instanceId = React.useId();
-  const numeric = field.valueType === 'Integer' || field.valueType === 'Number';
   const typeField = { valueType: field.valueType, options: field.options };
   let valueForInput: JsonValue = field.effectiveValue;
   try { valueForInput = parseFieldValue(typeField, draft.value); } catch {}
-  const minId = `${scope}-${field.id}-${instanceId}-min`;
-  const maxId = `${scope}-${field.id}-${instanceId}-max`;
-  return <InlineValueEditor display={display} label={label} disabled={disabled} onCommit={onCommit}>
-    <FieldSet legend={label} disabled={disabled}>
-      {numeric && <ActionRow>
-        <Button type="button" size="small" variant={draft.mode === 'value' ? 'primary' : 'secondary'} onClick={() => onDraftChange({ mode: 'value' })}>Значение</Button>
-        <Button type="button" size="small" variant={draft.mode === 'range' ? 'primary' : 'secondary'} onClick={() => onDraftChange({ mode: 'range' })}>Диапазон</Button>
-      </ActionRow>}
-      {draft.mode === 'range' && numeric
-        ? <ActionRow>
-          <Field label="Минимум" htmlFor={minId}><Input variant="single-line" id={minId} inputMode="decimal" value={draft.min} onChange={event => onDraftChange({ min: event.target.value })} /></Field>
-          <Field label="Максимум" htmlFor={maxId}><Input variant="single-line" id={maxId} inputMode="decimal" value={draft.max} onChange={event => onDraftChange({ max: event.target.value })} /></Field>
-        </ActionRow>
-        : <ValueInput
-          field={typeField}
-          value={valueForInput}
-          label={label}
-          compact
-          controlledNumericDraft={numeric ? draft.value : undefined}
-          onRawChange={numeric ? value => onDraftChange({ value }) : undefined}
-          onChange={value => onDraftChange({ value: rawFromValue(field.valueType, value) })}
-        />}
-      <ActionRow>
-        <Button type="button" size="small" disabled={disabled} onClick={onSave}>Сохранить</Button>
-        {field.rule && <Button type="button" size="small" variant="secondary" disabled={disabled} onClick={onReset}>Сбросить</Button>}
-      </ActionRow>
-    </FieldSet>
+  const numeric = field.valueType === 'Integer' || field.valueType === 'Number';
+  return <InlineValueEditor display={display} label={label} disabled={disabled} onCommit={onCommit} onCancel={onCancel}
+    accessory={numeric && <IconButton icon="edit" size="small" variant="ghost" title={`Диапазон: ${label}`} ariaLabel={`Диапазон: ${label}`} disabled={disabled} onClick={() => onDraftChange({ mode: 'range' })} />}>
+      <ValueInput field={typeField} value={valueForInput} label={label} compact
+        controlledNumericDraft={numeric ? draft.value : undefined}
+        onRawChange={numeric ? value => onDraftChange({ value, mode: 'value' }) : undefined}
+        onChange={value => onDraftChange({ value: rawFromValue(field.valueType, value), mode: 'value' })} />
   </InlineValueEditor>;
 };
 
@@ -119,8 +95,11 @@ const BestiaryCreatureSheet: React.FC<Props> = ({ campaignId, creatureId, onTitl
   const contentBlockedRef = useRef(contentBlocked);
   const [fieldBusy, setFieldBusy] = useState(false);
   const [fieldDrafts, setFieldDrafts] = useState<Record<string, BestiaryFieldDraft>>({});
+  const [rangeFieldId, setRangeFieldId] = useState<string>();
+  const [rangeDraft, setRangeDraft] = useState<{ min: string; max: string }>();
   const pendingContentWrite = useRef<Promise<boolean> | undefined>(undefined);
   const pendingFieldWrite = useRef<Promise<boolean> | undefined>(undefined);
+  const saveRangeRef = useRef<() => Promise<boolean>>(async () => true);
   const editorStateRef = useRef<{
     editing: boolean;
     draft: string;
@@ -147,11 +126,16 @@ const BestiaryCreatureSheet: React.FC<Props> = ({ campaignId, creatureId, onTitl
   contentBlockedRef.current = contentBlocked;
   const metadataDirty = Boolean(metadata.data && metadataOpen && metadataDraft !== metadata.data.name);
   const metadataInvalid = metadataDirty && !metadataDraft.trim();
+  const rangeBaseline = rangeFieldId ? sheet.data?.baseFields.find(field => field.id === rangeFieldId)?.rule?.range : undefined;
+  const rangeDirty = Boolean(rangeFieldId && rangeDraft && (
+    rangeDraft.min !== (rangeBaseline ? String(rangeBaseline.min) : '')
+    || rangeDraft.max !== (rangeBaseline ? String(rangeBaseline.max) : '')
+  ));
   editorStateRef.current = {
     editing: contentEditing,
     draft: contentDraft,
     baseline: content.data?.body ?? '',
-    fieldDrafts: Object.keys(fieldDrafts).length > 0,
+    fieldDrafts: Object.keys(fieldDrafts).length > 0 || rangeDirty,
     metadataOpen,
     metadataDirty,
     metadataInvalid,
@@ -159,7 +143,7 @@ const BestiaryCreatureSheet: React.FC<Props> = ({ campaignId, creatureId, onTitl
   };
   useDirtyDraft(
     `bestiary-sheet-${scope}`,
-    metadataDirty || metadataBlocked || contentEditing && contentDraft !== (content.data?.body ?? '') || Object.keys(fieldDrafts).length > 0,
+    metadataDirty || metadataBlocked || contentEditing && contentDraft !== (content.data?.body ?? '') || Object.keys(fieldDrafts).length > 0 || rangeDirty,
   );
   const metadataInaccessible = isInaccessible(metadata.error);
   const sheetInaccessible = isInaccessible(sheet.error);
@@ -424,6 +408,7 @@ const BestiaryCreatureSheet: React.FC<Props> = ({ campaignId, creatureId, onTitl
     if (state?.metadataBlocked || state?.metadataInvalid) return false;
     if (state?.metadataDirty && !await saveMetadata()) return false;
     if (state?.editing && state.draft !== state.baseline && !await saveContentRef.current()) return false;
+    if (rangeFieldId && rangeDraft && !await saveRangeRef.current()) return false;
     for (const fieldId of Object.keys(fieldDraftsRef.current)) {
       if (!await saveFieldDraft(fieldId)) return false;
     }
@@ -472,16 +457,20 @@ const BestiaryCreatureSheet: React.FC<Props> = ({ campaignId, creatureId, onTitl
     const shown = field.ruleStatus === 'incompatible'
       ? <>Несовместимое правило: {authoredValue}</>
       : authoredValue ?? fallback;
-    const draft = fieldDrafts[field.id] ?? {
-      mode: rule && rule.range !== undefined ? 'range' as const : 'value' as const,
+    const draft: BestiaryFieldDraft = fieldDrafts[field.id] ?? {
+      mode: 'value',
       value: rule && rule.value !== undefined ? rawFromValue(field.valueType, rule.value) : rawFromValue(field.valueType, field.effectiveValue),
       min: rule && rule.range !== undefined ? String(rule.range.min) : '',
       max: rule && rule.range !== undefined ? String(rule.range.max) : '',
     };
-    const setDraft = (patch: Partial<typeof draft>) => setFieldDrafts(current => ({ ...current, [field.id]: { ...draft, ...patch } }));
+    const setDraft = (patch: Partial<typeof draft>) => {
+      if (patch.mode === 'range') {
+        setRangeDraft(current => current ?? { min: rule?.range ? String(rule.range.min) : '', max: rule?.range ? String(rule.range.max) : '' });
+        setRangeFieldId(field.id);
+      } else setFieldDrafts(current => ({ ...current, [field.id]: { ...draft, ...patch } }));
+    };
     const disabled = fieldBusy || contentBusy || contentBlocked || !canWriteSharedContent();
     return <BestiaryFieldRuleEditor
-      scope={scope}
       field={field}
       draft={draft}
       display={shown}
@@ -491,16 +480,51 @@ const BestiaryCreatureSheet: React.FC<Props> = ({ campaignId, creatureId, onTitl
       onCommit={() => {
         if (!disabled && Object.prototype.hasOwnProperty.call(fieldDraftsRef.current, field.id)) void saveFieldDraft(field.id);
       }}
-      onSave={() => void saveFieldDraft(field.id)}
-      onReset={() => void saveFieldRule(field.id, null)}
+      onCancel={() => {
+        const next = { ...fieldDraftsRef.current };
+        delete next[field.id];
+        fieldDraftsRef.current = next;
+        setFieldDrafts(next);
+      }}
     />;
   };
+  const rangeField = rangeFieldId ? sheet.data?.baseFields.find(field => field.id === rangeFieldId) : undefined;
+  const rangeSaved = rangeField?.rule?.range;
+  const closeRange = () => {
+    if (!rangeField || !rangeDraft || !rangeDirty) { setRangeDraft(undefined); setRangeFieldId(undefined); return; }
+    confirmation.confirm({
+      title: 'Отменить диапазон?',
+      message: 'Отменить несохранённый диапазон?',
+      confirmLabel: 'Отменить изменения',
+      onConfirm: () => {
+        if (fieldBusyRef.current) return;
+        setRangeDraft(undefined);
+        setRangeFieldId(undefined);
+      },
+    });
+  };
+  const saveRange = async (): Promise<boolean> => {
+    if (!rangeField || !rangeDraft || !rangeDirty) { setRangeDraft(undefined); setRangeFieldId(undefined); return true; }
+    const typeField = { valueType: rangeField.valueType, options: rangeField.options };
+    try {
+      const min = new LosslessNumber(rangeDraft.min);
+      const max = new LosslessNumber(rangeDraft.max);
+      if (validateFieldValue(typeField, min, rangeDraft.min) || validateFieldValue(typeField, max, rangeDraft.max) || compareNumber(String(min), String(max)) > 0) return false;
+      if (await saveFieldRule(rangeField.id, { range: { min, max } })) {
+        setRangeDraft(undefined);
+        setRangeFieldId(undefined);
+        return true;
+      }
+      return false;
+    } catch { return false; }
+  };
+  saveRangeRef.current = saveRange;
   const statsContent = activeTabId === 'all-stats' && statsSheet
     ? <>
       <CharacterStatsTable sheet={statsSheet} renderValue={renderValue} onVisibleFieldsChange={onVisibleFieldsChange} />
       {sheet.data?.unavailableRules.length ? <section aria-label="Недоступные правила"><h3>Недоступные правила</h3>
         {sheet.data.unavailableRules.map(item => <ActionRow key={item.fieldId}>
-          <span>Сохранённое правило относится к характеристике, отсутствующей в текущем шаблоне.</span>
+          <span>—</span>
           <Button type="button" size="small" variant="secondary" disabled={fieldBusy} onClick={() => void saveFieldRule(item.fieldId, null)}>Удалить правило</Button>
         </ActionRow>)}
       </section> : null}
@@ -672,6 +696,26 @@ const BestiaryCreatureSheet: React.FC<Props> = ({ campaignId, creatureId, onTitl
         {metadataBlocked && !serverMetadataSnapshot && <Button type="button" variant="secondary" disabled={metadataBusy} onClick={() => void checkServerMetadata()}>Проверить серверное имя</Button>}
         </>
       </List>
+    </ModalPortal>
+    <ModalPortal isOpen={Boolean(rangeField && rangeDraft)} title={rangeField?.title ?? 'Диапазон'} onClose={closeRange} dismissDisabled={fieldBusy || confirmation.pending} footer={<ActionRow justify="end">
+      <>
+      {rangeSaved && <Button type="button" variant="secondary" disabled={fieldBusy || contentBlocked} onClick={async () => {
+        if (await saveFieldRule(rangeField!.id, null)) { setRangeDraft(undefined); setRangeFieldId(undefined); }
+      }}>Сбросить</Button>}
+      <Button type="button" variant="secondary" disabled={fieldBusy} onClick={closeRange}>Отмена</Button>
+      <Button type="button" disabled={fieldBusy || contentBlocked || !rangeDirty} busy={fieldBusy} onClick={() => void saveRange()}>Сохранить</Button>
+      </>
+    </ActionRow>}>
+      {rangeField && rangeDraft && <>
+        <List layout="vertical" stretch>
+          <>
+          <Field label="Минимум" htmlFor={`${scope}-range-min`}><Input variant="single-line" id={`${scope}-range-min`} inputMode="decimal" value={rangeDraft.min} disabled={fieldBusy} onChange={event => setRangeDraft(current => ({ ...(current ?? { min: '', max: '' }), min: event.target.value }))} /></Field>
+          <Field label="Максимум" htmlFor={`${scope}-range-max`}><Input variant="single-line" id={`${scope}-range-max`} inputMode="decimal" value={rangeDraft.max} disabled={fieldBusy} onChange={event => setRangeDraft(current => ({ ...(current ?? { min: '', max: '' }), max: event.target.value }))} /></Field>
+          {contentError && <ApiError error={contentError} />}
+          {contentBlocked && <p role="status">Лист изменился на сервере. Черновик диапазона сохранён; сначала проверьте актуальные данные.</p>}
+          </>
+        </List>
+      </>}
     </ModalPortal>
     {confirmation.dialog}
     </>
