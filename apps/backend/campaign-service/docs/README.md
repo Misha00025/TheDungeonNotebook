@@ -9,6 +9,7 @@ Current API contracts:
 - [Bestiary authoring and character generation](bestiary.md)
 - [Formulas, virtual fields, and computed sheets](formulas.md)
 - [Views and presentation contexts](views.md)
+- [Campaign calendar and current date](calendar.md)
 - [Separate item and skill catalogs, schemas, and content](catalog.md)
 - [Character items and skills, quantities, local state, and Redis-backed add idempotency](character-catalog.md)
 - [Independent item and skill groups and conditional selection](catalog-groups.md)

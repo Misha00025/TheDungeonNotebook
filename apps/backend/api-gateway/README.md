@@ -94,4 +94,6 @@ View definitions are proxied under `/api/campaigns/{campaignId}/system/views`, i
 
 Formula definitions are proxied under `/api/campaigns/{campaignId}/system/formulas`, including metadata and content routes. Formula deletion uses `DELETE /api/campaigns/{campaignId}/system/formulas/{formulaId}?expectedRevision={revision}`. Gateway forwards the verified subject and query unchanged; the service requires admin access and rejects deletion while virtual-field references remain.
 
+Campaign calendar routes are proxied one-to-one under `/api/campaigns/{campaignId}/chronology`: calendar reads and writes, month reads, exact day setting, and `POST /day/commands` for signed shifts. Gateway forwards the verified `X-Subject`, query, and body without rewriting the campaign responses. Campaign Service grants reads to campaign members and restricts writes to administrators. Calendar routes are not PAT-enabled; see the Campaign Service [calendar API contract](../campaign-service/docs/calendar.md) for operation and revision details.
+
 **Внимание:** root-команда `make test` очищает тестовые данные баз данных перед запуском интеграционных тестов.

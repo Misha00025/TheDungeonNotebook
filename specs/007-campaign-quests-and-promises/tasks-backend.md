@@ -58,10 +58,6 @@ players can maintain a private journal without a calendar or status definitions.
   add `JournalServiceTests.PreserveLinkedParticipant` in `Tests/JournalServiceTests.cs`.
   The GM replaces Ren's name with a link. Iva sees only the name and edits the
   description. Verify that Ren still has access through the saved link.
-- [ ] **B009 — Verify B1 through Gateway.** Create an undated promise, switch
-  between two characters on one account and check scope isolation. Confirm
-  read-only authors cannot write. Exercise closure, reopening, character deletion
-  and record deletion. Complete the iteration checks below. W1 can now use B1.
 
 ## B2 — Manage shared statuses independently of closure
 
@@ -85,9 +81,6 @@ eligible authors can label their records. **Scope:** QP-03–04, 07, 09, 11, 20,
   `JournalServiceTests.ClearSharedStatus` in `Tests/JournalServiceTests.cs`.
   Delete a definition used by an open quest and a closed promise. Verify both
   assignments disappear and each record retains its closure state.
-- [ ] **B015 — Verify B2 through Gateway.** Assign, rename and remove one label
-  across both kinds. Verify an author can assign but cannot manage definitions.
-  Complete the iteration checks below. W2 can now use B2.
 
 ## B3 — Schedule deadlines and protect saved dates
 
@@ -124,10 +117,6 @@ writes cannot invalidate or silently discard them. **Scope:** QP-05–07, 10–1
   `JournalCalendarTests.RejectInvalidatingRules` in `Tests/JournalCalendarTests.cs`.
   A closed record due on day 30 blocks shortening to 28 despite valid today and
   anchor. Verify the rejected change preserves both rules and deadline.
-- [ ] **B023 — Verify B3 through Gateway.** Exercise the conflict by direct PUT,
-  correct the deadline and retry. Check character-scoped due results and removal
-  followed by recreation. Confirm no private data enters calendar reads. Complete
-  the iteration checks below. W3 can now use B3.
 
 ## Checks required in each iteration
 
@@ -141,5 +130,5 @@ writes cannot invalidate or silently discard them. **Scope:** QP-05–07, 10–1
 - **Finish:** document verified operations in `docs/`, including the API index and
   `docs/gateway.md`, and update `../api-gateway/README.md`. Run
   `dotnet build CampaignService.sln` in the service and `make build-api-gateway`
-  at repository root. Record commands, directories, results and any unverified
-  acceptance steps. Build success alone does not establish API behavior.
+  at repository root. Record commands, directories and results. Build success
+  alone does not establish API behavior. User acceptance belongs to the final delivery.

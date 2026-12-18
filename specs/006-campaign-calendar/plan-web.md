@@ -80,7 +80,7 @@ except the shift command, which follows in W2.
    reload matching state before rendering. On conflict or uncertain completion reread
    before another write; do not discard an unsaved draft or replay it automatically.
 
-**Acceptance:** Configure the specification's example from an empty campaign.
+**Final acceptance criterion:** Configure the specification's example from an empty campaign.
 Inspect years 2 and 3 as a player: Bloom moves from month 2 to 3; today does not
 move. Return to today. As GM, correct a rejected edit, set an exact date, reopen
 the page and remove the calendar. No player view exposes a write action. Check
@@ -99,7 +99,7 @@ duplicate submission while pending. Refresh today and the grid from the response
 On an invalid shift retain the saved date and allow correction; on an uncertain
 outcome reread instead of sending the delta again.
 
-**Acceptance:** While viewing a different month, shift from day 29 by three days
+**Final acceptance criterion:** While viewing a different month, shift from day 29 by three days
 and see day 2 of the next month. Reverse the move and verify the original weekday.
 A rejected move before year 1 leaves today unchanged. Check visual acceptance
 item 4 with the one-step buttons and verify that the new today marker is in view.
@@ -115,8 +115,9 @@ item 4 with the one-step buttons and verify that the new today marker is in view
   without dropping days or actions. Keep existing workspace navigation intact.
 - **Verification per iteration:** from `apps/web`, run
   `npm run typecheck --workspaces --if-present` and `npm run build:campaign`.
-  Verify each scenario manually against its live Backend dependency. At final
-  visual acceptance check both roles, narrow and wide layouts, and a non-seven-day
-  week. No unit tests for presentation alone. If new client-side domain behavior
+  No unit tests for presentation alone. If new client-side domain behavior
   is needed, reassess existing coverage of its main outcome after the production
   check. Do not duplicate calendar arithmetic in Web or add browser tests.
+- **User acceptance:** check both roles, narrow and wide layouts, and a non-seven-day
+  week only after both features' Backend and Web stages and their required technical
+  checks are complete.

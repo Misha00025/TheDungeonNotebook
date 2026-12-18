@@ -56,11 +56,6 @@ CAL-08–11 except relative shifts.
   rules: a member reads month 2 of year 3 from the contract example and receives
   Thaw, two days and first weekday 4. Check test compilation and run only this
   scenario with `dotnet test CampaignService.sln --filter FullyQualifiedName~CalendarServiceTests.ReadLeapMonth`.
-- [ ] **B008 — Check the public lifecycle.** Through Gateway, start unconfigured,
-  create the example calendar and compare month 2 in years 2 and 3. Check a date
-  before the anchor, set today and reread it. Confirm browsing leaves the revision
-  unchanged, a player cannot write, and a rejected rule edit preserves saved state.
-  Delete and recreate; confirm the old revision cannot change the replacement.
 - [ ] **B009 — Document and finish B1.** Document verified operations in
   `docs/calendar.md`, `docs/README.md`, `docs/gateway.md` and `../api-gateway/README.md`.
   Run `dotnet build CampaignService.sln` in the service and `make build-api-gateway`
@@ -96,10 +91,6 @@ number of days in one request. Covers the shift portions of CAL-06, CAL-08–10 
   Ice 30 in year 3 of the contract example saves Thaw 2, weekday 5. Check the
   persisted result with the actual domain calculation. Check test compilation and
   run only `dotnet test CampaignService.sln --filter FullyQualifiedName~CalendarServiceTests.ShiftAcrossMonth`.
-- [ ] **B015 — Check signed movement through Gateway.** Advance from day 29 of a
-  30-day month by three days and reverse it. Compare a shift across Harvest into
-  the next year with exact date setting. Confirm a stale repeat and a move before
-  year 1 do not change the saved state.
 - [ ] **B016 — Document and finish B2.** Extend the B1 service and Gateway
   documentation with the verified command and failure semantics. Repeat the final
   builds in B009 and record results. The live command is now available to W2.

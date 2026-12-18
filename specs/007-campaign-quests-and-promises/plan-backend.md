@@ -74,7 +74,7 @@ participant changes by side and original position within the expected revision.
 An untouched position keeps its stored value, even when two names are identical.
 The GM can replace one text entry with an authorized link. No name matching.
 
-**Acceptance:** Iva creates an undated quest with Ren as text. Ren has no access.
+**Final acceptance criterion:** Iva creates an undated quest with Ren as text. Ren has no access.
 The GM links Ren and Ren can read it. Iva still receives only the name; an unrelated
 description edit preserves the link. Inspecting another character on the same account
 does not reveal Iva's private promise. Closing, reopening and deleting work without
@@ -96,7 +96,7 @@ status definitions. Deleting a linked character preserves the name and the recor
   transaction as removing the definition. Prevent concurrent edits from restoring
   a removed status. A label change must be visible on subsequent journal reads.
 
-**Acceptance:** Assign one label to a quest and a promise. Close one and rename the
+**Final acceptance criterion:** Assign one label to a quest and a promise. Close one and rename the
 label. Both display the new name. Removing the definition clears both labels without
 changing either closure state. An ordinary author cannot manage definitions.
 
@@ -133,7 +133,7 @@ Calendar shifts are not a prerequisite. **Covers:** QP-05–07, 10–15, 20 and 
    Never relink on calendar recreation. Deliver these protections with the first
    writable deadline, not in a follow-up release.
 
-**Acceptance:** A closed record due on day 30 blocks a direct API edit shortening
+**Final acceptance criterion:** A closed record due on day 30 blocks a direct API edit shortening
 the month to 28 even when today and the anchor remain valid. After correcting that
 deadline, the edit succeeds. Removal leaves readable historical dates, no due results
 and no automatic restoration. Changing character context cannot reveal hidden titles.
@@ -151,8 +151,7 @@ and no automatic restoration. Changing character context cannot reveal hidden ti
   blindly replay creation, replacement or deletion. Reread authoritative state where
   possible. Return no private data in an error to an unauthorized caller.
 - **Each iteration:** before test work run `dotnet build CampaignService.csproj` in
-  the service and `make build-api-gateway` at repository root. Check the public
-  acceptance scenario through Gateway. After the production gate, recheck existing
+  the service and `make build-api-gateway` at repository root. After the production gate, recheck existing
   coverage and limit new unit work to the uncovered main result: B1 preserving the
   GM-linked participant on an author edit, B2 clearing a shared status without
   changing closure, B3 rejecting a rules edit that invalidates a live deadline.
@@ -162,3 +161,5 @@ and no automatic restoration. Changing character context cannot reveal hidden ti
   `docs/gateway.md` and `../api-gateway/README.md`. Run `dotnet build CampaignService.sln`
   in the service and `make build-api-gateway` at repository root. Record actual
   results separately from unverified behavior.
+- **User acceptance:** assess the criteria only after both features' Backend and
+  Web stages and their required technical checks are complete.

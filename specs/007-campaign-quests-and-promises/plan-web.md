@@ -68,7 +68,7 @@ deadlines. Works without a calendar installation or configured date.
   Submit only explicit party changes against the loaded revision; do not recreate
   parties from displayed text. Preserve correctable drafts while access remains.
 
-**Acceptance:** Follow visual criteria 1, 2 and 5 in the specification. Iva can
+**Final acceptance criterion:** Use visual criteria 1, 2 and 5 in the specification. Iva can
 create an undated promise without statuses. The GM links Ren in a work tab.
 Iva can change the description without losing Ren's access or seeing a hidden link.
 Ren's read-only sheet journal remains separate from Iva's playable context. Check
@@ -88,7 +88,7 @@ that a closed record can be found again and a deleted one cannot.
   text, not disabled controls. Refresh affected open lists and details after a
   definition changes; never overwrite another unsaved edit with a stale status.
 
-**Acceptance:** The GM assigns the same label to a quest and a promise, closes
+**Final acceptance criterion:** The GM assigns the same label to a quest and a promise, closes
 one, renames and deletes the label. Both lose the label but remain in their
 respective closure filters. A player author can select a status, not manage labels.
 
@@ -119,7 +119,7 @@ Time shifting is not required. **Covers:** QP-05, 10–15, 18–20 and 24–25.
    then allow an explicit retry of the rule change. Do not issue speculative
    preflight writes, resubmit silently or require the calendar to import journal code.
 
-**Acceptance:** Check visual criteria 3–5. Return from a due title to the same
+**Final acceptance criterion:** Use visual criteria 3–5. Return from a due title to the same
 month on desktop and mobile. Switching characters removes private markers. The GM
 can correct a closed record blocking a shorter month without losing the proposed
 rules. Deleting and recreating the calendar leaves only historical text until a
@@ -138,8 +138,8 @@ new deadline is assigned.
   uncovered client-side domain behavior, limit verification to the main outcome
   after the production gate, for example preserving an unchanged participant during
   an author edit. Do not add browser tests.
-- **Acceptance:** exercise each iteration against its live API. At final visual
-  acceptance check the five specification scenarios in both workspaces, wide and
-  narrow layouts, focus return, long names and access loss. Document verified
-  behavior in `apps/web/apps/campaign/README.md` and report actual checks separately
-  from planned checks.
+- **User acceptance:** after both features' Backend and Web stages and their required
+  technical checks are complete, check the five specification scenarios in both
+  workspaces, wide and narrow layouts, focus return, long names and access loss.
+  Document verified behavior in `apps/web/apps/campaign/README.md` and report
+  actual checks separately from planned checks.

@@ -65,10 +65,6 @@ and close agreements without calendar setup or status definitions.
 ### Verification and handoff
 
 - [ ] **W010 — Pass the production check** below for W1.
-- [ ] **W011 — Check the undated workflow.** After W010 apply the unit-test
-  decision below to W008. Against B1, exercise visual criteria 1, 2 and 5 from the
-  [specification](spec.md#states-and-visual-acceptance), excluding calendar markers
-  until W3. Check closure, reopening and deletion. Complete the iteration checks.
 
 ## W2 — Track progress separately from closure
 
@@ -87,10 +83,6 @@ eligible authors can set or clear them. **Scope:** QP-03–04, 07, 09, 20, 23 an
   records. Refresh affected views after changes without overwriting dirty drafts.
   Keep new records unlabelled and creation available when the status list is empty.
 - [ ] **W015 — Pass the production check** for W2.
-- [ ] **W016 — Check the status workflow.** Against B2, assign a shared label,
-  close one record and rename then delete the definition. Verify both records
-  remain in the correct closure filters, with no management controls for players.
-  Complete the iteration checks.
 
 ## W3 — Schedule and open records from the calendar
 
@@ -120,10 +112,6 @@ resolve blocking deadlines without losing proposed rules. **Scope:** QP-05, 10�
   Extend the existing removal confirmation with the historical-date warning.
   Do not add a separate preflight request or second confirmation.
 - [ ] **W021 — Pass the production check** for W3.
-- [ ] **W022 — Check the integrated workflow.** Exercise all five visual acceptance
-  scenarios against the live API in both workspaces. Verify character isolation,
-  return to the originating month, correction of a closed record's deadline and
-  historical text after calendar recreation. Complete the iteration checks.
 
 ## Checks required in each iteration
 
@@ -135,8 +123,9 @@ resolve blocking deadlines without losing proposed rules. **Scope:** QP-05, 10�
   untouched participant in the outgoing change. Use the real edit logic and run
   only the selected case with `npm run test:run --workspace @tdn/campaign -- <file> -t <case>`.
   Do not add browser tests or repeat backend authorization tests in Web.
-- **Finish:** check the specified outcomes against the live API. At final visual
-  acceptance check wide and narrow layouts, keyboard use, focus return and long
-  participant names. Document verified behavior in `apps/web/apps/campaign/README.md`.
-  Run `npm run build:campaign` from `apps/web`. Record actual commands, results and
-  any unverified scenarios separately.
+- **Finish:** document verified behavior in `apps/web/apps/campaign/README.md`.
+  Run `npm run build:campaign` from `apps/web` and record actual commands and results.
+- **Final user acceptance:** after all four implementation stages and required
+  technical checks, use the [specification's visual criteria](spec.md#states-and-visual-acceptance)
+  in both workspaces, including wide and narrow layouts, keyboard use, focus return
+  and long participant names.

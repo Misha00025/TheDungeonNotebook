@@ -47,7 +47,7 @@ and administration. **Covers:** CAL-01–04, 08–11.
   Reject invalid edits without partial saves. Identify the blocking date. The GM
   can set today to another valid date before retrying. No relative moves yet.
 
-**Acceptance:** Through Gateway, create the specification's Ice/Thaw/Bloom/Harvest
+**Final acceptance criterion:** Create the specification's Ice/Thaw/Bloom/Harvest
 calendar, inspect years 2 and 3, set today and reread it. Check the weekday before
 the anchor. A player can browse but cannot change today. A rejected edit leaves the
 saved calendar intact. Deletion returns the campaign to the unconfigured state.
@@ -62,7 +62,7 @@ resolve the target year using the same year-start calculation, then the present
 month and day. Reject offsets before year 1 or outside the agreed representable
 range without writing. Do not change the anchor or traverse one day per step.
 
-**Acceptance:** Day 29 of a 30-day month plus three days becomes day 2 of the next
+**Final acceptance criterion:** Day 29 of a 30-day month plus three days becomes day 2 of the next
 month. Reversing the move restores the date and weekday. Crossing the last inserted
 month into an ordinary year agrees with setting the result directly.
 
@@ -77,10 +77,12 @@ month into an ordinary year agrees with setting the result directly.
   README with verified behavior in each affected iteration.
 - **Verification per iteration:** build production with `dotnet build CampaignService.csproj`
   in `apps/backend/campaign-service` and `make build-api-gateway` at repository root
-  for Gateway changes. Exercise the stated outcomes via the public routes. Finish
+  for Gateway changes. Finish
   with `dotnet build CampaignService.sln` in the service and the relevant Gateway build.
   Existing service tests do not cover calendar arithmetic. After a successful production
   build, check coverage again and limit new unit work to the uncovered main outcome
   of that iteration: configured month lookup or signed date movement.
   Run only the selected test with `dotnet test CampaignService.sln
   --filter FullyQualifiedName~<selected-test>` in the service.
+- **User acceptance:** assess the criteria only after both features' Backend and
+  Web stages and their required technical checks are complete.

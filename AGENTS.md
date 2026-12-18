@@ -67,6 +67,8 @@ See the [TDN Spec Kit constitution](.specify/memory/constitution.md) for the app
 ## Verification and Security
 
 - Follow the global workflow when deciding whether unit tests are needed and for mandatory production compilation/builds. Do not add browser tests unless the user explicitly requests another type of testing.
+- Do not plan, assign, or run integration tests or live cross-service smoke checks unless the user explicitly requests them.
+- Schedule user acceptance only after the entire agreed scope is implemented and its required technical checks are complete, never per iteration or layer.
 - After code changes, run the relevant standard build and report only checks that were actually performed.
 - Do not add operational self-checks of the implementation's own consistency (for example, checking that every permission registry entry has an API route) that block service startup or operation. Missing routes are handled by the standard router; missing permissions result in denial of the specific request. Do not turn these cases into service-wide failures. This does not remove the need to validate required configuration or protocol/security requirements.
 - Before working in a new or changed area, read the nearest `AGENTS.md` and relevant `CONTRIBUTING.md`; area-specific instructions define its rules.

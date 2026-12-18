@@ -63,11 +63,6 @@ Covers CAL-01–18 except relative shifts.
 - [ ] **W009 — Pass the production check.** Run
   `npm run typecheck --workspaces --if-present`. Record the command, directory and
   result. Resolve production errors before any selected test work.
-- [ ] **W010 — Check the working W1 scenario.** Against B1, start without a
-  calendar, create the specification example, switch between years 2 and 3 as a
-  player and return to today. As GM, correct a rejected change, cancel a modified
-  draft, save rules, set today, reopen and delete. Verify visual acceptance 1–3,
-  including keyboard reordering and a narrow screen with twelve long headings.
 - [ ] **W011 — Finish W1.** Document verified navigation and editing in
   `apps/web/apps/campaign/README.md`. Run `npm run build:campaign` and record the
   result. Keep the page usable without a shift command.
@@ -93,15 +88,10 @@ without calculating the destination. Covers CAL-05–06, CAL-09, CAL-15 and CAL-
 ### Verification and documentation
 
 - [ ] **W015 — Pass the production check.** Repeat W009 for W2.
-- [ ] **W016 — Check the complete experience.** Against B2, browse another year,
-  advance one day and verify the new today marker. Shift three days from day 29
-  of a 30-day month, reverse the move and check a rejected move before year 1.
-  Complete visual acceptance 1–4 in both workspaces at wide and narrow widths.
-  Confirm players see no write controls.
 - [ ] **W017 — Finish W2.** Document verified time controls in
   `apps/web/apps/campaign/README.md`, run `npm run build:campaign` and record results.
 
 **Unit-test scope for both iterations:** no tests for rendering, layout or styling.
 If client-side subject data handling adds an uncovered domain outcome, apply the
 project's test decision rules to that outcome after the production check. Do not
-add browser tests. Report manual observations separately from build results.
+add browser tests. User acceptance belongs to the final delivery, not W1 or W2.

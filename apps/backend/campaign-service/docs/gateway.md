@@ -35,6 +35,19 @@ Virtual-field inputs use ordinary `bindings` only; the separate parent-field pro
 
 Formula definitions are proxied under `/api/campaigns/{campaignId}/system/formulas`, including metadata and content routes. Formula deletion is available on `/api/campaigns/{campaignId}/system/formulas/{formulaId}` with `DELETE`; Gateway forwards the required `expectedRevision` query and verified subject unchanged. Campaign-service enforces admin access and rejects deletion with `409 formula_in_use` while template or custom virtual fields still reference the formula.
 
+## Campaign calendar
+
+The calendar is exposed one-to-one under `/api/campaigns/{campaignId}/chronology`:
+`GET`, `POST`, `PUT`, and `DELETE /calendar`; `GET /calendar/month`;
+`PUT /day`; and `POST /day/commands`. The command route accepts the `shift` command.
+These routes use the standard authenticated campaign proxy, forward only the
+verified `X-Subject`, and pass request bodies, query values, upstream status, and
+response headers through without campaign-specific rewrites. Campaign Service
+allows campaign members to read and enforces administrator access for writes.
+Calendar routes are not registered in the Gateway PAT route policy. See the
+[Campaign Calendar API](calendar.md) for request and response fields, revision
+semantics, errors, and the recorded verification scope.
+
 
 ## Authentication and identity
 
