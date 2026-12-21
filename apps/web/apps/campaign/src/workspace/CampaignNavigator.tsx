@@ -29,6 +29,7 @@ import type { CatalogKind, CatalogMetadata } from './catalogTypes';
 import { useCatalogCreateDialog } from './CatalogCreate';
 import CatalogDefinitionDialog from './CatalogDefinitionDialog';
 import { CampaignApiError } from './api';
+import { ApiError } from './Feedback';
 import { loadPlayerAssignedCharacterIds } from './playerCharacterAssignments';
 import { useResource } from './hooks';
 import { NavigatorEntryActions } from './NavigatorEntryActions';
@@ -46,7 +47,10 @@ import { campaignManagementEntries } from './CampaignManagement';
 import { useActivateViewDirectory, useViewDirectory } from './ViewDirectory';
 import { useViewDeletion, ViewDeletionFeedback } from './ViewDeletion';
 import { useWorkspaceShow } from './WorkspaceShowContext';
+import { workspacePageKey } from './WorkspacePageRequest';
 import type { WorkspacePageRequest } from './WorkspacePageRequest';
+import { useWorkspaceDisplay } from './WorkspaceDisplay';
+import { useConfirmation } from './useConfirmation';
 import styles from './Shell.module.css';
 import { patchCampaignNavigation } from './CampaignNavigationStorage';
 import type { CampaignNavigationSnapshot } from './CampaignNavigationStorage';
@@ -169,9 +173,11 @@ const CampaignNavigatorView: React.FC<{
 }) => {
   const { api, sessionKey } = useWorkspace();
   const show = useWorkspaceShow();
+  const display = useWorkspaceDisplay();
   const auth = useAuth();
   const directory = useCharacterDirectory();
   const bestiaryDirectory = useBestiaryDirectory();
+  const bestiaryConfirmation = useConfirmation();
   const viewDirectory = useViewDirectory();
   const viewDeletion = useViewDeletion();
   const activateViewDirectory = useActivateViewDirectory();
@@ -267,16 +273,7 @@ const CampaignNavigatorView: React.FC<{
   const [characterCreateOpen, setCharacterCreateOpen] = useState(false);
   const [bestiaryCreateOpen, setBestiaryCreateOpen] = useState(false);
   const [createFromCreatureId, setCreateFromCreatureId] = useState<string>();
-  useEffect(() => {
-    const handleGeneration = (event: Event) => {
-      const creatureId = (event as CustomEvent<{ creatureId?: string }>).detail?.creatureId;
-      if (!creatureId) return;
-      setCreateFromCreatureId(creatureId);
-      setCharacterCreateOpen(true);
-    };
-    window.addEventListener('tdn:create-character-from-creature', handleGeneration);
-    return () => window.removeEventListener('tdn:create-character-from-creature', handleGeneration);
-  }, []);
+  const [bestiaryDeleteError, setBestiaryDeleteError] = useState<{ creatureId: string; error: unknown }>();
   const expandedValues: ExpansionMap = expansions.scope === expansionScope
     ? expansions.values
     : defaultExpandedValues();
@@ -532,7 +529,56 @@ const CampaignNavigatorView: React.FC<{
           ? bestiaryDirectory.creatures.map(creature => {
             const nodeId = `bestiary-creature:${creature.id}`;
             workspaceRequests.set(nodeId, { type: 'bestiary-creature', creatureId: creature.id, title: creature.name });
-            return { id: nodeId, label: creature.name };
+            const editor = bestiaryDirectory?.getEditor(creature.id);
+            return {
+              id: nodeId,
+              label: creature.name,
+              actions: <DropdownMenu
+                buttonTitle={`Действия: ${creature.name}`}
+                items={[
+                  {
+                    label: 'Создать персонажа',
+                    onClick: () => {
+                      setCreateFromCreatureId(creature.id);
+                      setCharacterCreateOpen(true);
+                    },
+                  },
+                  {
+                    label: 'Удалить существо',
+                    variant: 'danger',
+                    separatorBefore: true,
+                    disabled: Boolean(editor?.hasDraft()),
+                    onClick: () => bestiaryConfirmation.confirm({
+                      title: 'Удалить существо?',
+                      message: `Удалить «${creature.name}» из бестиария?`,
+                      confirmLabel: 'Удалить существо',
+                      confirmVariant: 'danger',
+                      onConfirm: async () => {
+                        const currentEditor = bestiaryDirectory?.getEditor(creature.id);
+                        if (currentEditor && (!await currentEditor.waitForIdle() || currentEditor.hasDraft())) return;
+                        try {
+                          await api.deleteBestiaryCreature(campaignId, creature.id, creature.metadataRevision);
+                          bestiaryDirectory?.reload();
+                          display.requestClose(workspacePageKey(campaignId, {
+                            type: 'bestiary-creature',
+                            creatureId: creature.id,
+                          }));
+                        } catch (error) {
+                          if (error instanceof CampaignApiError && error.status === 403) reloadPermissions();
+                          if (error instanceof CampaignApiError && error.status === 404) {
+                            bestiaryDirectory?.reload();
+                            display.requestClose(workspacePageKey(campaignId, {
+                              type: 'bestiary-creature',
+                              creatureId: creature.id,
+                            }));
+                          } else setBestiaryDeleteError({ creatureId: creature.id, error });
+                        }
+                      },
+                    }),
+                  },
+                ]}
+              />
+            };
           })
           : [{ id: 'bestiary:empty', label: 'Пусто', state: 'empty', disabled: true }];
 
@@ -1343,6 +1389,17 @@ const CampaignNavigatorView: React.FC<{
     />}
     <CatalogCreationHost campaignId={campaignId} mode={mode} kind="Item" />
     <CatalogCreationHost campaignId={campaignId} mode={mode} kind="Skill" />
+    {bestiaryDeleteError && <ApiError error={bestiaryDeleteError.error} onRetry={() => {
+      const { creatureId } = bestiaryDeleteError;
+      void api.getBestiaryCreature(campaignId, creatureId).then(() => setBestiaryDeleteError(undefined)).catch(error => {
+        if (error instanceof CampaignApiError && error.status === 404) {
+          bestiaryDirectory?.reload();
+          display.requestClose(workspacePageKey(campaignId, { type: 'bestiary-creature', creatureId }));
+          setBestiaryDeleteError(undefined);
+        } else setBestiaryDeleteError({ creatureId, error });
+      });
+    }} />}
+    {bestiaryConfirmation.dialog}
     {journalStatusesOpen && <JournalStatusesDialog
       campaignId={campaignId}
       canManage={mode === 'gm' && canWrite}

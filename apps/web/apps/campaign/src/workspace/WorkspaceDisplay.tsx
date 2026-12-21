@@ -45,6 +45,12 @@ export function usePlayerLinkedDetails() {
   return value;
 }
 
+export function useWorkspaceDisplay() {
+  const value = useContext(WorkspaceDisplayContext);
+  if (!value) throw new Error('useWorkspaceDisplay requires WorkspaceDisplayProvider');
+  return value;
+}
+
 type WorkspaceDisplayContextValue = {
   campaignId: number;
   mode: WorkspaceMode;

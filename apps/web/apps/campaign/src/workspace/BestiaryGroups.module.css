@@ -1,0 +1,16 @@
+.header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .75rem;
+  margin-block-end: .75rem;
+}
+
+.header h3 {
+  margin: 0;
+}
+
+.header p {
+  margin: .25rem 0 0;
+}

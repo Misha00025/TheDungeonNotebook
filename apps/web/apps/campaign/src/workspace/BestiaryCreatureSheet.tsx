@@ -26,7 +26,6 @@ type Props = {
   campaignId: number;
   creatureId: string;
   onTitleResolved?: (title: string) => void;
-  closePage?: () => void;
 };
 
 type BestiaryFieldDraft = { mode: 'value' | 'range' | 'unset'; value: string; min: string; max: string };
@@ -65,7 +64,7 @@ const isInaccessible = (error: unknown) => {
   return status === 403 || status === 404;
 };
 
-const BestiaryCreatureSheet: React.FC<Props> = ({ campaignId, creatureId, onTitleResolved, closePage }) => {
+const BestiaryCreatureSheet: React.FC<Props> = ({ campaignId, creatureId, onTitleResolved }) => {
   const { api, sessionKey } = useWorkspace();
   const bestiaryDirectory = useBestiaryDirectory();
   const confirmation = useConfirmation();
@@ -607,32 +606,6 @@ const BestiaryCreatureSheet: React.FC<Props> = ({ campaignId, creatureId, onTitl
   if (sheet.loading && !sheet.data) return section(<StatePanel kind="loading">Загрузка листа существа…</StatePanel>, true);
   if (!sheet.data || !statsSheet) return section(<StatePanel kind="loading">Загрузка листа существа…</StatePanel>, true);
 
-  const deleteCreature = () => confirmation.confirm({
-    title: 'Удалить существо?',
-    message: `Удалить «${metadata.data!.name}» из бестиария?`,
-    confirmLabel: 'Удалить существо',
-    confirmVariant: 'danger',
-    onConfirm: async () => {
-      if (contentBusyRef.current || fieldBusyRef.current || pendingContentWrite.current || pendingFieldWrite.current) return;
-      try {
-        await api.deleteBestiaryCreature(campaignId, creatureId, metadata.data!.metadataRevision);
-        bestiaryDirectory?.reload();
-        closePage?.();
-      } catch (error) { setMetadataError(error); }
-    },
-  });
-  const checkCreatureAfterDelete = async () => {
-    try {
-      metadata.setData(await api.getBestiaryCreature(campaignId, creatureId));
-      setMetadataError(undefined);
-    }
-    catch (error) {
-      if ((error as { status?: number }).status === 404) {
-        bestiaryDirectory?.reload();
-        closePage?.();
-      } else setMetadataError(error);
-    }
-  };
   return section(<PresentationCatalogProvider
     campaignId={campaignId}
     characterId={creatureId}
@@ -643,7 +616,7 @@ const BestiaryCreatureSheet: React.FC<Props> = ({ campaignId, creatureId, onTitl
     characterName={metadata.data.name}
   >
     <>
-    {metadataError && !metadataOpen && <ApiError error={metadataError} onRetry={() => void checkCreatureAfterDelete()} />}
+    {metadataError && !metadataOpen && <ApiError error={metadataError} />}
     {contentError && !rangeDraft && <ApiError error={contentError} context="edit-write" />}
     {snapshotError && <ApiError error={snapshotError} />}
     <CharacterSheetComposition
@@ -666,8 +639,6 @@ const BestiaryCreatureSheet: React.FC<Props> = ({ campaignId, creatureId, onTitl
          setServerMetadataSnapshot(undefined);
          setMetadataOpen(true);
        }} />
-       <Button type="button" size="small" variant="secondary" onClick={() => window.dispatchEvent(new CustomEvent('tdn:create-character-from-creature', { detail: { creatureId } }))}>Создать персонажа</Button>
-       <Button type="button" size="small" variant="danger-ghost" disabled={metadataBusy || contentBusy || fieldBusy || bestiaryDirectory?.getEditor(creatureId)?.hasDraft()} onClick={deleteCreature}>Удалить существо</Button>
     </>}
     headerFeedback={presentation.error ? <ApiError error={presentation.error} onRetry={presentation.reload} /> : null}
     />

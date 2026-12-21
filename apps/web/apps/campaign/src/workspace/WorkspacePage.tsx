@@ -114,7 +114,6 @@ export function WorkspacePage({
               campaignId={campaignId}
               creatureId={request.creatureId}
               onTitleResolved={onTitleResolved}
-              closePage={closePage}
             />
           : campaign.permissionsLoading
             ? <StatePanel kind="loading">Проверка доступа к Бестиарию…</StatePanel>

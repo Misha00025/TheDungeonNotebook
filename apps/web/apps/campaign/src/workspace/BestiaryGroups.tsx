@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ActionRow, Button, Field, FieldSet, Input, StatePanel } from './CampaignSheetUI';
+import { ActionRow, Button, DataTable, DataTableCell, DataTableRow, Field, FieldFeedback, Input, ModalPortal, StatePanel } from './CampaignSheetUI';
 import { ApiError } from './Feedback';
 import { useResource } from './hooks';
 import { useWorkspace } from './Workspace';
@@ -9,17 +9,25 @@ import { useDirtyDraft } from './Workspace';
 import { useBestiaryDirectory } from './BestiaryDirectory';
 import { stringifyJson } from './json';
 import { validateCharacterQuantity } from './characterCatalogModel';
+import type { CharacterQuantityIssue } from './characterCatalogModel';
 import { CampaignApiError } from './api';
 import { useConfirmation } from './useConfirmation';
 import type { BestiaryGroupConfiguration } from './catalogTypes';
 import CatalogBrowser from './CatalogBrowser';
-import { CharacterQuantityInput } from './CharacterQuantityInput';
+import styles from './BestiaryGroups.module.css';
 
 type Props = { kind: CatalogKind };
 type GroupAlternativeDraft = { catalogEntryId: string; weight: number; quantityRaw: string };
 type GroupDraft = {
   chanceRaw: string;
   alternatives: GroupAlternativeDraft[];
+};
+const quantityIssueLabels: Record<CharacterQuantityIssue, string> = {
+  required: 'Введите количество.',
+  invalid_number: 'Введите корректное число.',
+  whole_required: 'Для целого количества нужно целое число.',
+  negative_not_allowed: 'Отрицательное количество запрещено для этого предмета.',
+  invalid_definition: 'Для предмета не задан формат количества.',
 };
 const groupsToDraft = (groups: (BestiaryGroup | BestiarySkillGroup)[]): GroupDraft[] => groups.map(group => ({
   chanceRaw: group.chance === null ? '' : String(group.chance * 100),
@@ -165,70 +173,116 @@ const BestiaryGroups: React.FC<Props> = ({ kind }) => {
   if (resource.loading && !resource.data) return <StatePanel kind="loading">Загрузка групп…</StatePanel>;
   if (resource.error && !resource.data) return <ApiError error={resource.error} onRetry={resource.reload} />;
   const updateGroup = (index: number, patch: Partial<GroupDraft>) => setGroups(current => current.map((group, itemIndex) => itemIndex === index ? { ...group, ...patch } : group));
+  const columnCount = kind === 'Item' ? 4 : 3;
   return <section aria-label={kind === 'Item' ? 'Группы предметов' : 'Группы навыков'}>
     <>
-    <h3>{kind === 'Item' ? 'Один предмет из группы' : 'Один навык из группы'}</h3>
-    <p>Пустой шанс означает гарантированное включение группы.</p>
-    <ActionRow><Button type="button" disabled={!catalog.canWrite || busy || blocked || !valid} busy={busy} onClick={() => void save()}>Сохранить группы</Button></ActionRow>
-    {groups.map((group, groupIndex) => <FieldSet key={groupIndex} legend={`Группа ${groupIndex + 1}`} disabled={busy || !catalog.canWrite}>
-       <Field label="Шанс включения (%)" htmlFor={`bestiary-${kind}-group-${groupIndex}-chance`}><Input variant="single-line" id={`bestiary-${kind}-group-${groupIndex}-chance`} type="number" min="0" max="100" step="any" value={group.chanceRaw} onChange={event => updateGroup(groupIndex, { chanceRaw: event.target.value })} /></Field>
-       {group.alternatives.map((alternative, alternativeIndex) => <div key={alternativeIndex}>
-         <Button type="button" variant="secondary" disabled={busy || !catalog.canWrite} onClick={() => setSelectionTarget(
-           selectionTarget?.groupIndex === groupIndex && selectionTarget.alternativeIndex === alternativeIndex
-             ? undefined
-             : { groupIndex, alternativeIndex },
-          )} aria-label={`Выбрать ${kind === 'Item' ? 'предмет' : 'навык'} для группы ${groupIndex + 1}, вариант ${alternativeIndex + 1}`}>
-           {alternative.catalogEntryId ? definitions.data?.find(item => item.id === alternative.catalogEntryId)?.name ?? 'Выбрать альтернативу' : 'Выбрать альтернативу'}
-         </Button>
-         {selectionTarget?.groupIndex === groupIndex && selectionTarget.alternativeIndex === alternativeIndex && <section aria-label="Выбор альтернативы">
-           <Button type="button" variant="secondary" onClick={() => setSelectionTarget(undefined)}>Закрыть выбор</Button>
-           <CatalogBrowser
-             campaignId={catalog.campaignId}
-             kind={kind}
-             audience="gm"
-             canManage={false}
-             onForbidden={() => {}}
-             selectionDisabled={!catalog.canWrite || busy || blocked}
-             onSelectEntry={metadata => {
-               setGroups(current => current.map((item, index) => index !== groupIndex ? item : {
-                 ...item,
-                 alternatives: item.alternatives.map((choice, choiceIndex) => choiceIndex === alternativeIndex
-                   ? { ...choice, catalogEntryId: metadata.id }
-                   : choice),
-               }));
-               setSelectionTarget(undefined);
-             }}
-           />
-         </section>}
-         <Field label="Вес" htmlFor={`bestiary-${kind}-group-${groupIndex}-weight-${alternativeIndex}`}><Input variant="single-line" id={`bestiary-${kind}-group-${groupIndex}-weight-${alternativeIndex}`} type="number" min="1" max="2147483647" step="1" value={alternative.weight} onChange={event => setGroups(current => current.map((item, index) => index !== groupIndex ? item : {
-           ...item,
-           alternatives: item.alternatives.map((choice, choiceIndex) => choiceIndex === alternativeIndex ? { ...choice, weight: Number(event.target.value) } : choice),
-         }))} /></Field>
-         {kind === 'Item' && definitions.data?.find(item => item.id === alternative.catalogEntryId) && <CharacterQuantityInput
-           metadata={definitions.data.find(item => item.id === alternative.catalogEntryId)!}
-           raw={alternative.quantityRaw}
-           required={false}
-           disabled={busy || !catalog.canWrite}
-           onRawChange={quantityRaw => setGroups(current => current.map((item, index) => index !== groupIndex ? item : {
-           ...item,
-           alternatives: item.alternatives.map((choice, choiceIndex) => {
-             if (choiceIndex !== alternativeIndex) return choice;
-             return { ...choice, quantityRaw };
-           }),
-         }))}
-         />}
-         <Button type="button" variant="secondary" aria-label={`Убрать вариант ${alternativeIndex + 1} из группы ${groupIndex + 1}`} onClick={() => updateGroup(groupIndex, { alternatives: group.alternatives.filter((_choice, index) => index !== alternativeIndex) })}>Убрать</Button>
-      </div>)}
-      <ActionRow>
-         <Button type="button" variant="secondary" aria-label={`Добавить альтернативу в группу ${groupIndex + 1}`} onClick={() => updateGroup(groupIndex, { alternatives: [...group.alternatives, { catalogEntryId: '', weight: 1, quantityRaw: '' }] })}>Добавить альтернативу</Button>
-         <Button type="button" variant="danger-ghost" aria-label={`Удалить группу ${groupIndex + 1}`} onClick={() => setGroups(current => current.filter((_item, index) => index !== groupIndex))}>Удалить группу</Button>
-      </ActionRow>
-    </FieldSet>)}
+    <header className={styles.header}>
+      <div>
+        <h3>{kind === 'Item' ? 'Один предмет из группы' : 'Один навык из группы'}</h3>
+        <p>Пустой шанс означает гарантированное включение группы.</p>
+      </div>
+      <ActionRow><Button type="button" disabled={!catalog.canWrite || busy || blocked || !valid} busy={busy} onClick={() => void save()}>Сохранить группы</Button></ActionRow>
+    </header>
+    <DataTable aria-label={kind === 'Item' ? 'Группы предметов' : 'Группы навыков'} minWidth={kind === 'Item' ? '38rem' : '30rem'} density="compact">
+      <thead><tr>
+        <DataTableCell as="th" scope="col" sizing="editor">{kind === 'Item' ? 'Предмет' : 'Навык'}</DataTableCell>
+        <DataTableCell as="th" scope="col" sizing="control">Вес</DataTableCell>
+        {kind === 'Item' && <DataTableCell as="th" scope="col" sizing="control">Количество</DataTableCell>}
+        <DataTableCell as="th" scope="col" sizing="control">Действия</DataTableCell>
+      </tr></thead>
+      <tbody>{groups.map((group, groupIndex) => <React.Fragment key={groupIndex}>
+        <DataTableRow>
+          <DataTableCell sizing="editor">
+            <strong>Группа {groupIndex + 1}</strong>
+            <Field label={`Шанс включения группы ${groupIndex + 1} (%)`} htmlFor={`bestiary-${kind}-group-${groupIndex}-chance`} getError={() => parseChance(group.chanceRaw) === undefined ? 'Укажите шанс от 0 до 100%.' : undefined}>
+              {control => <Input {...control} variant="single-line" type="number" min="0" max="100" step="any" value={group.chanceRaw} disabled={busy || !catalog.canWrite} onChange={event => updateGroup(groupIndex, { chanceRaw: event.target.value })} />}
+            </Field>
+          </DataTableCell>
+          <DataTableCell colSpan={columnCount - 2} />
+          <DataTableCell sizing="control">
+            <Button type="button" variant="danger-ghost" disabled={busy || !catalog.canWrite} aria-label={`Удалить группу ${groupIndex + 1}`} onClick={() => setGroups(current => current.filter((_item, index) => index !== groupIndex))}>Удалить группу</Button>
+          </DataTableCell>
+        </DataTableRow>
+        {group.alternatives.map((alternative, alternativeIndex) => {
+          const definition = definitions.data?.find(item => item.id === alternative.catalogEntryId);
+          const rowId = `bestiary-${kind}-group-${groupIndex}-alternative-${alternativeIndex}`;
+          return <DataTableRow key={`${groupIndex}-${alternativeIndex}`}>
+            <DataTableCell sizing="editor">
+              <FieldFeedback getError={() => definitions.data && !definition ? `Выберите ${kind === 'Item' ? 'предмет' : 'навык'}.` : undefined}>
+                {feedback => <Button ref={feedback.ref} id={`${rowId}-choice`} aria-describedby={feedback['aria-describedby']} aria-invalid={feedback['aria-invalid']} type="button" variant="secondary" disabled={busy || !catalog.canWrite} aria-label={`Выбрать ${kind === 'Item' ? 'предмет' : 'навык'} для группы ${groupIndex + 1}, вариант ${alternativeIndex + 1}${definition ? `: ${definition.name}` : ''}`} onClick={() => setSelectionTarget({ groupIndex, alternativeIndex })}>
+                  {definition?.name ?? `Выбрать ${kind === 'Item' ? 'предмет' : 'навык'}`}
+                </Button>}
+              </FieldFeedback>
+            </DataTableCell>
+            <DataTableCell sizing="control">
+              <FieldFeedback getError={() => !Number.isInteger(alternative.weight) || alternative.weight < 1 || alternative.weight > 2147483647 ? 'Укажите положительный целый вес.' : undefined}>
+                {feedback => <Input ref={feedback.ref} id={`${rowId}-weight`} aria-describedby={feedback['aria-describedby']} aria-invalid={feedback['aria-invalid']} aria-label={`Вес, группа ${groupIndex + 1}, вариант ${alternativeIndex + 1}`} variant="single-line" type="number" min="1" max="2147483647" step="1" value={alternative.weight} disabled={busy || !catalog.canWrite} onChange={event => setGroups(current => current.map((item, index) => index !== groupIndex ? item : {
+                  ...item,
+                  alternatives: item.alternatives.map((choice, choiceIndex) => choiceIndex === alternativeIndex ? { ...choice, weight: Number(event.target.value) } : choice),
+                }))} />}
+              </FieldFeedback>
+            </DataTableCell>
+            {kind === 'Item' && <DataTableCell sizing="control">
+              {definition && (definition.quantityUnit === 'Single'
+                ? <output aria-label={`Количество, группа ${groupIndex + 1}, вариант ${alternativeIndex + 1}`}>1</output>
+                : <FieldFeedback getError={() => {
+                    const issue = validateCharacterQuantity(alternative.quantityRaw, definition, false).issue;
+                    return issue ? quantityIssueLabels[issue] : undefined;
+                  }}>
+                    {feedback => <Input
+                      ref={feedback.ref}
+                      id={`${rowId}-quantity`}
+                      aria-describedby={feedback['aria-describedby']}
+                      aria-invalid={feedback['aria-invalid']}
+                      aria-label={`Количество, группа ${groupIndex + 1}, вариант ${alternativeIndex + 1}`}
+                      variant="single-line"
+                      inputMode="decimal"
+                      value={alternative.quantityRaw}
+                      disabled={busy || !catalog.canWrite}
+                      onChange={event => setGroups(current => current.map((item, index) => index !== groupIndex ? item : {
+                        ...item,
+                        alternatives: item.alternatives.map((choice, choiceIndex) => choiceIndex === alternativeIndex ? { ...choice, quantityRaw: event.target.value } : choice),
+                      }))}
+                    />}
+                  </FieldFeedback>)}
+            </DataTableCell>}
+            <DataTableCell sizing="control">
+              <Button type="button" variant="secondary" disabled={busy || !catalog.canWrite} aria-label={`Убрать вариант ${alternativeIndex + 1} из группы ${groupIndex + 1}`} onClick={() => updateGroup(groupIndex, { alternatives: group.alternatives.filter((_choice, index) => index !== alternativeIndex) })}>Убрать</Button>
+            </DataTableCell>
+          </DataTableRow>;
+        })}
+        <DataTableRow>
+          <DataTableCell colSpan={columnCount}>
+            <FieldFeedback getError={() => group.alternatives.length ? undefined : 'Добавьте минимум одну альтернативу.'}>
+              {feedback => <Button ref={feedback.ref} id={`bestiary-${kind}-group-${groupIndex}-add-alternative`} aria-describedby={feedback['aria-describedby']} aria-invalid={feedback['aria-invalid']} type="button" size="small" variant="ghost" disabled={busy || !catalog.canWrite} aria-label={`Добавить альтернативу в группу ${groupIndex + 1}`} onClick={() => updateGroup(groupIndex, { alternatives: [...group.alternatives, { catalogEntryId: '', weight: 1, quantityRaw: '' }] })}>+ Альтернатива</Button>}
+            </FieldFeedback>
+          </DataTableCell>
+        </DataTableRow>
+      </React.Fragment>)}</tbody>
+    </DataTable>
     <ActionRow>
       <Button type="button" variant="secondary" disabled={!catalog.canWrite || busy} onClick={addGroup}>Добавить группу</Button>
     </ActionRow>
-    {!valid && <p role="alert">Укажите шанс от 0 до 100%, минимум одну допустимую альтернативу, положительный целый вес и допустимое количество.</p>}
-      {error && <ApiError error={error} context="edit-write" />}
+    {error && <ApiError error={error} context="edit-write" />}
+    {selectionTarget && <ModalPortal isOpen title={`Выбрать ${kind === 'Item' ? 'предмет' : 'навык'} для группы ${selectionTarget.groupIndex + 1}, вариант ${selectionTarget.alternativeIndex + 1}`} onClose={() => setSelectionTarget(undefined)} size="wide" dismissDisabled={busy}>
+      <CatalogBrowser
+        campaignId={catalog.campaignId}
+        kind={kind}
+        audience="gm"
+        canManage={false}
+        onForbidden={() => {}}
+        selectionDisabled={!catalog.canWrite || busy || blocked}
+        onSelectEntry={metadata => {
+          setGroups(current => current.map((group, groupIndex) => groupIndex !== selectionTarget.groupIndex ? group : {
+            ...group,
+            alternatives: group.alternatives.map((alternative, alternativeIndex) => alternativeIndex !== selectionTarget.alternativeIndex
+              ? alternative
+              : { ...alternative, catalogEntryId: metadata.id }),
+          }));
+          setSelectionTarget(undefined);
+        }}
+      />
+    </ModalPortal>}
     </>
   </section>;
 };
