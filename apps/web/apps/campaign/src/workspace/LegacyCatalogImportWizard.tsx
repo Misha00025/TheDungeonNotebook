@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActionRow, Button, Checkbox, DataTable, DataTableCell, ModalPortal, Panel, Select } from '@tdn/shared';
+import { ActionRow, Button, Checkbox, DataTable, DataTableCell, ModalPortal, Panel, Select, StatePanel } from '@tdn/shared';
 import { CampaignApiError } from './api';
 import { ApiError } from './Feedback';
 import type { LegacyObject } from './legacyDiscovery';
@@ -184,7 +184,7 @@ const LegacyCatalogImportWizard: React.FC<Props> = ({ items, skills, skillAttrib
 
   return <ModalPortal isOpen onClose={close} title="Импорт определений каталога" size="wide" dismissDisabled={busy || confirmation.pending}>
     <Panel><p>Импортируются только определения предметов и навыков в каталоги кампании. Назначения персонажам и изображения не импортируются.</p></Panel>
-    {loading && <p role="status">Загрузка схем каталогов…</p>}
+    {loading && <StatePanel kind="loading">Загрузка схем каталогов…</StatePanel>}
     {Boolean(loadError) && <><ApiError error={loadError} /><Button type="button" variant="secondary" disabled={busy} onClick={() => void read()}>Повторить чтение</Button></>}
     {blocked && <Panel><p role="alert">После неопределённого результата создание остановлено. Перечитайте состояние перед продолжением; автоматический повтор не выполняется.</p><Button type="button" disabled={busy} onClick={() => void read()}>Перечитать схемы</Button></Panel>}
     {!loading && !loadError && step === 1 && kinds.map(kind => sources[kind].length > 0 && <Panel key={kind} title={kind === 'Item' ? 'Предметы' : 'Навыки'}>

@@ -154,6 +154,6 @@ export const ViewTreeEditor: React.FC<Props> = ({ roots, onChange, disabled = fa
        <Button type="button" disabled={disabled} onClick={() => mutate(at, (items, i) => items.map((item, n) => n === i ? { ...item, children: [...item.children, makeNode('widget')] } : item))}>Добавить Widget</Button>
     </section>;
   });
-  return <div>{confirmation.dialog}<h3>Дерево представления</h3>{duplicate && <p role="alert">nodeKey должен быть уникален во всём дереве.</p>}<div aria-live="polite" data-valid={valid} />{renderRows(rows)}<Button type="button" disabled={disabled} onClick={() => publish([...rows, makeNode('layout')])}>Добавить корневой Layout</Button><Button type="button" disabled={disabled} onClick={() => publish([...rows, makeNode('widget')])}>Добавить корневой Widget</Button></div>;
+  return <div>{confirmation.dialog}<h3>Дерево представления</h3><div aria-live="polite" data-valid={valid} />{renderRows(rows)}<Button type="button" disabled={disabled} onClick={() => publish([...rows, makeNode('layout')])}>Добавить корневой Layout</Button><Button type="button" disabled={disabled} onClick={() => publish([...rows, makeNode('widget')])}>Добавить корневой Widget</Button></div>;
 };
 export default ViewTreeEditor;

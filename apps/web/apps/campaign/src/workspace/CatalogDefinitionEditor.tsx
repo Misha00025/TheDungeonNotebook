@@ -56,17 +56,6 @@ function draftFromServer(metadata: CatalogMetadata, content: CatalogContentEnvel
   };
 }
 
-function safeFailureMessage(error: unknown): string {
-  if (!(error instanceof CampaignApiError)) return 'Не удалось выполнить операцию. Попробуйте ещё раз.';
-  if (error.unknownOutcome || error.status === 0) return 'Не получилось записать изменения.';
-  if (error.status === 400) return 'Проверьте введённые данные.';
-  if (error.status === 403) return 'Право записи больше недоступно.';
-  if (error.status === 404) return 'Не удалось подтвердить созданную запись каталога.';
-  if (error.status === 409) return 'Не получилось записать изменения.';
-  if (error.status === 503) return 'Сервис временно недоступен.';
-  return 'Не удалось выполнить операцию. Попробуйте ещё раз.';
-}
-
 function isDuplicatePublication(error: unknown): boolean {
   return error instanceof CampaignApiError
     && ['creation_already_published', 'already_published', 'content_already_prepared'].includes(error.problem.code);
@@ -157,9 +146,15 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
   const [busy, setBusy] = useState(false);
   const [recovering, setRecovering] = useState(false);
   const [invalid, setInvalid] = useState(false);
+  const fieldsRef = useRef<HTMLDivElement>(null);
   const [fieldsGeneration, setFieldsGeneration] = useState(0);
   const [failure, setFailure] = useState<unknown>();
-  const [status, setStatus] = useState('');
+  const [status, setStatusValue] = useState('');
+  const [statusEvent, setStatusEvent] = useState(0);
+  const setStatus = (message: string) => {
+    setStatusValue(message);
+    if (message) setStatusEvent(value => value + 1);
+  };
   const [revoked, setRevoked] = useState(false);
   const [blockedDomains, setBlockedDomains] = useState<Set<Domain>>(() => new Set());
   const [recoverySnapshots, setRecoverySnapshots] = useState<Partial<Record<Domain, RecoverySnapshot>>>({});
@@ -518,6 +513,11 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
   };
 
   const save = () => {
+    const invalidControl = fieldsRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    if (invalid || !draft.name.trim() || invalidControl) {
+      invalidControl?.focus();
+      return;
+    }
     if (entryId) void saveExisting();
     else void saveCreation();
   };
@@ -673,12 +673,12 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
     ? initialEditResolved && editing
       ? <ActionRow justify="end">
           <Button type="button" variant="secondary" disabled={busy || recovering || blockedDomains.size > 0 || creationBlocked} onClick={cancelEditing}>Отменить изменения</Button>
-          {canEdit && <Button type="button" disabled={busy || recovering || invalid || !metadataDirty && !contentDirty || blockedDomains.size > 0} onClick={save}>{busy ? 'Сохранение…' : 'Сохранить'}</Button>}
+          {canEdit && <Button type="button" disabled={busy || recovering || !metadataDirty && !contentDirty || blockedDomains.size > 0} onClick={save}>{busy ? 'Сохранение…' : 'Сохранить'}</Button>}
         </ActionRow>
       : null
     : <ActionRow justify="end">
         <Button type="button" variant="secondary" disabled={busy || recovering} onClick={close}>Отмена</Button>
-        {canPublish && <Button type="button" disabled={busy || recovering || invalid || !draft.name.trim() || creationBlocked} onClick={save}>{busy ? 'Создание…' : `Создать ${kindName}`}</Button>}
+        {canPublish && <Button type="button" disabled={busy || recovering || creationBlocked} onClick={save}>{busy ? 'Создание…' : `Создать ${kindName}`}</Button>}
       </ActionRow>;
 
   const body = <>
@@ -689,7 +689,7 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
         : loadingError instanceof CampaignApiError && loadingError.status === 403
           ? <StatePanel kind="error">Нет доступа к этой записи.</StatePanel>
           : <ApiError error={loadingError} />)}
-      {presentation === 'modal' && <><ApiError error={loadingError} /><p role="alert">Не удалось загрузить полные данные {entryKind === 'Item' ? 'предмета' : 'навыка'}. Редактирование недоступно.</p></>}
+      {presentation === 'modal' && <ApiError error={loadingError} />}
       <Button type="button" onClick={() => void loadInitial()}>Повторить чтение</Button>
     </>}
     {!loading && !loadingError && schema && (!entryId || Boolean(metadataBaseline && contentBaseline)) ? <>
@@ -700,15 +700,16 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
       </>}
       {(!entryId || editing) && <>
         {entryId && isOwner && !canAdmin && <p>Изменения затрагивают {entryKind === 'Item' ? 'предмет' : 'навык'} в каталоге, а не только запись у персонажа.</p>}
-        {entryId && isOwner && !canAdmin
-          ? <OwnCatalogDefinitionFields key={fieldsGeneration} campaignId={campaignId} draft={draft} onChange={setDraft} definitions={schema.data.definitions} savedAttributes={contentBaseline?.data.attributes ?? []} readOnly={fieldReadOnly} disabled={fieldDisabled} onValidityChange={setInvalid} autoFocusName={autoFocusName} sheetFocusStyle={sheetFocusStyle} />
-          : <CatalogDefinitionFields key={fieldsGeneration} campaignId={campaignId} draft={draft} onChange={setDraft} definitions={schema.data.definitions} canPublish={canPublish} savedAttributes={contentBaseline?.data.attributes ?? []} readOnly={fieldReadOnly} disabled={fieldDisabled} onValidityChange={setInvalid} autoFocusName={autoFocusName} sheetFocusStyle={sheetFocusStyle} />}
+        <div ref={fieldsRef}>
+          {entryId && isOwner && !canAdmin
+            ? <OwnCatalogDefinitionFields key={fieldsGeneration} campaignId={campaignId} draft={draft} onChange={setDraft} definitions={schema.data.definitions} savedAttributes={contentBaseline?.data.attributes ?? []} readOnly={fieldReadOnly} disabled={fieldDisabled} onValidityChange={setInvalid} autoFocusName={autoFocusName} sheetFocusStyle={sheetFocusStyle} />
+            : <CatalogDefinitionFields key={fieldsGeneration} campaignId={campaignId} draft={draft} onChange={setDraft} definitions={schema.data.definitions} canPublish={canPublish} savedAttributes={contentBaseline?.data.attributes ?? []} readOnly={fieldReadOnly} disabled={fieldDisabled} onValidityChange={setInvalid} autoFocusName={autoFocusName} sheetFocusStyle={sheetFocusStyle} />}
+        </div>
       </>}
       {Boolean(failure) && <>
-        <ApiError error={failure} context="edit-write" />
-        <p role="alert">{safeFailureMessage(failure)}</p>
+        {!status && <ApiError error={failure} context="edit-write" />}
       </>}
-      {status && <p role="status">{status}</p>}
+      {status && <Notification kind={failure ? 'warning' : 'info'} eventKey={`catalog-definition:${campaignId}:${initialKind}:${entryId ?? requestId}:${statusEvent}`}>{status}</Notification>}
       {creationBlocked && <section>
         <h3>Проверка публикации</h3>
         <p>Результат создания неизвестен. Повторная команда отправит исходные данные с тем же идентификатором операции.</p>

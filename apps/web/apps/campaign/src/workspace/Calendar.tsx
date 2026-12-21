@@ -490,7 +490,7 @@ export function CalendarPage({
     {reconcileNotification}
     <ModalPortal isOpen={exactOpen} onClose={closeExactDate} title="Установить точную дату" size="compact" dismissDisabled={busy}
       footer={<ActionRow>
-        <Button type="button" disabled={!editable || busy || reconcile || !exactMonthsReady || !exactMonthValid || exactChoicesRevision !== String(state.revision)} busy={busy} onClick={() => void setToday()}>{busy ? 'Сохранение…' : 'Применить'}</Button>
+        <Button type="button" disabled={!editable || busy || reconcile || exactChoicesRevision !== String(state.revision)} busy={busy} onClick={() => void setToday()}>{busy ? 'Сохранение…' : 'Применить'}</Button>
         {reconcile && <Button type="button" variant="secondary" disabled={busy} busy={busy} onClick={() => void readFresh()}>{busy ? 'Перечитывание…' : 'Перечитать календарь'}</Button>}
         <Button type="button" variant="secondary" disabled={busy} onClick={closeExactDate}>Отмена</Button>
       </ActionRow>}>
@@ -552,6 +552,7 @@ function CalendarEditor({ initial, state, value, disabled, busy, onChange, onIni
   reconcile: boolean; onReadFresh: () => void;
 }) {
   const id = useId();
+  const editorRef = useRef<HTMLElement>(null);
   const nextRowKey = useRef(0);
   const [weekdayKeys, setWeekdayKeys] = useState(() => value.weekdays.map(() => `weekday:${nextRowKey.current++}`));
   const [monthKeys, setMonthKeys] = useState(() => value.months.map(() => `month:${nextRowKey.current++}`));
@@ -598,6 +599,10 @@ function CalendarEditor({ initial, state, value, disabled, busy, onChange, onIni
     setMonthKeys(keys => keys.filter((_, i) => i !== index));
   };
   const numberError = (raw: string, label: string) => showErrors && !positiveInt(raw) ? `Введите ${label}: положительное целое число до 2 147 483 647.` : undefined;
+  useEffect(() => {
+    if (!showErrors) return;
+    editorRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [showErrors]);
   const onHandleKeyDown = (list: 'weekdays' | 'months', index: number) => (event: React.KeyboardEvent<HTMLButtonElement>) => {
     if ((event.key !== 'ArrowUp' && event.key !== 'ArrowDown') || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || disabled) return;
     const length = list === 'weekdays' ? value.weekdays.length : value.months.length;
@@ -607,7 +612,7 @@ function CalendarEditor({ initial, state, value, disabled, busy, onChange, onIni
     if (list === 'weekdays') moveWeekday(index, target - index);
     else moveMonth(index, target - index);
   };
-  return <section className={styles.page} aria-label={state ? 'Настройки календаря' : 'Настройка календаря'} aria-busy={busy || undefined}>
+  return <section ref={editorRef} className={styles.page} aria-label={state ? 'Настройки календаря' : 'Настройка календаря'} aria-busy={busy || undefined}>
     <div className={styles.editorActions}><ActionRow>
       <Button type="button" onClick={onSave} disabled={disabled} busy={busy}>Сохранить</Button>
       <Button type="button" variant="secondary" onClick={onCancel} disabled={busy}>Отмена</Button>

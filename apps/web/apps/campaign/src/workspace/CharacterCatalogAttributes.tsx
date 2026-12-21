@@ -270,7 +270,6 @@ export const CharacterCatalogAttributes: React.FC<CharacterCatalogAttributesProp
       </Field>
       <Button type="button" size="small" disabled={disabled || !supportedDefinitions.some(definition => definition.id === newAttributeId)} onClick={addOccurrence}>Добавить характеристику</Button>
     </ActionRow>}
-    {hasInvalidInput && <p role="alert">Исправьте некорректные значения перед сохранением.</p>}
     {renderChoiceModal()}
   </div>;
 };

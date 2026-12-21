@@ -350,12 +350,13 @@ const PresentationEditor: React.FC<PresentationEditorProps> = React.memo(({ root
                }} />Настраиваемая цветовая шкала</label>
                {resourceScale && <>
                  <label>Переход<Select variant="single-line" disabled={disabled} value={resourceScale.mode} onChange={event => updateResourceScale({ ...resourceScale, mode: event.target.value as ResourceColorScale['mode'] })}><option value="stepped">Ступенчатый</option><option value="smooth">Плавный</option></Select></label>
-                 <label htmlFor="resource-base-color">Основной цвет</label>
-                 <div className={styles.resourceColor}>
-                    <input id="resource-base-color" type="color" disabled={disabled} value={resourceScale.baseColor} onChange={event => updateResourceColor(`${activeSettings.nodeKey}:base`, event.target.value, baseColor => updateResourceScale({ ...resourceScale, baseColor }), true)} />
-                    <Input type="text" variant="single-line" aria-label="Основной цвет в HEX" disabled={disabled} value={resourceDraftValues[`${activeSettings.nodeKey}:base`] ?? resourceScale.baseColor} onChange={event => updateResourceColor(`${activeSettings.nodeKey}:base`, event.target.value, baseColor => updateResourceScale({ ...resourceScale, baseColor }))} />
-                  </div>
-                  {resourceDraftValues[`${activeSettings.nodeKey}:base`] !== undefined && !/^#[\da-fA-F]{6}$/.test(resourceDraftValues[`${activeSettings.nodeKey}:base`]) && <span role="alert">Введите цвет в формате #RRGGBB.</span>}
+                    <label htmlFor="resource-base-color">Основной цвет</label>
+                  <div className={styles.resourceColor}>
+                     <input id="resource-base-color" type="color" disabled={disabled} value={resourceScale.baseColor} onChange={event => updateResourceColor(`${activeSettings.nodeKey}:base`, event.target.value, baseColor => updateResourceScale({ ...resourceScale, baseColor }), true)} />
+                     <Field label="Основной цвет в HEX" htmlFor={`${activeSettings.nodeKey}-base-color-hex`} getError={() => resourceDraftValues[`${activeSettings.nodeKey}:base`] !== undefined && !/^#[\da-fA-F]{6}$/.test(resourceDraftValues[`${activeSettings.nodeKey}:base`]) ? 'Введите цвет в формате #RRGGBB.' : undefined}>
+                       {props => <Input id={props.id} type="text" variant="single-line" aria-describedby={props['aria-describedby']} aria-invalid={props['aria-invalid']} disabled={disabled} value={resourceDraftValues[`${activeSettings.nodeKey}:base`] ?? resourceScale.baseColor} onChange={event => updateResourceColor(`${activeSettings.nodeKey}:base`, event.target.value, baseColor => updateResourceScale({ ...resourceScale, baseColor }))} />}
+                     </Field>
+                   </div>
                  <h4>Пороговые значения</h4>
                  {resourceScale.thresholds.map((threshold, index) => {
                    const valueKey = `${activeSettings.nodeKey}:threshold:${index}:value`;
@@ -364,22 +365,24 @@ const PresentationEditor: React.FC<PresentationEditorProps> = React.memo(({ root
                    const valueNumber = Number(valueDraft);
                    const valueValid = valueDraft.trim() !== '' && Number.isFinite(valueNumber) && valueNumber >= 0 && valueNumber <= 100 && resourceScale.thresholds.every((item, itemIndex) => itemIndex === index || item.value !== valueNumber);
                    return <div className={styles.resourceThreshold} key={index}>
-                     <label htmlFor={`${valueKey}-input`}>Порог (%)</label>
-                     <Input id={`${valueKey}-input`} type="text" inputMode="decimal" variant="single-line" disabled={disabled} value={valueDraft} aria-invalid={!valueValid} onChange={event => {
-                       const value = event.target.value;
-                       setResourceDraftValues(current => ({ ...current, [valueKey]: value }));
-                       const parsed = Number(value);
-                       if (value.trim() !== '' && Number.isFinite(parsed) && parsed >= 0 && parsed <= 100 && resourceScale.thresholds.every((item, itemIndex) => itemIndex === index || item.value !== parsed)) {
-                         const thresholds = [...resourceScale.thresholds]; thresholds[index] = { ...threshold, value: parsed }; updateResourceScale({ ...resourceScale, thresholds });
-                       }
-                     }} />
-                     <label htmlFor={`${colorKey}-picker`}>Цвет</label>
-                     <div className={styles.resourceColor}>
-                        <input id={`${colorKey}-picker`} type="color" disabled={disabled} value={threshold.color} onChange={event => updateResourceColor(colorKey, event.target.value, color => { const thresholds = [...resourceScale.thresholds]; thresholds[index] = { ...threshold, color }; updateResourceScale({ ...resourceScale, thresholds }); }, true)} />
-                       <Input type="text" variant="single-line" aria-label={`Цвет порога ${index + 1} в HEX`} disabled={disabled} value={resourceDraftValues[colorKey] ?? threshold.color} onChange={event => updateResourceColor(colorKey, event.target.value, color => { const thresholds = [...resourceScale.thresholds]; thresholds[index] = { ...threshold, color }; updateResourceScale({ ...resourceScale, thresholds }); })} />
-                     </div>
-                      <Button type="button" disabled={disabled} onClick={() => { clearResourceDrafts(activeSettings.nodeKey, 'threshold'); updateResourceScale({ ...resourceScale, thresholds: resourceScale.thresholds.filter((_, itemIndex) => itemIndex !== index) }); }}>Удалить порог</Button>
-                     {(!valueValid || resourceDraftValues[colorKey] !== undefined && !/^#[\da-fA-F]{6}$/.test(resourceDraftValues[colorKey])) && <span role="alert">Введите уникальное значение от 0 до 100 и цвет в формате #RRGGBB.</span>}
+                      <Field label="Порог (%)" htmlFor={`${valueKey}-input`} getError={() => !valueValid ? 'Введите уникальное значение от 0 до 100.' : undefined}>
+                      {props => <Input id={`${valueKey}-input`} type="text" inputMode="decimal" variant="single-line" disabled={disabled} value={valueDraft} aria-describedby={props['aria-describedby']} aria-invalid={props['aria-invalid']} onChange={event => {
+                        const value = event.target.value;
+                        setResourceDraftValues(current => ({ ...current, [valueKey]: value }));
+                        const parsed = Number(value);
+                        if (value.trim() !== '' && Number.isFinite(parsed) && parsed >= 0 && parsed <= 100 && resourceScale.thresholds.every((item, itemIndex) => itemIndex === index || item.value !== parsed)) {
+                          const thresholds = [...resourceScale.thresholds]; thresholds[index] = { ...threshold, value: parsed }; updateResourceScale({ ...resourceScale, thresholds });
+                        }
+                      }} />}
+                      </Field>
+                      <label htmlFor={`${colorKey}-picker`}>Цвет</label>
+                      <div className={styles.resourceColor}>
+                         <input id={`${colorKey}-picker`} type="color" disabled={disabled} value={threshold.color} onChange={event => updateResourceColor(colorKey, event.target.value, color => { const thresholds = [...resourceScale.thresholds]; thresholds[index] = { ...threshold, color }; updateResourceScale({ ...resourceScale, thresholds }); }, true)} />
+                        <Field label={`Цвет порога ${index + 1} в HEX`} htmlFor={`${colorKey}-hex`} getError={() => resourceDraftValues[colorKey] !== undefined && !/^#[\da-fA-F]{6}$/.test(resourceDraftValues[colorKey]) ? 'Введите цвет в формате #RRGGBB.' : undefined}>
+                          {props => <Input id={props.id} type="text" variant="single-line" aria-describedby={props['aria-describedby']} aria-invalid={props['aria-invalid']} disabled={disabled} value={resourceDraftValues[colorKey] ?? threshold.color} onChange={event => updateResourceColor(colorKey, event.target.value, color => { const thresholds = [...resourceScale.thresholds]; thresholds[index] = { ...threshold, color }; updateResourceScale({ ...resourceScale, thresholds }); })} />}
+                        </Field>
+                      </div>
+                       <Button type="button" disabled={disabled} onClick={() => { clearResourceDrafts(activeSettings.nodeKey, 'threshold'); updateResourceScale({ ...resourceScale, thresholds: resourceScale.thresholds.filter((_, itemIndex) => itemIndex !== index) }); }}>Удалить порог</Button>
                    </div>;
                   })}
                   <Button type="button" disabled={disabled} onClick={() => {
@@ -399,19 +402,22 @@ const PresentationEditor: React.FC<PresentationEditorProps> = React.memo(({ root
                   const fontSizeValid = draft.fontSize.trim() !== '' && Number.isFinite(fontSize) && fontSize > 0;
                   const visibleLinesValid = draft.visibleLines.trim() !== '' && Number.isInteger(visibleLines) && visibleLines > 0;
                   return <>
-                    <label>Размер шрифта (px)<Input variant="single-line" type="text" inputMode="decimal" disabled={disabled} value={draft.fontSize} aria-invalid={!fontSizeValid} onChange={event => {
-                      const value = event.target.value;
-                      setTextFieldDraft({ ...draft, fontSize: value });
-                      const parsed = Number(value);
-                      if (value.trim() !== '' && Number.isFinite(parsed) && parsed > 0) patch({ fontSize: parsed });
-                    }} /></label>
-                    <label>Видимые строки<Input variant="single-line" type="text" inputMode="numeric" disabled={disabled} value={draft.visibleLines} aria-invalid={!visibleLinesValid} onChange={event => {
-                      const value = event.target.value;
-                      setTextFieldDraft({ ...draft, visibleLines: value });
-                      const parsed = Number(value);
-                      if (value.trim() !== '' && Number.isInteger(parsed) && parsed > 0) patch({ visibleLines: parsed });
-                    }} /></label>
-                    {(!fontSizeValid || !visibleLinesValid) && <span role="alert">Укажите положительный размер шрифта и положительное целое число строк.</span>}
+                     <Field label="Размер шрифта (px)" htmlFor={`${activeSettings.nodeKey}-font-size`} getError={() => !fontSizeValid ? 'Укажите положительный размер шрифта.' : undefined}>
+                     {props => <Input id={props.id} variant="single-line" type="text" inputMode="decimal" disabled={disabled} value={draft.fontSize} aria-describedby={props['aria-describedby']} aria-invalid={props['aria-invalid']} onChange={event => {
+                       const value = event.target.value;
+                       setTextFieldDraft({ ...draft, fontSize: value });
+                       const parsed = Number(value);
+                       if (value.trim() !== '' && Number.isFinite(parsed) && parsed > 0) patch({ fontSize: parsed });
+                     }} />}
+                     </Field>
+                     <Field label="Видимые строки" htmlFor={`${activeSettings.nodeKey}-visible-lines`} getError={() => !visibleLinesValid ? 'Укажите положительное целое число строк.' : undefined}>
+                     {props => <Input id={props.id} variant="single-line" type="text" inputMode="numeric" disabled={disabled} value={draft.visibleLines} aria-describedby={props['aria-describedby']} aria-invalid={props['aria-invalid']} onChange={event => {
+                       const value = event.target.value;
+                       setTextFieldDraft({ ...draft, visibleLines: value });
+                       const parsed = Number(value);
+                       if (value.trim() !== '' && Number.isInteger(parsed) && parsed > 0) patch({ visibleLines: parsed });
+                     }} />}
+                     </Field>
                   </>;
                 })()}
              </> : settingsRead.type === 'choice' ? <>
@@ -426,7 +432,6 @@ const PresentationEditor: React.FC<PresentationEditorProps> = React.memo(({ root
                 onValidityChange={setCatalogSettingsInvalid}
                 onChange={changes => { if (changes.kind !== undefined) setCatalogSettingsInvalid(false); patch(changes as Record<string, JsonValue>); }}
               /> : <StatePanel kind="info">Контекст кампании недоступен.</StatePanel>}
-              {catalogSettingsInvalid && <p role="alert">Исправьте условие перед закрытием настроек.</p>}
             </> : <>
               <CampaignSearchToolbar search={{ searchTerm: statSearch, onSearchChange: setStatSearch, disabled, 'aria-label': 'Поиск характеристик' }} />
              <div className={styles.statChoices}>

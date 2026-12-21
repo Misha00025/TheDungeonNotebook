@@ -119,7 +119,6 @@ export const CatalogDefinitionFields: React.FC<CatalogDefinitionFieldsProps & { 
     <FieldSet className={styles.attributes} legend="Характеристики">
       <CatalogAttributeValuesEditor definitions={definitions} values={draft.attributes} savedValues={savedAttributes} onChange={attributes => update({ attributes })} onValidityChange={setInvalidAttributes} disabled={disabled} readOnly={readOnly} sheetFocusStyle={sheetFocusStyle} />
     </FieldSet>
-    {invalid && <p role="alert">Проверьте название и значения атрибутов.</p>}
   </div>;
 };
 

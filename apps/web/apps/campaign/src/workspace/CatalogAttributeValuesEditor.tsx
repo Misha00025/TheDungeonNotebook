@@ -165,7 +165,6 @@ export const CatalogAttributeValuesEditor: React.FC<CatalogAttributeValuesEditor
       </Field>
       <Button type="button" onClick={addOccurrence} disabled={!definitions.length}>Добавить характеристику</Button>
     </ActionRow>}
-    {hasInvalidInput && <p role="alert">Исправьте некорректные значения перед сохранением.</p>}
     {choiceDraft && (() => {
       const currentRow = values.find(row => row.id === choiceDraft.row.id);
       const currentDefinition = currentRow ? definitionById.get(currentRow.attributeId) : undefined;

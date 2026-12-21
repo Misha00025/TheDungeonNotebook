@@ -1,5 +1,5 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
-import { ActionRow, Button, DataTable, DataTableCell, Field, FileInput, Panel } from '@tdn/shared';
+import { ActionRow, Button, DataTable, DataTableCell, Field, FileInput, Notification, Panel } from '@tdn/shared';
 import { useParams } from 'react-router-dom';
 import { displayValue } from './json';
 import type { JsonValue } from './types';
@@ -61,6 +61,7 @@ const Report: React.FC<{ report: LegacyDiscovery; attempted?: boolean }> = ({ re
 export const LegacyExportDiscoveryPage: React.FC<{ canAnalyze: boolean; campaignId: number; openPage?: WorkspacePageOpen }> = ({ canAnalyze, campaignId, openPage }) => {
   const [report, setReport] = useState<LegacyDiscovery>();
   const [error, setError] = useState<string>();
+  const [readErrorEvent, setReadErrorEvent] = useState(0);
   const [fieldError, setFieldError] = useState<string>();
   const [fileName, setFileName] = useState('');
   const [busy, setBusy] = useState(false);
@@ -115,21 +116,20 @@ export const LegacyExportDiscoveryPage: React.FC<{ canAnalyze: boolean; campaign
     let text: string;
     try { text = await file.text(); }
     catch {
-      if (mounted.current && sequence.current === current) { setError('Не удалось прочитать файл.'); setBusy(false); }
+      if (mounted.current && sequence.current === current) { setError('Не удалось прочитать файл.'); setReadErrorEvent(value => value + 1); setBusy(false); }
       return;
     }
     if (!mounted.current || sequence.current !== current) return;
     try {
       setReport(discoverLegacyExport(text));
-    } catch (cause) {
-      if (cause instanceof Error) setFieldError(cause.message);
-      else setError('Не удалось прочитать файл.');
+    } catch {
+      setFieldError('Файл не соответствует поддерживаемому формату экспорта.');
     } finally {
       if (mounted.current && sequence.current === current) setBusy(false);
     }
   };
 
-  return <section className={styles.page}>
+  return <section className={styles.page} aria-busy={busy || undefined}>
     <p>Файл разбирается в браузере. Данные кампании изменяются только после подтверждения выбранного импорта.</p>
     <Field label="JSON старого экспорта" htmlFor="legacy-export-file">
       <FileInput ref={input} id="legacy-export-file" accept=".json,application/json" getError={() => fieldError} disabled={!canAnalyze || importBusy} onChange={event => { void selectFile(event.currentTarget.files?.[0]); }} />
@@ -138,8 +138,7 @@ export const LegacyExportDiscoveryPage: React.FC<{ canAnalyze: boolean; campaign
       <Button type="button" variant="secondary" disabled={!canAnalyze || importBusy} onClick={clear}>Очистить</Button>
     </ActionRow>
     {fileName && <p>Файл: {fileName}</p>}
-    {busy && <p role="status">Анализ файла…</p>}
-    {error && <p role="alert">{error}</p>}
+    {error && <Notification kind="error" eventKey={`legacy-export-read:${readErrorEvent}`}>{error}</Notification>}
     {report && <Report report={report} attempted={Boolean(lastImport && (lastImport.run.attempted || Object.values(lastImport.run.statuses).includes('unknown')))} />}
     {report && (report.sections.find(section => section.key === 'characters')?.objects.length ?? 0) > 0 && <Button type="button" disabled={!canAnalyze || importBusy} onClick={() => { setTemplateImportOpen(false); setImportOpen(true); }}>Импортировать персонажа</Button>}
     {report && (report.sections.find(section => section.key === 'charlists')?.objects.length ?? 0) > 0 && <Button type="button" disabled={!canAnalyze || importBusy} onClick={() => { setImportOpen(false); setTemplateImportOpen(true); }}>Импортировать базовые поля шаблона</Button>}

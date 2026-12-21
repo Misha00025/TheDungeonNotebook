@@ -257,7 +257,7 @@ function JournalRecordPageContent({
   }
   return <article aria-label={`Запись ${resource.data.title}`}>
     <>
-      {resource.error && <Notification kind="warning" eventKey="journal-record-refresh-error">Не удалось обновить запись. Показаны последние загруженные данные.</Notification>}
+      {resource.error && <Notification kind="warning" eventKey={resource.error}>Не удалось обновить запись. Показаны последние загруженные данные.</Notification>}
     <MaterialSearchLayout>
       <Toolbar density="compact">
         <>
@@ -342,10 +342,23 @@ function JournalEditor({
     Boolean(record && canAssignStatus),
   );
   const [busy, setBusy] = useState(false);
-  const [errorText, setErrorText] = useState('');
+  const [errorText, setErrorTextValue] = useState('');
+  const [errorEvent, setErrorEvent] = useState(0);
   const [reconcile, setReconcile] = useState(false);
   const [createUncertain, setCreateUncertain] = useState(false);
-  const [fieldError, setFieldError] = useState('');
+  const [fieldError, setFieldErrorValue] = useState('');
+  const [fieldErrorEvent, setFieldErrorEvent] = useState(0);
+  const titleInputRef = useRef<HTMLInputElement>(null);
+  const firstPartyAddRef = useRef<HTMLButtonElement>(null);
+  const secondPartyAddRef = useRef<HTMLButtonElement>(null);
+  const setErrorText = (message: string) => {
+    setErrorTextValue(message);
+    if (message) setErrorEvent(current => current + 1);
+  };
+  const setFieldError = (message: string) => {
+    setFieldErrorValue(message);
+    if (message) setFieldErrorEvent(current => current + 1);
+  };
   const identity = `${sessionKey}:${campaignId}:${mode}:${characterId ?? 'campaign'}:${record?.id ?? 'new'}`;
   const initial = useRef(JSON.stringify({ kind, title, description, statusId, deadlineDraft, parties }));
   const pickerDirty = deadlinePickerOpen && deadlinePickerDraft !== undefined
@@ -401,7 +414,11 @@ function JournalEditor({
   const save = async () => {
     if (busy || reconcile || inspected || deadlinePickerOpen) return;
     if (!title.trim() || !validParties || !activeLinked) {
+      setErrorText('');
       setFieldError(!title.trim() ? 'Укажите название.' : !validParties ? 'Заполните обе стороны участниками.' : 'Добавьте ссылку на активного персонажа.');
+      if (!title.trim()) titleInputRef.current?.focus();
+      else if (!validParties) (parties.first.length === 0 ? firstPartyAddRef : secondPartyAddRef).current?.focus();
+      else firstPartyAddRef.current?.focus();
       return;
     }
     const changedDeadlineDate = deadlineDraft && toDate(deadlineDraft);
@@ -592,15 +609,15 @@ function JournalEditor({
           </>
         </ActionRow>
       </Toolbar>
-      {fieldError && <Notification kind="error" eventKey={fieldError}>{fieldError}</Notification>}
-      {errorText && <Notification kind="error" eventKey={errorText}>{errorText}</Notification>}
-      {record && statuses.error && <Notification kind="warning" eventKey="journal-status-read-error">Список статусов недоступен. Остальные изменения записи можно сохранить.</Notification>}
-      {calendar.error && <Notification kind="warning" eventKey="journal-calendar-read-error">
+      {fieldError && <Notification kind="error" eventKey={`${identity}:field:${fieldErrorEvent}`}>{fieldError}</Notification>}
+      {errorText && <Notification kind="error" eventKey={`${identity}:operation:${errorEvent}`}>{errorText}</Notification>}
+      {record && statuses.error && <Notification kind="warning" eventKey={statuses.error}>Список статусов недоступен. Остальные изменения записи можно сохранить.</Notification>}
+      {calendar.error && <Notification kind="warning" eventKey={calendar.error}>
         Не удалось прочитать календарь. Срок не изменён; остальные данные записи можно сохранить.
       </Notification>}
       <Field label="Название" htmlFor={`journal-title-${identity}`}
         getError={() => fieldError && !title.trim() ? fieldError : undefined}>
-        {props => <Input id={props.id} aria-describedby={props['aria-describedby']} aria-invalid={props['aria-invalid']}
+        {props => <Input ref={titleInputRef} id={props.id} aria-describedby={props['aria-describedby']} aria-invalid={props['aria-invalid']}
           value={title} onChange={event => setTitle(event.target.value)} disabled={busy} />}
       </Field>
       <ActionRow>
@@ -667,8 +684,8 @@ function JournalEditor({
       <Field label="Описание" htmlFor={`journal-description-${identity}`}>
         <MarkdownEditor value={description} onChange={setDescription} textareaProps={{ id: `journal-description-${identity}` }} />
       </Field>
-      <PartyEditor side="first" label={firstLabel} entries={parties.first} characters={available} disabled={busy} update={updateEntry} append={append} remove={remove} />
-      <PartyEditor side="second" label={secondLabel} entries={parties.second} characters={available} disabled={busy} update={updateEntry} append={append} remove={remove} />
+      <PartyEditor side="first" label={firstLabel} entries={parties.first} characters={available} disabled={busy} addButtonRef={firstPartyAddRef} update={updateEntry} append={append} remove={remove} />
+      <PartyEditor side="second" label={secondLabel} entries={parties.second} characters={available} disabled={busy} addButtonRef={secondPartyAddRef} update={updateEntry} append={append} remove={remove} />
       {confirmation.dialog}
       </>
     </MaterialSearchLayout>
@@ -676,9 +693,10 @@ function JournalEditor({
 }
 
 function PartyEditor({
-  side, label, entries, characters, disabled, update, append, remove,
+  side, label, entries, characters, disabled, addButtonRef, update, append, remove,
 }: {
   side: 'first' | 'second'; label: string; entries: DraftEntry[]; characters: { id: string; name: string }[]; disabled: boolean;
+  addButtonRef: React.RefObject<HTMLButtonElement | null>;
   update: (side: 'first' | 'second', key: string, participant: JournalParticipant, displayName?: string) => void;
   append: (side: 'first' | 'second', entry: DraftEntry) => void; remove: (side: 'first' | 'second', key: string) => void;
 }) {
@@ -688,8 +706,12 @@ function PartyEditor({
     name: string;
     characterId: string;
   }>();
-  const openAdd = () => setEditor({ mode: 'name', name: '', characterId: '' });
+  const [validationAttempted, setValidationAttempted] = useState(false);
+  const nameInputRef = useRef<HTMLInputElement>(null);
+  const characterSelectRef = useRef<HTMLSelectElement>(null);
+  const openAdd = () => { setValidationAttempted(false); setEditor({ mode: 'name', name: '', characterId: '' }); };
   const openReplace = (entry: DraftEntry) => {
+    setValidationAttempted(false);
     const isCharacter = 'characterId' in entry.participant;
     let characterId = '';
     if ('characterId' in entry.participant) {
@@ -706,7 +728,13 @@ function PartyEditor({
   const selectedCharacter = characters.find(character => character.id === editor?.characterId);
   const valid = editor && (editor.mode === 'name' ? Boolean(editor.name.trim()) : Boolean(selectedCharacter));
   const apply = () => {
-    if (!editor || !valid) return;
+    if (!editor) return;
+    if (!valid) {
+      setValidationAttempted(true);
+      if (editor.mode === 'name') nameInputRef.current?.focus();
+      else characterSelectRef.current?.focus();
+      return;
+    }
     if (editor.mode === 'name') {
       if (editor.target) update(side, editor.target.key, { name: editor.name }, editor.name);
       else append(side, { key: `${side}:new:${Math.random()}`, participant: { name: editor.name }, displayName: editor.name });
@@ -735,7 +763,7 @@ function PartyEditor({
     <ActionRow>
       <h2>{label}</h2>
       <IconButton icon="add" title={addTitle} ariaLabel={addTitle} size="small" variant="ghost"
-        disabled={disabled} onClick={openAdd} />
+        buttonRef={addButtonRef} disabled={disabled} onClick={openAdd} />
     </ActionRow>
     {entries.length > 0 && <List aria-label={label} layout="vertical" gap="small">
       {entries.map(entry => <ListItem key={entry.key} density="compact" actions={<>
@@ -757,20 +785,20 @@ function PartyEditor({
         </Select>
       </Field>
       {editor.mode === 'name'
-        ? <Field label="Имя" htmlFor={`journal-party-name-${side}`}>
-          <Input id={`journal-party-name-${side}`} value={editor.name} disabled={disabled}
-            onChange={event => setEditor(current => current ? { ...current, name: event.target.value } : current)} />
+        ? <Field label="Имя" htmlFor={`journal-party-name-${side}`} getError={() => validationAttempted && !editor.name.trim() ? 'Введите имя участника.' : undefined}>
+          {props => <Input ref={nameInputRef} id={props.id} value={editor.name} disabled={disabled} aria-describedby={props['aria-describedby']} aria-invalid={props['aria-invalid']}
+            onChange={event => setEditor(current => current ? { ...current, name: event.target.value } : current)} />}
         </Field>
-        : <Field label="Персонаж" htmlFor={`journal-party-character-${side}`}>
-          <Select id={`journal-party-character-${side}`} value={editor.characterId} disabled={disabled}
+        : <Field label="Персонаж" htmlFor={`journal-party-character-${side}`} getError={() => validationAttempted && !selectedCharacter ? 'Выберите персонажа.' : undefined}>
+          {props => <Select ref={characterSelectRef} id={props.id} value={editor.characterId} disabled={disabled} aria-describedby={props['aria-describedby']} aria-invalid={props['aria-invalid']}
             onChange={event => setEditor(current => current ? { ...current, characterId: event.target.value } : current)}>
             <option value="">Выберите персонажа</option>
             {characters.map(character => <option key={character.id} value={character.id}>{character.name}</option>)}
-          </Select>
+          </Select>}
         </Field>}
       <ActionRow justify="end">
         <Button type="button" variant="secondary" disabled={disabled} onClick={() => setEditor(undefined)}>Отмена</Button>
-        <Button type="button" disabled={disabled || !valid} onClick={apply}>{editor.target ? 'Заменить' : 'Добавить'}</Button>
+        <Button type="button" disabled={disabled} onClick={apply}>{editor.target ? 'Заменить' : 'Добавить'}</Button>
       </ActionRow>
     </ModalPortal>}
   </section>;

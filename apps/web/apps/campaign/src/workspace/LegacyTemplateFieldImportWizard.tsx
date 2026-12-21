@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActionRow, Button, Checkbox, DataTable, DataTableCell, DragHandle, ModalPortal, Panel, Select } from '@tdn/shared';
+import { ActionRow, Button, Checkbox, DataTable, DataTableCell, DragHandle, ModalPortal, Panel, Select, StatePanel } from '@tdn/shared';
 import { isLosslessNumber } from 'lossless-json';
 import { useDirtyDraft, useWorkspace } from './Workspace';
 import { useCampaignWorkspace } from './Shell';
@@ -242,7 +242,7 @@ const LegacyTemplateFieldImportWizard: React.FC<Props> = ({ sources, campaignId,
       <option value="">Выберите шаблон</option>
       {sources.map((item, index) => <option key={`${item.name}:${index}`} value={String(index)}>{item.name}</option>)}
     </Select>}
-    {!content && !loadError && <p role="status">Загрузка целевого шаблона…</p>}
+    {!content && !loadError && <StatePanel kind="loading">Загрузка целевого шаблона…</StatePanel>}
     {Boolean(loadError) && <><ApiError error={loadError} /><Button type="button" variant="secondary" disabled={busy || !canWrite} onClick={() => void read()}>Повторить загрузку</Button></>}
     {content && blocked && <><p role="status">Перед повторным импортом перечитайте шаблон. Автоматический повтор не выполняется.</p><Button type="button" variant="secondary" disabled={busy || !canWrite} onClick={() => void read()}>Перечитать шаблон</Button></>}
     {source && step === 1 && <Panel title={`Поля шаблона «${source.name}»`}><>

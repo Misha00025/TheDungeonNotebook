@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useWorkspace, useDirtyDraft } from './Workspace';
 import { useMutation, useResource } from './hooks';
@@ -6,7 +6,7 @@ import { runCreation, CampaignApiError } from './api';
 import { useConfirmation } from './useConfirmation';
 import type { Campaign, Permissions } from './types';
 import { ApiError } from './Feedback';
-import { Badge, Button, FieldFeedback, Input, List, Panel } from '@tdn/shared';
+import { Badge, Button, Field, FieldFeedback, Input, List, Panel } from '@tdn/shared';
 import commonStyles from '@tdn/shared/styles/common.module.css';
 import styles from './Workspace.module.css';
 import cardStyles from './Campaigns.module.css';
@@ -30,8 +30,11 @@ const CampaignCreateForm: React.FC<{ onClose: () => void; requestId: string; onN
   const { api, navigate, path } = useWorkspace();
   const confirmation = useConfirmation();
   const [name, setName] = useState('');
+  const [nameSubmitted, setNameSubmitted] = useState(false);
+  const nameInput = useRef<HTMLInputElement>(null);
   const [administratorUserId, setAdministratorUserId] = useState('');
   const [administratorIdError, setAdministratorIdError] = useState<string>();
+  const administratorIdInput = useRef<HTMLInputElement>(null);
   const [createError, setCreateError] = useState<unknown>();
   const [checkError, setCheckError] = useState<unknown>();
   const [uncertain, setUncertain] = useState(false);
@@ -60,12 +63,17 @@ const CampaignCreateForm: React.FC<{ onClose: () => void; requestId: string; onN
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     const cleanName = name.trim();
-    if (!cleanName || creation.busy || uncertain) return;
+    if (!cleanName) {
+      setNameSubmitted(true);
+      nameInput.current?.focus();
+      return;
+    }
+    if (creation.busy || uncertain) return;
     let administratorId: number | undefined;
     if (administratorUserId.trim()) {
-      if (!/^-?\d+$/.test(administratorUserId.trim())) { setAdministratorIdError('Введите целое число для ID администратора.'); return; }
+      if (!/^-?\d+$/.test(administratorUserId.trim())) { setAdministratorIdError('Введите целое число для ID администратора.'); administratorIdInput.current?.focus(); return; }
       administratorId = Number(administratorUserId);
-      if (!Number.isInteger(administratorId) || administratorId < -2147483648 || administratorId > 2147483647) { setAdministratorIdError('ID администратора должен быть целым числом int32.'); return; }
+      if (!Number.isInteger(administratorId) || administratorId < -2147483648 || administratorId > 2147483647) { setAdministratorIdError('ID администратора должен быть целым числом int32.'); administratorIdInput.current?.focus(); return; }
     }
     setAdministratorIdError(undefined);
     setCreateError(undefined);
@@ -79,6 +87,7 @@ const CampaignCreateForm: React.FC<{ onClose: () => void; requestId: string; onN
 
   const checkCreation = async () => {
     if (creation.busy) return;
+    setCreateError(undefined);
     setCheckError(undefined);
     try {
       const status = await api.creationStatus(requestId);
@@ -129,12 +138,14 @@ const CampaignCreateForm: React.FC<{ onClose: () => void; requestId: string; onN
 
   return <form className={`${commonStyles.form} ${styles.page}`} onSubmit={submit}>
     <h2>Создать кампанию</h2>
-    <label className={commonStyles.formGroup}>Название<Input variant="single-line" required value={name} disabled={uncertain || creation.busy} onChange={event => setName(event.target.value)} /></label>
-    <label className={commonStyles.formGroup}>ID администратора (необязательно)<FieldFeedback getError={() => administratorIdError}>{feedback => <Input ref={feedback.ref} variant="single-line" value={administratorUserId} aria-describedby={feedback['aria-describedby']} aria-invalid={feedback['aria-invalid']} disabled={uncertain || creation.busy} onChange={event => { setAdministratorUserId(event.target.value); setAdministratorIdError(undefined); }} inputMode="numeric" />}</FieldFeedback></label>
+    <Field className={commonStyles.formGroup} label="Название" htmlFor={`campaign-name-${requestId}`} getError={() => nameSubmitted && !name.trim() ? 'Введите название кампании.' : undefined}>
+      {props => <Input ref={nameInput} variant="single-line" id={props.id} value={name} disabled={uncertain || creation.busy} aria-describedby={props['aria-describedby']} aria-invalid={props['aria-invalid']} onChange={event => setName(event.target.value)} />}
+    </Field>
+    <label className={commonStyles.formGroup}>ID администратора (необязательно)<FieldFeedback getError={() => administratorIdError}>{feedback => <Input ref={element => { administratorIdInput.current = element; feedback.ref(element); }} variant="single-line" value={administratorUserId} aria-describedby={feedback['aria-describedby']} aria-invalid={feedback['aria-invalid']} disabled={uncertain || creation.busy} onChange={event => { setAdministratorUserId(event.target.value); setAdministratorIdError(undefined); }} inputMode="numeric" />}</FieldFeedback></label>
     {Boolean(createError) && <ApiError error={createError} />}
     {Boolean(checkError) && <ApiError error={checkError} />}
     <div className={commonStyles.formActions}>
-      {!uncertain && <Button type="submit" disabled={creation.busy || !name.trim()}>{creation.busy ? 'Создание…' : 'Создать'}</Button>}
+      {!uncertain && <Button type="submit" disabled={creation.busy}>{creation.busy ? 'Создание…' : 'Создать'}</Button>}
       {uncertain && <Button type="button" disabled={creation.busy} onClick={() => void checkCreation()}>Проверить создание</Button>}
       <Button type="button" disabled={creation.busy} onClick={uncertain ? abandon : cancel}>{uncertain ? 'Отказаться от операции' : 'Отмена'}</Button>
     </div>

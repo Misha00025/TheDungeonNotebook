@@ -37,6 +37,8 @@ const CreateView: React.FC<{
   const [blocked, setBlocked] = useState(false);
   const [forbidden, setForbidden] = useState(false);
   const [checkError, setCheckError] = useState<unknown>();
+  const [nameSubmitted, setNameSubmitted] = useState(false);
+  const nameInputRef = useRef<HTMLInputElement>(null);
   const retryPayload = useRef<Parameters<typeof api.createView>[1] | undefined>(undefined);
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
@@ -44,6 +46,7 @@ const CreateView: React.FC<{
   const mutation = useMutation((payload: Parameters<typeof api.createView>[1]) => api.createView(campaignId, payload));
   const check = async () => {
     if (!canWrite || forbidden || mutation.busy || !blocked || !retryPayload.current) return;
+    setError(undefined);
     setCheckError(undefined);
     try {
       const created = await api.createView(campaignId, retryPayload.current);
@@ -76,7 +79,9 @@ const CreateView: React.FC<{
     confirmation.confirm({ title: 'Отказаться от черновика отображения?', message: 'Отказаться от черновика отображения?', confirmLabel: 'Отказаться', onConfirm: finishCancel });
   };
   return <ModalPortal isOpen title="Создать отображение" onClose={cancel} dismissDisabled={mutation.busy || confirmation.pending}><form className={commonStyles.form} onSubmit={event => {
-    event.preventDefault(); if (!canWrite || forbidden || !name.trim() || blocked || mutation.busy) return;
+    event.preventDefault();
+    if (!name.trim()) { setNameSubmitted(true); nameInputRef.current?.focus(); return; }
+    if (!canWrite || forbidden || blocked || mutation.busy) return;
     const payload = retryPayload.current ?? { requestId, name: name.trim(), roots: [] };
     void mutation.run(payload).then(result => { if (result && mounted.current) { clearDirty(); onCreated(result, surface); } }).catch(failure => {
       if (mounted.current) {
@@ -86,10 +91,12 @@ const CreateView: React.FC<{
       }
     });
   }}>
-    <Field label="Название" htmlFor={nameId}><Input variant="single-line" id={nameId} autoFocus value={name} disabled={!canWrite || forbidden || blocked || mutation.busy} onChange={event => setName(event.target.value)} /></Field>
+    <Field label="Название" htmlFor={nameId} getError={() => nameSubmitted && !name.trim() ? 'Введите название отображения.' : undefined}>
+      {props => <Input ref={nameInputRef} variant="single-line" id={nameId} autoFocus value={name} aria-describedby={props['aria-describedby']} aria-invalid={props['aria-invalid']} disabled={!canWrite || forbidden || blocked || mutation.busy} onChange={event => setName(event.target.value)} />}
+    </Field>
     <Field label="Назначение" htmlFor={surfaceId}><Select variant="single-line" id={surfaceId} value={surface} disabled={!canWrite || forbidden || blocked || mutation.busy} onChange={event => setSurface(event.target.value as PresentationSurface)}><option value="page">Страница персонажа</option><option value="header">Шапка персонажа</option><option value="card">Карточка персонажа</option></Select></Field>
     {Boolean(error) && <ApiError error={error} />}{Boolean(checkError) && <ApiError error={checkError} />}
-    <ActionRow>{blocked ? <Button type="button" disabled={!canWrite || forbidden || mutation.busy} onClick={() => void check()}>Повторить проверку создания</Button> : <Button type="submit" disabled={!canWrite || forbidden || !name.trim() || mutation.busy}>Создать</Button>}
+    <ActionRow>{blocked ? <Button type="button" disabled={!canWrite || forbidden || mutation.busy} onClick={() => void check()}>Повторить проверку создания</Button> : <Button type="submit" disabled={!canWrite || forbidden || mutation.busy}>Создать</Button>}
       <Button variant="secondary" type="button" disabled={mutation.busy} onClick={cancel}>{blocked ? 'Отказаться от проверки' : 'Отмена'}</Button></ActionRow>
   </form>{confirmation.dialog}</ModalPortal>;
 };

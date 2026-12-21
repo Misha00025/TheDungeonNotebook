@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActionRow, Button, DataTable, DataTableCell, FieldFeedback, IconButton, Input, ModalPortal, Select, StatePanel } from '@tdn/shared';
+import { ActionRow, Button, DataTable, DataTableCell, FieldFeedback, IconButton, Input, ModalPortal, Notification, Select, StatePanel } from '@tdn/shared';
 import { useDirtyDraft, useWorkspace } from './Workspace';
 import { CampaignApiError } from './api';
 import { ApiError } from './Feedback';
@@ -90,8 +90,16 @@ const CatalogAttributesDialog: React.FC<Props> = ({
   const [blocked, setBlocked] = useState(false);
   const [recoverySchema, setRecoverySchema] = useState<CatalogAttributeSchemaEnvelope>();
   const [acceptOnly, setAcceptOnly] = useState(false);
-  const [status, setStatus] = useState('');
+  const [status, setStatusValue] = useState('');
+  const [statusEvent, setStatusEvent] = useState(0);
+  const setStatus = (message: string) => {
+    setStatusValue(message);
+    if (message) setStatusEvent(value => value + 1);
+  };
   const [optionsRowKey, setOptionsRowKey] = useState<string>();
+  const titleInputRefs = useRef(new Map<string, HTMLInputElement>());
+  const optionInputRefs = useRef(new Map<string, HTMLInputElement>());
+  const [optionsValidationAttempted, setOptionsValidationAttempted] = useState(false);
   const [optionsDraft, setOptionsDraft] = useState<AttributeRow['options']>([]);
   const identityRef = useRef(`${sessionKey}:${campaignId}:${kind}`);
   const baselineRef = useRef(baseline);
@@ -111,7 +119,7 @@ const CatalogAttributesDialog: React.FC<Props> = ({
   canWriteRef.current = canManage && !permissionsPending && !revoked;
   const baselineInputs = useMemo(() => baseline ? toInputs(toRows(baseline.data.definitions)) : [], [baseline]);
   const dirty = Boolean(baseline && stringifyJson(toInputs(rows)) !== stringifyJson(baselineInputs));
-  const invalid = rows.some(row => !row.removed && (!row.title.trim() || row.options.some(option => !option.optionKey.trim())));
+  const invalid = rows.some(row => !row.removed && (!row.title.trim() || row.options.some(option => !option.title.trim())));
   const optionsDraftDirty = Boolean(optionsRowKey && rows.some(row => row.clientKey === optionsRowKey)
     && stringifyJson(optionsDraft) !== stringifyJson(rows.find(row => row.clientKey === optionsRowKey)?.options ?? []));
   useDirtyDraft(`catalog-attributes-${sessionKey}-${campaignId}-${kind}`, dirty || blocked || optionsDraftDirty);
@@ -272,7 +280,21 @@ const CatalogAttributesDialog: React.FC<Props> = ({
 
   const save = () => {
     const saveBaseline = baseline;
-    if (!saveBaseline || invalid || !dirty || busyRef.current || blocked || !canWriteRef.current) return;
+    if (!saveBaseline || !dirty || busyRef.current || blocked || !canWriteRef.current) return;
+    if (invalid) {
+      const firstInvalid = rows.find(row => !row.removed && !row.title.trim());
+      if (firstInvalid) {
+        titleInputRefs.current.get(firstInvalid.clientKey)?.focus();
+      } else {
+        const row = rows.find(candidate => !candidate.removed && candidate.options.some(option => !option.title.trim()));
+        if (row) {
+          setOptionsValidationAttempted(true);
+          setOptionsDraft(row.options.map(option => ({ ...option })));
+          setOptionsRowKey(row.clientKey);
+        }
+      }
+      return;
+    }
     const submittedRows = rows;
     const submitted = toInputs(submittedRows);
     const submittedIds = new Set(submitted.flatMap(item => item.id ? [item.id] : []));
@@ -304,6 +326,7 @@ const CatalogAttributesDialog: React.FC<Props> = ({
     setRecovering(true);
     setRecoverySchema(undefined);
     setFailure(undefined);
+    setStatus('');
     try {
       const result = await api.getCatalogAttributes(campaignId, kind);
       if (!mountedRef.current) return;
@@ -373,32 +396,43 @@ const CatalogAttributesDialog: React.FC<Props> = ({
     if (!optionsRowKey || writesDisabled) return;
     const current = rows.find(row => row.clientKey === optionsRowKey);
     if (!current || (current.typeKey !== 'singleChoice' && current.typeKey !== 'multiChoice')) return;
+    const invalidOption = optionsDraft.find(option => !option.title.trim());
+    if (invalidOption) {
+      setOptionsValidationAttempted(true);
+      optionInputRefs.current.get(invalidOption.optionKey)?.focus();
+      return;
+    }
     setRows(current => current.map(row => row.clientKey === optionsRowKey ? { ...row, options: optionsDraft.map(option => ({ ...option })) } : row));
     setOptionsRowKey(undefined);
   };
+
+  useEffect(() => {
+    if (!optionsValidationAttempted || !optionsRowKey) return;
+    const invalidOption = optionsDraft.find(option => !option.title.trim());
+    if (invalidOption) optionInputRefs.current.get(invalidOption.optionKey)?.focus();
+  }, [optionsDraft, optionsRowKey, optionsValidationAttempted]);
 
   return <ModalPortal isOpen onClose={close} title="Схема атрибутов каталога" size="wide" dismissDisabled={busy || recovering || confirmation.pending}>
     {loading && <StatePanel kind="loading">Загрузка схемы атрибутов…</StatePanel>}
     {!loading && Boolean(loadError) && <>
       <ApiError error={loadError} />
-      <p role="alert">Схему не удалось прочитать. Редактирование недоступно.</p>
       <Button type="button" onClick={() => void loadSchema()}>Повторить чтение</Button>
     </>}
     {!loading && !loadError && baseline ? <>
       {permissionsPending && <p role="status">Проверка прав. Запись до её завершения отключена.</p>}
-      {revoked && <p role="alert">Управление схемой заблокировано после отказа сервера.</p>}
+       {revoked && <p role="alert">Управление схемой недоступно.</p>}
       {rows.length === 0 && <StatePanel kind="empty">В схеме пока нет атрибутов. Добавьте атрибут, чтобы использовать типизированные поля.</StatePanel>}
       <p>При смене типа или удалении варианта существующие значения не преобразуются автоматически.</p>
       <DataTable aria-label="Атрибуты каталога">
         <thead><tr><DataTableCell as="th" scope="col" sizing="editor">Название</DataTableCell><DataTableCell as="th" scope="col" sizing="editor">Тип значения</DataTableCell><DataTableCell as="th" scope="col" sizing="control">Варианты</DataTableCell><DataTableCell as="th" scope="col" sizing="control">Действия</DataTableCell></tr></thead>
         <tbody>{rows.map(row => <tr key={row.clientKey}>
           {row.removed ? <DataTableCell colSpan={4}><strong>{row.title || 'Новая характеристика'}</strong><p>Будет удалена после сохранения</p><Button type="button" size="small" variant="secondary" disabled={writesDisabled} onClick={() => setRows(current => current.map(item => item.clientKey === row.clientKey ? { ...item, removed: false } : item))}>Восстановить характеристику: {row.title || 'новая'}</Button></DataTableCell> : <>
-          <DataTableCell sizing="editor"><FieldFeedback getError={() => !row.title.trim() ? 'Введите название атрибута.' : undefined}>{feedback => <Input ref={feedback.ref} variant="embedded" aria-label={`Название атрибута ${row.title || 'новый'}`} value={row.title} disabled={writesDisabled} aria-describedby={feedback['aria-describedby']} aria-invalid={feedback['aria-invalid']} onChange={event => setRows(current => current.map(item => item.clientKey === row.clientKey ? { ...item, title: event.target.value } : item))} />}</FieldFeedback></DataTableCell>
+          <DataTableCell sizing="editor"><FieldFeedback getError={() => !row.title.trim() ? 'Введите название атрибута.' : undefined}>{feedback => <Input ref={element => { if (element) titleInputRefs.current.set(row.clientKey, element); else titleInputRefs.current.delete(row.clientKey); feedback.ref(element); }} variant="embedded" aria-label={`Название атрибута ${row.title || 'новый'}`} value={row.title} disabled={writesDisabled} aria-describedby={feedback['aria-describedby']} aria-invalid={feedback['aria-invalid']} onChange={event => setRows(current => current.map(item => item.clientKey === row.clientKey ? { ...item, title: event.target.value } : item))} />}</FieldFeedback></DataTableCell>
           <DataTableCell sizing="editor"><Select variant="embedded" aria-label={`Тип атрибута ${row.title || 'новый'}`} value={row.typeKey} disabled={writesDisabled} onChange={event => changeType(row, event.target.value as CatalogAttributeType)}>
             {schemaTypes.map(type => <option key={type} value={type}>{typeLabels[type]}</option>)}
           </Select></DataTableCell>
           <DataTableCell sizing="control">{row.typeKey === 'singleChoice' || row.typeKey === 'multiChoice'
-            ? <Button type="button" size="small" variant="secondary" disabled={writesDisabled} onClick={() => { setOptionsDraft(row.options.map(option => ({ ...option }))); setOptionsRowKey(row.clientKey); }}>Варианты ({row.options.length})</Button>
+             ? <Button type="button" size="small" variant="secondary" disabled={writesDisabled} onClick={() => { setOptionsValidationAttempted(false); setOptionsDraft(row.options.map(option => ({ ...option }))); setOptionsRowKey(row.clientKey); }}>Варианты ({row.options.length})</Button>
              : '—'}</DataTableCell>
           <DataTableCell sizing="control"><IconButton size="small" icon="delete" variant="danger" title={`Удалить характеристику: ${row.title || 'новая'}`} ariaLabel={`Удалить характеристику: ${row.title || 'новая'}`} disabled={writesDisabled} onClick={() => row.id
             ? (setOptionsRowKey(current => current === row.clientKey ? undefined : current), setRows(current => current.map(item => item.clientKey === row.clientKey ? { ...item, removed: true } : item)))
@@ -408,19 +442,19 @@ const CatalogAttributesDialog: React.FC<Props> = ({
       </DataTable>
       {!writesDisabled && <Button type="button" onClick={addDefinition}>Добавить атрибут</Button>}
       {Boolean(failure) && <ApiError error={failure} context="edit-write" />}
-      {status && <p role="status">{status}</p>}
-      {!blocked && <Button type="button" disabled={writesDisabled || invalid || !dirty} onClick={() => void save()}>{busy ? 'Сохранение…' : 'Сохранить схему'}</Button>}
+      {status && <Notification kind="info" eventKey={`catalog-attributes:${campaignId}:${kind}:${statusEvent}`}>{status}</Notification>}
+      {!blocked && <Button type="button" disabled={writesDisabled || !dirty} onClick={() => void save()}>{busy ? 'Сохранение…' : 'Сохранить схему'}</Button>}
       <Button type="button" variant="secondary" disabled={busy || recovering} onClick={close}>Отмена</Button>
     </> : null}
     {optionsRow && <ModalPortal isOpen onClose={() => setOptionsRowKey(undefined)} title={`Варианты: ${optionsRow.title || 'новый атрибут'}`} size="compact" dismissDisabled={confirmation.pending}>
       <DataTable aria-label={`Варианты атрибута ${optionsRow.title || 'новый'}`}>
         <thead><tr><DataTableCell as="th" scope="col" sizing="editor">Название</DataTableCell><DataTableCell as="th" scope="col" sizing="control">Действия</DataTableCell></tr></thead>
         <tbody>{optionsDraft.map((option, index) => <tr key={option.optionKey}>
-          <DataTableCell sizing="editor"><Input variant="embedded" aria-label={`Название варианта ${index + 1}`} value={option.title} disabled={writesDisabled} onChange={event => setOptionsDraft(current => current.map((item, itemIndex) => itemIndex === index ? { ...item, title: event.target.value } : item))} /></DataTableCell>
+          <DataTableCell sizing="editor"><FieldFeedback getError={() => optionsValidationAttempted && !option.title.trim() ? 'Введите название варианта.' : undefined}>{feedback => <Input ref={element => { if (element) optionInputRefs.current.set(option.optionKey, element); else optionInputRefs.current.delete(option.optionKey); feedback.ref(element); }} variant="embedded" aria-label={`Название варианта ${index + 1}`} value={option.title} disabled={writesDisabled} aria-describedby={feedback['aria-describedby']} aria-invalid={feedback['aria-invalid']} onChange={event => setOptionsDraft(current => current.map((item, itemIndex) => itemIndex === index ? { ...item, title: event.target.value } : item))} />}</FieldFeedback></DataTableCell>
           <DataTableCell sizing="control"><IconButton size="small" icon="delete" variant="danger" title="Удалить вариант" ariaLabel="Удалить вариант" disabled={writesDisabled} onClick={() => removeOption(optionsRow, option.optionKey)} /></DataTableCell>
         </tr>)}</tbody>
       </DataTable>
-      <ActionRow><Button type="button" size="small" disabled={writesDisabled} onClick={() => setOptionsDraft(current => [...current, { optionKey: crypto.randomUUID(), title: '' }])}>Добавить вариант</Button></ActionRow>
+      <ActionRow><Button type="button" size="small" disabled={writesDisabled} onClick={() => { setOptionsValidationAttempted(false); setOptionsDraft(current => [...current, { optionKey: crypto.randomUUID(), title: '' }]); }}>Добавить вариант</Button></ActionRow>
       <ActionRow><Button type="button" disabled={writesDisabled} onClick={applyOptions}>Применить</Button><Button type="button" variant="secondary" onClick={() => setOptionsRowKey(undefined)}>Отмена</Button></ActionRow>
     </ModalPortal>}
     {confirmation.dialog}

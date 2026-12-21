@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActionRow, Button, Checkbox, DataTable, DataTableCell, Field, Input, ModalPortal, Panel, Select } from '@tdn/shared';
+import { ActionRow, Button, Checkbox, DataTable, DataTableCell, Field, Input, ModalPortal, Notification, Panel, Select } from '@tdn/shared';
 import { useWorkspace, useDirtyDraft } from './Workspace';
 import { useCampaignWorkspace } from './Shell';
 import { useConfirmation } from './useConfirmation';
@@ -80,7 +80,13 @@ const HeroImportWizard: React.FC<WizardProps> = ({ sources, characters = sources
   const [planErrors, setPlanErrors] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [stopRequested, setStopRequested] = useState(false);
-  const [notice, setNotice] = useState('');
+  const [notice, setNoticeValue] = useState('');
+  const [noticeEvent, setNoticeEvent] = useState(0);
+  const [planErrorEvent, setPlanErrorEvent] = useState(0);
+  const setNotice = (message: string) => {
+    setNoticeValue(message);
+    if (message) setNoticeEvent(value => value + 1);
+  };
   const [genericError, setGenericError] = useState<unknown>();
   const activeRef = useRef(true);
   const busyRef = useRef(false);
@@ -174,6 +180,7 @@ const HeroImportWizard: React.FC<WizardProps> = ({ sources, characters = sources
     if (!context || controlsDisabled || !canWrite || run?.needsCheck) return;
     const result = prepareHeroImport(sources, drafts, context, requestIds, run, catalogSources);
     setPlanErrors(result.errors);
+    if (result.errors.length) setPlanErrorEvent(value => value + 1);
     setPlan(result.plan);
     if (result.plan) {
       setReportPlan(result.plan);
@@ -376,7 +383,7 @@ const HeroImportWizard: React.FC<WizardProps> = ({ sources, characters = sources
     {mode !== 'gm' && <p role="alert">Импорт доступен только в пространстве ведущего.</p>}
     {permissionsLoading && <p role="status">Проверка прав…</p>}
     {!permissionsLoading && mode === 'gm' && !permissions.canWrite && <p role="alert">Нет прав на запись в кампанию.</p>}
-    {step === 1 && <section aria-label="Выбор персонажа">
+    {step === 1 && <section aria-label="Выбор персонажа" aria-busy={resourceBusy || undefined}>
       <Field label="Персонаж из файла" htmlFor="hero-import-source">
         <Select variant="single-line" id="hero-import-source" value={selectedSourceValue} disabled={locked || busy || !canWrite} onChange={event => selectSource(event.target.value)}>
           <option value="">Выберите персонажа</option>{sources.map((source, index) => <option key={index} value={String(index)}>{source.name}</option>)}
@@ -411,7 +418,6 @@ const HeroImportWizard: React.FC<WizardProps> = ({ sources, characters = sources
         </Panel>;
       })}
       {sources.length === 0 && <p>В файле нет персонажей для импорта.</p>}
-      {resourceBusy && <p role="status">Загрузка шаблона, персонажей и каталогов…</p>}
       {Boolean(resourceError) && <ApiError error={resourceError} onRetry={() => { if (definitions.error) definitions.reload(); else targetResources.reload(); }} />}
     </section>}
 
@@ -435,8 +441,7 @@ const HeroImportWizard: React.FC<WizardProps> = ({ sources, characters = sources
       {selected.length === 0 && <p>Вернитесь назад и выберите хотя бы одного персонажа.</p>}
     </section>}
 
-    {(step === 3 || step === 4 || step === 5) && <section aria-label={step === 3 ? 'Сопоставление полей' : step === 4 ? 'Предметы и навыки' : 'Итог импорта'}>
-      {resourceBusy && <p role="status">Загрузка шаблона, персонажей и каталогов…</p>}
+    {(step === 3 || step === 4 || step === 5) && <section aria-label={step === 3 ? 'Сопоставление полей' : step === 4 ? 'Предметы и навыки' : 'Итог импорта'} aria-busy={resourceBusy || undefined}>
       {Boolean(resourceError) && <ApiError error={resourceError} onRetry={() => { if (definitions.error) definitions.reload(); else targetResources.reload(); }} />}
       {!canWrite && <p>Действия недоступны без актуального права записи.</p>}
       {step === 3 && <>
@@ -510,8 +515,8 @@ const HeroImportWizard: React.FC<WizardProps> = ({ sources, characters = sources
         </Panel>;
       })}
 
-      {planErrors.length > 0 && <ul role="alert">{planErrors.map((error, index) => <li key={index}>{error}</li>)}</ul>}
-      {notice && <p role="status">{notice}</p>}
+      {planErrors.length > 0 && <Notification kind="error" eventKey={`hero-import-plan:${campaignId}:${planErrorEvent}`}><ul>{planErrors.map((error, index) => <li key={index}>{error}</li>)}</ul></Notification>}
+      {notice && <Notification kind="info" eventKey={`hero-import-recheck:${campaignId}:${noticeEvent}`}>{notice}</Notification>}
       {Boolean(genericError) && <ApiError error={genericError} />}
       {step === 5 && Boolean(run?.error) && <ApiError error={run?.error} />}
       {step === 5 && frozenPlan && <>
@@ -545,10 +550,8 @@ const HeroImportWizard: React.FC<WizardProps> = ({ sources, characters = sources
           </li>;
         })}</ul>
          {run && <HeroImportSummary plan={frozenPlan} run={run} openPage={openPage} />}
-        {stopRequested && busy && <p role="status">Остановка запрошена. Текущий запрос может завершиться.</p>}
-        {Boolean(genericError) && <ApiError error={genericError} />}
-        {Boolean(run?.error) && <ApiError error={run?.error} />}
-        {allComplete && <p role="status">Импорт выбранных данных завершён.</p>}
+         {stopRequested && busy && <Notification kind="warning" eventKey={`hero-import-stop:${campaignId}`}>Остановка запрошена. Текущий запрос может завершиться.</Notification>}
+          {allComplete && <Notification kind="success" eventKey={run}>Импорт выбранных данных завершён.</Notification>}
         {runIncomplete && <p>Закрытие мастера не отменяет уже сохранённые изменения.</p>}
       </>}
       {step === 5 && !frozenPlan && <p>Итог недоступен. Вернитесь к сопоставлению предметов и навыков и сформируйте его заново.</p>}

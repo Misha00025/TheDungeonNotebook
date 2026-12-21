@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActionRow, Button, Field, List, ModalPortal, Select } from './CampaignSheetUI';
+import { ActionRow, Button, Field, Input, List, ModalPortal, Select } from './CampaignSheetUI';
 import { useWorkspace, useDirtyDraft } from './Workspace';
 import { useCampaignWorkspace } from './Shell';
 import { useMutation } from './hooks';
@@ -7,7 +7,6 @@ import { CampaignApiError } from './api';
 import type { Importance } from './types';
 import { ApiError } from './Feedback';
 import { useConfirmation } from './useConfirmation';
-import NameField from './NameField';
 import { useBestiaryDirectory } from './BestiaryDirectory';
 
 const isUncertain = (error: unknown) => error instanceof CampaignApiError && (error.unknownOutcome || ['already_published', 'content_already_prepared', 'publication_outcome_unknown'].includes(error.problem.code));
@@ -22,6 +21,8 @@ const CreateCharacter: React.FC<{ campaignId: number; onClose: () => void; onCre
   const writable = permissions.canWrite && !permissionsLoading;
   const [requestId] = useState(() => crypto.randomUUID());
   const [name, setName] = useState('');
+  const [nameSubmitted, setNameSubmitted] = useState(false);
+  const nameInputRef = useRef<HTMLInputElement>(null);
   const [importance, setImportance] = useState<Importance | ''>('');
   const [creatureId, setCreatureId] = useState(initialCreatureId ?? '');
   const creatureIdRef = useRef(creatureId);
@@ -71,7 +72,12 @@ const CreateCharacter: React.FC<{ campaignId: number; onClose: () => void; onCre
   };
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (mode !== 'gm' || !writable || !name.trim() || creation.busy) return;
+    if (!name.trim()) {
+      setNameSubmitted(true);
+      nameInputRef.current?.focus();
+      return;
+    }
+    if (mode !== 'gm' || !writable || creation.busy) return;
     const payload: CreatePayload = uncertain && retryPayload
       ? retryPayload
       : creatureId
@@ -126,7 +132,9 @@ const CreateCharacter: React.FC<{ campaignId: number; onClose: () => void; onCre
            {(bestiary?.creatures ?? []).map(creature => <option key={creature.id} value={creature.id}>{creature.name}</option>)}
          </Select></Field>
          {bestiary?.error && <ApiError error={bestiary.error} />}
-          <NameField id={nameId} label="Имя" autoFocus required value={name} disabled={!writable || uncertain || creation.busy || confirmation.pending} onChange={setName} />
+           <Field label="Имя" htmlFor={nameId} getError={() => nameSubmitted && !name.trim() ? 'Введите имя персонажа.' : undefined}>
+             {props => <Input ref={nameInputRef} id={props.id} variant="single-line" autoFocus value={name} disabled={!writable || uncertain || creation.busy || confirmation.pending} aria-describedby={props['aria-describedby']} aria-invalid={props['aria-invalid']} onChange={event => setName(event.target.value)} />}
+           </Field>
           <Field label="Важность" htmlFor={importanceId}><Select variant="single-line" id={importanceId} value={importance} disabled={!writable || uncertain || creation.busy || confirmation.pending} onChange={event => setImportance(event.target.value as Importance | '')}><option value="">По умолчанию (фоновый)</option><option value="Background">Фоновый</option><option value="Secondary">Второстепенный</option><option value="Key">Ключевой</option></Select></Field>
           </>
        </List>
@@ -134,7 +142,7 @@ const CreateCharacter: React.FC<{ campaignId: number; onClose: () => void; onCre
       <ActionRow>
       {uncertain
           ? <Button type="submit" busy={creation.busy} disabled={creation.busy}>Повторить отправку</Button>
-          : <Button type="submit" busy={creation.busy} disabled={!writable || !name.trim()}>{creation.busy ? 'Создание…' : 'Создать'}</Button>}
+           : <Button type="submit" busy={creation.busy} disabled={!writable}>{creation.busy ? 'Создание…' : 'Создать'}</Button>}
         <Button variant="secondary" type="button" disabled={creation.busy} onClick={uncertain ? abandon : cancel}>{uncertain ? 'Отказаться от операции' : 'Отмена'}</Button>
        </ActionRow>
         {confirmation.dialog}

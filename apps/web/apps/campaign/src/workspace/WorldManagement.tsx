@@ -381,6 +381,7 @@ export const WorldMaterialDetail: React.FC<{
   const [bodySaving, setBodySaving] = useState(false);
   const [forbidden, setForbidden] = useState(false);
   const [metadataTitleError, setMetadataTitleError] = useState('');
+  const metadataFieldsRef = useRef<HTMLDivElement>(null);
   const metadataBusyRef = useRef(false);
   const bodyBusyRef = useRef(false);
   const consumedWorkspaceEditIntent = useRef<string | undefined>(undefined);
@@ -553,7 +554,11 @@ export const WorldMaterialDetail: React.FC<{
   };
 
   const saveMetadata = async () => {
-    if (!writeAllowed || !item || !metadataDraft || !metadataDirty || metadataBlocked || hasEmptyMetadataTag || metadataBusyRef.current) return;
+    if (!writeAllowed || !item || !metadataDraft || !metadataDirty || metadataBlocked || metadataBusyRef.current) return;
+    if (hasEmptyMetadataTag) {
+      metadataFieldsRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+      return;
+    }
     if (!metadataDraft.title.trim()) {
       setMetadataTitleError(`Введите название ${materialLabels[kind].entityLabel}.`);
       return;
@@ -746,7 +751,7 @@ export const WorldMaterialDetail: React.FC<{
       {editing && metadataDraft && bodyDraft !== undefined && <>
         <Panel>
           <>
-            <div className={styles.metadataFields}>
+            <div ref={metadataFieldsRef} className={styles.metadataFields}>
               <Field label="Название" htmlFor={titleId} getError={() => metadataTitleError || undefined}>
                 {({ id, 'aria-describedby': describedBy, 'aria-invalid': invalid }) => <Input variant="single-line" id={id} aria-describedby={describedBy} aria-invalid={invalid} value={metadataDraft.title} disabled={metadataSaving} onChange={event => { setMetadataDraft(current => current ? { ...current, title: event.target.value } : current); setMetadataTitleError(''); }} />}
               </Field>
@@ -760,7 +765,7 @@ export const WorldMaterialDetail: React.FC<{
             </div>
             {metadataFailure && <ApiError error={metadataFailure} context="edit-write" />}
             <ActionRow justify="end">
-              <Button type="button" size="small" disabled={!writeAllowed || !metadataDirty || metadataBlocked || metadataSaving || hasEmptyMetadataTag} onClick={() => void saveMetadata()}>Сохранить</Button>
+              <Button type="button" size="small" disabled={!writeAllowed || !metadataDirty || metadataBlocked || metadataSaving} onClick={() => void saveMetadata()}>Сохранить</Button>
             </ActionRow>
           </>
         </Panel>

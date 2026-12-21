@@ -157,7 +157,7 @@ const MemberRow: React.FC<{ member: Member; campaignId: number; sessionKey: stri
   return <tr aria-label={`Участник ${name}`}>
     <DataTableCell sizing="control">{member.isAdmin ? <Crown /> : null}</DataTableCell>
     <DataTableCell as="th" scope="row" sizing="content">{visibleProfileName && <span>{visibleProfileName}</span>}
-      {errorConflict && <Notification kind="error" eventKey={`member-assignments:${member.userId}`}>Нельзя удалить участника: сначала снимите назначения персонажей в его строке.</Notification>}
+      {errorConflict && <Notification kind="error" eventKey={op?.error}>Нельзя удалить участника: сначала снимите назначения персонажей в его строке.</Notification>}
       {!errorConflict && <OperationRecovery op={op} onRead={() => void access.rereadMember(member.userId)} onRetry={() => void access.retryOperation(access.memberOperationKey(member.userId))} onDiscard={() => access.discardOperation(access.memberOperationKey(member.userId))} readLabel={`Перечитать участника ${name}`} disabled={!access.writable || access.isBusy} />}
     </DataTableCell>
     <DataTableCell><List className={styles.assignmentList} layout="vertical" gap="small" stretch>

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ActionRow, Button, Field, Input, ModalPortal, StatePanel } from './CampaignSheetUI';
+import { ActionRow, Button, Field, Input, ModalPortal, Notification, StatePanel } from './CampaignSheetUI';
 import { useAuth } from '@tdn/shared';
 import { compareNumber } from 'lossless-json';
 import type { JsonNumber } from './types';
@@ -39,14 +39,6 @@ export type CharacterCatalogEntryDialogProps = {
 
 const noop = () => {};
 
-function safeReadErrorMessage(error: unknown): string {
-  if (!(error instanceof CampaignApiError)) return 'Не удалось загрузить личную запись. Попробуйте ещё раз.';
-  if (error.status === 403) return 'Доступ к личной записи больше недоступен.';
-  if (error.status === 404) return 'Личная запись удалена или больше недоступна.';
-  if (error.status === 503) return 'Содержимое записи или схема временно недоступны.';
-  return 'Не удалось загрузить личную запись. Попробуйте ещё раз.';
-}
-
 function isRecoverableWriteFailure(error: unknown): boolean {
   return error instanceof CampaignApiError && (error.conflict || error.unknownOutcome || error.status === 0);
 }
@@ -85,6 +77,8 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
   const [attributesBaseline, setAttributesBaseline] = useState<AttributesBaseline>();
   const [quantityRaw, setQuantityRaw] = useState('');
   const [chanceRaw, setChanceRaw] = useState('');
+  const chanceInputRef = useRef<HTMLInputElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   const [chanceBusy, setChanceBusy] = useState(false);
   const chanceBusyRef = useRef(false);
   const [attributesDraft, setAttributesDraft] = useState<CatalogAttributeOccurrence[]>([]);
@@ -99,7 +93,12 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
   const [deleting, setDeleting] = useState(false);
   const [failure, setFailure] = useState<unknown>();
   const [failureDomain, setFailureDomain] = useState<Domain | 'delete'>();
-  const [status, setStatus] = useState('');
+  const [status, setStatusValue] = useState('');
+  const [statusEvent, setStatusEvent] = useState(0);
+  const setStatus = (message: string) => {
+    setStatusValue(message);
+    if (message) setStatusEvent(value => value + 1);
+  };
   const [blockedDomains, setBlockedDomains] = useState<Set<Domain>>(() => new Set());
   const [recoverySnapshots, setRecoverySnapshots] = useState<Partial<Record<Domain, EntrySnapshot>>>({});
   const recoverySnapshotsRef = useRef(recoverySnapshots);
@@ -296,12 +295,17 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
   const saveChance = async (withinSave = false): Promise<boolean> => {
     const currentEntry = entryRef.current;
     if (!chanceDirty) return true;
-    if (!currentEntry || !chanceValid || !catalog.canWrite || readOnly || catalog.permissionsPending
+    if (!chanceValid) {
+      chanceInputRef.current?.focus();
+      return false;
+    }
+    if (!currentEntry || !catalog.canWrite || readOnly || catalog.permissionsPending
       || busyRef.current && !withinSave || recoveryBusyRef.current || deleting || blockedDomainsRef.current.has('chance')
       || chanceBusyRef.current) return false;
     chanceBusyRef.current = true;
     setChanceBusy(true);
     setFailure(undefined);
+    setStatus('');
     try {
       const updated = characterEntryFromBestiaryChoice(await catalog.runWrite(() => api.putBestiaryCreatureChoiceChance(
         catalog.campaignId,
@@ -337,8 +341,12 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
   const save = async (): Promise<boolean> => {
     if (busyRef.current || recoveryBusyRef.current || chanceBusyRef.current) return false;
     if (!dirty && !invalid && !writeBlocked && !missingDraft) return true;
+    if (invalid) {
+      contentRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+      return false;
+    }
     if (!editing || readOnly || !entry || !quantityBaseline || !attributesBaseline || !catalog.canWrite
-      || controlsDisabled || invalid || writeBlocked || missingDraft
+      || controlsDisabled || writeBlocked || missingDraft
       || catalog.resourceKind === 'bestiary' && Boolean(chanceDirty) && !chanceValid) return false;
     const quantityWasDirty = quantityDirty;
     const attributesWereDirty = attributesDirty;
@@ -580,6 +588,7 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
     setRecovering(true);
     setFailure(undefined);
     setFailureDomain(undefined);
+    setStatus('');
     try {
       const result = await readSnapshot();
       if (!mountedRef.current) return;
@@ -759,7 +768,7 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
       {!loading && !readError && !notFound && entry && editing
         ? <>
           <Button type="button" variant="secondary" disabled={busy || recovering || deleting || writeBlocked} onClick={cancelEditing}>Отменить изменения</Button>
-          {catalog.canWrite && !readOnly && <Button type="button" disabled={controlsDisabled || invalid || !dirty} onClick={() => void save()}>{busy ? 'Сохранение…' : 'Сохранить изменения'}</Button>}
+          {catalog.canWrite && !readOnly && <Button type="button" disabled={controlsDisabled || !dirty} onClick={() => void save()}>{busy ? 'Сохранение…' : 'Сохранить изменения'}</Button>}
         </>
         : <>
           <Button type="button" variant="secondary" disabled={busy || recovering || deleting} onClick={handleClose}>Закрыть</Button>
@@ -775,7 +784,6 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
     {loading && <StatePanel kind="loading">Загрузка личной записи…</StatePanel>}
     {!loading && Boolean(readError) && <>
       <ApiError error={readError} />
-      <p role="alert">{safeReadErrorMessage(readError)}</p>
       <Button type="button" disabled={loading} onClick={() => void loadInitial()}>Повторить чтение</Button>
     </>}
     {!loading && notFound && <>
@@ -783,15 +791,14 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
       {missingDraft && <p role="alert">Черновик относится к отсутствующей записи и не может быть сохранён.</p>}
     </>}
     {!loading && !readError && !notFound && entry && visible ? <>
-      <div className={styles.content}>
+       <div ref={contentRef} className={styles.content}>
         <p className={styles.description}>{entry.definitionDescription || 'Описание отсутствует.'}</p>
         {catalog.resourceKind === 'bestiary' && <section className={styles.section}>
-          <Field label="Вероятность включения (%)" htmlFor={`${entryId}-chance`}>
-            <Input variant="single-line" id={`${entryId}-chance`} type="number" min="0" max="100" step="any" value={chanceRaw} disabled={!editing || readOnly || !catalog.canWrite || chanceBusy || busy} onChange={event => setChanceRaw(event.target.value)} />
+          <Field label="Вероятность включения (%)" htmlFor={`${entryId}-chance`} getError={() => chanceDirty && !chanceValid ? 'Укажите процент от 0 до 100.' : undefined}>
+            {props => <Input ref={chanceInputRef} variant="single-line" id={`${entryId}-chance`} type="number" min="0" max="100" step="any" value={chanceRaw} aria-describedby={props['aria-describedby']} aria-invalid={props['aria-invalid']} disabled={!editing || readOnly || !catalog.canWrite || chanceBusy || busy} onChange={event => setChanceRaw(event.target.value)} />}
           </Field>
           <p>Пустое значение означает гарантированное включение.</p>
-          {editing && <Button type="button" disabled={!chanceValid || !chanceDirty || controlsDisabled || chanceBusy || busy} busy={chanceBusy} onClick={() => void saveChance()}>Сохранить шанс</Button>}
-          {!chanceValid && <p role="alert">Укажите процент от 0 до 100.</p>}
+          {editing && <Button type="button" disabled={!chanceDirty || controlsDisabled || chanceBusy || busy} busy={chanceBusy} onClick={() => void saveChance()}>Сохранить шанс</Button>}
         </section>}
         {entry.definition.kind === 'Item' && <section className={styles.section}>
           <CharacterQuantityInput
@@ -822,11 +829,10 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
         </section>
       </div>
 
-      {Boolean(failure) && <>
-        <ApiError error={failure} context="edit-write" />
-        {failure instanceof CampaignApiError && failure.status === 400 && failure.problem.code === 'stack_state_not_supported' && <p role="alert">Личные характеристики доступны только для навыков и предметов с количеством «Единичный».</p>}
-      </>}
-      {status && <p role="status">{status}</p>}
+      {failure instanceof CampaignApiError && failure.status === 400 && failure.problem.code === 'stack_state_not_supported'
+        ? <Notification kind="error" eventKey={failure}>Личные характеристики доступны только для навыков и предметов с количеством «Единичный».</Notification>
+        : Boolean(failure) && !status && <ApiError error={failure} context="edit-write" />}
+      {status && <Notification kind={failure ? 'warning' : 'info'} eventKey={`character-entry:${entryId}:${statusEvent}`}>{status}</Notification>}
 
 
       {deleteBlocked && !readOnly && <section>

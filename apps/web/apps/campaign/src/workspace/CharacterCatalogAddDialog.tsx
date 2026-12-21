@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActionRow, Button, FieldSet, ModalPortal, StatePanel } from './CampaignSheetUI';
+import { ActionRow, Button, FieldSet, ModalPortal, Notification, StatePanel } from './CampaignSheetUI';
 import { useAuth } from '@tdn/shared';
 import { compareNumber } from 'lossless-json';
 import { useResource } from './hooks';
@@ -35,18 +35,6 @@ export type CharacterCatalogAddDialogProps = {
   onAdded?: (entry: CharacterCatalogEntryEnvelope) => void;
   onClose: () => void;
 };
-
-function safeErrorMessage(error: unknown): string {
-  if (!(error instanceof CampaignApiError)) return 'Не удалось выполнить операцию. Попробуйте ещё раз.';
-  if (error.unknownOutcome || error.status === 0) return 'Не удалось подтвердить добавление. Операция остановлена, чтобы не повторить её вслепую.';
-  if (error.problem.code === 'stack_state_not_supported') return 'Личные характеристики доступны только для навыков и предметов с количеством «Единичный». Измените настройки предмета или удалите личные характеристики.';
-  if (error.status === 400) return 'Проверьте количество и характеристики предмета или навыка.';
-  if (error.status === 403) return 'Право записи персонажа больше недоступно.';
-  if (error.status === 404) return 'Запись каталога больше недоступна.';
-  if (error.status === 409) return 'Не удалось подтвердить добавление. Операция остановлена, чтобы не повторить её вслепую.';
-  if (error.status === 503) return 'Сервис временно недоступен.';
-  return 'Не удалось выполнить операцию. Попробуйте ещё раз.';
-}
 
 function isUncertainOrDuplicate(error: unknown): boolean {
   return error instanceof CampaignApiError && (
@@ -127,6 +115,7 @@ const CharacterCatalogAddDialog: React.FC<CharacterCatalogAddDialogProps> = ({
   const [busy, setBusy] = useState(false);
   const [blocked, setBlocked] = useState(false);
   const [failure, setFailure] = useState<unknown>();
+  const fieldsRef = useRef<HTMLDivElement>(null);
 
   const scope = `${sessionKey}:${catalog.campaignId}:${catalog.characterId}:${kind}`;
   const preview = useResource(`${scope}:definition-preview:${previewEntryId ?? ''}`, async () => {
@@ -263,8 +252,11 @@ const CharacterCatalogAddDialog: React.FC<CharacterCatalogAddDialogProps> = ({
   };
 
   const submit = async () => {
-    if (busyRef.current || blocked || !canWriteRef.current || catalog.permissionsPending || definitionPermissionsPending || invalid || !schemaReady) return;
-    if (mode === 'own' && !ownDraft.name.trim()) return;
+    if (busyRef.current || blocked || !canWriteRef.current || catalog.permissionsPending || definitionPermissionsPending || !schemaReady) return;
+    if (invalid || mode === 'own' && !ownDraft.name.trim()) {
+      fieldsRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+      return;
+    }
     const requestId = requestIdRef.current;
     if (!requestId) return;
     const quantity = kind === 'Skill' ? null : quantityValidation?.value;
@@ -477,7 +469,7 @@ const CharacterCatalogAddDialog: React.FC<CharacterCatalogAddDialogProps> = ({
           <Button
             type="button"
             disabled={busy || blocked || !catalog.canWrite || catalog.permissionsPending || definitionPermissionsPending
-              || !schemaReady || invalid || (mode === 'catalog' ? !selectedSource || choosing : !ownDraft.name.trim())}
+              || !schemaReady || (mode === 'catalog' ? !selectedSource || choosing : false)}
             onClick={() => void submit()}
           >{busy ? 'Добавление…' : mode === 'catalog' ? 'Добавить персонажу' : 'Создать и добавить'}</Button>
         </>}
@@ -486,7 +478,7 @@ const CharacterCatalogAddDialog: React.FC<CharacterCatalogAddDialogProps> = ({
   const subtitle = characterName ? `У персонажа «${characterName}»` : undefined;
 
   return <ModalPortal isOpen onClose={close} title={title} subtitle={subtitle} footer={footer} size="wide" dismissDisabled={busy || confirmation.pending}>
-    <div className={styles.content}>
+    <div ref={fieldsRef} className={styles.content}>
         {!previewEntryId && <ActionRow className={styles.modeActions}>
           <Button type="button" size="small" variant={mode === 'catalog' ? 'primary' : 'secondary'} disabled={busy || blocked || !canWriteRef.current} onClick={() => changeMode('catalog')}>Из каталога</Button>
           {catalog.resourceKind === 'character' && <Button type="button" size="small" variant={mode === 'own' ? 'primary' : 'secondary'} disabled={busy || blocked || !canWriteRef.current} onClick={() => changeMode('own')}>Создать своё</Button>}
@@ -522,7 +514,6 @@ const CharacterCatalogAddDialog: React.FC<CharacterCatalogAddDialogProps> = ({
           {sourceLoading && <StatePanel kind="loading">Загрузка {kind === 'Item' ? 'предмета' : 'навыка'}…</StatePanel>}
           {Boolean(sourceError) && <>
             <ApiError error={sourceError} />
-            <p role="alert">{safeErrorMessage(sourceError)}</p>
             <Button type="button" disabled={busy || blocked} onClick={changeSourceRetry}>Повторить загрузку {kind === 'Item' ? 'предмета' : 'навыка'}</Button>
           </>}
           {!sourceLoading && !sourceError && selectedSource && (!schemaReady
@@ -595,7 +586,9 @@ const CharacterCatalogAddDialog: React.FC<CharacterCatalogAddDialogProps> = ({
             </>}
         </section>}
 
-        {Boolean(failure) && <><ApiError error={failure} /><p role="alert">{safeErrorMessage(failure)}</p></>}
+        {failure instanceof CampaignApiError && failure.status === 400 && failure.problem.code === 'stack_state_not_supported'
+          ? <Notification kind="error" eventKey={failure}>Личные характеристики доступны только для навыков и предметов с количеством «Единичный». Измените настройки предмета или удалите личные характеристики.</Notification>
+          : Boolean(failure) && <ApiError error={failure} />}
         {blocked && <section className={styles.section}>
           <h3>Операция остановлена</h3>
           <p>Результат добавления неизвестен. Операция остановлена; не повторяйте её вслепую.</p>

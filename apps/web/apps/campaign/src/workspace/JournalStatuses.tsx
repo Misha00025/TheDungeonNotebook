@@ -186,6 +186,7 @@ export function JournalStatusesDialog({
     const emptyRows = initial.rows.filter(row => !row.deleted && !row.missing && !row.name.trim());
     if (emptyRows.length) {
       setInvalidKeys(new Set(emptyRows.map(row => row.key)));
+      setFocusKey(emptyRows[0].key);
       notify('error', 'Укажите название для каждой строки.');
       return;
     }

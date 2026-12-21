@@ -63,6 +63,7 @@ export function CalendarDatePicker({ value, onChange, campaignId, revision, choi
     return () => { active = false; };
   }, [api, campaignId, choices, monthAttempt, revision, year]);
   const set = (key: keyof DateDraft, next: string) => onChange({ ...value, [key]: next });
+  const rootRef = useRef<HTMLDivElement>(null);
   const yearError = showErrors && !positiveInt(value.year) ? 'Введите положительный год до 2 147 483 647.' : undefined;
   const parsedMonth = positiveInt(value.month);
   const monthError = showErrors && (!parsedMonth || Boolean(choices && monthNames?.length && (!monthNames[parsedMonth - 1]))) ? 'Укажите существующий положительный номер месяца для выбранного года.' : undefined;
@@ -73,7 +74,10 @@ export function CalendarDatePicker({ value, onChange, campaignId, revision, choi
     const ready = !choices || Boolean(monthNames?.length);
     readyRef.current?.(ready, !choices || Boolean(parsedMonth && monthNames?.[parsedMonth - 1]), choices && ready ? String(revision) : undefined);
   }, [choices, monthNames, parsedMonth, revision]);
-  return <div className={styles.datePicker}>
+  useEffect(() => {
+    if (showErrors) rootRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [showErrors]);
+  return <div ref={rootRef} className={styles.datePicker}>
     <Field label="Год" htmlFor={`${id}-year`} error={yearError}>{field => <NumberInput {...field} value={value.year} onValueChange={v => set('year', v)} disabled={disabled} />}</Field>
     {choices ? <Field label="Месяц" htmlFor={`${id}-month`} error={monthError}>
       {field => <Select {...field} value={value.month} onChange={e => set('month', e.target.value)} disabled={disabled || !monthNames?.length}>

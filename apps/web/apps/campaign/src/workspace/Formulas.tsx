@@ -29,6 +29,8 @@ export const CreateFormula: React.FC<{ campaignId: number; onCreated: (formula: 
   const [requestId] = useState(() => crypto.randomUUID());
   const [error, setError] = useState<unknown>();
   const [checkError, setCheckError] = useState<unknown>();
+  const [nameSubmitted, setNameSubmitted] = useState(false);
+  const nameInputRef = React.useRef<HTMLInputElement>(null);
   const [uncertain, setUncertain] = useState(false);
   const retryPayload = React.useRef<Parameters<typeof api.createFormula>[1] | undefined>(undefined);
   const active = React.useRef(true);
@@ -38,7 +40,8 @@ export const CreateFormula: React.FC<{ campaignId: number; onCreated: (formula: 
   const mutation = useMutation((payload: Parameters<typeof api.createFormula>[1]) => api.createFormula(campaignId, payload));
   const create = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!writable || !name.trim() || mutation.busy || uncertain) return;
+    if (!name.trim()) { setNameSubmitted(true); nameInputRef.current?.focus(); return; }
+    if (!writable || mutation.busy || uncertain) return;
     try {
       const payload = retryPayload.current ?? { requestId, name: name.trim(), expression, parameters: parametersFrom(parametersText) };
       const result = await mutation.run(payload);
@@ -55,6 +58,7 @@ export const CreateFormula: React.FC<{ campaignId: number; onCreated: (formula: 
     }
   };
   const check = async () => {
+    setError(undefined);
     setCheckError(undefined);
     if (!writable || mutation.busy || !retryPayload.current) return;
     try {
@@ -89,12 +93,14 @@ export const CreateFormula: React.FC<{ campaignId: number; onCreated: (formula: 
   };
   return <ModalPortal isOpen title="Создать формулу" onClose={cancel} dismissDisabled={mutation.busy || confirmation.pending}>
     <form onSubmit={create}>
-      <Field label="Название" htmlFor={nameId}><Input variant="single-line" id={nameId} autoFocus value={name} disabled={!writable || uncertain || mutation.busy} onChange={event => setName(event.target.value)} /></Field>
+      <Field label="Название" htmlFor={nameId} getError={() => nameSubmitted && !name.trim() ? 'Введите название формулы.' : undefined}>
+        {props => <Input ref={nameInputRef} variant="single-line" id={nameId} autoFocus value={name} aria-describedby={props['aria-describedby']} aria-invalid={props['aria-invalid']} disabled={!writable || uncertain || mutation.busy} onChange={event => setName(event.target.value)} />}
+      </Field>
       <Field label="Выражение" htmlFor={expressionId}><Textarea variant="multiline" id={expressionId} value={expression} disabled={!writable || uncertain || mutation.busy} onChange={event => setExpression(event.target.value)} /></Field>
       <Field label="Параметры, по одному в строке" htmlFor={parametersId}><Textarea variant="multiline" id={parametersId} value={parametersText} disabled={!writable || uncertain || mutation.busy} onChange={event => setParametersText(event.target.value)} /></Field>
       {Boolean(error) && <ApiError error={error} />}{Boolean(checkError) && <ApiError error={checkError} />}
       <ActionRow>
-        {uncertain ? <Button type="button" disabled={!writable || mutation.busy} onClick={() => void check()}>Повторить проверку создания</Button> : <Button type="submit" disabled={!writable || mutation.busy || !name.trim()}>Создать</Button>}
+        {uncertain ? <Button type="button" disabled={!writable || mutation.busy} onClick={() => void check()}>Повторить проверку создания</Button> : <Button type="submit" disabled={!writable || mutation.busy}>Создать</Button>}
         <Button variant="secondary" type="button" disabled={mutation.busy} onClick={cancel}>{uncertain ? 'Отказаться от проверки' : 'Отмена'}</Button>
       </ActionRow>
     </form>

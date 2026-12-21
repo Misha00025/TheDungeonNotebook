@@ -1,11 +1,11 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useWorkspace, useDirtyDraft } from './Workspace';
 import { useCampaignWorkspace } from './Shell';
 import { useMutation } from './hooks';
 import { ApiError } from './Feedback';
 import { CampaignApiError } from './api';
-import { Button, Input, Notification } from '@tdn/shared';
+import { Button, Field, Input, Notification } from '@tdn/shared';
 import type { Revision } from './types';
 import ConfirmationDialog from './ConfirmationDialog';
 import { useConfirmation } from './useConfirmation';
@@ -18,6 +18,9 @@ export const CampaignSettingsPage: React.FC<{ campaignId: number; onDeleted: () 
   useEffect(() => { confirmation.cancel(); }, [sessionKey, id]);
   const { campaign, permissions, permissionsLoading = false, mode, reloadPermissions, updateCampaign } = useCampaignWorkspace();
   const [name, setName] = useState(campaign.name);
+  const [nameSubmitAttempted, setNameSubmitAttempted] = useState(false);
+  const nameInputRef = useRef<HTMLInputElement>(null);
+  const nameId = useId();
   const [baseName, setBaseName] = useState(campaign.name);
   const [revision, setRevision] = useState(campaign.metadataRevision);
   const [savedMessage, setSavedMessage] = useState(false);
@@ -29,7 +32,12 @@ export const CampaignSettingsPage: React.FC<{ campaignId: number; onDeleted: () 
   const [deleteForbidden, setDeleteForbidden] = useState(false);
   const [deleteReconcileBusy, setDeleteReconcileBusy] = useState(false);
   const [deleteMissing, setDeleteMissing] = useState(false);
-  const [deleteStatus, setDeleteStatus] = useState('');
+  const [deleteStatus, setDeleteStatusValue] = useState('');
+  const [deleteStatusEvent, setDeleteStatusEvent] = useState(0);
+  const setDeleteStatus = (message: string) => {
+    setDeleteStatusValue(message);
+    if (message) setDeleteStatusEvent(value => value + 1);
+  };
   const [deleteStatusKind, setDeleteStatusKind] = useState<'warning' | 'error' | 'info'>('warning');
   const seenCampaignRevision = useRef(String(campaign.metadataRevision));
   const ownSavedRevision = useRef<string | undefined>(undefined);
@@ -54,7 +62,12 @@ export const CampaignSettingsPage: React.FC<{ campaignId: number; onDeleted: () 
   };
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (deleteBusy || mode !== 'gm' || !permissions.canWrite || permissionsLoading || !dirty || !name.trim() || save.busy) return;
+    if (!name.trim()) {
+      setNameSubmitAttempted(true);
+      nameInputRef.current?.focus();
+      return;
+    }
+    if (deleteBusy || mode !== 'gm' || !permissions.canWrite || permissionsLoading || !dirty || save.busy) return;
     const submittedName = name.trim();
     setSavedMessage(false);
     try {
@@ -160,19 +173,20 @@ export const CampaignSettingsPage: React.FC<{ campaignId: number; onDeleted: () 
   return <section className={styles.page}>
     {!permissionsLoading && (mode !== 'gm' || !permissions.canWrite) && <Notification kind="error" eventKey={`${mode}:${permissions.canWrite}`}>Нет доступа к управлению кампанией.</Notification>}
     <form className={commonStyles.form} aria-busy={deleteBusy || save.busy || permissionsLoading || undefined} onSubmit={submit}>
-      <label className={commonStyles.formGroup}>Название кампании<Input variant="single-line" value={name} disabled={deleteBusy || save.busy || permissionsLoading || mode !== 'gm' || !permissions.canWrite} onChange={event => { setName(event.target.value); setSavedMessage(false); }} /></label>
+      <Field className={commonStyles.formGroup} label="Название кампании" htmlFor={nameId} getError={() => nameSubmitAttempted && !name.trim() ? 'Введите название кампании.' : undefined}>
+        {props => <Input ref={nameInputRef} variant="single-line" id={nameId} aria-describedby={props['aria-describedby']} aria-invalid={props['aria-invalid']} value={name} disabled={deleteBusy || save.busy || permissionsLoading || mode !== 'gm' || !permissions.canWrite} onChange={event => { setName(event.target.value); setSavedMessage(false); }} />}
+      </Field>
       {Boolean(save.error) && <ApiError error={save.error} context="edit-write" />}
       {savedMessage && <Notification kind="success" eventKey={String(revision)}>Название сохранено.</Notification>}
       <div className={commonStyles.formActions}>
-        <Button type="submit" disabled={deleteBusy || !name.trim() || !dirty || save.busy || permissionsLoading || mode !== 'gm' || !permissions.canWrite}>{save.busy ? 'Сохранение…' : 'Сохранить'}</Button>
+        <Button type="submit" disabled={deleteBusy || !dirty || save.busy || permissionsLoading || mode !== 'gm' || !permissions.canWrite}>{save.busy ? 'Сохранение…' : 'Сохранить'}</Button>
         <Button type="button" variant="secondary" disabled={deleteBusy || !dirty || save.busy} onClick={cancel}>Отменить</Button>
       </div>
     </form>
     {confirmation.dialog}
     {mode === 'gm' && <section aria-label="Удаление кампании">
        <Button variant="danger" type="button" disabled={deleteDisabled} busy={deleteBusy} aria-busy={deleteBusy || undefined} aria-label={`Удалить кампанию ${campaign.name}`} onClick={openCampaignDeleteConfirmation}>{deleteBusy ? 'Удаление…' : 'Удалить кампанию'}</Button>
-      {deleteBusy && <p role="status">Удаление кампании…</p>}
-      {deleteStatus && <Notification kind={deleteStatusKind} eventKey={deleteStatus}>{deleteStatus}</Notification>}
+       {deleteStatus && <Notification kind={deleteStatusKind} eventKey={`campaign-delete:${id}:${deleteStatusEvent}`}>{deleteStatus}</Notification>}
       {deleteBlocked && !deleteForbidden && !deleteMissing && <Button type="button" disabled={deleteReconcileBusy} aria-busy={deleteReconcileBusy || undefined} onClick={reconcileDeletion}>{deleteReconcileBusy ? 'Проверка…' : 'Проверить состояние кампании'}</Button>}
       {deleteBlocked && !deleteForbidden && deleteMissing && <Button type="button" onClick={onDeleted}>К списку кампаний</Button>}
      </section>}

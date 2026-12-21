@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActionRow, Button, DataTable, DataTableActions, DataTableCell, FieldFeedback, IconButton, Input, ModalPortal, StatePanel } from '@tdn/shared';
+import { ActionRow, Button, DataTable, DataTableActions, DataTableCell, FieldFeedback, IconButton, Input, ModalPortal, Notification, StatePanel } from '@tdn/shared';
 import { useDirtyDraft, useWorkspace } from './Workspace';
 import { CampaignApiError } from './api';
 import { ApiError } from './Feedback';
@@ -94,14 +94,19 @@ const CatalogGroupsDialog: React.FC<Props> = ({
   const blockedRef = useRef(blocked);
   recoveryRef.current = recovery;
   blockedRef.current = blocked;
-  const [status, setStatus] = useState('');
+  const [status, setStatusValue] = useState('');
+  const [statusEvent, setStatusEvent] = useState(0);
+  const setStatus = (message: string) => {
+    setStatusValue(message);
+    if (message) setStatusEvent(value => value + 1);
+  };
   const [draftError, setDraftError] = useState<string>();
+  const [validationEvent, setValidationEvent] = useState(0);
 
   canWriteRef.current = canManage && !permissionsPending && !revoked;
   const dirty = groupDraftIsDirty(rows, baseline);
   const invalidTitles = rows.some(row => !row.title.trim());
   const hierarchyError = groupDraftHierarchyError(rows);
-  const invalid = invalidTitles || Boolean(hierarchyError || draftError);
   useDirtyDraft(`catalog-groups-${sessionKey}-${campaignId}-${kind}`, dirty || blocked);
 
   useEffect(() => {
@@ -244,10 +249,20 @@ const CatalogGroupsDialog: React.FC<Props> = ({
   };
 
   const save = async () => {
-    if (!baseline || !canWriteRef.current || busyRef.current || blocked || activeEditor || invalid || !dirty) return;
+    if (!baseline || !canWriteRef.current || busyRef.current || blocked || activeEditor || !dirty) return;
+    if (invalidTitles) {
+      setValidationEvent(value => value + 1);
+      setFocusGroupKey(rows.find(row => !row.title.trim())?.clientKey);
+      return;
+    }
+    if (hierarchyError || draftError) {
+      setValidationEvent(value => value + 1);
+      return;
+    }
     const generation = loadGeneration.current;
     let confirmed = baseline;
     let workingRows = rows;
+    let confirmedStages = 0;
     let failedStageContainsNewGroups = false;
     busyRef.current = true;
     setBusy(true);
@@ -264,6 +279,7 @@ const CatalogGroupsDialog: React.FC<Props> = ({
         const plan = planGroupSaveStage(workingRows, confirmed.data.groups);
         if ('error' in plan) {
           setDraftError(plan.error);
+          setValidationEvent(value => value + 1);
           break;
         }
         failedStageContainsNewGroups = plan.stage.containsNewGroups;
@@ -276,6 +292,7 @@ const CatalogGroupsDialog: React.FC<Props> = ({
           ? rowsFromAcceptedGroups(result.data.groups, plan.stage.clientKeys)
           : assignConfirmedIds(workingRows, plan.stage.clientKeys, result.data.groups);
         confirmed = result;
+        confirmedStages += 1;
         setBaseline(result);
         setRows(workingRows);
         setDiagnostics(result.diagnostics);
@@ -294,6 +311,7 @@ const CatalogGroupsDialog: React.FC<Props> = ({
     } catch (error) {
       if (!mountedRef.current || generation !== loadGeneration.current) return;
       setFailure(error);
+      if (confirmedStages > 0) setStatus('Часть изменений сохранена. Не получилось записать оставшиеся изменения.');
       if ((error as { status?: number })?.status === 403) reportForbidden();
       if (isRecoverable(error)) {
         setBlocked(true);
@@ -311,6 +329,7 @@ const CatalogGroupsDialog: React.FC<Props> = ({
     setRecovering(true);
     setRecovery(undefined);
     setFailure(undefined);
+    setStatus('');
     try {
       const [configuration, entries, schema] = await Promise.all([
         api.getCatalogGroupConfiguration(campaignId, kind),
@@ -491,14 +510,12 @@ const CatalogGroupsDialog: React.FC<Props> = ({
     {loading && <StatePanel kind="loading">Загрузка групп, состава каталога и схемы условий…</StatePanel>}
     {!loading && Boolean(loadError) && <>
       <ApiError error={loadError} />
-      <p role="alert">Конфигурация не загружена. Редактирование недоступно.</p>
       <Button type="button" onClick={() => void loadConfiguration()}>Повторить чтение</Button>
     </>}
     {!loading && !loadError && baseline ? <>
       {permissionsPending && <p role="status">Проверка прав. Запись до её завершения отключена.</p>}
       {revoked && <p role="alert">Управление группами заблокировано после отказа сервера.</p>}
-      {(hierarchyError || draftError) && <p role="alert">{hierarchyError ?? draftError}</p>}
-      {invalidTitles && <p role="alert">Укажите название каждой группы.</p>}
+      {validationEvent > 0 && (hierarchyError || draftError) && <Notification kind="error" eventKey={`catalog-groups-validation:${campaignId}:${kind}:${validationEvent}`}>{hierarchyError ?? draftError}</Notification>}
       <DataTable aria-label="Группы каталога">
         <thead><tr><DataTableCell as="th" scope="col" sizing="editor">Группа</DataTableCell><DataTableCell as="th" scope="col" sizing="control">Состав</DataTableCell><DataTableCell as="th" scope="col" sizing="control">Условие</DataTableCell><DataTableCell as="th" scope="col" sizing="control">Действия</DataTableCell></tr></thead>
         <tbody>{renderGroupRows()}</tbody>
@@ -543,10 +560,10 @@ const CatalogGroupsDialog: React.FC<Props> = ({
           onClose={() => setActiveEditor(undefined)}
         /> : null;
       })()}
-      {Boolean(failure) && <ApiError error={failure} context="edit-write" />}
-      {status && <p role="status">{status}</p>}
+      {Boolean(failure) && !status && <ApiError error={failure} context="edit-write" />}
+      {status && <Notification kind={failure ? 'warning' : 'info'} eventKey={`catalog-groups:${campaignId}:${kind}:${statusEvent}`}>{status}</Notification>}
       <ActionRow style={{ gap: '0.5rem' }}>
-        {!blocked && <Button type="button" disabled={controlsDisabled || Boolean(activeEditor) || invalid || !dirty} onClick={() => void save()}>{busy ? 'Сохранение…' : 'Сохранить группы'}</Button>}
+        {!blocked && <Button type="button" disabled={controlsDisabled || Boolean(activeEditor) || !dirty} onClick={() => void save()}>{busy ? 'Сохранение…' : 'Сохранить группы'}</Button>}
         <Button type="button" variant="secondary" disabled={busy || recovering} onClick={close}>Отмена</Button>
       </ActionRow>
     </> : null}

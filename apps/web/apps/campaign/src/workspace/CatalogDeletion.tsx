@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { ActionRow, Button, StatePanel } from '@tdn/shared';
+import { ActionRow, Button, Notification, StatePanel } from '@tdn/shared';
 import ConfirmationDialog from './ConfirmationDialog';
 import { CampaignApiError } from './api';
 import { useWorkspace } from './Workspace';
@@ -161,10 +161,12 @@ export const CatalogDeletionProvider: React.FC<{
     </ActionRow>}>
       <>
       Результат удаления не подтверждён. Каталог может быть устаревшим; проверьте актуальные данные перед продолжением.
-      {failure && <p role="alert">Не удалось подтвердить удаление или перечитать каталог.</p>}
+      {failure && <Notification kind="error" eventKey={failure}>Не удалось подтвердить удаление или перечитать каталог.</Notification>}
       </>
     </StatePanel>}
-    {!blockedKind && failure && <StatePanel kind="error">{failure instanceof Error ? failure.message : 'Удаление недоступно, пока открытая запись сохраняется или восстанавливается.'}</StatePanel>}
+    {!blockedKind && failure && <StatePanel kind="error">{failure instanceof CampaignApiError
+      ? 'Не удалось удалить определение.'
+      : 'Удаление недоступно, пока открытая запись сохраняется или восстанавливается.'}</StatePanel>}
     <ConfirmationDialog
       isOpen={Boolean(pending && pending.scope === scope)}
       title={`Удалить определение ${pending?.ref.kind === 'Item' ? 'предмет' : 'навык'} «${pending?.name ?? ''}»?`}
