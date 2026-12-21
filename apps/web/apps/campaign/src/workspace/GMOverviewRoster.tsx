@@ -68,7 +68,7 @@ const GMOverviewRoster: React.FC<{ campaignId: number; characters: CharacterMeta
     {Boolean(roster.error) && <ApiError error={roster.error} onRetry={roster.reload} />}
     {data.errors.map((error, index) => <ApiError key={index} error={error} onRetry={roster.reload} />)}
     {data.unavailable && <p>Сведения о ведущих недоступны.</p>}
-    {!data.rows.length && !data.errors.length && !data.unavailable && !roster.error && !roster.loading && <StatePanel kind="empty">Нет персонажей с назначенными ведущими.</StatePanel>}
+    {!data.rows.length && !data.errors.length && !data.unavailable && !roster.error && !roster.loading && <p>Пока никому не назначены персонажи.</p>}
     {data.rows.map(({ character, names }) => <ListItem key={character.id} density="compact">
       <div className={styles.row}>
         <div className={styles.identity}>

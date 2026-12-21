@@ -536,10 +536,27 @@ const ViewEditorContent: React.FC<ViewEditorProps> = ({ campaignId, viewId, canW
         {draftOffer?.status === 'available' && <div className={styles.draftOffer}><p>Найден локальный черновик.</p><ActionRow><Button type="button" disabled={!writable || saving} onClick={restoreLocal}>Восстановить локальный черновик</Button><Button variant="secondary" type="button" disabled={!writable || saving} onClick={deleteLocal}>Удалить локальный черновик</Button></ActionRow></div>}
         {draftOffer?.status === 'error' && <Notification kind="warning" eventKey={draftOffer.message}>{draftOffer.message}</Notification>}
         {draftMessage && <Notification kind={draftMessageKind} eventKey={draftMessage}>{draftMessage}</Notification>}
+        <ActionRow>
+          <Button type="button" busy={saving} disabled={!writable || saving || checking || !hasSaveableChanges} onClick={() => void save()}>Сохранить</Button>
+          <Button variant="secondary" type="button" disabled={!writable || saving || checking || !dirty} onClick={() => confirmation.confirm({
+            title: 'Отменить изменения?',
+            message: 'Отменить только ещё не сохранённые изменения?',
+            confirmLabel: 'Отменить изменения',
+            onConfirm: () => {
+              if (!mounted.current || scopeRef.current !== activeScope || !writableRef.current || savingRef.current || checkingRef.current || !dirty) return;
+              setName(baselineName); setRoots(baselineRoots); setSurface(baselineSurface); setMetadataSaved(false); setContentSaved(false); setSurfaceSaved(false);
+            },
+          })}>Отмена</Button>
+        </ActionRow>
+        <ActionRow>
+          <Button variant="secondary" type="button" disabled={!writable || saving} onClick={saveLocal}>Сохранить локальный черновик</Button>
+          {canAssignSavedView && <Button variant="secondary" type="button" onClick={assignSavedView}>Добавить на новую вкладку листа</Button>}
+          <Button type="button" variant="danger" disabled={!canDeleteView} busy={deleteBusy} aria-label={`Удалить отображение ${snapshot.metadata.name}`} onClick={requestDelete}>{deleteBusy ? 'Удаление…' : 'Удалить отображение'}</Button>
+        </ActionRow>
         <div className={styles.editorControls}>
             <Field label="Название" htmlFor={nameInputId}><Input variant="single-line" id={nameInputId} value={name} disabled={!writable || saving} onChange={event => { setName(event.target.value); setMetadataSaved(false); }} /></Field>
             <Field label="Предпросмотр" htmlFor={previewSelectId}><Select variant="single-line" id={previewSelectId} value={characterId} disabled={!templateSheet} onChange={event => selectCharacter(event.target.value)}><option value="">Образец на основе шаблона</option>{characters.map(character => <option key={character.id} value={character.id}>{character.name}</option>)}</Select></Field>
-             <Field label="Назначение" htmlFor={surfaceSelectId}><Select variant="single-line" id={surfaceSelectId} value={surface} disabled={!writable || saving} onChange={event => { setSurface(event.target.value as PresentationSurface); setSurfaceFocus(undefined); setSurfaceSaved(false); }}><option value="page">Страница персонажа</option><option value="header">Шапка персонажа</option><option value="card">Карточка персонажа</option></Select></Field>
+              <Field label="Формат" htmlFor={surfaceSelectId}><Select variant="single-line" id={surfaceSelectId} value={surface} disabled={!writable || saving} onChange={event => { setSurface(event.target.value as PresentationSurface); setSurfaceFocus(undefined); setSurfaceSaved(false); }}><option value="page">Страница персонажа</option><option value="header">Шапка персонажа</option><option value="card">Карточка персонажа</option></Select></Field>
         </div>
         {(Boolean(characterId && previewError) || Boolean(charactersError)) && <div className={styles.previewDiagnostics}>
            {Boolean(characterId && previewError) && <><ApiError error={previewError} /><Button variant="secondary" type="button" disabled={previewLoading} onClick={() => selectCharacter(characterId)}>Повторить предпросмотр</Button></>}
@@ -554,21 +571,6 @@ const ViewEditorContent: React.FC<ViewEditorProps> = ({ campaignId, viewId, canW
         </div> : null}
           {Boolean(metadataError) && <ApiError error={metadataError} context="edit-write" />}{Boolean(contentError) && <ApiError error={contentError} context="edit-write" />}{Boolean(surfaceError) && <ApiError error={surfaceError} context="edit-write" />}{Boolean(verifyError) && <ApiError error={verifyError} onRetry={() => void verifySave()} />}
           {deletionRef && <ViewDeletionFeedback target={deletionRef} origin="editor" />}
-         <ActionRow>
-          <Button type="button" busy={saving} disabled={!writable || saving || checking || !hasSaveableChanges} onClick={() => void save()}>Сохранить</Button>
-            <Button variant="secondary" type="button" disabled={!writable || saving || checking || !dirty} onClick={() => confirmation.confirm({
-              title: 'Отменить изменения?',
-              message: 'Отменить только ещё не сохранённые изменения?',
-              confirmLabel: 'Отменить изменения',
-              onConfirm: () => {
-                if (!mounted.current || scopeRef.current !== activeScope || !writableRef.current || savingRef.current || checkingRef.current || !dirty) return;
-                setName(baselineName); setRoots(baselineRoots); setSurface(baselineSurface); setMetadataSaved(false); setContentSaved(false); setSurfaceSaved(false);
-              },
-            })}>Отменить изменения</Button>
-            <Button variant="secondary" type="button" disabled={!writable || saving} onClick={saveLocal}>Сохранить локальный черновик</Button>
-            {canAssignSavedView && <Button variant="secondary" type="button" onClick={assignSavedView}>Добавить на новую вкладку листа</Button>}
-               <Button type="button" variant="danger" disabled={!canDeleteView} busy={deleteBusy} aria-label={`Удалить отображение ${snapshot.metadata.name}`} onClick={requestDelete}>{deleteBusy ? 'Удаление…' : 'Удалить отображение'}</Button>
-        </ActionRow>
          {metadataSaved && <Notification kind="success" eventKey={`meta:${String(metadataRevision)}`}>Название сохранено отдельно.</Notification>}
          {contentSaved && <Notification kind="success" eventKey={`content:${String(contentRevision)}`}>Содержимое сохранено отдельно.</Notification>}
          {surfaceSaved && <Notification kind="success" eventKey={`surface:${surface}`}>Формат рабочего макета сохранён отдельно.</Notification>}

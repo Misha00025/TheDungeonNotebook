@@ -182,7 +182,16 @@ const LegacyCatalogImportWizard: React.FC<Props> = ({ items, skills, skillAttrib
     confirmation.confirm({ title: 'Отказаться от выбора определений?', message: 'Выбранные определения ещё не импортированы. Отказаться от выбора?', confirmLabel: 'Отказаться', onConfirm: finishClose });
   };
 
-  return <ModalPortal isOpen onClose={close} title="Импорт определений каталога" size="wide" dismissDisabled={busy || confirmation.pending}>
+  const footer = <ActionRow>
+    <Button type="button" variant="secondary" disabled={busy} onClick={close}>{outcomes.length ? 'Закрыть' : 'Отмена'}</Button>
+    {outcomes.length === 0 && step === 2 && <Button type="button" variant="secondary" disabled={busy} onClick={() => setStep(1)}>Назад</Button>}
+    {outcomes.length === 0 && step === 1 && <Button type="button" disabled={!canWrite || loading || Boolean(loadError) || blocked || selectedCount === 0} onClick={() => setStep(2)}>Далее</Button>}
+    {outcomes.length === 0 && step === 2 && <Button type="button" disabled={!canWrite || busy || blocked} onClick={() => void importSelected()}>Подтвердить импорт</Button>}
+  </ActionRow>;
+  const stepHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { stepHeading.current?.focus(); }, [step]);
+  return <ModalPortal isOpen onClose={close} title="Импорт определений каталога" subtitle={`Шаг ${step} из 2 · ${step === 1 ? 'выберите определения' : 'настройте атрибуты'}`} footer={footer} size="wide" dismissDisabled={busy || confirmation.pending}>
+    <h2 ref={stepHeading} tabIndex={-1}>{step === 1 ? 'Выбор определений' : 'Настройка атрибутов'}</h2>
     <Panel><p>Импортируются только определения предметов и навыков в каталоги кампании. Назначения персонажам и изображения не импортируются.</p></Panel>
     {loading && <StatePanel kind="loading">Загрузка схем каталогов…</StatePanel>}
     {Boolean(loadError) && <><ApiError error={loadError} /><Button type="button" variant="secondary" disabled={busy} onClick={() => void read()}>Повторить чтение</Button></>}
@@ -220,12 +229,6 @@ const LegacyCatalogImportWizard: React.FC<Props> = ({ items, skills, skillAttrib
     })}
     {Boolean(failure) && <ApiError error={failure} />}
     {outcomes.length > 0 && <Panel title="Результат импорта"><ul>{outcomes.map((item, index) => <li key={`${item.kind}:${item.name}:${index}`}>{item.kind === 'Item' ? 'Предмет' : item.kind === 'Skill' ? 'Навык' : item.kind}: «{item.name}» — {item.status}</li>)}</ul><p>Импорт выполняется поэтапно; подтверждённые изменения не откатываются при последующей ошибке.</p></Panel>}
-    <ActionRow>
-      <Button type="button" variant="secondary" disabled={busy} onClick={close}>{outcomes.length ? 'Закрыть' : 'Отмена'}</Button>
-      {step === 1
-        ? <Button type="button" disabled={!canWrite || loading || Boolean(loadError) || blocked || selectedCount === 0} onClick={() => setStep(2)}>Далее</Button>
-        : <><Button type="button" variant="secondary" disabled={busy || outcomes.length > 0} onClick={() => setStep(1)}>Назад</Button><Button type="button" disabled={!canWrite || busy || blocked || outcomes.length > 0} onClick={() => void importSelected()}>{busy ? 'Импорт…' : 'Подтвердить импорт'}</Button></>}
-    </ActionRow>
     {confirmation.dialog}
   </ModalPortal>;
 };

@@ -477,16 +477,45 @@ describe('campaign first iteration', () => {
     expect(await screen.findByRole('heading', { name: 'Кампании' })).toBeInTheDocument();
     standalone.unmount();
     const home = render(<MemoryRouter initialEntries={['/groups']}><Routes><Route path="/groups/*" element={<Home auth={makeAuth(request)} />} /></Routes></MemoryRouter>);
-    expect(await screen.findByRole('heading', { name: 'Последняя группа' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Последние персонажи' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'Перейти к группам' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Создать кампанию' })).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Название')).not.toBeInTheDocument();
     home.unmount();
     const nestedRequest = vi.fn(async (url: string) => url === '/api/campaigns' ? response([campaign()]) : url === '/api/campaigns/12' ? response(campaign()) : url.endsWith('/permissions') ? response(permissions()) : response([]));
-    render(<MemoryRouter basename="/tdn" initialEntries={['/tdn']}><App auth={makeAuth(nestedRequest)} /><CurrentPath /></MemoryRouter>);
-    expect(await screen.findByRole('heading', { name: 'Кампании' })).toBeInTheDocument();
-    fireEvent.click(await screen.findByRole('button', { name: 'Вести' }));
-    expect(await screen.findByRole('heading', { name: 'Обзор кампании' })).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByLabelText('Current pathname')).toHaveTextContent('/12/gm/overview'));
+    const previousMatchMedia = Object.getOwnPropertyDescriptor(window, 'matchMedia');
+    const previousResizeObserver = Object.getOwnPropertyDescriptor(globalThis, 'ResizeObserver');
+    class TestResizeObserver {
+      constructor(_callback: ResizeObserverCallback) {}
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      value: (query: string) => ({
+        media: query,
+        matches: false,
+        onchange: null,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      }),
+    });
+    Object.defineProperty(globalThis, 'ResizeObserver', { configurable: true, value: TestResizeObserver });
+    try {
+      const nested = render(<MemoryRouter basename="/tdn" initialEntries={['/tdn']}><App auth={makeAuth(nestedRequest)} /><CurrentPath /></MemoryRouter>);
+      try {
+        expect(await screen.findByRole('heading', { name: 'Кампании' })).toBeInTheDocument();
+        fireEvent.click(await screen.findByRole('button', { name: 'Вести' }));
+        await waitFor(() => expect(screen.getByLabelText('Current pathname')).toHaveTextContent('/12/gm/workspace'));
+      } finally {
+        nested.unmount();
+      }
+    } finally {
+      if (previousMatchMedia) Object.defineProperty(window, 'matchMedia', previousMatchMedia);
+      else Reflect.deleteProperty(window, 'matchMedia');
+      if (previousResizeObserver) Object.defineProperty(globalThis, 'ResizeObserver', previousResizeObserver);
+      else Reflect.deleteProperty(globalThis, 'ResizeObserver');
+    }
   });
 });

@@ -225,6 +225,8 @@ const LegacyTemplateFieldImportWizard: React.FC<Props> = ({ sources, campaignId,
     setStep(1);
     clearDrag();
   };
+  const stepHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { stepHeading.current?.focus(); }, [step]);
 
   const finishClose = () => {
     if (busyRef.current) return;
@@ -237,7 +239,13 @@ const LegacyTemplateFieldImportWizard: React.FC<Props> = ({ sources, campaignId,
     confirmation.confirm({ title: 'Отказаться от выбора полей?', message: 'Выбранные поля не импортированы. Отказаться от текущего выбора?', confirmLabel: 'Отказаться', onConfirm: finishClose });
   };
 
-  return <ModalPortal isOpen onClose={requestClose} title="Импорт базовых полей шаблона" size="wide" dismissDisabled={busy || confirmation.pending}>
+  const footer = <ActionRow>
+    <Button type="button" variant="secondary" disabled={busy} onClick={requestClose}>{addedCount !== undefined ? 'Закрыть' : 'Отмена'}</Button>
+    {addedCount === undefined && step === 1 && <Button type="button" disabled={!source || !canWrite || busy || !content || blocked || selectedRows.length === 0} onClick={goToOrder}>Далее</Button>}
+    {addedCount === undefined && step === 2 && <><Button type="button" variant="secondary" disabled={busy} onClick={goBack}>Назад</Button><Button type="button" disabled={!canWrite || busy || !content || blocked || orderedRows.length === 0} onClick={() => void importSelected()}>Импортировать выбранные поля</Button></>}
+  </ActionRow>;
+  return <ModalPortal isOpen onClose={requestClose} title="Импорт базовых полей шаблона" subtitle={`Шаг ${step} из 2 · ${step === 1 ? 'выберите поля' : 'проверьте порядок'}`} footer={footer} size="wide" dismissDisabled={busy || confirmation.pending}>
+    <h2 ref={stepHeading} tabIndex={-1}>{step === 1 ? 'Выбор базовых полей' : 'Порядок новых полей'}</h2>
     {step === 1 && sources.length > 1 && <Select aria-label="Источник шаблона" value={sourceIndex} disabled={busy} onChange={event => changeSource(event.target.value)}>
       <option value="">Выберите шаблон</option>
       {sources.map((item, index) => <option key={`${item.name}:${index}`} value={String(index)}>{item.name}</option>)}
@@ -278,13 +286,7 @@ const LegacyTemplateFieldImportWizard: React.FC<Props> = ({ sources, campaignId,
         })}</tbody>
       </DataTable>
     </Panel>}
-    {addedCount !== undefined && <Panel><p role="status">Добавлено полей: {addedCount}.</p><Button type="button" onClick={requestClose}>Закрыть</Button></Panel>}
-    <ActionRow>
-      <Button type="button" variant="secondary" disabled={busy} onClick={requestClose}>Отмена</Button>
-      {step === 1
-        ? <Button type="button" disabled={!source || !canWrite || busy || !content || blocked || selectedRows.length === 0} onClick={goToOrder}>Далее</Button>
-        : <><Button type="button" variant="secondary" disabled={busy || addedCount !== undefined} onClick={goBack}>Назад</Button><Button type="button" disabled={!canWrite || busy || !content || blocked || orderedRows.length === 0 || addedCount !== undefined} onClick={() => void importSelected()}>Импортировать выбранные поля</Button></>}
-    </ActionRow>
+    {addedCount !== undefined && <Panel><p role="status">Добавлено полей: {addedCount}.</p></Panel>}
     {confirmation.dialog}
   </ModalPortal>;
 };

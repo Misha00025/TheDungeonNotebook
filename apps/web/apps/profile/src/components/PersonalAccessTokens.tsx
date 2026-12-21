@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import {
-  ActionRow, Button, Checkbox, DataTable, DataTableCell, Field, IconButton, Input, ModalPortal, Notification, Panel, Select, StatePanel,
+  ActionRow, Button, Checkbox, DataTable, DataTableCell, Field, FieldFeedback, IconButton, Input, ModalPortal, Notification, Panel, Select, StatePanel,
 } from '@tdn/shared';
 import {
   personalAccessTokensApi, permissions, PersonalAccessTokenApiError,
@@ -196,11 +196,15 @@ const PermissionChoices: React.FC<{
   onChange: (value: Permission[]) => void;
 }> = ({ value, disabled, showValidationErrors = false, firstCheckboxRef, onChange }) => {
   const idPrefix = useId();
-  const groupNames = { characters: 'Персонажи', world: 'Мир', system: 'Система', catalog: 'Каталог' } as const;
+  const groupNames = {
+    characters: <>Персонажи<small>Герои, характеристики и инвентарь; без назначений доступа</small></>,
+    world: <>Мир<small>Изменения могут публиковать материалы</small></>,
+    system: <>Система<small>Шаблоны, формулы, отображения и правила; изменения правил включают публикацию</small></>,
+    catalog: <>Каталог<small>Определения предметов и навыков, атрибуты и группы; без записей персонажа. Изменение заменяет схему и группы целиком, удаление определения удаляет связанные назначения</small></>,
+  } as const;
   const operations = ['read', 'create', 'update', 'delete'] as const;
   const operationNames = { read: 'Чтение', create: 'Создание', update: 'Изменение', delete: 'Удаление' } as const;
   return <>
-    <p>«Персонажи» включает данные героев, характеристики и инвентарь, но не назначения доступа. Изменения «Мира» включают публикацию. «Система» охватывает шаблоны, формулы, представления и правила; изменение правил включает публикацию. «Каталог» включает определения предметов и навыков, их атрибуты и группы, но не предметы и навыки конкретного героя. Изменение заменяет схему и группы целиком; удаление определения удаляет связанные назначения.</p>
     <ActionRow><Button type="button" size="small" variant="secondary" disabled={disabled} onClick={() => onChange([...permissionKeys])}>Выбрать все разрешения</Button><Button type="button" size="small" variant="secondary" disabled={disabled} onClick={() => onChange([])}>Снять выбор</Button></ActionRow>
     <DataTable aria-label="Разрешения токена">
       <thead><tr><DataTableCell as="th" scope="col">Данные</DataTableCell>{operations.map(op => <DataTableCell key={op} as="th" scope="col">{operationNames[op]}</DataTableCell>)}</tr></thead>
@@ -209,9 +213,9 @@ const PermissionChoices: React.FC<{
         {operations.map(op => {
           const permission = `${group}.${op}` as Permission;
           const id = `${idPrefix}-permission-${group}-${op}`;
-          return <DataTableCell key={op}><Field label={operationNames[op]} htmlFor={id} getError={() => showValidationErrors && group === 'characters' && op === 'read' && value.length === 0 ? 'Выберите хотя бы одно разрешение.' : undefined}>
-            {props => <Checkbox ref={group === 'characters' && op === 'read' ? firstCheckboxRef : undefined} id={id} checked={value.includes(permission)} disabled={disabled} aria-describedby={props['aria-describedby']} aria-invalid={props['aria-invalid']} onChange={event => onChange(event.target.checked ? [...value, permission] : value.filter(item => item !== permission))} />}
-          </Field></DataTableCell>;
+          return <DataTableCell key={op}><FieldFeedback getError={() => showValidationErrors && group === 'characters' && op === 'read' && value.length === 0 ? 'Выберите хотя бы одно разрешение.' : undefined}>
+            {props => <Checkbox ref={group === 'characters' && op === 'read' ? firstCheckboxRef : undefined} id={id} aria-label={`${group === 'catalog' ? 'Каталог' : group === 'system' ? 'Система' : group === 'world' ? 'Мир' : 'Персонажи'}: ${operationNames[op].toLowerCase()}`} checked={value.includes(permission)} disabled={disabled} aria-describedby={props['aria-describedby']} aria-invalid={props['aria-invalid']} onChange={event => onChange(event.target.checked ? [...value, permission] : value.filter(item => item !== permission))} />}
+          </FieldFeedback></DataTableCell>;
         })}
       </tr>)}</tbody>
     </DataTable>
@@ -228,12 +232,11 @@ const PermissionEditor: React.FC<{
   onClose: () => void;
 }> = ({ item, busy, blocked, rereading, onReread, onSave, onClose }) => {
   const [value, setValue] = useState<Permission[]>(item.permissions as Permission[]);
-  return <ModalPortal isOpen title={`Разрешения: ${item.name}`} dismissDisabled={busy} onClose={onClose}>
+  return <ModalPortal isOpen title={`Разрешения: ${item.name}`} dismissDisabled={busy} onClose={onClose} footer={<ActionRow><Button type="button" disabled={busy || blocked || value.length === 0} busy={busy} onClick={() => onSave(value)}>Сохранить</Button><Button type="button" variant="secondary" disabled={busy} onClick={onClose}>Отмена</Button></ActionRow>}>
     <p>Название и область кампаний изменить нельзя.</p>
     <PermissionChoices value={value} disabled={busy} onChange={setValue} />
     {blocked && <StatePanel kind="error" title="Нужно сверить токен">Результат изменения неизвестен. Черновик сохранён локально; перечитайте список перед следующим сохранением.</StatePanel>}
     {blocked && <Button type="button" variant="secondary" disabled={rereading || busy} onClick={onReread}>Перечитать список</Button>}
-    <ActionRow><Button type="button" disabled={busy || blocked || value.length === 0} busy={busy} onClick={() => onSave(value)}>Сохранить</Button><Button type="button" variant="secondary" disabled={busy} onClick={onClose}>Отмена</Button></ActionRow>
   </ModalPortal>;
 };
 
@@ -255,6 +258,7 @@ const TokenForm: React.FC<{
   const nameId = useId();
   const scopeId = useId();
   const campaignIdField = useId();
+  const formId = useId();
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (busy || submitting || blocked) return;
@@ -277,8 +281,8 @@ const TokenForm: React.FC<{
       setSubmitting(false);
     }
   };
-  return <ModalPortal isOpen title="Создать персональный токен" dismissDisabled={busy || submitting} onClose={onClose}>
-    <form onSubmit={event => void submit(event)}>
+  return <ModalPortal isOpen title="Создать персональный токен" dismissDisabled={busy || submitting} onClose={onClose} footer={<ActionRow><Button form={formId} type="submit" disabled={busy || submitting || blocked || (scope === 'one' && (campaignsLoading || campaignsError || campaigns.length === 0))} busy={busy || submitting}>Выпустить токен</Button><Button type="button" variant="secondary" disabled={busy || submitting} onClick={onClose}>{blocked ? 'Закрыть и перечитать список' : 'Отмена'}</Button></ActionRow>}>
+    <form id={formId} onSubmit={event => void submit(event)}>
       {blocked && <StatePanel kind="error" title="Результат выпуска неизвестен">Не повторяйте создание: токен мог быть выпущен. Закройте окно и перечитайте список; если найденный токен не нужен, отзовите его. Секрет неизвестен и повторно показан не будет.</StatePanel>}
       <Field label="Название" htmlFor={nameId} getError={() => showValidationErrors && !name.trim() ? 'Введите название токена.' : undefined}>
         {props => <Input ref={nameRef} variant="single-line" id={nameId} value={name} aria-describedby={props['aria-describedby']} aria-invalid={props['aria-invalid']} disabled={busy || submitting || blocked} onChange={event => setName(event.target.value)} />}
@@ -293,13 +297,12 @@ const TokenForm: React.FC<{
           <option value="">Выберите кампанию</option>{campaigns.map(campaign => <option key={campaign.id} value={campaign.id}>{campaign.name}</option>)}
         </Select>}
       </Field>}
-      {scope === 'all' && <p>Доступны все ваши текущие и будущие доступные кампании.</p>}
       {campaignsLoading && scope === 'one' && <StatePanel kind="loading">Загрузка кампаний…</StatePanel>}
       {campaignsError && scope === 'one' && <StatePanel kind="error" title="Список кампаний недоступен">Повторите загрузку кампаний в секции профиля.</StatePanel>}
       {!campaignsLoading && !campaignsError && campaigns.length === 0 && scope === 'one' && <p>Доступных кампаний нет. Можно выбрать все доступные кампании.</p>}
+      {scope === 'all' && <p>Доступны все ваши текущие и будущие доступные кампании.</p>}
       <PermissionChoices value={value} disabled={busy || submitting || blocked} showValidationErrors={showValidationErrors} firstCheckboxRef={permissionRef} onChange={setValue} />
       {error && <Notification kind="error" eventKey={`token-create:${error.event}`}>{error.text}</Notification>}
-      <ActionRow><Button type="submit" disabled={busy || submitting || blocked || (scope === 'one' && (campaignsLoading || campaignsError || campaigns.length === 0))} busy={busy || submitting}>Выпустить токен</Button><Button type="button" variant="secondary" disabled={busy || submitting} onClick={onClose}>{blocked ? 'Закрыть и перечитать список' : 'Отмена'}</Button></ActionRow>
     </form>
   </ModalPortal>;
 };

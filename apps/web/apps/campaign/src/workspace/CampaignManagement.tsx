@@ -7,7 +7,7 @@ import LegacyExportDiscovery from './LegacyExportDiscovery';
 export const campaignManagementEntries = [
   { id: 'management-general', label: 'Общее', path: 'general' },
   { id: 'management-members', label: 'Участники', path: 'members' },
-  { id: 'management-export', label: 'Экспорт', path: 'export' },
+  { id: 'management-export', label: 'Импорт', path: 'export' },
 ] as const;
 
 export const campaignManagementRouteElements = () => <>

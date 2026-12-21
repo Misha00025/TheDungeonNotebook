@@ -20,8 +20,9 @@ RUN npm run build --workspace @tdn/profile
 
 FROM node:lts-alpine
 
+RUN npm install -g serve
+
 WORKDIR /app
 COPY --from=builder /usr/src/app/apps/profile/build ./build
-RUN npm install -g serve
 
 CMD ["serve", "build", "-l", "3000", "--cors"]

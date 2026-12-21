@@ -423,6 +423,8 @@ const CatalogAttributesDialog: React.FC<Props> = ({
        {revoked && <p role="alert">Управление схемой недоступно.</p>}
       {rows.length === 0 && <StatePanel kind="empty">В схеме пока нет атрибутов. Добавьте атрибут, чтобы использовать типизированные поля.</StatePanel>}
       <p>При смене типа или удалении варианта существующие значения не преобразуются автоматически.</p>
+      <ActionRow><Button type="button" disabled={writesDisabled || !dirty} onClick={() => void save()}>{busy ? 'Сохранение…' : 'Сохранить схему'}</Button><Button type="button" variant="secondary" disabled={busy || recovering} onClick={close}>Отмена</Button></ActionRow>
+      {!writesDisabled && <ActionRow><Button type="button" onClick={addDefinition}>Добавить атрибут</Button></ActionRow>}
       <DataTable aria-label="Атрибуты каталога">
         <thead><tr><DataTableCell as="th" scope="col" sizing="editor">Название</DataTableCell><DataTableCell as="th" scope="col" sizing="editor">Тип значения</DataTableCell><DataTableCell as="th" scope="col" sizing="control">Варианты</DataTableCell><DataTableCell as="th" scope="col" sizing="control">Действия</DataTableCell></tr></thead>
         <tbody>{rows.map(row => <tr key={row.clientKey}>
@@ -440,18 +442,15 @@ const CatalogAttributesDialog: React.FC<Props> = ({
           </>}
         </tr>)}</tbody>
       </DataTable>
-      {!writesDisabled && <Button type="button" onClick={addDefinition}>Добавить атрибут</Button>}
       {Boolean(failure) && <ApiError error={failure} context="edit-write" />}
       {status && <Notification kind="info" eventKey={`catalog-attributes:${campaignId}:${kind}:${statusEvent}`}>{status}</Notification>}
-      {!blocked && <Button type="button" disabled={writesDisabled || !dirty} onClick={() => void save()}>{busy ? 'Сохранение…' : 'Сохранить схему'}</Button>}
-      <Button type="button" variant="secondary" disabled={busy || recovering} onClick={close}>Отмена</Button>
     </> : null}
     {optionsRow && <ModalPortal isOpen onClose={() => setOptionsRowKey(undefined)} title={`Варианты: ${optionsRow.title || 'новый атрибут'}`} size="compact" dismissDisabled={confirmation.pending}>
       <DataTable aria-label={`Варианты атрибута ${optionsRow.title || 'новый'}`}>
         <thead><tr><DataTableCell as="th" scope="col" sizing="editor">Название</DataTableCell><DataTableCell as="th" scope="col" sizing="control">Действия</DataTableCell></tr></thead>
         <tbody>{optionsDraft.map((option, index) => <tr key={option.optionKey}>
           <DataTableCell sizing="editor"><FieldFeedback getError={() => optionsValidationAttempted && !option.title.trim() ? 'Введите название варианта.' : undefined}>{feedback => <Input ref={element => { if (element) optionInputRefs.current.set(option.optionKey, element); else optionInputRefs.current.delete(option.optionKey); feedback.ref(element); }} variant="embedded" aria-label={`Название варианта ${index + 1}`} value={option.title} disabled={writesDisabled} aria-describedby={feedback['aria-describedby']} aria-invalid={feedback['aria-invalid']} onChange={event => setOptionsDraft(current => current.map((item, itemIndex) => itemIndex === index ? { ...item, title: event.target.value } : item))} />}</FieldFeedback></DataTableCell>
-          <DataTableCell sizing="control"><IconButton size="small" icon="delete" variant="danger" title="Удалить вариант" ariaLabel="Удалить вариант" disabled={writesDisabled} onClick={() => removeOption(optionsRow, option.optionKey)} /></DataTableCell>
+          <DataTableCell sizing="control"><IconButton size="small" icon="delete" variant="danger" title={`Удалить вариант ${option.title || index + 1}`} ariaLabel={`Удалить вариант ${option.title || index + 1}`} disabled={writesDisabled} onClick={() => removeOption(optionsRow, option.optionKey)} /></DataTableCell>
         </tr>)}</tbody>
       </DataTable>
       <ActionRow><Button type="button" size="small" disabled={writesDisabled} onClick={() => { setOptionsValidationAttempted(false); setOptionsDraft(current => [...current, { optionKey: crypto.randomUUID(), title: '' }]); }}>Добавить вариант</Button></ActionRow>

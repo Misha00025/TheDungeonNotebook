@@ -468,13 +468,13 @@ export function WorkTabs<T>({
     const index = group.keys.indexOf(key);
     if (index > 0) {
       items.push({
-        label: 'Переместить выше',
+        label: 'Переместить влево',
         onClick: () => onPlace(key, group.id, 'merge', { key: group.keys[index - 1], position: 'before' }),
       });
     }
     if (index >= 0 && index < group.keys.length - 1) {
       items.push({
-        label: 'Переместить ниже',
+        label: 'Переместить вправо',
         onClick: () => onPlace(key, group.id, 'merge', { key: group.keys[index + 1], position: 'after' }),
       });
     }

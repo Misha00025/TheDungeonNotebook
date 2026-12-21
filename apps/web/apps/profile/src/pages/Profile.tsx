@@ -1,9 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useProfile } from '@tdn/shared/auth/useProfile';
-import { Button, FieldFeedback, Notification, userAPI } from '@tdn/shared';
+import { ActionRow, Button, FileInput, Notification, PageHeader, userAPI } from '@tdn/shared';
 import type { NotificationKind } from '@tdn/shared';
 import buttonStyles from '@tdn/shared/styles/components/Button.module.css';
-import inputStyles from '@tdn/shared/styles/components/Input.module.css';
 import styles from '@tdn/shared/styles/common.module.css';
 import { useAuth } from '@tdn/shared/auth/AuthContext';
 import { uploadAPI } from '../services/api';
@@ -121,12 +120,17 @@ const Profile: React.FC = () => {
     <>
     {notice && <Notification kind={notice.kind} eventKey={notice.event}>{notice.message}</Notification>}
     <div className={styles.container}>
-      <h1>Профиль пользователя</h1>
+      <PageHeader title="Профиль пользователя" actions={profile && <ActionRow>
+        {editMode ? <>
+          <Button type="button" disabled={saving || uploadingImage} busy={saving} onClick={() => void handleSave()}>{saving ? 'Сохранение…' : 'Сохранить'}</Button>
+          <Button type="button" variant="secondary" disabled={saving} onClick={handleCancel}>Отмена</Button>
+        </> : <Button type="button" onClick={() => setEditMode(true)}>Редактировать профиль</Button>}
+      </ActionRow>} />
       
       {profile && (
         <div className={styles.profile}>
           <div className={styles.avatarSection}>
-            {formData.imageLink ? (
+            {formData.imageLink && formData.imageLink !== 'none' ? (
               <img 
                 src={formData.imageLink} 
                 alt="Аватар" 
@@ -140,17 +144,14 @@ const Profile: React.FC = () => {
             
             {editMode && (
               <div className={styles.uploadSection}>
-                <FieldFeedback getError={() => fileError}>{feedback => <input
-                  ref={feedback.ref}
-                  type="file"
+                <FileInput
                   accept="image/*"
+                  buttonLabel="Выбрать аватар"
+                  getError={() => fileError}
                   onChange={handleFileChange}
                   disabled={uploadingImage}
-                  className={styles.fileInput}
-                  aria-describedby={feedback['aria-describedby']}
-                  aria-invalid={feedback['aria-invalid']}
-                />}</FieldFeedback>
-                {formData.imageLink && (
+                />
+                {formData.imageLink && formData.imageLink !== 'none' && (
                   <button 
                     type="button" 
                     onClick={removeAvatar}
@@ -179,7 +180,6 @@ const Profile: React.FC = () => {
                   name="visibleName"
                   value={formData.visibleName}
                   onChange={handleInputChange}
-                  className={`${inputStyles.input} ${inputStyles['single-line']}`}
                   placeholder="Введите видимое имя"
                 />
               </div>
@@ -193,42 +193,14 @@ const Profile: React.FC = () => {
       )}
 
       <div className={styles.footer}>
-        {editMode ? (
-          <>
-            <button 
-              className={buttonStyles.button} 
-              onClick={handleSave}
-              disabled={saving || uploadingImage}
-            >
-              {saving ? 'Сохранение...' : 'Сохранить'}
-            </button>
-            <button 
-              className={buttonStyles.button} 
-              onClick={handleCancel}
-              disabled={saving}
-              style={{backgroundColor: 'var(--text-secondary)'}}
-            >
-              Отмена
-            </button>
-          </>
-        ) : (
-          <>
-            <button 
-              className={buttonStyles.button} 
-              onClick={() => setEditMode(true)}
-            >
-              Редактировать профиль
-            </button>
-            <button 
+        {!editMode && <button
               className={buttonStyles.button} 
               onClick={handleLogout}
               disabled={loggingOut}
               style={{backgroundColor: 'var(--danger-color)'}}
             >
               Выйти
-            </button>
-          </>
-        )}
+            </button>}
       </div>
       {profile && <PersonalAccessTokens />}
     </div>

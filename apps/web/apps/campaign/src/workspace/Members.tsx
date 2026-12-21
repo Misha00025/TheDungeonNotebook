@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { ActionRow, Button, DataTable, DataTableActions, DataTableCell, Field, IconButton, List, ListItem, ModalPortal, Notification, Panel, Select } from '@tdn/shared';
+import { ActionRow, Button, DataTable, DataTableActions, DataTableCell, DropdownMenu, Field, IconButton, List, ListItem, ModalPortal, Notification, Panel, Select } from '@tdn/shared';
 import ConfirmationDialog from './ConfirmationDialog';
 import CampaignSearchToolbar from './CampaignSearchToolbar';
 import { useWorkspace } from './Workspace';
@@ -16,8 +16,6 @@ const errorCode = (error: unknown) => error && typeof error === 'object' && 'pro
 const isMemberAssignmentsConflict = (error: unknown) => errorCode(error) === 'member_has_assignments';
 const userName = (user?: User) => user?.visibleName?.trim() || user?.nickname?.trim() || 'Профиль недоступен';
 const userLabel = (user?: User) => user?.nickname ? `${userName(user)} (@${user.nickname})` : userName(user);
-
-const Crown: React.FC = () => <span className={styles.crown} role="img" aria-label="Гейм-мастер" title="Гейм-мастер"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="m3 7 4.5 4L12 4l4.5 7L21 7l-2 12H5L3 7Z" /><path d="M5 16h14" /></svg></span>;
 
 const OperationRecovery: React.FC<{ op?: MemberOperation; onRead?: () => void; onRetry?: () => void; onDiscard?: () => void; readLabel: string; disabled?: boolean }> = ({ op, onRead, onRetry, onDiscard, readLabel, disabled = false }) => {
   if (!op || op.busy || (!op.error && op.targetValue === undefined && !op.blocked)) return null;
@@ -83,10 +81,12 @@ const AssignmentLine: React.FC<{ entry: CharacterAccessEntry; userName: string; 
   return <>
     <ListItem className={styles.assignmentItem} density="compact">
     <span className={styles.assignmentName}>{entry.character.name}</span>
-    <Select variant="embedded" aria-label={`Уровень доступа ${entry.character.name} для ${memberName}`} value={canWrite ? 'write' : 'read'} disabled={disabled} onChange={event => void access.setAssignmentAccess(characterId, userId, event.target.value === 'write')}>
-      <option value="read">Просмотр</option><option value="write">Редактирование</option>
-    </Select>
-    <IconButton icon="delete" variant="danger" title={`Снять доступ ${memberName} к ${entry.character.name}`} ariaLabel={`Снять доступ ${memberName} к ${entry.character.name}`} disabled={disabled} onClick={openDeleteConfirmation} />
+    <ActionRow className={styles.assignmentControls}>
+      <Select variant="embedded" aria-label={`Уровень доступа ${entry.character.name} для ${memberName}`} value={canWrite ? 'write' : 'read'} disabled={disabled} onChange={event => void access.setAssignmentAccess(characterId, userId, event.target.value === 'write')}>
+        <option value="read">Просмотр</option><option value="write">Редактирование</option>
+      </Select>
+      <Button type="button" size="small" variant="danger-ghost" aria-label={`Снять доступ ${memberName} к ${entry.character.name}`} disabled={disabled} onClick={openDeleteConfirmation}>Снять доступ</Button>
+    </ActionRow>
     <OperationRecovery op={op} onRead={() => void access.rereadAssignment(characterId, userId)} onRetry={() => void access.retryOperation(access.assignmentOperationKey(characterId, userId))} onDiscard={() => access.discardOperation(access.assignmentOperationKey(characterId, userId))} readLabel={`Перечитать доступ ${memberName} к ${entry.character.name}`} disabled={!access.writable || access.isBusy} />
     </ListItem>
     <ConfirmationDialog
@@ -155,19 +155,20 @@ const MemberRow: React.FC<{ member: Member; campaignId: number; sessionKey: stri
   };
   const errorConflict = isMemberAssignmentsConflict(op?.error);
   return <tr aria-label={`Участник ${name}`}>
-    <DataTableCell sizing="control">{member.isAdmin ? <Crown /> : null}</DataTableCell>
-    <DataTableCell as="th" scope="row" sizing="content">{visibleProfileName && <span>{visibleProfileName}</span>}
+    <DataTableCell as="th" scope="row" sizing="content"><span>{visibleProfileName ?? name} ({member.isAdmin ? 'Мастер' : 'Игрок'})</span>
       {errorConflict && <Notification kind="error" eventKey={op?.error}>Нельзя удалить участника: сначала снимите назначения персонажей в его строке.</Notification>}
       {!errorConflict && <OperationRecovery op={op} onRead={() => void access.rereadMember(member.userId)} onRetry={() => void access.retryOperation(access.memberOperationKey(member.userId))} onDiscard={() => access.discardOperation(access.memberOperationKey(member.userId))} readLabel={`Перечитать участника ${name}`} disabled={!access.writable || access.isBusy} />}
     </DataTableCell>
     <DataTableCell><List className={styles.assignmentList} layout="vertical" gap="small" stretch>
        {assignments.map(entry => <AssignmentLine key={entry.character.id} entry={entry} userName={name} userId={member.userId} campaignId={campaignId} sessionKey={sessionKey} access={access} participantsLoading={participantsLoading} />)}
+       <Button type="button" size="small" variant="secondary" disabled={rowDisabled} onClick={() => onAssign(member, name)}>Назначить персонажа</Button>
       {assignments.length === 0 && charactersComplete && <span>Персонажи не назначены.</span>}
     </List></DataTableCell>
     <DataTableCell sizing="control"><DataTableActions>
-      <IconButton icon="add" size="small" title={`Назначить персонажа ${name}`} ariaLabel={`Назначить персонажа ${name}`} disabled={rowDisabled} onClick={() => onAssign(member, name)} />
-      <IconButton icon={member.isAdmin ? 'arrow-down' : 'arrow-up'} size="small" title={member.isAdmin ? `Понизить ${name} до игрока` : `Повысить ${name} до ГМ`} ariaLabel={member.isAdmin ? `Понизить ${name} до игрока` : `Повысить ${name} до ГМ`} disabled={rowDisabled || Boolean(op?.blocked || op?.busy)} onClick={() => void access.setMemberRole(member.userId, !member.isAdmin)} />
-       <IconButton icon="delete" size="small" variant="danger" title={`Удалить участника ${name}`} ariaLabel={`Удалить участника ${name}`} disabled={rowDisabled || Boolean(op?.blocked || op?.busy)} onClick={openDeleteConfirmation} />
+      <DropdownMenu buttonTitle={`Действия участника ${name}`} disabled={rowDisabled || Boolean(op?.blocked || op?.busy)} items={[
+        { label: member.isAdmin ? 'Сделать игроком' : 'Сделать мастером', onClick: () => void access.setMemberRole(member.userId, !member.isAdmin) },
+        { label: 'Удалить из кампании', onClick: openDeleteConfirmation, variant: 'danger', separatorBefore: true },
+      ]} />
     </DataTableActions></DataTableCell>
     <ConfirmationDialog
       isOpen={Boolean(pendingDelete && pendingDelete.identity === identity)}
@@ -320,7 +321,7 @@ const MembersPage: React.FC<{ campaignId: number }> = ({ campaignId }) => {
             return <Panel key={user.id} density="compact" className={styles.searchResult}>
               <div className={styles.searchCardContent}>
                 <span>{name}</span>
-              <IconButton icon="add" title={`Добавить участника ${userName(user)}`} ariaLabel={`Добавить участника ${userName(user)}`} disabled={participantsLoading || alreadyMember || !access.writable || access.isBusy || pendingMemberAdds.length > 0} onClick={() => void access.addMember(user.id)} />
+              {!alreadyMember && <IconButton icon="add" title={`Добавить участника ${userName(user)}`} ariaLabel={`Добавить участника ${userName(user)}`} disabled={participantsLoading || !access.writable || access.isBusy || pendingMemberAdds.length > 0} onClick={() => void access.addMember(user.id)} />}
                 {alreadyMember && <span>Уже в кампании</span>}
               </div>
             </Panel>;
@@ -334,7 +335,7 @@ const MembersPage: React.FC<{ campaignId: number }> = ({ campaignId }) => {
       {sectionReadErrorsSettled && profilesFailed && <Button type="button" variant="secondary" size="small" disabled={!access.writable || access.isBusy} onClick={() => setProfileRetryVersion(version => version + 1)}>Повторить загрузку профилей</Button>}
       {!access.listLoading && !access.listError && access.members.length === 0 && <p>Участников нет.</p>}
       <DataTable aria-label="Участники кампании" aria-busy={participantsLoading || access.isBusy || undefined}>
-        <thead><tr><DataTableCell as="th" scope="col" sizing="control">#</DataTableCell><DataTableCell as="th" scope="col" sizing="content">Имя</DataTableCell><DataTableCell as="th" scope="col">Персонажи</DataTableCell><DataTableCell as="th" scope="col" sizing="control">Действия</DataTableCell></tr></thead>
+        <thead><tr><DataTableCell as="th" scope="col" sizing="content">Участник</DataTableCell><DataTableCell as="th" scope="col">Персонажи</DataTableCell><DataTableCell as="th" scope="col" sizing="control">Действия</DataTableCell></tr></thead>
         <tbody>{access.members.map(member => <MemberRow key={`${campaignId}:${member.userId}`} member={member} campaignId={campaignId} sessionKey={sessionKey} access={access} onAssign={openAssignment} charactersComplete={charactersComplete} participantsLoading={participantsLoading} onProfileState={updateProfileState} profileRetryVersion={profileRetryVersion} />)}</tbody>
       </DataTable>
       {dialogMember && <AssignmentDialog member={dialogMember.member} memberName={dialogMember.name} isOpen access={access} onClose={closeAssignment} participantsLoading={participantsLoading} />}

@@ -94,7 +94,7 @@ const CreateView: React.FC<{
     <Field label="Название" htmlFor={nameId} getError={() => nameSubmitted && !name.trim() ? 'Введите название отображения.' : undefined}>
       {props => <Input ref={nameInputRef} variant="single-line" id={nameId} autoFocus value={name} aria-describedby={props['aria-describedby']} aria-invalid={props['aria-invalid']} disabled={!canWrite || forbidden || blocked || mutation.busy} onChange={event => setName(event.target.value)} />}
     </Field>
-    <Field label="Назначение" htmlFor={surfaceId}><Select variant="single-line" id={surfaceId} value={surface} disabled={!canWrite || forbidden || blocked || mutation.busy} onChange={event => setSurface(event.target.value as PresentationSurface)}><option value="page">Страница персонажа</option><option value="header">Шапка персонажа</option><option value="card">Карточка персонажа</option></Select></Field>
+    <Field label="Формат" htmlFor={surfaceId}><Select variant="single-line" id={surfaceId} value={surface} disabled={!canWrite || forbidden || blocked || mutation.busy} onChange={event => setSurface(event.target.value as PresentationSurface)}><option value="page">Страница персонажа</option><option value="header">Шапка персонажа</option><option value="card">Карточка персонажа</option></Select></Field>
     {Boolean(error) && <ApiError error={error} />}{Boolean(checkError) && <ApiError error={checkError} />}
     <ActionRow>{blocked ? <Button type="button" disabled={!canWrite || forbidden || mutation.busy} onClick={() => void check()}>Повторить проверку создания</Button> : <Button type="submit" disabled={!canWrite || forbidden || mutation.busy}>Создать</Button>}
       <Button variant="secondary" type="button" disabled={mutation.busy} onClick={cancel}>{blocked ? 'Отказаться от проверки' : 'Отмена'}</Button></ActionRow>
@@ -151,7 +151,6 @@ export const ViewAssignmentsPage: React.FC<{ campaignId: number; onEditView: (vi
     onEditView(view.id, surface);
   };
   return <main className={styles.page}>
-    <h1>Назначения отображений</h1>
     <div className={sectionStyles.sectionBody} aria-busy={directory.loading || permissionsLoading || undefined}>
       <>
         {directory.loading && !directory.data && <StatePanel kind="loading">Загрузка отображений…</StatePanel>}

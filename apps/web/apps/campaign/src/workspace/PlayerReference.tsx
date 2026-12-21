@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Badge, DisclosureListItem, List, StatePanel, TabBar } from './CampaignSheetUI';
+import { DisclosureListItem, List, StatePanel, TabBar } from './CampaignSheetUI';
 import { useParams } from 'react-router-dom';
 import { useWorkspace } from './Workspace';
 import { useCampaignWorkspace } from './Shell';
@@ -47,7 +47,7 @@ export default function PlayerReference({ initialTab = 'rules' }: { initialTab?:
         {tab === 'rules' ? <>
           <CampaignSearchToolbar
             variant="presentation"
-            search={{ searchTerm: search, onSearchChange: setSearch, 'aria-label': 'Поиск по правилам' }}
+            search={{ searchTerm: search, onSearchChange: setSearch, 'aria-label': 'Поиск по правилам', placeholder: 'Найти правило' }}
           />
           {rules.loading && !rules.data && <StatePanel kind="loading">Загрузка правил…</StatePanel>}
           {rules.error && <ApiError error={rules.error} onRetry={rules.reload} />}
@@ -58,7 +58,6 @@ export default function PlayerReference({ initialTab = 'rules' }: { initialTab?:
               title={rule.title}
               description={rule.description}
               tags={rule.tags.map((label, index) => ({ key: `${index}:${label}`, label }))}
-              titleAside={<Badge>Правило</Badge>}
               expanded={false}
               onExpandedChange={() => linked.show({ type: 'material', kind: 'rules', materialId: rule.id, seedMaterial: rule })}
             />)}
@@ -66,6 +65,7 @@ export default function PlayerReference({ initialTab = 'rules' }: { initialTab?:
         </> : <CatalogBrowser
           campaignId={campaign.id}
           kind={tab === 'items' ? 'Item' : 'Skill'}
+          searchLabel={tab === 'items' ? 'Найти предмет' : 'Найти навык'}
           audience="player"
           presentationOnly
           onSelectEntry={entry => linked.show({ type: 'catalog-entry', kind: tab === 'items' ? 'Item' : 'Skill', entryId: entry.id })}

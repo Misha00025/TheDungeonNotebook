@@ -531,6 +531,7 @@ const BestiaryCreatureSheet: React.FC<Props> = ({ campaignId, creatureId, onTitl
     </>
     : undefined;
   const contentPanel = <CharacterContent
+    entityLabel="существе"
     envelope={content.data}
     loading={content.loading}
     error={contentError ?? content.error}
@@ -648,6 +649,8 @@ const BestiaryCreatureSheet: React.FC<Props> = ({ campaignId, creatureId, onTitl
     <CharacterSheetComposition
     mode="gm"
     showContentTab
+    entityLabel="существе"
+    pagesLabel="существа"
     pages={pages}
     activeTabId={activeTabId}
     onSelect={setActiveTabId}
@@ -663,8 +666,8 @@ const BestiaryCreatureSheet: React.FC<Props> = ({ campaignId, creatureId, onTitl
          setServerMetadataSnapshot(undefined);
          setMetadataOpen(true);
        }} />
-      <Button type="button" size="small" variant="danger-ghost" disabled={metadataBusy || contentBusy || fieldBusy || bestiaryDirectory?.getEditor(creatureId)?.hasDraft()} onClick={deleteCreature}>Удалить существо</Button>
-      <Button type="button" size="small" variant="secondary" onClick={() => window.dispatchEvent(new CustomEvent('tdn:create-character-from-creature', { detail: { creatureId } }))}>Создать персонажа</Button>
+       <Button type="button" size="small" variant="secondary" onClick={() => window.dispatchEvent(new CustomEvent('tdn:create-character-from-creature', { detail: { creatureId } }))}>Создать персонажа</Button>
+       <Button type="button" size="small" variant="danger-ghost" disabled={metadataBusy || contentBusy || fieldBusy || bestiaryDirectory?.getEditor(creatureId)?.hasDraft()} onClick={deleteCreature}>Удалить существо</Button>
     </>}
     headerFeedback={presentation.error ? <ApiError error={presentation.error} onRetry={presentation.reload} /> : null}
     />

@@ -1014,9 +1014,13 @@ const CampaignNavigatorView: React.FC<{
       onSearch={applySearch}
       onSubmit={applySearch}
       aria-label={`Поиск: ${sections.find(section => section.id === selectedSection)?.label ?? 'кампания'}`}
-       placeholder={selectedSection === 'journal' && mode === 'gm'
-         ? 'Поиск…'
-         : `Поиск по ${sections.find(section => section.id === selectedSection)?.label.toLowerCase() ?? 'кампании'}…`}
+       placeholder={selectedSection === 'journal' ? 'Поиск…'
+         : selectedSection === 'characters' ? 'Найти персонажа'
+           : selectedSection === 'bestiary' ? 'Найти существо'
+             : selectedSection === 'world' ? 'Поиск по миру'
+               : selectedSection === 'catalog' ? 'Поиск по каталогу'
+                 : selectedSection === 'system' ? 'Поиск по системе'
+                   : 'Поиск по управлению'}
       loading={navigatorSearchLoading}
       compact
     />;

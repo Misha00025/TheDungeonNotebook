@@ -45,17 +45,20 @@ const SectionDetails: React.FC<{ section: LegacySection; sectionIndex: number }>
   {section.objects.map((object, objectIndex) => <ObjectDetails key={`${sectionIndex}:${objectIndex}`} object={object} sectionKey={section.key} />)}
 </details>;
 
-const Report: React.FC<{ report: LegacyDiscovery; attempted?: boolean }> = ({ report, attempted = false }) => <>
+const ReportSummary: React.FC<{ report: LegacyDiscovery; attempted: boolean }> = ({ report, attempted }) => <>
   <Panel>
     <p>Версия: {report.version}</p>
     {report.exportedAt !== undefined && <p>Дата экспорта: {report.exportedAt}</p>}
     <p>{attempted ? 'Показано содержимое файла. Результаты импорта приведены отдельно.' : 'Показано только содержимое файла. Ничего не импортировано.'}</p>
   </Panel>
+  {report.diagnostics.length > 0 && <Panel title="Замечания к файлу"><ul>{report.diagnostics.map((diagnostic, index) => <li key={index}>{diagnostic}</li>)}</ul></Panel>}
+  {report.unknownSections.length > 0 && <Panel title="Неизвестные разделы"><ul>{report.unknownSections.map((name, index) => <li key={`${name}:${index}`}>{name}</li>)}</ul></Panel>}
+</>;
+
+const Report: React.FC<{ report: LegacyDiscovery }> = ({ report }) => <>
   <Panel>
     {report.sections.map((section, index) => <SectionDetails key={`${section.key}:${index}`} section={section} sectionIndex={index} />)}
   </Panel>
-  {report.unknownSections.length > 0 && <Panel title="Неизвестные разделы"><ul>{report.unknownSections.map((name, index) => <li key={`${name}:${index}`}>{name}</li>)}</ul></Panel>}
-  {report.diagnostics.length > 0 && <Panel title="Замечания к файлу"><ul>{report.diagnostics.map((diagnostic, index) => <li key={index}>{diagnostic}</li>)}</ul></Panel>}
 </>;
 
 export const LegacyExportDiscoveryPage: React.FC<{ canAnalyze: boolean; campaignId: number; openPage?: WorkspacePageOpen }> = ({ canAnalyze, campaignId, openPage }) => {
@@ -131,18 +134,25 @@ export const LegacyExportDiscoveryPage: React.FC<{ canAnalyze: boolean; campaign
 
   return <section className={styles.page} aria-busy={busy || undefined}>
     <p>Файл разбирается в браузере. Данные кампании изменяются только после подтверждения выбранного импорта.</p>
-    <Field label="JSON старого экспорта" htmlFor="legacy-export-file">
-      <FileInput ref={input} id="legacy-export-file" accept=".json,application/json" getError={() => fieldError} disabled={!canAnalyze || importBusy} onChange={event => { void selectFile(event.currentTarget.files?.[0]); }} />
-    </Field>
     <ActionRow>
+      <Field label="JSON старого экспорта" htmlFor="legacy-export-file">
+        <FileInput ref={input} id="legacy-export-file" buttonLabel="Выбрать файл" accept=".json,application/json" getError={() => fieldError} disabled={!canAnalyze || importBusy} onChange={event => { void selectFile(event.currentTarget.files?.[0]); }} />
+      </Field>
+      {fileName && <span>Файл: {fileName}</span>}
       <Button type="button" variant="secondary" disabled={!canAnalyze || importBusy} onClick={clear}>Очистить</Button>
     </ActionRow>
-    {fileName && <p>Файл: {fileName}</p>}
     {error && <Notification kind="error" eventKey={`legacy-export-read:${readErrorEvent}`}>{error}</Notification>}
-    {report && <Report report={report} attempted={Boolean(lastImport && (lastImport.run.attempted || Object.values(lastImport.run.statuses).includes('unknown')))} />}
-    {report && (report.sections.find(section => section.key === 'characters')?.objects.length ?? 0) > 0 && <Button type="button" disabled={!canAnalyze || importBusy} onClick={() => { setTemplateImportOpen(false); setImportOpen(true); }}>Импортировать персонажа</Button>}
-    {report && (report.sections.find(section => section.key === 'charlists')?.objects.length ?? 0) > 0 && <Button type="button" disabled={!canAnalyze || importBusy} onClick={() => { setImportOpen(false); setTemplateImportOpen(true); }}>Импортировать базовые поля шаблона</Button>}
-    {report && ((report.sections.find(section => section.key === 'items')?.objects.length ?? 0) > 0 || (report.sections.find(section => section.key === 'skills')?.objects.length ?? 0) > 0) && <Button type="button" disabled={!canAnalyze || importBusy} onClick={() => { setImportOpen(false); setTemplateImportOpen(false); setCatalogImportOpen(true); }}>Импортировать определения предметов и навыков</Button>}
+    {report && <>
+      <ReportSummary report={report} attempted={Boolean(lastImport && (lastImport.run.attempted || Object.values(lastImport.run.statuses).includes('unknown')))} />
+      {((report.sections.find(section => section.key === 'characters')?.objects.length ?? 0) > 0 || (report.sections.find(section => section.key === 'charlists')?.objects.length ?? 0) > 0 || (report.sections.find(section => section.key === 'items')?.objects.length ?? 0) > 0 || (report.sections.find(section => section.key === 'skills')?.objects.length ?? 0) > 0) && <Panel title="Что импортировать">
+        <ActionRow>
+          {(report.sections.find(section => section.key === 'characters')?.objects.length ?? 0) > 0 && <Button type="button" disabled={!canAnalyze || importBusy} onClick={() => { setTemplateImportOpen(false); setCatalogImportOpen(false); setImportOpen(true); }}>Персонаж</Button>}
+          {(report.sections.find(section => section.key === 'charlists')?.objects.length ?? 0) > 0 && <Button type="button" disabled={!canAnalyze || importBusy} onClick={() => { setImportOpen(false); setCatalogImportOpen(false); setTemplateImportOpen(true); }}>Базовые поля шаблона</Button>}
+          {((report.sections.find(section => section.key === 'items')?.objects.length ?? 0) > 0 || (report.sections.find(section => section.key === 'skills')?.objects.length ?? 0) > 0) && <Button type="button" disabled={!canAnalyze || importBusy} onClick={() => { setImportOpen(false); setTemplateImportOpen(false); setCatalogImportOpen(true); }}>Предметы и навыки</Button>}
+        </ActionRow>
+      </Panel>}
+      <Report report={report} />
+    </>}
     {lastImport && !importOpen && <Panel title="Последний импорт"><HeroImportSummary plan={lastImport.plan} run={lastImport.run} openPage={openPage} /></Panel>}
     {importOpen && report && canAnalyze && <HeroImportWizard
       sources={report.sections.find(section => section.key === 'characters')?.objects ?? []}

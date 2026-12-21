@@ -305,6 +305,8 @@ const HeroImportWizard: React.FC<WizardProps> = ({ sources, characters = sources
   };
 
   const stepDescription = step === 1 ? 'выберите персонажа и цель' : step === 2 ? 'выберите данные для существующего персонажа' : step === 3 ? 'сопоставьте поля персонажа' : step === 4 ? 'сопоставьте предметы и навыки' : 'проверьте итог и подтвердите импорт';
+  const stepHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { stepHeading.current?.focus(); }, [step]);
   const allComplete = !busy && completeRun(run, plan);
   const existingTargets = definitions.data?.characters ?? [];
   const runIncomplete = Boolean(run?.attempted && !allComplete);
@@ -378,8 +380,21 @@ const HeroImportWizard: React.FC<WizardProps> = ({ sources, characters = sources
     setStep(value => Math.max(1, value - 1));
   };
 
-  return <ModalPortal isOpen onClose={requestClose} title="Импорт персонажа" size="wide" dismissDisabled={busy || confirmation.pending}>
-    <p>{`Шаг ${step} из 5: ${stepDescription}`}</p>
+  const stepActions = <ActionRow>
+    <Button type="button" variant="secondary" disabled={busy || step === 1 || (locked && step !== 5)} onClick={goBack}>Назад</Button>
+    {step === 1 && <Button type="button" disabled={busy || !canWrite || targetNextDisabled || locked} onClick={proceedFromTarget}>Далее</Button>}
+    {step === 2 && <Button type="button" disabled={busy || !canWrite || locked} onClick={proceed}>Далее</Button>}
+    {step === 3 && <Button type="button" disabled={busy || !canWrite || locked || Boolean(run?.needsCheck) || Boolean(genericError) || Boolean(run?.error) || allComplete} onClick={proceed}>Далее</Button>}
+    {step === 4 && <Button type="button" disabled={controlsDisabled || Boolean(run?.needsCheck) || Boolean(genericError) || Boolean(run?.error)} onClick={prepare}>Далее</Button>}
+    {step === 5 && <>
+      <Button type="button" disabled={confirmDisabled} busy={busy} onClick={() => void execute()}>Подтвердить импорт</Button>
+      {busy && <Button type="button" variant="secondary" onClick={stop}>Остановить</Button>}
+      {run?.needsCheck && <Button type="button" variant="secondary" disabled={busy || !canWrite} busy={busy} onClick={() => void recheck()}>Перечитать данные</Button>}
+      {allComplete ? <Button type="button" variant="secondary" onClick={requestClose}>Закрыть</Button> : <Button type="button" variant="secondary" disabled={busy} onClick={requestClose}>Отменить импорт</Button>}
+    </>}
+  </ActionRow>;
+  return <ModalPortal isOpen onClose={requestClose} title="Импорт персонажа" subtitle={`Шаг ${step} из 5 · ${stepDescription}`} footer={stepActions} size="wide" dismissDisabled={busy || confirmation.pending}>
+    <h2 ref={stepHeading} tabIndex={-1}>{stepDescription}</h2>
     {mode !== 'gm' && <p role="alert">Импорт доступен только в пространстве ведущего.</p>}
     {permissionsLoading && <p role="status">Проверка прав…</p>}
     {!permissionsLoading && mode === 'gm' && !permissions.canWrite && <p role="alert">Нет прав на запись в кампанию.</p>}
@@ -555,21 +570,8 @@ const HeroImportWizard: React.FC<WizardProps> = ({ sources, characters = sources
         {runIncomplete && <p>Закрытие мастера не отменяет уже сохранённые изменения.</p>}
       </>}
       {step === 5 && !frozenPlan && <p>Итог недоступен. Вернитесь к сопоставлению предметов и навыков и сформируйте его заново.</p>}
-      {step === 5 && <ActionRow>
-        <Button type="button" disabled={confirmDisabled} busy={busy} onClick={() => void execute()}>Подтвердить импорт</Button>
-        {busy && <Button type="button" variant="secondary" onClick={stop}>Остановить</Button>}
-        {run?.needsCheck && <Button type="button" variant="secondary" disabled={busy || !canWrite} busy={busy} onClick={() => void recheck()}>Перечитать данные</Button>}
-        {allComplete ? <Button type="button" variant="secondary" onClick={requestClose}>Закрыть</Button> : <Button type="button" variant="secondary" disabled={busy} onClick={requestClose}>Отменить импорт</Button>}
-      </ActionRow>}
     </section>}
 
-    <ActionRow>
-      <Button type="button" variant="secondary" disabled={busy || step === 1 || (locked && step !== 5)} onClick={goBack}>Назад</Button>
-      {step === 1 && <Button type="button" disabled={busy || !canWrite || targetNextDisabled || locked} onClick={proceedFromTarget}>Далее</Button>}
-      {step === 2 && <Button type="button" disabled={busy || !canWrite || locked} onClick={proceed}>Далее</Button>}
-      {step === 3 && <Button type="button" disabled={busy || !canWrite || locked || Boolean(run?.needsCheck) || Boolean(genericError) || Boolean(run?.error) || allComplete} onClick={proceed}>Далее</Button>}
-      {step === 4 && <Button type="button" disabled={controlsDisabled || Boolean(run?.needsCheck) || Boolean(genericError) || Boolean(run?.error)} onClick={prepare}>Далее</Button>}
-    </ActionRow>
     {confirmation.dialog}
   </ModalPortal>;
 };

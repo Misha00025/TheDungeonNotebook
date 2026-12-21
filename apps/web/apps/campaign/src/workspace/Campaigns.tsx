@@ -6,7 +6,7 @@ import { runCreation, CampaignApiError } from './api';
 import { useConfirmation } from './useConfirmation';
 import type { Campaign, Permissions } from './types';
 import { ApiError } from './Feedback';
-import { Badge, Button, Field, FieldFeedback, Input, List, Panel } from '@tdn/shared';
+import { Badge, Button, Field, FieldFeedback, Input, List, PageHeader, Panel } from '@tdn/shared';
 import commonStyles from '@tdn/shared/styles/common.module.css';
 import styles from './Workspace.module.css';
 import cardStyles from './Campaigns.module.css';
@@ -32,6 +32,7 @@ const CampaignCreateForm: React.FC<{ onClose: () => void; requestId: string; onN
   const [name, setName] = useState('');
   const [nameSubmitted, setNameSubmitted] = useState(false);
   const nameInput = useRef<HTMLInputElement>(null);
+  useEffect(() => { nameInput.current?.focus(); }, []);
   const [administratorUserId, setAdministratorUserId] = useState('');
   const [administratorIdError, setAdministratorIdError] = useState<string>();
   const administratorIdInput = useRef<HTMLInputElement>(null);
@@ -137,7 +138,6 @@ const CampaignCreateForm: React.FC<{ onClose: () => void; requestId: string; onN
   };
 
   return <form className={`${commonStyles.form} ${styles.page}`} onSubmit={submit}>
-    <h2>Создать кампанию</h2>
     <Field className={commonStyles.formGroup} label="Название" htmlFor={`campaign-name-${requestId}`} getError={() => nameSubmitted && !name.trim() ? 'Введите название кампании.' : undefined}>
       {props => <Input ref={nameInput} variant="single-line" id={props.id} value={name} disabled={uncertain || creation.busy} aria-describedby={props['aria-describedby']} aria-invalid={props['aria-invalid']} onChange={event => setName(event.target.value)} />}
     </Field>
@@ -166,13 +166,15 @@ const Campaigns: React.FC<{ allowCreate?: boolean }> = ({ allowCreate = true }) 
     setCreateOpen(true);
     navigate(path('/'), { replace: true });
   }, [allowCreate, requestedCreate, createOpen, navigate, path]);
+  const createAction = !createOpen && (allowCreate
+    ? <Button type="button" onClick={() => { setRequestId(newRequestId()); setCreateOpen(true); }}>Создать кампанию</Button>
+    : <Button type="button" onClick={() => navigate(`${path('/')}?create=1`)}>Создать кампанию</Button>);
   return <main className={styles.page} aria-busy={campaigns.loading || undefined}>
-    <h1>Кампании</h1>
+    <PageHeader title="Кампании" actions={createAction} />
+    {allowCreate && createOpen && <CampaignCreateForm key={requestId} requestId={requestId} onClose={() => setCreateOpen(false)} onNewRequest={() => setRequestId(newRequestId())} />}
     {campaigns.loading && !campaigns.data && <p>Загрузка кампаний…</p>}
     {Boolean(campaigns.error) && <ApiError error={campaigns.error} onRetry={campaigns.reload} />}
     {campaigns.data && (campaigns.data.length ? <List layout="horizontal" gap="medium">{campaigns.data.map((campaign: Campaign) => <CampaignCard key={campaign.id} campaign={campaign} />)}</List> : <p>Кампаний пока нет.</p>)}
-    {!createOpen && (allowCreate ? <Button type="button" onClick={() => { setRequestId(newRequestId()); setCreateOpen(true); }}>Создать кампанию</Button> : <Button type="button" onClick={() => navigate(`${path('/')}?create=1`)}>Создать кампанию</Button>)}
-    {allowCreate && createOpen && <CampaignCreateForm key={requestId} requestId={requestId} onClose={() => setCreateOpen(false)} onNewRequest={() => setRequestId(newRequestId())} />}
   </main>;
 };
 export default Campaigns;

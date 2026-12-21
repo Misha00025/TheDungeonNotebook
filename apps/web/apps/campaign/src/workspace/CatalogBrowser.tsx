@@ -32,9 +32,10 @@ export type CatalogBrowserProps = {
   selectionDisabled?: boolean;
   sheetFocusStyle?: boolean;
   presentationOnly?: boolean;
+  searchLabel?: string;
 };
 
-const CatalogBrowser: React.FC<CatalogBrowserProps> = ({ campaignId, kind, audience, canManage: canManageProp = false, permissionsPending = false, onForbidden, onSelectEntry, selectionDisabled = false, sheetFocusStyle = false, presentationOnly = false }) => {
+const CatalogBrowser: React.FC<CatalogBrowserProps> = ({ campaignId, kind, audience, canManage: canManageProp = false, permissionsPending = false, onForbidden, onSelectEntry, selectionDisabled = false, sheetFocusStyle = false, presentationOnly = false, searchLabel = 'Поиск по названию' }) => {
   const { sessionKey } = useWorkspace();
   const auth = useAuth();
   const identity = `${sessionKey}:${campaignId}:${kind}`;
@@ -146,7 +147,7 @@ const CatalogBrowser: React.FC<CatalogBrowserProps> = ({ campaignId, kind, audie
     <CampaignSearchToolbar
       sticky={!onSelectEntry}
       variant="presentation"
-      search={{ searchTerm: search, onSearchChange: changeSearch, 'aria-label': 'Поиск по названию' }}
+      search={{ searchTerm: search, onSearchChange: changeSearch, 'aria-label': searchLabel, placeholder: searchLabel }}
       sheetFocusStyle={sheetFocusStyle}
       actions={<>
         <IconButton icon={allSectionsOpen ? 'collapse-all' : 'expand-all'} size="small" variant="secondary" title={allSectionsOpen ? 'Свернуть всё' : 'Развернуть всё'} ariaLabel={allSectionsOpen ? 'Свернуть всё' : 'Развернуть всё'} disabled={!model?.sectionKeys.length} onClick={toggleAll} />

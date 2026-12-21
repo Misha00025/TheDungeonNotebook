@@ -293,17 +293,20 @@ const CampaignPagesEditor: React.FC<{ campaignId: number; sessionKey: string; ca
     {Boolean(loadError) && <><ApiError error={loadError} /><Button variant="secondary" type="button" disabled={loading} onClick={() => setLoadAttempt(value => value + 1)}>Повторить загрузку назначений</Button></>}
     {!presentation && loading && <StatePanel kind="loading">Загрузка назначений…</StatePanel>}
     {presentation ? <>
+      <ActionRow>
+        <Button type="button" busy={saving} disabled={!writable || saving || checking || blocked || intentRefreshing || !dirty || !valid} onClick={() => void save()}>Сохранить</Button>
+        <Button type="button" variant="secondary" disabled={saving || checking || intentRefreshing || !dirty} onClick={cancelChanges}>Отмена</Button>
+      </ActionRow>
       <div className={styles.surfaceAssignments}>
         <SurfaceAssignment surface="header" value={assignments.header} views={views} disabled={!writable || saving || checking || blocked || intentRefreshing} onChange={value => { setAssignments(current => ({ ...current, header: value })); setSaved(false); }} onEditView={onEditView} />
         <SurfaceAssignment surface="card" value={assignments.card} views={views} disabled={!writable || saving || checking || blocked || intentRefreshing} onChange={value => { setAssignments(current => ({ ...current, card: value })); setSaved(false); }} onEditView={onEditView} />
       </div>
       <div className={styles.pageRows}>
-        <h3>Страницы персонажа</h3>
+        <header className={styles.header}><h3>Страницы персонажа</h3><Button variant="secondary" type="button" disabled={!writable || saving || checking || blocked || intentRefreshing} onClick={() => addPage()}>Добавить страницу</Button></header>
         {pages.map((page, index) => <CampaignPageRow key={page.key} page={page} index={index} count={pages.length} views={views} disabled={!writable || saving || checking || blocked || intentRefreshing} onPatch={(key, patch) => { patchPage(key, patch); setSaved(false); }} onMove={(from, offset) => { setPages(current => reorder(current, from, offset)); setSaved(false); }} onRemove={removePage} />)}
         {pages.length === 0 && <StatePanel kind="empty">Пока нет назначенных страниц.</StatePanel>}
       </div>
-      <ActionRow><Button variant="secondary" type="button" disabled={!writable || saving || checking || blocked || intentRefreshing} onClick={() => addPage()}>Добавить страницу</Button><Button type="button" busy={saving} disabled={!writable || saving || checking || blocked || intentRefreshing || !dirty || !valid} onClick={() => void save()}>Сохранить назначения</Button>{dirty && <Button variant="secondary" type="button" disabled={saving || checking || intentRefreshing} onClick={cancelChanges}>Отменить изменения назначений</Button>}</ActionRow>
-      {pages.length > 0 && <div className={styles.pagePreview}><h3>Навигация страниц</h3><nav aria-label="Предпросмотр навигации страниц">{pages.map(page => <Button key={page.key} type="button" variant={previewKey === page.key ? 'primary' : 'secondary'} disabled={!page.title.trim() || saving || checking} onClick={() => setPreviewKey(page.key)}>{page.title || 'Без названия'}</Button>)}</nav>{previewKey && <p>Выбрана страница: {pages.find(page => page.key === previewKey)?.title}</p>}</div>}
+      {pages.length > 0 && <div className={styles.pagePreview}><h3>Предпросмотр вкладок</h3><nav aria-label="Предпросмотр вкладок">{pages.map(page => <Button key={page.key} type="button" variant={previewKey === page.key ? 'primary' : 'secondary'} disabled={!page.title.trim() || saving || checking} onClick={() => setPreviewKey(page.key)}>{page.title || 'Без названия'}</Button>)}</nav>{previewKey && <p>Выбрана страница: {pages.find(page => page.key === previewKey)?.title}</p>}</div>}
       {Boolean(writeError) && <ApiError error={writeError} context="edit-write" />}{Boolean(readError) && <ApiError error={readError} onRetry={() => void verify()} />}
        {saved && <Notification kind="success" eventKey={String(presentation.contentRevision)}>Назначения сохранены.</Notification>}
     </> : null}

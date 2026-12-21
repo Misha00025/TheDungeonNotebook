@@ -155,18 +155,20 @@ const FormulaTableEditor: React.FC<{ campaignId: number }> = ({ campaignId }) =>
     setPendingDelete(undefined);
     void rows.deleteFormula(target.id, target.revision);
   };
-  const header = <PageHeader title="Формулы" headingLevel={1} actions={<ActionRow>
-    <Button type="button" disabled={!rows.canSave || creating} busy={rows.busy} onClick={() => void rows.saveAll()}>Сохранить</Button>
-     <Button type="button" variant="secondary" disabled={!rows.dirty || rows.busy || creating} onClick={() => confirmation.confirm({ title: 'Отменить изменения формул?', message: 'Отменить все изменения формул?', confirmLabel: 'Отменить изменения', onConfirm: () => { if (!rows.busy && !creating && rows.dirty) rows.cancelAll(); } })}>Отменить</Button>
-    <Button type="button" disabled={!rows.writable || rows.busy || creating} onClick={() => setCreating(true)}>Создать формулу</Button>
-  </ActionRow>} />;
+  const header = <PageHeader title="Формулы" headingLevel={1} actions={<>
+    <ActionRow>
+      <Button type="button" disabled={!rows.canSave || creating} busy={rows.busy} onClick={() => void rows.saveAll()}>Сохранить</Button>
+      <Button type="button" variant="secondary" disabled={!rows.dirty || rows.busy || creating} onClick={() => confirmation.confirm({ title: 'Отменить изменения формул?', message: 'Отменить все изменения формул?', confirmLabel: 'Отменить изменения', onConfirm: () => { if (!rows.busy && !creating && rows.dirty) rows.cancelAll(); } })}>Отмена</Button>
+    </ActionRow>
+    {rows.rows.length > 0 && <ActionRow><Button type="button" variant="secondary" disabled={!rows.writable || rows.busy || creating} onClick={() => setCreating(true)}>Создать формулу</Button></ActionRow>}
+  </>} />;
   if (rows.loading && !rows.loaded) return <main className={styles.page}>{header}<p>Загрузка формул…</p></main>;
   return <main className={styles.page}>{header}{confirmation.dialog}
     {Boolean(rows.listError) && <ApiError error={rows.listError} onRetry={() => void rows.reload()} />}
     {rows.feedback && <Notification kind={rows.feedback.kind} eventKey={String(rows.feedback.event)}>{rows.feedback.message}</Notification>}
     {rows.loaded && rows.rows.length === 0 && !rows.listError && <p>Формул пока нет.</p>}
-    <DataTable aria-label="Формулы">
-      <thead><tr><DataTableCell as="th" scope="col" sizing="editor">Название</DataTableCell><DataTableCell as="th" scope="col" sizing="editor">Выражение</DataTableCell><DataTableCell as="th" scope="col" sizing="editor">Параметры</DataTableCell><DataTableCell as="th" scope="col" sizing="control">Действия</DataTableCell></tr></thead>
+    {rows.rows.length > 0 && <DataTable aria-label="Формулы">
+      <thead><tr><DataTableCell as="th" scope="col" sizing="editor">Название</DataTableCell><DataTableCell as="th" scope="col" sizing="editor">Выражение</DataTableCell><DataTableCell as="th" scope="col" sizing="editor">Параметры · по одному в строке</DataTableCell><DataTableCell as="th" scope="col" sizing="control">Действия</DataTableCell></tr></thead>
       <tbody>{rows.rows.map(row => {
         const label = row.metadataBaseline.name || row.name || 'Без названия';
         const modified = rowDirty(row);
@@ -184,7 +186,8 @@ const FormulaTableEditor: React.FC<{ campaignId: number }> = ({ campaignId }) =>
             <DataTableCell sizing="control">{canDelete && <IconButton icon="delete" variant="danger" size="small" title={`Удалить формулу ${label}`} ariaLabel={`Удалить формулу ${label}`} onClick={() => openDeleteConfirmation(row, label)} />}</DataTableCell>
          </DataTableRow>;
       })}</tbody>
-    </DataTable>
+    </DataTable>}
+    {rows.rows.length === 0 && rows.loaded && !rows.listError && <Button type="button" disabled={!rows.writable || rows.busy || creating} onClick={() => setCreating(true)}>Создать формулу</Button>}
     {rows.deleteRecovery && <p role="alert">{rows.deleteRecovery === 'confirmed'
       ? 'Удаление подтверждено, но список не удалось обновить. Перечитайте список; повторять удаление не нужно.'
       : 'Результат удаления неизвестен. Перечитайте список; повторное удаление до этого заблокировано.'}

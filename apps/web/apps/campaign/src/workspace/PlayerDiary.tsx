@@ -28,7 +28,9 @@ const PlayerWorldCharacter: React.FC<{ character: CharacterMetadata; campaignId:
   return <DisclosureListItem
     title={character.name}
     titleAside={<Badge>{importanceLabel[character.importance] ?? character.importance}</Badge>}
-    description={description.data?.trim() || (description.error ? 'Описание недоступно.' : 'Загрузка описания…')}
+    description={description.data === undefined
+      ? description.error ? 'Описание недоступно.' : description.loading ? 'Загрузка описания…' : undefined
+      : description.data.trim() || undefined}
     expanded={false}
     onExpandedChange={() => linked.show({ type: 'character', characterId: character.id })}
     aria-busy={description.loading || undefined}
@@ -41,7 +43,6 @@ const PlayerWorldMaterial: React.FC<{ material: WorldMaterial; kind: WorldKind }
   title={material.title}
   description={material.description}
   tags={material.tags.map((label, index) => ({ key: `${index}:${label}`, label }))}
-  titleAside={<Badge>{{ lore: 'Лор', locations: 'Место', organizations: 'Организация' }[kind]}</Badge>}
   expanded={false}
   onExpandedChange={() => linked.show({ type: 'material', kind, materialId: material.id, seedMaterial: material })}
   />;
@@ -95,7 +96,7 @@ function PlayerWorldContent({ campaignId, scope, initialTab }: { campaignId: num
 
   return <MaterialSearchLayout>
     <TabBar aria-label="Мир" tabs={tabs} activeTabId={tab} onSelect={id => setTab(id as WorldTab)} />
-    <CampaignSearchToolbar variant="presentation" search={{ searchTerm: search, onSearchChange: setSearch, 'aria-label': `Поиск по разделу «${tabLabels[tab]}»` }} />
+    <CampaignSearchToolbar variant="presentation" search={{ searchTerm: search, onSearchChange: setSearch, 'aria-label': `Поиск по разделу «${tabLabels[tab]}»`, placeholder: tab === 'locations' ? 'Найти локацию' : tab === 'organizations' ? 'Найти организацию' : tab === 'characters' ? 'Найти персонажа' : 'Поиск по лору' }} />
     {Boolean(listError) && <ApiError error={listError} onRetry={tab === 'characters' ? directory?.retry : activeWorld?.reload} />}
     {errors.map(({ character, access }) => access.status === 'error'
       ? <ApiError key={character.id} error={access.error} onRetry={access.retry} />

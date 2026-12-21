@@ -122,7 +122,7 @@ const defaultTitle = (request: WorkspacePageRequest): string => {
     case 'journal-record': return 'Запись журнала';
     case 'journal-statuses': return 'Управление статусами';
     case 'members': return 'Участники';
-    case 'export': return 'Экспорт';
+    case 'export': return 'Импорт';
   }
 };
 

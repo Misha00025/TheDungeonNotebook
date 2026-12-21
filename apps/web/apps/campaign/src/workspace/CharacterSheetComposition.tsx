@@ -9,6 +9,8 @@ import styles from './CharacterSheet.module.css';
 type CharacterSheetCompositionProps = {
   mode: 'gm' | 'player';
   showContentTab: boolean;
+  entityLabel?: 'персонаже' | 'существе';
+  pagesLabel?: 'персонажа' | 'существа';
   pages: readonly { key: string; title: string }[];
   activeTabId: string | null;
   onSelect: (id: string) => void;
@@ -26,6 +28,8 @@ type CharacterSheetCompositionProps = {
 const CharacterSheetComposition: React.FC<CharacterSheetCompositionProps> = ({
   mode,
   showContentTab,
+  entityLabel = 'персонаже',
+  pagesLabel = 'персонажа',
   pages,
   activeTabId,
   onSelect,
@@ -40,7 +44,7 @@ const CharacterSheetComposition: React.FC<CharacterSheetCompositionProps> = ({
   headerFeedback,
 }) => {
   const pageTabs = [
-    ...(showContentTab ? [{ id: 'content', label: 'О персонаже' }] : []),
+    ...(showContentTab ? [{ id: 'content', label: `О ${entityLabel}` }] : []),
     ...pages.map(page => ({ id: page.key, label: page.title })),
   ];
   const toolTabs = [
@@ -49,7 +53,7 @@ const CharacterSheetComposition: React.FC<CharacterSheetCompositionProps> = ({
     { id: 'skills', label: 'Навыки' },
   ];
   const tabGroups: LocalCampaignTabGroup[] = [
-    { ariaLabel: 'Страницы персонажа', tabs: pageTabs, showLabel: mode === 'gm' },
+    { ariaLabel: `Страницы ${pagesLabel}`, tabs: pageTabs, showLabel: mode === 'gm' },
     ...(mode === 'gm' ? [{ ariaLabel: 'Инструменты мастера', tabs: toolTabs, wrapperClassName: styles.toolTabs, showLabel: true }] : []),
   ];
   const renderHeader = (actions: React.ReactNode) => {

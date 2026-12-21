@@ -9,6 +9,7 @@ type Props = {
   error?: unknown;
   onRetry: () => void;
   canWrite: boolean;
+  entityLabel?: 'персонаже' | 'существе';
   busy: boolean;
   blocked: boolean;
   editing: boolean;
@@ -28,11 +29,11 @@ type Props = {
 
 const CharacterContent: React.FC<Props> = ({
   envelope, loading, error, onRetry, canWrite, busy, blocked, editing, draft, onDraftChange,
-  onEdit, onSave, onCancel, onDelete
+  onEdit, onSave, onCancel, onDelete, entityLabel = 'персонаже'
 }) => {
-  if (loading && !envelope) return <StatePanel kind="loading">Загрузка текста о персонаже…</StatePanel>;
-  if (error && !envelope) return <StatePanel kind="error" actions={<ActionRow><Button type="button" variant="secondary" disabled={loading} onClick={onRetry}>Повторить загрузку</Button></ActionRow>}>Не удалось загрузить текст о персонаже.</StatePanel>;
-  if (!envelope) return <StatePanel kind="empty">Текст о персонаже пока недоступен.</StatePanel>;
+  if (loading && !envelope) return <StatePanel kind="loading">Загрузка текста о {entityLabel}…</StatePanel>;
+  if (error && !envelope) return <StatePanel kind="error" actions={<ActionRow><Button type="button" variant="secondary" disabled={loading} onClick={onRetry}>Повторить загрузку</Button></ActionRow>}>Не удалось загрузить текст о {entityLabel}.</StatePanel>;
+  if (!envelope) return <StatePanel kind="empty">Текст о {entityLabel} пока недоступен.</StatePanel>;
 
   const hasBody = Boolean(envelope.body?.trim());
   const dirty = editing && draft !== (envelope.body ?? '');
@@ -40,9 +41,7 @@ const CharacterContent: React.FC<Props> = ({
   const deleteAction = hasBody && (editing || canWrite) && <Button type="button" size="small" variant="danger-ghost" disabled={disabled} onClick={onDelete}>Удалить текст</Button>;
   const actions = <>
     {!editing && canWrite && <Button type="button" size="small" disabled={disabled} onClick={onEdit}>{hasBody ? 'Изменить' : 'Добавить'}</Button>}
-    {editing && <Button type="button" size="small" disabled={disabled || !dirty || !draft.trim()} busy={busy} onClick={onSave}>Сохранить</Button>}
-    {editing && <Button type="button" size="small" variant="secondary" disabled={busy} onClick={onCancel}>Отменить</Button>}
-    {deleteAction}
+    {editing && <><Button type="button" size="small" disabled={disabled || !dirty || !draft.trim()} busy={busy} onClick={onSave}>Сохранить</Button><Button type="button" size="small" variant="secondary" disabled={busy} onClick={onCancel}>Отмена</Button></>}
   </>;
 
   const feedback = <>
@@ -52,17 +51,18 @@ const CharacterContent: React.FC<Props> = ({
   if (!editing && !hasBody) {
     return <>
       <StatePanel kind="empty" actions={canWrite ? <ActionRow><Button type="button" size="small" disabled={disabled} onClick={onEdit}>Добавить</Button></ActionRow> : undefined}>
-        {canWrite ? 'Текст о персонаже ещё не добавлен.' : 'Текст о персонаже отсутствует.'}
+        {canWrite ? `Текст о ${entityLabel} ещё не добавлен.` : `Текст о ${entityLabel} отсутствует.`}
       </StatePanel>
       {feedback}
     </>;
   }
 
   return <article>
-    {editing
-      ? <MarkdownEditor value={draft} onChange={onDraftChange} disabled={busy} height={500} preview="edit" textareaProps={{ 'aria-label': 'Текст о персонаже в Markdown' }} />
-      : <MarkdownViewer value={envelope.body!} />}
     {(canWrite || editing) && <ActionRow>{actions}</ActionRow>}
+    {editing
+      ? <MarkdownEditor value={draft} onChange={onDraftChange} disabled={busy} height={500} preview="edit" textareaProps={{ 'aria-label': `Текст о ${entityLabel} в Markdown` }} />
+      : <MarkdownViewer value={envelope.body!} />}
+    {deleteAction && <ActionRow>{deleteAction}</ActionRow>}
     {feedback}
   </article>;
 };

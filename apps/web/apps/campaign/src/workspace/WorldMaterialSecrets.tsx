@@ -23,7 +23,12 @@ const WorldMaterialSecrets: React.FC<{
   scope: string;
   canWrite: boolean;
   permissionsLoading: boolean;
-}> = ({ campaignId, kind, materialId, scope, canWrite, permissionsLoading }) => {
+  coordinated?: boolean;
+  editingRequested?: boolean;
+  onDirtyChange?: (dirty: boolean) => void;
+  onRequestEdit?: () => void;
+  onActions?: (actions?: { start: () => void; save: () => Promise<boolean>; cancel: () => void; isDirty: () => boolean }) => void;
+}> = ({ campaignId, kind, materialId, scope, canWrite, permissionsLoading, coordinated = false, editingRequested = false, onDirtyChange, onRequestEdit, onActions }) => {
   const confirmation = useConfirmation();
   const { api, sessionKey } = useWorkspace();
   const { reloadPermissions } = useCampaignWorkspace();
@@ -44,6 +49,7 @@ const WorldMaterialSecrets: React.FC<{
   const [pendingDelete, setPendingDelete] = useState<{ scope: string; campaignId: number; kind: MaterialKind; materialId: string; bodyVersion: string; warning: string }>();
   const operationRef = useRef(false);
   const mountedRef = useRef(false);
+  const secretEditStarted = useRef(false);
   useEffect(() => { confirmation.cancel(); }, [scope, sessionKey, campaignId, kind, materialId]);
   const noticeSequence = useRef(0);
   const editorId = useId();
@@ -86,6 +92,7 @@ const WorldMaterialSecrets: React.FC<{
 
   const startEditing = () => {
     if (!enabled || !current) return;
+    secretEditStarted.current = true;
     setDraft(current.body ?? '');
     setFailure(undefined);
     setCheckFailure(undefined);
@@ -93,9 +100,20 @@ const WorldMaterialSecrets: React.FC<{
     setBlockedOperation(undefined);
     setVerified(false);
   };
+  useEffect(() => {
+    if (!editingRequested) {
+      secretEditStarted.current = false;
+      return;
+    }
+    if (!secretEditStarted.current && current) startEditing();
+  }, [editingRequested, draft, current]);
+  useEffect(() => {
+    onDirtyChange?.(Boolean(dirty || blockedOperation));
+  }, [dirty, blockedOperation, onDirtyChange]);
 
   const finishCancelEditing = () => {
     if (operationRef.current) return;
+    secretEditStarted.current = false;
     setDraft(undefined);
     setFailure(undefined);
     setCheckFailure(undefined);
@@ -109,8 +127,8 @@ const WorldMaterialSecrets: React.FC<{
     confirmation.confirm({ title: 'Отменить черновик секрета?', message: 'Отменить черновик секрета и состояние восстановления?', confirmLabel: 'Отменить черновик', onConfirm: finishCancelEditing });
   };
 
-  const save = async () => {
-    if (!enabled || !current || draft === undefined || !dirty || blockedOperation || operationRef.current) return;
+  const save = async (): Promise<boolean> => {
+    if (!enabled || !current || draft === undefined || !dirty || blockedOperation || operationRef.current) return false;
     operationRef.current = true;
     setOperation('saving');
     setFailure(undefined);
@@ -125,6 +143,7 @@ const WorldMaterialSecrets: React.FC<{
       setBlockedOperation(undefined);
       setVerified(false);
       notify('Секрет сохранён.');
+      return true;
     } catch (error) {
       if (!handleForbidden(error)) {
         setFailure(error);
@@ -133,11 +152,16 @@ const WorldMaterialSecrets: React.FC<{
           setVerified(false);
         }
       }
+      return false;
     } finally {
       operationRef.current = false;
       setOperation(undefined);
     }
   };
+  useEffect(() => {
+    onActions?.({ start: startEditing, save, cancel: finishCancelEditing, isDirty: () => Boolean(dirty || blockedOperation) });
+    return () => onActions?.(undefined);
+  });
 
   const openDeleteConfirmation = () => {
     if (!enabled || forbidden || !current || current.body === null || !current.bodyVersion || blockedOperation || operationRef.current) return;
@@ -252,23 +276,23 @@ const WorldMaterialSecrets: React.FC<{
     <Panel title="Только для ГМ" headingLevel={3}>
     <>
       {secret.error && <WorldErrorPanel error={secret.error} onRetry={secret.reload} />}
-      {notice && <Notification kind="success" eventKey={notice.eventKey}>{notice.message}</Notification>}
+      {notice && !coordinated && <Notification kind="success" eventKey={notice.eventKey}>{notice.message}</Notification>}
       {draft === undefined && !hasSecret && <StatePanel kind="empty" actions={<ActionRow>
-        <Button type="button" size="small" disabled={!enabled || Boolean(operation)} onClick={startEditing}>Добавить</Button>
+        <Button type="button" size="small" disabled={!enabled || Boolean(operation)} onClick={coordinated ? onRequestEdit : startEditing}>Добавить</Button>
       </ActionRow>}>Секретов пока нет</StatePanel>}
       {draft === undefined && hasSecret && <>
         <MarkdownViewer value={current.body!} className={styles.markdown} />
         <ActionRow justify="end">
-          <Button type="button" size="small" disabled={!enabled || Boolean(operation) || Boolean(blockedOperation)} onClick={startEditing}>Изменить</Button>
+          <Button type="button" size="small" disabled={!enabled || Boolean(operation) || Boolean(blockedOperation)} onClick={coordinated ? onRequestEdit : startEditing}>Изменить</Button>
          <Button type="button" size="small" variant="secondary" disabled={!enabled || Boolean(operation) || Boolean(blockedOperation)} onClick={openDeleteConfirmation}>Удалить</Button>
         </ActionRow>
       </>}
       {draft !== undefined && <>
         <MarkdownEditor id={editorId} value={draft} onChange={setDraft} disabled={Boolean(operation)} height={400} preview="edit" textareaProps={{ 'aria-label': 'Секрет для ГМ' }} />
-        <ActionRow justify="end">
+        {!coordinated && <ActionRow justify="end">
           <Button type="button" size="small" disabled={!enabled || !dirty || Boolean(blockedOperation) || Boolean(operation)} onClick={() => void save()}>Сохранить</Button>
           <Button type="button" size="small" variant="secondary" disabled={Boolean(operation)} onClick={cancelEditing}>Отменить</Button>
-        </ActionRow>
+        </ActionRow>}
       </>}
       {blockedOperation === 'delete' && <StatePanel kind="info" actions={<ActionRow>
         <Button type="button" size="small" disabled={operation === 'checking'} onClick={() => void checkLatest()}>{operation === 'checking' ? 'Проверка…' : 'Проверить данные'}</Button>
@@ -279,7 +303,7 @@ const WorldMaterialSecrets: React.FC<{
           {checkFailure && <WorldErrorPanel error={checkFailure} />}
         </>
       </StatePanel>}
-      {failure && (blockedOperation === 'save' ? <ApiError error={failure} context="edit-write" /> : <WorldErrorPanel error={failure} />)}
+      {failure && !coordinated && (blockedOperation === 'save' ? <ApiError error={failure} context="edit-write" /> : <WorldErrorPanel error={failure} />)}
     </>
     </Panel>
     <ConfirmationDialog

@@ -123,19 +123,23 @@ const CreateCharacter: React.FC<{ campaignId: number; onClose: () => void; onCre
     return <ModalPortal isOpen title="Создать персонажа" onClose={uncertain ? abandon : cancel} dismissDisabled={creation.busy || confirmation.pending}>
        <>
         <form aria-busy={permissionsLoading || creation.busy || undefined} onSubmit={submit}>
-       <p>Персонаж использует единственный шаблон кампании.</p>
-        <List layout="vertical" stretch>
-          <>
-          <Field label="Исходное существо" htmlFor={`${nameId}-creature`}><Select variant="single-line" id={`${nameId}-creature`} value={creatureId} disabled={!writable || uncertain || creation.busy || confirmation.pending} onChange={event => setCreatureId(event.target.value)}>
-           <option value="">Без исходного существа</option>
-           {creatureId && !bestiary?.creatures?.some(creature => creature.id === creatureId) && <option value={creatureId}>Выбранное существо (проверка недоступна)</option>}
-           {(bestiary?.creatures ?? []).map(creature => <option key={creature.id} value={creature.id}>{creature.name}</option>)}
-         </Select></Field>
+         <List layout="vertical" stretch>
+           <>
+           {initialCreatureId && <Field label="Исходное существо" htmlFor={`${nameId}-creature`}><Select variant="single-line" id={`${nameId}-creature`} value={creatureId} disabled={!writable || uncertain || creation.busy || confirmation.pending} onChange={event => setCreatureId(event.target.value)}>
+            <option value="">Без исходного существа</option>
+            {creatureId && !bestiary?.creatures?.some(creature => creature.id === creatureId) && <option value={creatureId}>Выбранное существо (проверка недоступна)</option>}
+            {(bestiary?.creatures ?? []).map(creature => <option key={creature.id} value={creature.id}>{creature.name}</option>)}
+          </Select></Field>}
          {bestiary?.error && <ApiError error={bestiary.error} />}
            <Field label="Имя" htmlFor={nameId} getError={() => nameSubmitted && !name.trim() ? 'Введите имя персонажа.' : undefined}>
              {props => <Input ref={nameInputRef} id={props.id} variant="single-line" autoFocus value={name} disabled={!writable || uncertain || creation.busy || confirmation.pending} aria-describedby={props['aria-describedby']} aria-invalid={props['aria-invalid']} onChange={event => setName(event.target.value)} />}
            </Field>
-          <Field label="Важность" htmlFor={importanceId}><Select variant="single-line" id={importanceId} value={importance} disabled={!writable || uncertain || creation.busy || confirmation.pending} onChange={event => setImportance(event.target.value as Importance | '')}><option value="">По умолчанию (фоновый)</option><option value="Background">Фоновый</option><option value="Secondary">Второстепенный</option><option value="Key">Ключевой</option></Select></Field>
+           <Field label="Важность" htmlFor={importanceId}><Select variant="single-line" id={importanceId} value={importance} disabled={!writable || uncertain || creation.busy || confirmation.pending} onChange={event => setImportance(event.target.value as Importance | '')}><option value="">По умолчанию (фоновый)</option><option value="Background">Фоновый</option><option value="Secondary">Второстепенный</option><option value="Key">Ключевой</option></Select></Field>
+           {!initialCreatureId && <Field label="Исходное существо" htmlFor={`${nameId}-creature`}><Select variant="single-line" id={`${nameId}-creature`} value={creatureId} disabled={!writable || uncertain || creation.busy || confirmation.pending} onChange={event => setCreatureId(event.target.value)}>
+            <option value="">Без исходного существа</option>
+            {creatureId && !bestiary?.creatures?.some(creature => creature.id === creatureId) && <option value={creatureId}>Выбранное существо (проверка недоступна)</option>}
+            {(bestiary?.creatures ?? []).map(creature => <option key={creature.id} value={creature.id}>{creature.name}</option>)}
+          </Select></Field>}
           </>
        </List>
        {Boolean(createError) && <ApiError error={createError} />}

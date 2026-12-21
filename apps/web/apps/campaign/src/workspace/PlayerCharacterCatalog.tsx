@@ -53,11 +53,11 @@ const CatalogEntries: React.FC<{ kind: CatalogKind; characterName: string }> = (
   if (catalog.loading && !catalog.entries) return <StatePanel kind="loading">Загрузка записей персонажа…</StatePanel>;
   if (catalog.schemaLoading && !catalog.definitions) return <StatePanel kind="loading">Загрузка характеристик…</StatePanel>;
   return <>
-    <CampaignSearchToolbar
+    {assignedEntries.length > 0 && <CampaignSearchToolbar
       variant="presentation"
-      search={{ searchTerm: search, onSearchChange: setSearch, 'aria-label': 'Поиск по названию' }}
-       actions={assignedEntries.length > 0 ? addAction : undefined}
-    />
+      search={{ searchTerm: search, onSearchChange: setSearch, 'aria-label': kind === 'Item' ? 'Поиск в инвентаре' : 'Поиск по навыкам', placeholder: kind === 'Item' ? 'Поиск в инвентаре' : 'Поиск по навыкам' }}
+      actions={addAction}
+    />}
     {!entries.length
       ? assignedEntries.length > 0
         ? <p role="status">Ничего не найдено</p>

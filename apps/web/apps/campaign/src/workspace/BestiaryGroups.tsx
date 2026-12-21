@@ -167,16 +167,17 @@ const BestiaryGroups: React.FC<Props> = ({ kind }) => {
   const updateGroup = (index: number, patch: Partial<GroupDraft>) => setGroups(current => current.map((group, itemIndex) => itemIndex === index ? { ...group, ...patch } : group));
   return <section aria-label={kind === 'Item' ? 'Группы предметов' : 'Группы навыков'}>
     <>
-    <h3>Один из</h3>
+    <h3>{kind === 'Item' ? 'Один предмет из группы' : 'Один навык из группы'}</h3>
+    <p>Пустой шанс означает гарантированное включение группы.</p>
+    <ActionRow><Button type="button" disabled={!catalog.canWrite || busy || blocked || !valid} busy={busy} onClick={() => void save()}>Сохранить группы</Button></ActionRow>
     {groups.map((group, groupIndex) => <FieldSet key={groupIndex} legend={`Группа ${groupIndex + 1}`} disabled={busy || !catalog.canWrite}>
        <Field label="Шанс включения (%)" htmlFor={`bestiary-${kind}-group-${groupIndex}-chance`}><Input variant="single-line" id={`bestiary-${kind}-group-${groupIndex}-chance`} type="number" min="0" max="100" step="any" value={group.chanceRaw} onChange={event => updateGroup(groupIndex, { chanceRaw: event.target.value })} /></Field>
-       <p>Пустое значение означает гарантированное включение.</p>
        {group.alternatives.map((alternative, alternativeIndex) => <div key={alternativeIndex}>
          <Button type="button" variant="secondary" disabled={busy || !catalog.canWrite} onClick={() => setSelectionTarget(
            selectionTarget?.groupIndex === groupIndex && selectionTarget.alternativeIndex === alternativeIndex
              ? undefined
              : { groupIndex, alternativeIndex },
-         )}>
+          )} aria-label={`Выбрать ${kind === 'Item' ? 'предмет' : 'навык'} для группы ${groupIndex + 1}, вариант ${alternativeIndex + 1}`}>
            {alternative.catalogEntryId ? definitions.data?.find(item => item.id === alternative.catalogEntryId)?.name ?? 'Выбрать альтернативу' : 'Выбрать альтернативу'}
          </Button>
          {selectionTarget?.groupIndex === groupIndex && selectionTarget.alternativeIndex === alternativeIndex && <section aria-label="Выбор альтернативы">
@@ -216,16 +217,15 @@ const BestiaryGroups: React.FC<Props> = ({ kind }) => {
            }),
          }))}
          />}
-        <Button type="button" variant="secondary" onClick={() => updateGroup(groupIndex, { alternatives: group.alternatives.filter((_choice, index) => index !== alternativeIndex) })}>Убрать альтернативу</Button>
+         <Button type="button" variant="secondary" aria-label={`Убрать вариант ${alternativeIndex + 1} из группы ${groupIndex + 1}`} onClick={() => updateGroup(groupIndex, { alternatives: group.alternatives.filter((_choice, index) => index !== alternativeIndex) })}>Убрать</Button>
       </div>)}
       <ActionRow>
-       <Button type="button" variant="secondary" onClick={() => updateGroup(groupIndex, { alternatives: [...group.alternatives, { catalogEntryId: '', weight: 1, quantityRaw: '' }] })}>Добавить альтернативу</Button>
-        <Button type="button" variant="danger-ghost" onClick={() => setGroups(current => current.filter((_item, index) => index !== groupIndex))}>Удалить группу</Button>
+         <Button type="button" variant="secondary" aria-label={`Добавить альтернативу в группу ${groupIndex + 1}`} onClick={() => updateGroup(groupIndex, { alternatives: [...group.alternatives, { catalogEntryId: '', weight: 1, quantityRaw: '' }] })}>Добавить альтернативу</Button>
+         <Button type="button" variant="danger-ghost" aria-label={`Удалить группу ${groupIndex + 1}`} onClick={() => setGroups(current => current.filter((_item, index) => index !== groupIndex))}>Удалить группу</Button>
       </ActionRow>
     </FieldSet>)}
     <ActionRow>
       <Button type="button" variant="secondary" disabled={!catalog.canWrite || busy} onClick={addGroup}>Добавить группу</Button>
-      <Button type="button" disabled={!catalog.canWrite || busy || blocked || !valid} busy={busy} onClick={() => void save()}>Сохранить группы</Button>
     </ActionRow>
     {!valid && <p role="alert">Укажите шанс от 0 до 100%, минимум одну допустимую альтернативу, положительный целый вес и допустимое количество.</p>}
       {error && <ApiError error={error} context="edit-write" />}

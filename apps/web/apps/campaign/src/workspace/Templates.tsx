@@ -140,7 +140,7 @@ export const TemplateEditor: React.FC<{ campaignId: number }> = ({ campaignId })
     <section className={styles.section} aria-labelledby="template-base-fields-heading">
       <header className={styles.sectionHeader}>
         <h2 id="template-base-fields-heading">Базовые поля</h2>
-        <ActionRow style={{ gap: '0.5rem' }}><Button type="button" disabled={!fields.writable || fields.busy || fields.blocked} onClick={fields.addBase}>Добавить поле</Button></ActionRow>
+        <ActionRow style={{ gap: '0.5rem' }}><Button type="button" aria-label="Добавить базовое поле" disabled={!fields.writable || fields.busy || fields.blocked} onClick={fields.addBase}>Добавить поле</Button></ActionRow>
       </header>
       <DataTable aria-label="Базовые поля">
         <thead><tr><DataTableCell as="th" scope="col" sizing="control" aria-label="Порядок">#</DataTableCell><DataTableCell as="th" scope="col" sizing="editor">Ключ</DataTableCell><DataTableCell as="th" scope="col" sizing="editor">Название</DataTableCell><DataTableCell as="th" scope="col" sizing="editor">Тип</DataTableCell><DataTableCell as="th" scope="col" sizing="editor">По умолчанию</DataTableCell><DataTableCell as="th" scope="col" sizing="control">Действия</DataTableCell></tr></thead>
@@ -185,7 +185,7 @@ export const TemplateEditor: React.FC<{ campaignId: number }> = ({ campaignId })
     <section className={styles.section} aria-labelledby="template-virtual-fields-heading" aria-busy={formulas.loading || undefined}>
       <header className={styles.sectionHeader}>
         <h2 id="template-virtual-fields-heading">Виртуальные поля</h2>
-        <ActionRow style={{ gap: '0.5rem' }}><Button type="button" disabled={!fields.writable || fields.busy || fields.blocked} onClick={fields.addVirtual}>Добавить виртуальное поле</Button></ActionRow>
+        <ActionRow style={{ gap: '0.5rem' }}><Button type="button" aria-label="Добавить виртуальное поле" disabled={!fields.writable || fields.busy || fields.blocked} onClick={fields.addVirtual}>Добавить поле</Button></ActionRow>
       </header>
       {Boolean(formulas.error) && <ApiError error={formulas.error} onRetry={formulas.reload} />}
       <DataTable aria-label="Виртуальные поля">
@@ -207,7 +207,7 @@ export const TemplateEditor: React.FC<{ campaignId: number }> = ({ campaignId })
               {!knownFormula && row.field.formulaId && <option value={row.field.formulaId}>Недоступная формула</option>}
               {(formulas.data ?? []).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
             </Select></DataTableCell>
-            <DataTableCell sizing="control"><Button size="small" type="button" disabled={actionDisabled} onClick={() => setOpenDialog({ kind: 'virtual-links', rowKey: row.rowKey })}>Настроить</Button></DataTableCell>
+             <DataTableCell sizing="control"><Button size="small" type="button" aria-label={`Связи виртуального поля ${label}`} disabled={actionDisabled} onClick={() => setOpenDialog({ kind: 'virtual-links', rowKey: row.rowKey })}>Связи</Button></DataTableCell>
             <DataTableCell sizing="control"><DataTableActions>
               <IconButton icon="edit" size="small" title={`Описание виртуального поля ${label}`} ariaLabel={`Описание виртуального поля ${label}`} disabled={actionDisabled} onClick={() => setOpenDialog({ kind: 'virtual-description', rowKey: row.rowKey })} />
                {row.deleted

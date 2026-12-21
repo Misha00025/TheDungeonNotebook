@@ -8,7 +8,6 @@ import { CampaignNavigatorContext, useOptionalCampaignWorkspace } from './Shell'
 import { useMaterialMetadataChanges } from './MaterialMetadataChanges';
 import { useOptionalCharacterDeletion } from './CharacterDeletion';
 import type { CharacterDeletionRef } from './CharacterDeletion';
-import { useVisitHistory } from './VisitHistory';
 import { useMutation, useResource } from './hooks';
 import { CampaignApiError } from './api';
 import type { CharacterContentEnvelope, CharacterMetadata, ChoiceOption, ComputedSheet, FieldReference, JsonValue, Permissions, PlayerCharacterScreen, PresentationEnvelope, ResolvedPresentation, Revision, ValueType } from './types';
@@ -76,7 +75,6 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
   const { api, sessionKey } = useWorkspace();
   const [selectedTabId, setSelectedTabId] = useState(pageKey);
   const campaignWorkspace = useOptionalCampaignWorkspace();
-  const { visitCharacter } = useVisitHistory();
   const gmStatsPage = variant === 'sheet' && mode === 'gm' && selectedTabId === 'all-stats';
   const gmCatalogPage = variant === 'sheet' && mode === 'gm' && (selectedTabId === 'inventory' || selectedTabId === 'skills');
   const contentPage = variant === 'sheet' && selectedTabId === 'content';
@@ -176,7 +174,6 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
   const lastPermissionRef = useRef<Pick<Permissions, 'canRead' | 'canWrite'> | undefined>(undefined);
   const initializedRef = useRef(false);
   const hydratedPlayerScreenRef = useRef<PlayerCharacterScreen | undefined>(undefined);
-  const recordedCharacter = useRef<string | null>(null);
   const activeRef = useRef(true);
   const refreshBusyRef = useRef(false);
   const refreshQueuedRef = useRef(false);
@@ -255,15 +252,6 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
       setPresentation(presentationResource.data); setPresentationError(undefined); setPresentationRefreshKey(value => value + 1);
     }
   }, [variant, presentationResource.data, presentationResource.loading, presentationResource.error]);
-  useEffect(() => {
-    const identity = `${sessionKey}:${campaignId}:${characterId.toLowerCase()}`;
-    const permission = permissionSnapshot ?? permissionResource.data;
-    const confirmedMetadata = playerScreenMode ? metadata : metadataResource.data;
-    if (variant === 'card' || !confirmedMetadata || (!playerScreenMode && (metadataResource.loading || metadataResource.error)) || !permission || permissionResource.loading || permissionCheckError || (!permission.canRead && !permission.canWrite) || recordedCharacter.current === identity) return;
-    recordedCharacter.current = identity;
-    visitCharacter(campaignId, characterId);
-  }, [variant, playerScreenMode, metadata, sessionKey, campaignId, characterId, metadataResource.data, metadataResource.loading, metadataResource.error, permissionSnapshot, permissionResource.data, permissionResource.loading, permissionCheckError, visitCharacter]);
-
   const fieldDirty = Object.keys(fieldDrafts).length > 0 || Object.keys(rawDrafts).length > 0;
   const contentBody = characterContentResource.data?.body ?? null;
   const characterPageDirty = Boolean(contentEditing && contentDraft !== undefined && contentDraft !== (contentBody ?? ''));

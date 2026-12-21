@@ -470,10 +470,10 @@ const CatalogGroupsDialog: React.FC<Props> = ({
           {detached && <small className={styles.hierarchyWarning} aria-hidden="true" title={hierarchyError}>!</small>}
           {safeDiagnostics.length > 0 && <small className={styles.groupDiagnostic} role="status" aria-label={`Проблемы: ${safeDiagnostics.length}. ${diagnosticTitle}`} title={diagnosticTitle}>!</small>}
         </DataTableActions></DataTableCell>
-        <DataTableCell sizing="control"><Button type="button" size="small" variant="ghost" aria-label={`Состав: ${groupLabel}`} disabled={tableDisabled} onClick={() => setActiveEditor({ kind: 'members', clientKey: row.clientKey })}>#{row.entryIds.length}</Button></DataTableCell>
-        <DataTableCell sizing="control"><Button type="button" size="small" variant="ghost" aria-label={`Условие: ${groupLabel}`} disabled={tableDisabled} onClick={() => setActiveEditor({ kind: 'condition', clientKey: row.clientKey })}>{row.condition ? 'Задано' : 'Нет'}</Button></DataTableCell>
+        <DataTableCell sizing="control"><Button type="button" size="small" variant="ghost" aria-label={`Состав группы ${groupLabel}: ${row.entryIds.length}`} disabled={tableDisabled} onClick={() => setActiveEditor({ kind: 'members', clientKey: row.clientKey })}>Состав ({row.entryIds.length})</Button></DataTableCell>
+        <DataTableCell sizing="control"><Button type="button" size="small" variant="ghost" aria-label={`Условие группы ${groupLabel}: ${row.condition ? 'задано' : 'не задано'}`} disabled={tableDisabled} onClick={() => setActiveEditor({ kind: 'condition', clientKey: row.clientKey })}>{row.condition ? 'Изменить' : 'Добавить'}</Button></DataTableCell>
         <DataTableCell sizing="control"><DataTableActions>
-          <IconButton icon="sort" size="small" title={`Переместить группу ${groupLabel}`} ariaLabel={`Переместить группу ${groupLabel}`} disabled={tableDisabled} onClick={() => setActiveEditor({ kind: 'move', clientKey: row.clientKey })} />
+          <Button type="button" size="small" variant="secondary" disabled={tableDisabled} onClick={() => setActiveEditor({ kind: 'move', clientKey: row.clientKey })}>Переместить</Button>
           <IconButton icon="delete" size="small" variant="danger" title={children.length > 0 ? 'Сначала перенесите дочерние группы' : `Удалить группу ${groupLabel}`} ariaLabel={`Удалить группу ${groupLabel}`} disabled={tableDisabled || children.length > 0} onClick={() => removeGroup(row)} />
         </DataTableActions></DataTableCell>
       </tr>];
@@ -516,6 +516,7 @@ const CatalogGroupsDialog: React.FC<Props> = ({
       {permissionsPending && <p role="status">Проверка прав. Запись до её завершения отключена.</p>}
       {revoked && <p role="alert">Управление группами заблокировано после отказа сервера.</p>}
       {validationEvent > 0 && (hierarchyError || draftError) && <Notification kind="error" eventKey={`catalog-groups-validation:${campaignId}:${kind}:${validationEvent}`}>{hierarchyError ?? draftError}</Notification>}
+      <ActionRow><Button type="button" disabled={controlsDisabled || Boolean(activeEditor) || !dirty} onClick={() => void save()}>{busy ? 'Сохранение…' : 'Сохранить группы'}</Button><Button type="button" variant="secondary" disabled={busy || recovering} onClick={close}>Отмена</Button></ActionRow>
       <DataTable aria-label="Группы каталога">
         <thead><tr><DataTableCell as="th" scope="col" sizing="editor">Группа</DataTableCell><DataTableCell as="th" scope="col" sizing="control">Состав</DataTableCell><DataTableCell as="th" scope="col" sizing="control">Условие</DataTableCell><DataTableCell as="th" scope="col" sizing="control">Действия</DataTableCell></tr></thead>
         <tbody>{renderGroupRows()}</tbody>
@@ -562,10 +563,6 @@ const CatalogGroupsDialog: React.FC<Props> = ({
       })()}
       {Boolean(failure) && !status && <ApiError error={failure} context="edit-write" />}
       {status && <Notification kind={failure ? 'warning' : 'info'} eventKey={`catalog-groups:${campaignId}:${kind}:${statusEvent}`}>{status}</Notification>}
-      <ActionRow style={{ gap: '0.5rem' }}>
-        {!blocked && <Button type="button" disabled={controlsDisabled || Boolean(activeEditor) || !dirty} onClick={() => void save()}>{busy ? 'Сохранение…' : 'Сохранить группы'}</Button>}
-        <Button type="button" variant="secondary" disabled={busy || recovering} onClick={close}>Отмена</Button>
-      </ActionRow>
     </> : null}
     {confirmation.dialog}
   </ModalPortal>;
