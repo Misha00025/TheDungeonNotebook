@@ -20,8 +20,8 @@ Covers CAL-01–18 except relative shifts.
   contract types and six B1 operations using the existing Campaign transport.
   Distinguish the nullable calendar read from direct write results, month reads
   and bodyless deletion. Pass expected revisions and preserve typed error codes.
-- [ ] **W002 — Open one page from both workspaces.** Add **Календарь** after
-  **Мир** in `CampaignNavigator.tsx`. Connect `WorkspacePageRequest.ts`,
+- [ ] **W002 — Open one page from both workspaces.** Place **Календарь** under
+  **Мир** and **Приключение** for the GM and after **Мир** for players in `CampaignNavigator.tsx`. Connect `WorkspacePageRequest.ts`,
   `WorkspacePage.tsx` and `PlayerWorkspace.tsx` to the same calendar page. Follow
   existing navigation, dismissal and focus behavior. Expose administration only
   in GM mode with confirmed campaign write permission.
@@ -45,8 +45,10 @@ Covers CAL-01–18 except relative shifts.
 - [ ] **W006 — Create and edit rules.** In `CalendarEditor`, replace the grid
   with the full-page form. Support named weekday and month rows, drag and keyboard
   reordering, ordinary and leap lengths, leap-only months, cycle and anchor.
-  Show initial date entry only during creation. Stack the two columns at narrow
-  widths. Protect modified drafts on exit. No live preview or writes while typing.
+  Show initial date entry only during creation. Use editable rows and a single
+  full-width flow. Keep Save and Cancel at the top while scrolling, omit a
+  duplicate page title, and use purpose-matched SDK icons. Protect modified
+  drafts on exit. No live preview or writes while typing.
 - [ ] **W007 — Save rules, set today and remove the calendar.** Connect the
   editor and page actions to W001. Initialize exact date setting from saved today,
   not the viewed month. Support apply and cancel. After confirmed writes show
@@ -77,9 +79,9 @@ without calculating the destination. Covers CAL-05–06, CAL-09, CAL-15 and CAL-
 - [ ] **W012 — Connect the shift command.** In `api.ts` and `types.ts` add
   `POST /day/commands` with the signed delta and saved revision. Reuse W001's
   state and error handling. Do not derive a target date or retry the command.
-- [ ] **W013 — Add GM time controls.** Place **−1 день**, **+1 день** and
-  **Сдвинуть на…** beside the exact date action. Send one command directly for
-  either step button. For arbitrary shifts show the saved starting date, signed
+- [ ] **W013 — Add GM time controls.** Place **+1 день** and **Сдвинуть на…**
+  beside the button that opens the exact date modal. Send one command directly
+  for +1. For arbitrary shifts show the saved starting date, signed
   input and apply/cancel actions. Use one submission path and prevent repeat clicks.
 - [ ] **W014 — Show the confirmed result.** Reuse W003 and W008 to open the
   returned current month and bring today into view. Preserve rejected input and

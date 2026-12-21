@@ -15,7 +15,8 @@ Paths below are relative to the Campaign workspace unless noted otherwise.
 
 | Action | Existing example | Reuse and calendar-specific difference |
 |---|---|---|
-| Open campaign content | `CampaignNavigator.tsx:61–75`, `WorkspacePage.tsx:129`, `PlayerWorkspace.tsx:39` | Add **Календарь** after **Мир**. The GM page request and player section host the same calendar page. Hosts own placement, scrolling, focus and dismissal. |
+| Open campaign content | `CampaignNavigator.tsx`, `WorkspacePage.tsx`, `PlayerWorkspace.tsx` | Open **Календарь** under GM **Мир** or **Приключение**, and after player **Мир**. Both GM entries use the same calendar request and tab key. Hosts own placement, scrolling, focus and dismissal. |
+| Edit ordered settings | `Templates.tsx:114–156` | Use top `ActionRow`, section actions, `DataTable` editable rows, and accessible drag handles like campaign characteristics. Calendar-specific cycle and game date fields follow in one full-width flow. |
 | Read and save campaign data | `api.ts:113–119`, `CampaignSettings.tsx:189–198` | Reuse typed transport, permission-aware actions, reread and conflict recovery. Calendar revision and unsaved rules belong to the calendar, not campaign settings. |
 | Enter numeric values | `apps/web/packages/shared/src/ui/Form/NumberInput.tsx:7` | Use SDK fields and controlled numeric drafts for years, lengths and shifts. Use ordered choices for named months and weekdays, not a Gregorian date picker. |
 | Confirm removal | `WorldMaterialDeletion.tsx:4`, `CampaignSheetUI.tsx:75` | Use the existing confirmation dialog. Describe removal of the rules and current date. |
@@ -40,7 +41,9 @@ components rather than recreating the screen per role:
   entry. For unsaved rules use numeric month coordinates with explanatory text;
   never infer draft month choices from the saved calendar.
 - **CalendarEditor** — replace the month view while creating or editing. Arrange
-  ordered lists and rule/date fields in two columns, stacked on narrow screens.
+  ordered lists and rule/date fields in one full-width flow. Keep Save and Cancel
+  reachable at the top while scrolling and omit a visible heading that repeats the
+  workspace tab title. Use purpose-matched SDK icons, adding missing icons to the SDK.
   Use the same reorder action for drag handles and move buttons. Keep deletion
   separate from save. No preview requests or local calculations for draft years.
 
@@ -53,7 +56,7 @@ contracts. Do not change global styles or override private SDK selectors.
 **Users:** GM and players. **Depends on:** live B1 operations. **Covers:** CAL-01–18
 except the shift command, which follows in W2.
 
-1. Add a calendar entry to each workspace's campaign navigation. Connect the GM page
+1. Put the calendar under **Мир** and **Приключение** for the GM and keep it after **Мир** for players. Connect the GM page
    request and player section to one shared page. Use campaign permissions to expose
    GM actions only in GM mode with confirmed campaign write permission. Keep an
    authorized empty state separate from loading, failure and denial.
@@ -91,9 +94,9 @@ keyboard reordering and the absence of a live draft preview.
 
 **User:** GM. **Depends on:** W1 and live B2. **Covers:** CAL-05–06, 09, 15, 17–18.
 
-Place **−1 день**, **+1 день** and **Сдвинуть на…** alongside exact date setting.
-Send the same shift command for both one-step buttons and the signed whole-day
-form. The form has apply and cancel actions. Shift from the saved campaign date,
+Place **+1 день** and **Сдвинуть на…** alongside the compact button that opens the
+exact date modal. Use the same shift command for +1 and the signed whole-day form.
+Both forms have apply and cancel actions. Shift from the saved campaign date,
 never the browsed month. Prevent
 duplicate submission while pending. Refresh today and the grid from the response.
 On an invalid shift retain the saved date and allow correction; on an uncertain
@@ -102,7 +105,7 @@ outcome reread instead of sending the delta again.
 **Final acceptance criterion:** While viewing a different month, shift from day 29 by three days
 and see day 2 of the next month. Reverse the move and verify the original weekday.
 A rejected move before year 1 leaves today unchanged. Check visual acceptance
-item 4 with the one-step buttons and verify that the new today marker is in view.
+item 4 with the +1 action and verify that the new today marker is in view.
 
 ## Constitution check and verification
 

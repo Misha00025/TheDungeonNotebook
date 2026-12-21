@@ -24,7 +24,7 @@ import { useMaterialMetadataChanges } from './MaterialMetadataChanges';
 import { StatePanel } from './CampaignSheetUI';
 import BestiaryCreatureSheet from './BestiaryCreatureSheet';
 import { JournalCalendarPage } from './JournalCalendar';
-import { JournalPage, JournalRecordPage } from './Journal';
+import { JournalCreatePage, JournalPage, JournalRecordPage } from './Journal';
 import { JournalStatusesPage } from './JournalStatuses';
 import type { WorkspaceEditIntentRequest } from './WorkspacePageRequest';
 import type { MaterialDetailHost } from './MaterialDetailPage';
@@ -213,6 +213,8 @@ export function WorkspacePage({
           closePage={closePage}
           onTitleResolved={onTitleResolved}
         />;
+      case 'journal-create':
+        return <JournalCreatePage campaignId={campaignId} kind={request.kind} openPage={openPage} closePage={closePage} />;
       case 'journal-record':
         return <JournalRecordPage
           campaignId={campaignId}
@@ -223,7 +225,7 @@ export function WorkspacePage({
           onTitleResolved={onTitleResolved}
         />;
       case 'journal-statuses':
-        return <JournalStatusesPage campaignId={campaignId} canManage={canWrite} permissionsLoading={Boolean(campaign.permissionsLoading)} />;
+        return <JournalStatusesPage />;
       case 'members':
         return <MembersPageRoute campaignId={campaignId} />;
       case 'export':

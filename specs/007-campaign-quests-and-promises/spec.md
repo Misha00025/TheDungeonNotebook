@@ -150,23 +150,27 @@ outside the quest reveals neither the title nor a marker in the grid.
 
 ### Journal navigation
 
-**QP-16** — Place **Задания и обещания** immediately after **Календарь** in campaign
-navigation. It is an independent journal, not a calendar tab. Opening it does not
-require a calendar or a date. **Все / Задания / Обещания** selects the kind.
+**QP-16** — Place **Приключение** after **Мир** for the GM and keep **Задания и обещания**
+after **Календарь** for players. The journal is independent of the calendar and does not
+require a calendar or a date. In the player journal, **Все / Задания / Обещания** selects the kind.
 **Открытые / Закрытые** selects closure independently of the campaign-defined status.
 Start with all kinds and open records. Include undated records in the same results.
 
-**QP-17** — In the GM workspace, use the existing campaign navigation tree and work
-tabs, as for world materials. Select a record by title to open or focus its tab.
-Offer creation from the journal and status management to the GM. Keep the navigator
-available while the GM switches between records and the calendar.
+**QP-17** — In the GM workspace, use two sibling collection branches, **Задания**
+and **Обещания**, following the active world-material tree. Show records under their
+own branch, including closed records, and find them with the navigator's existing
+search. Open or focus a record's work tab by selecting its tree item. Start creation
+from the add action on the corresponding branch with the kind already selected.
+Do not open a GM list page. Include **Календарь** as a work-tab entry, shared with
+**Мир**. Open the status management modal from the navigator header's action menu,
+not from a tree item or work tab.
 
 ```text
-Задания и обещания   [+]  │ Доставить письмо   × │ Календарь   ×
-Все · Задания · Обещания  │
-Открытые ▾                │ Задание · Открыто             [Изменить]
+Поиск…                    │ Доставить письмо   × │ Календарь   ×
+Задания              [+] │
+  Доставить письмо       │ Задание · Открыто             [Изменить]
                           │ Доставить письмо
-  Доставить письмо        │ Просит: Капитан
+Обещания             [+] │ Просит: Капитан
   Вернуть долг            │ Исполнители: Ива, Рен
                           │ Передать письмо начальнику порта.
   Управление статусами    │ Статус: В пути       Срок: 14 Цветня, 12 год

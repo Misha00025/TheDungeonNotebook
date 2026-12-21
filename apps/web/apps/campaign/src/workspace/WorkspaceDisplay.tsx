@@ -120,9 +120,11 @@ function openMaterialDescriptor(tab: DisplayState['tabs'][number]): OpenMaterial
     case 'settings':
       return { id: tab.key, title: tab.title, icon: <NavigationIcon name="settings" /> };
     case 'calendar':
-      return { id: tab.key, title: tab.title, context: 'Календарь', icon: <NavigationIcon name="document" /> };
+      return { id: tab.key, title: tab.title, context: 'Календарь', icon: <NavigationIcon name="calendar" /> };
     case 'journal':
-      return { id: tab.key, title: tab.title, context: 'Задания и обещания', icon: <NavigationIcon name="document" /> };
+      return { id: tab.key, title: tab.title, context: 'Задания и обещания', icon: <NavigationIcon name="quest" /> };
+    case 'journal-create':
+      return { id: tab.key, title: tab.title, context: request.kind === 'quest' ? 'Задание' : 'Обещание', icon: <NavigationIcon name="document" /> };
     case 'journal-record':
       return { id: tab.key, title: tab.title, context: 'Запись журнала', icon: <NavigationIcon name="document" /> };
     case 'journal-statuses':

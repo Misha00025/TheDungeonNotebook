@@ -26,11 +26,12 @@ and close agreements without calendar setup or status definitions.
   sole-character behavior and selection flow. Never substitute a readable sheet,
   union of assignments or unscoped request for a missing playable character.
   Scope data by session, campaign, character and view context.
-- [ ] **W003 — Add both journal entry points.** In `CampaignNavigator.tsx` place
-  **Задания и обещания** after **Календарь**, or after **Мир** if absent. Use the
-  existing GM tree and work tabs through `WorkspacePageRequest.ts`, `WorkspacePage.tsx`
-  and `WorkspaceDisplay.tsx`. Connect the player section in `PlayerWorkspace.tsx`.
-  Open or focus the same GM record tab regardless of origin.
+- [ ] **W003 — Add both journal entry points.** Place **Приключение** after
+  **Мир** for the GM and keep **Задания и обещания** after **Календарь** for players.
+  Link the existing calendar work tab from the GM tree. Use separate searchable
+  GM branches **Задания** and **Обещания**, with records as leaves and creation
+  on each branch. Use keyed work tabs and no GM list page. Connect the player
+  section in `PlayerWorkspace.tsx`. Open or focus the same GM record tab regardless of origin.
 - [ ] **W004 — Browse records.** Reuse the list and tab interactions from
   `PlayerDiary.tsx` with **Все / Задания / Обещания** and an independent closure
   filter, initially all kinds and open records. Show role-labelled parties, title,
@@ -75,8 +76,8 @@ eligible authors can set or clear them. **Scope:** QP-03–04, 07, 09, 20, 23 an
   client with status reads and management, independent definition revisions and
   record `statusId` changes. Distinguish clearing a label from omitting the field.
 - [ ] **W013 — Manage definitions in the GM workspace.** Open **Управление статусами**
-  from the journal using the existing workspace host. Add creation, renaming and
-  deletion with SDK controls. Explain before deletion that both kinds lose the
+  from the GM navigator header action menu in a modal with an SDK table, not a work tab.
+  Add compact creation, renaming and deletion controls. Explain before deletion that both kinds lose the
   label while closure is preserved.
 - [ ] **W014 — Show and assign labels.** Show status separately from closure in
   lists and details. Offer eligible editors a label or **Без статуса** on existing

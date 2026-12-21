@@ -36,6 +36,9 @@ import { useWorldMaterialDeletion } from './WorldMaterialDeletion';
 import { useMaterialMetadataChanges } from './MaterialMetadataChanges';
 import { useCatalogDeletion } from './CatalogDeletion';
 import { useCharacterDeletion } from './CharacterDeletion';
+import { journalChangedEvent } from './journalEvents';
+import type { JournalKind, JournalRecordSummary } from './types';
+import { JournalStatusesDialog } from './JournalStatuses';
 import CatalogAttributesDialog from './CatalogAttributesDialog';
 import CatalogGroupsDialog from './CatalogGroupsDialog';
 import { systemSectionEntries } from './SystemSections';
@@ -59,8 +62,8 @@ export const getCampaignSections = (mode: 'gm' | 'player', canWrite: boolean, be
     { id: 'inventory', label: 'Инвентарь', icon: 'archive' },
     { id: 'skills', label: 'Навыки', icon: 'function' },
     { id: 'world', label: 'Мир', icon: 'globe' },
-    { id: 'calendar', label: 'Календарь', icon: 'document' },
-    { id: 'journal', label: 'Задания и обещания', icon: 'document' },
+    { id: 'calendar', label: 'Календарь', icon: 'calendar' },
+    { id: 'journal', label: 'Задания и обещания', icon: 'quest' },
     { id: 'reference', label: 'Справочник', icon: 'document' },
   ];
   return canWrite
@@ -69,16 +72,14 @@ export const getCampaignSections = (mode: 'gm' | 'player', canWrite: boolean, be
       { id: 'characters', label: 'Персонажи', icon: 'people' },
       ...(bestiaryAllowed ? [{ id: 'bestiary' as const, label: 'Бестиарий', icon: 'dragon' as const }] : []),
       { id: 'world', label: 'Мир', icon: 'globe' },
-      { id: 'calendar', label: 'Календарь', icon: 'document' },
-      { id: 'journal', label: 'Задания и обещания', icon: 'document' },
+      { id: 'journal', label: 'Приключение', icon: 'quest' },
       { id: 'catalog', label: 'Каталог', icon: 'archive' },
       { id: 'system', label: 'Система', icon: 'function' },
       { id: 'management', label: 'Управление', icon: 'settings' },
     ]
     : [
       { id: 'world', label: 'Мир', icon: 'globe' },
-      { id: 'calendar', label: 'Календарь', icon: 'document' },
-      { id: 'journal', label: 'Задания и обещания', icon: 'document' },
+      { id: 'journal', label: 'Приключение', icon: 'quest' },
       { id: 'system', label: 'Система', icon: 'function' },
     ];
 };
@@ -198,6 +199,7 @@ const CampaignNavigatorView: React.FC<{
   const catalogDeletion = useCatalogDeletion();
   const characterDeletion = useCharacterDeletion();
   const [catalogTool, setCatalogTool] = useState<{ kind: CatalogKind; tool: 'attributes' | 'groups' }>();
+  const [journalStatusesOpen, setJournalStatusesOpen] = useState(false);
   const activateCatalogKind = React.useContext(CatalogDirectoryActivationContext);
   const itemDirectory = useCatalogDirectory({ scope: `${sessionKey}:${campaignId}:${mode}:Item`, campaignId, kind: 'Item' });
   const skillDirectory = useCatalogDirectory({ scope: `${sessionKey}:${campaignId}:${mode}:Skill`, campaignId, kind: 'Skill' });
@@ -318,6 +320,27 @@ const CampaignNavigatorView: React.FC<{
     refreshKey: refreshKeys.rules ?? '',
     enabled: selectedSection === 'system' && (expandedSet.has('system-rules') || Boolean(searchQuery)),
   });
+  const journalEnabled = mode === 'gm' && selectedSection === 'journal'
+    && !permissionsLoading && (permissions.canRead || permissions.canWrite);
+  const questRecords = useResource<JournalRecordSummary[]>(
+    `${sessionKey}:${campaignId}:gm:journal:quest`,
+    () => api.listJournalRecords(campaignId, undefined, { kind: 'quest' }),
+    journalEnabled,
+  );
+  const promiseRecords = useResource<JournalRecordSummary[]>(
+    `${sessionKey}:${campaignId}:gm:journal:promise`,
+    () => api.listJournalRecords(campaignId, undefined, { kind: 'promise' }),
+    journalEnabled,
+  );
+  useEffect(() => {
+    const changed = (event: Event) => {
+      if ((event as CustomEvent<string>).detail !== `${sessionKey}:${campaignId}`) return;
+      questRecords.reload();
+      promiseRecords.reload();
+    };
+    window.addEventListener(journalChangedEvent, changed);
+    return () => window.removeEventListener(journalChangedEvent, changed);
+  }, [campaignId, promiseRecords.reload, questRecords.reload, sessionKey]);
   useEffect(() => {
     const change = metadataChanges.change;
     if (!change || change.scope !== metadataChanges.scope) return;
@@ -527,6 +550,35 @@ const CampaignNavigatorView: React.FC<{
       }}
     />
     : undefined;
+  const journalBranch = (kind: JournalKind, label: string, resource: typeof questRecords): NavigationTreeNode => {
+    const branchId = `campaign-journal:${kind}`;
+    const entries = resource.data ?? [];
+    const children: NavigationTreeNode[] = permissionsLoading || resource.loading && !resource.data
+      ? [{ id: `${branchId}:loading`, label: 'Загрузка...', state: 'loading', disabled: true }]
+      : resource.error
+        ? [{ id: `${branchId}:error`, label: 'Список недоступен', disabled: true }]
+        : entries.length
+          ? entries.map(entry => {
+            const id = `journal-record:${entry.id}`;
+            workspaceRequests.set(id, { type: 'journal-record', recordId: entry.id, title: entry.title });
+            return { id, label: entry.title };
+          })
+          : [{ id: `${branchId}:empty`, label: searchQuery ? 'Совпадений нет' : 'Пусто', state: 'empty', disabled: true }];
+    const addAction = mode === 'gm' && canWrite && !permissionsLoading
+      ? <IconButton
+        icon="add"
+        title={`Создать: ${kind === 'quest' ? 'задание' : 'обещание'}`}
+        ariaLabel={`Создать: ${kind === 'quest' ? 'задание' : 'обещание'}`}
+        size="small"
+        variant="ghost"
+        onClick={() => {
+          setSelectedNode(branchId);
+          show({ type: 'journal-create', kind });
+        }}
+      />
+      : undefined;
+    return { id: branchId, label, actions: addAction, children };
+  };
   const materialChildren = (kind: MaterialKind, section: 'world' | 'system'): NavigationTreeNode[] => {
     const resource = kind === 'rules' ? rulesList : worldLists[kind];
     const materialSearch = section === 'world' ? worldSearchQuery : searchQuery;
@@ -688,23 +740,39 @@ const CampaignNavigatorView: React.FC<{
       case 'bestiary':
         return bestiaryNodes;
       case 'world':
-        return worldKinds.map(kind => ({
-          id: `world-kind:${kind}`,
-          label: materialLabels[kind].tabLabel,
-          actions: createAction(kind),
-          children: materialChildren(kind, 'world'),
-        }));
+        if (mode === 'gm') workspaceRequests.set('campaign-calendar', { type: 'calendar' });
+        return [
+          ...(mode === 'gm' ? [{
+            id: 'campaign-calendar',
+            label: 'Календарь',
+            icon: <NavigationIcon name="calendar" />,
+          }] : []),
+          ...worldKinds.map(kind => ({
+            id: `world-kind:${kind}`,
+            label: materialLabels[kind].tabLabel,
+            actions: createAction(kind),
+            children: materialChildren(kind, 'world'),
+          })),
+        ];
       case 'calendar':
         workspaceRequests.set('campaign-calendar', { type: 'calendar' });
         return [{ id: 'campaign-calendar', label: 'Календарь' }];
       case 'journal':
-        workspaceRequests.set('campaign-journal', { type: 'journal' });
         {
-          const nodes: NavigationTreeNode[] = [{ id: 'campaign-journal', label: 'Задания и обещания' }];
+          if (mode === 'gm') workspaceRequests.set('campaign-calendar', { type: 'calendar' });
+          const nodes: NavigationTreeNode[] = mode === 'gm'
+            ? [
+              { id: 'campaign-calendar', label: 'Календарь', icon: <NavigationIcon name="calendar" /> },
+              journalBranch('quest', 'Задания', questRecords),
+              journalBranch('promise', 'Обещания', promiseRecords),
+            ]
+            : (() => {
+              workspaceRequests.set('campaign-journal', { type: 'journal' });
+              return [{ id: 'campaign-journal', label: 'Задания и обещания' }];
+            })();
           if (mode === 'gm' && canWrite && !permissionsLoading) {
             const request = { type: 'journal-statuses', title: 'Управление статусами' } as const;
             workspaceRequests.set('campaign-journal-statuses', request);
-            nodes.push({ id: 'campaign-journal-statuses', label: request.title });
           }
           return nodes;
         }
@@ -886,6 +954,7 @@ const CampaignNavigatorView: React.FC<{
     patchCampaignNavigation(sessionKey, campaignId, mode, { expansions: { [selectedSection]: manualNext } });
   };
 
+  const openJournalStatuses = () => setJournalStatusesOpen(true);
   const openNode = (nodeId: string) => {
     setSelectedNode(nodeId);
     if (nodeId.startsWith('world-kind:')) {
@@ -898,6 +967,10 @@ const CampaignNavigatorView: React.FC<{
     }
     const request = workspaceRequests.get(nodeId);
     if (!request) return;
+    if (request.type === 'journal-statuses') {
+      openJournalStatuses();
+      return;
+    }
     if (request.type === 'material' && request.kind !== 'rules') setActiveWorldKind(request.kind);
     if (request.type === 'catalog-entry') activateCatalogKind(request.kind);
     show(request);
@@ -922,8 +995,10 @@ const CampaignNavigatorView: React.FC<{
     ? worldSearchQuery ? worldSearchLoading : worldList.loading
       : selectedSection === 'characters'
         ? Boolean(directory?.loading || directory?.records.some(record => record.access.status === 'checking') || assignmentResource.loading)
-        : selectedSection === 'bestiary'
+      : selectedSection === 'bestiary'
           ? Boolean(bestiaryEnabled && bestiaryDirectory?.loading)
+          : selectedSection === 'journal' && mode === 'gm'
+            ? Boolean(journalEnabled && (questRecords.loading || promiseRecords.loading))
       : selectedSection === 'catalog'
         ? catalogKinds.some(kind => !catalogModels[kind].source.enabled || catalogModels[kind].source.catalog.loading || catalogModels[kind].source.groups.loading || catalogModels[kind].source.memberships.loading)
         : selectedSection === 'system' && searchQuery
@@ -939,7 +1014,9 @@ const CampaignNavigatorView: React.FC<{
       onSearch={applySearch}
       onSubmit={applySearch}
       aria-label={`Поиск: ${sections.find(section => section.id === selectedSection)?.label ?? 'кампания'}`}
-      placeholder={`Поиск по ${sections.find(section => section.id === selectedSection)?.label.toLowerCase() ?? 'кампании'}…`}
+       placeholder={selectedSection === 'journal' && mode === 'gm'
+         ? 'Поиск…'
+         : `Поиск по ${sections.find(section => section.id === selectedSection)?.label.toLowerCase() ?? 'кампании'}…`}
       loading={navigatorSearchLoading}
       compact
     />;
@@ -951,6 +1028,15 @@ const CampaignNavigatorView: React.FC<{
       : worldList.error
         ? <StatePanel kind="error" actions={<Button size="small" variant="secondary" onClick={worldList.reload}>Повторить</Button>}>Не удалось загрузить {materialLabels[activeWorldKind].listLabel}.</StatePanel>
         : undefined
+      : selectedSection === 'journal' && mode === 'gm'
+        ? questRecords.error || promiseRecords.error
+          ? <StatePanel kind="error" actions={<Button size="small" variant="secondary" onClick={() => {
+            questRecords.reload();
+            promiseRecords.reload();
+          }}>Повторить</Button>}>Не удалось загрузить записи журнала.</StatePanel>
+          : !permissionsLoading && !permissions.canRead && !permissions.canWrite
+            ? <StatePanel kind="error">Журнал кампании недоступен.</StatePanel>
+            : undefined
       : selectedSection === 'catalog' && catalogStatus
         ? catalogStatus.forbidden
             ? <StatePanel kind="error">Категория недоступна.</StatePanel>
@@ -1148,7 +1234,7 @@ const CampaignNavigatorView: React.FC<{
           <div className={[styles.desktopNavigator, isMobile && !mobileNavigatorOpen && styles.navigatorHiddenMobile].filter(Boolean).join(' ')}>
         <NavigatorPanel
           title={selectedSection === 'characters' && mode === 'player' ? 'Мои персонажи' : sections.find(section => section.id === selectedSection)?.label ?? 'Навигатор'}
-          actions={isMobile && mobileModeSwitcher || selectedSection === 'characters' || selectedSection === 'bestiary' ? <>
+          actions={isMobile && mobileModeSwitcher || selectedSection === 'characters' || selectedSection === 'bestiary' || selectedSection === 'journal' && mode === 'gm' && canWrite && !permissionsLoading ? <>
             {isMobile && mobileModeSwitcher}
             {selectedSection === 'characters' ? <>
              <DropdownMenu
@@ -1187,6 +1273,14 @@ const CampaignNavigatorView: React.FC<{
               size="small"
               variant="ghost"
               onClick={() => setBestiaryCreateOpen(true)}
+            />}
+            {mode === 'gm' && selectedSection === 'journal' && canWrite && !permissionsLoading && <DropdownMenu
+              buttonTitle="Действия с журналом"
+              items={[{
+                label: 'Управление статусами',
+                icon: <NavigationIcon name="settings" />,
+                onClick: openJournalStatuses,
+              }]}
             />}
           </> : undefined}
           width={width}
@@ -1245,6 +1339,13 @@ const CampaignNavigatorView: React.FC<{
     />}
     <CatalogCreationHost campaignId={campaignId} mode={mode} kind="Item" />
     <CatalogCreationHost campaignId={campaignId} mode={mode} kind="Skill" />
+    {journalStatusesOpen && <JournalStatusesDialog
+      campaignId={campaignId}
+      canManage={mode === 'gm' && canWrite}
+      permissionsLoading={permissionsLoading}
+      onClose={() => setJournalStatusesOpen(false)}
+      onForbidden={reloadPermissions}
+    />}
     {catalogTool?.tool === 'attributes' && <CatalogAttributesDialog
       key={`${catalogTool.kind}:attributes`}
       campaignId={campaignId}

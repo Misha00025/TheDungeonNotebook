@@ -1,6 +1,6 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Button, Checkbox, ConfirmationDialog, DragHandle, Field, Input, Notification, NumberInput, Select, StatePanel } from '@tdn/shared';
+import { ActionRow, Button, Checkbox, ConfirmationDialog, DataTable, DataTableActions, DataTableCell, DataTableRow, DragHandle, Field, FieldFeedback, IconButton, Input, ModalPortal, Notification, NumberInput, Select, StatePanel, UiIcon } from '@tdn/shared';
 import { CampaignApiError } from './api';
 import { useDirtyDraft, useWorkspace } from './Workspace';
 import { useConfirmation } from './useConfirmation';
@@ -104,7 +104,9 @@ export function CalendarPage({
   deleteWarning, onWriteError, onWriteSuccess, externalRevisionConflict = 0,
 }: Props) {
   const { api, sessionKey } = useWorkspace();
+  const scopeKey = `${sessionKey}:${campaignId}`;
   const [state, setState] = useState<CalendarState | null | undefined>(undefined);
+  const [loadedScope, setLoadedScope] = useState<string | undefined>(undefined);
   const [viewed, setViewed] = useState<{ year: number; month: number } | undefined>(undefined);
   const [view, setView] = useState<CalendarMonthView | undefined>(undefined);
   const [monthAttempt, setMonthAttempt] = useState(0);
@@ -114,6 +116,7 @@ export function CalendarPage({
   const [draft, setDraft] = useState<RulesDraft | undefined>(undefined);
   const [initial, setInitial] = useState<DateDraft>({ year: '1', month: '1', day: '1' });
   const [exact, setExact] = useState<DateDraft | undefined>(undefined);
+  const [exactOpen, setExactOpen] = useState(false);
   const [exactSubmitted, setExactSubmitted] = useState(false);
   const [editorSubmitted, setEditorSubmitted] = useState(false);
   const [exactMonthsReady, setExactMonthsReady] = useState(false);
@@ -127,8 +130,10 @@ export function CalendarPage({
   const [busy, setBusy] = useState(false);
   const [reconcile, setReconcile] = useState(false);
   const [reconcileKind, setReconcileKind] = useState<'conflict' | 'unknown' | undefined>(undefined);
-  const [message, setMessage] = useState('');
   const [writeErrorEvent, setWriteErrorEvent] = useState(0);
+  const [notice, setNotice] = useState<{ kind: 'success' | 'warning'; text: string; event: number }>();
+  const noticeSequence = useRef(0);
+  const notify = (kind: 'success' | 'warning', text: string) => setNotice({ kind, text, event: ++noticeSequence.current });
   const confirmation = useConfirmation();
   const draftBaseline = useRef('');
   const exactBaseline = useRef<string | undefined>(undefined);
@@ -147,7 +152,6 @@ export function CalendarPage({
     seenExternalConflict.current = externalRevisionConflict;
     setReconcile(true);
     setReconcileKind('conflict');
-    setMessage('Ревизия календаря изменилась. Перечитайте календарь перед продолжением.');
   }, [externalRevisionConflict]);
 
   const load = async (targetCampaign = campaignId, preserveView = false, retry = 0): Promise<boolean> => {
@@ -157,6 +161,7 @@ export function CalendarPage({
       const result = await api.getCalendar(targetCampaign);
       const saved = result.calendar;
       let nextView = saved ? { year: saved.currentDate.year, month: saved.currentDate.month } : undefined;
+      let nextMonthView: CalendarMonthView | undefined;
       if (saved && preserveView && viewed) {
         const choices = await api.getCalendarMonth(targetCampaign, viewed.year, 1);
         if (!active.current || requestId.current !== id || targetCampaign !== campaignRef.current) return false;
@@ -164,16 +169,27 @@ export function CalendarPage({
           if (retry < 2) return await load(targetCampaign, true, retry + 1);
           setError(new Error('Calendar changed while it was being reread.'));
           setLoading(false);
+          if (loadedScope === `${sessionKey}:${targetCampaign}`) notify('warning', 'Не удалось обновить календарь. Показаны последние подтверждённые данные.');
           return false;
         }
-        nextView = {
-          year: viewed.year,
-          month: viewed.month <= choices.months.length ? viewed.month : 1,
-        };
+        const selectedView = { year: viewed.year, month: viewed.month <= choices.months.length ? viewed.month : 1 };
+        nextView = selectedView;
+        nextMonthView = selectedView.month === 1 && viewed.month > choices.months.length
+          ? choices
+          : await api.getCalendarMonth(targetCampaign, selectedView.year, selectedView.month);
+        if (!active.current || requestId.current !== id || targetCampaign !== campaignRef.current) return false;
+        if (!sameRevision(saved, nextMonthView)) {
+          if (retry < 2) return await load(targetCampaign, true, retry + 1);
+          setError(new Error('Calendar changed while it was being reread.'));
+          setLoading(false);
+          if (loadedScope === `${sessionKey}:${targetCampaign}`) notify('warning', 'Не удалось обновить календарь. Показаны последние подтверждённые данные.');
+          return false;
+        }
       }
       if (!active.current || requestId.current !== id || targetCampaign !== campaignRef.current) return false;
       setState(saved);
-      setView(undefined);
+      setLoadedScope(`${sessionKey}:${targetCampaign}`);
+      setView(nextMonthView);
       setViewed(nextView);
       if (saved && (!exact || JSON.stringify(exact) === exactBaseline.current)) {
         const savedDateDraft = dateDraft(saved.currentDate);
@@ -188,13 +204,14 @@ export function CalendarPage({
     } catch (reason) {
       if (!active.current || requestId.current !== id || targetCampaign !== campaignRef.current) return false;
       setError(reason); setLoading(false);
+      if (loadedScope === `${sessionKey}:${targetCampaign}`) notify('warning', 'Не удалось обновить календарь. Показаны последние подтверждённые данные.');
       if (reason instanceof CampaignApiError && reason.status === 403) onForbidden();
       return false;
     }
   };
   useEffect(() => {
-    setState(undefined); setViewed(undefined); setView(undefined); setError(undefined); exactBaseline.current = undefined;
-    setEditor(false); setDraft(undefined); setExact(undefined);
+    setState(undefined); setLoadedScope(undefined); setViewed(undefined); setView(undefined); setError(undefined); exactBaseline.current = undefined;
+    setEditor(false); setDraft(undefined); setExact(undefined); setExactOpen(false);
     void load();
   }, [campaignId, sessionKey]);
   useEffect(() => {
@@ -202,24 +219,32 @@ export function CalendarPage({
     const id = ++requestId.current;
     const campaign = campaignId;
     const coordinates = viewed;
-    setView(undefined);
-    setError(undefined);
+    if (view && view.year === coordinates.year && view.month === coordinates.month && sameRevision(state, view)) {
+      setLoading(false);
+      return;
+    }
+    setError(undefined); setLoading(true);
     void api.getCalendarMonth(campaign, coordinates.year, coordinates.month).then(result => {
       if (!active.current || requestId.current !== id || campaign !== campaignRef.current) return;
+      if (state && !sameRevision(state, result)) {
+        void load(campaign, true);
+        return;
+      }
       setView(result);
       setLoading(false);
-      if (state && !sameRevision(state, result)) void load(campaign, true);
     }).catch(reason => {
       if (!active.current || requestId.current !== id || campaign !== campaignRef.current) return;
       setError(reason); setLoading(false);
+      if (view && sameRevision(state, view)) notify('warning', 'Не удалось обновить месяц календаря. Показаны последние подтверждённые данные.');
       if (reason instanceof CampaignApiError && reason.status === 403) onForbidden();
     });
-  }, [api, campaignId, monthAttempt, onForbidden, state, viewed]);
-  const monthContext = state && view && viewed && sameRevision(state, view)
+  }, [api, campaignId, monthAttempt, onForbidden, state, viewed, view]);
+  const scopeReady = loadedScope === scopeKey;
+  const monthContext = scopeReady && state && view && viewed && sameRevision(state, view)
     && view.year === viewed.year && view.month === viewed.month
     ? { year: view.year, month: view.month, revision: state.revision }
     : null;
-  useEffect(() => {
+  useLayoutEffect(() => {
     onMonthContext?.(monthContext);
   }, [onMonthContext, monthContext?.year, monthContext?.month, monthContext?.revision]);
   useEffect(() => {
@@ -234,13 +259,15 @@ export function CalendarPage({
     pendingScrollRevision.current = undefined;
   }, [state, view, viewed]);
   const draftDirty = editor && Boolean(draft) && JSON.stringify({ draft, initial }) !== draftBaseline.current;
-  const exactDraftDirty = Boolean(state && exact && exactBaseline.current && JSON.stringify(exact) !== exactBaseline.current);
+  const exactDraftDirty = exactOpen && Boolean(state && exact && exactBaseline.current && JSON.stringify(exact) !== exactBaseline.current);
   const shiftDraftDirty = shiftOpen && shiftDays !== shiftBaseline.current;
   const clearDirty = useDirtyDraft(`calendar-${sessionKey}:${campaignId}`, draftDirty || exactDraftDirty || shiftDraftDirty);
 
   const refreshAfterWrite = (saved: CalendarState, scrollToday = false) => {
     onWriteSuccess?.();
-    setState(saved); setEditor(false); setDraft(undefined); setReconcile(false); setReconcileKind(undefined); clearDirty();
+    notify('success', 'Изменения календаря сохранены.');
+      setState(saved); setEditor(false); setDraft(undefined); setReconcile(false); setReconcileKind(undefined); clearDirty();
+      setExactOpen(false);
     setShiftOpen(false); setShiftStart(undefined); setShiftDays(''); setShiftSubmitted(false); shiftBaseline.current = '';
     const savedDateDraft = dateDraft(saved.currentDate);
     setExact(savedDateDraft); exactBaseline.current = JSON.stringify(savedDateDraft); setExactSubmitted(false);
@@ -248,29 +275,27 @@ export function CalendarPage({
     if (scrollToday) pendingScrollRevision.current = String(saved.revision);
   };
   const writeError = (reason: unknown) => {
-    if (onWriteError?.(reason)) {
-      setMessage('');
-      return;
-    }
+    const handled = onWriteError?.(reason) ?? false;
     const e = reason instanceof CampaignApiError ? reason : undefined;
-    if (e?.status === 403) onForbidden();
-    if (e?.status === 409 || e?.unknownOutcome) {
+    if (!handled && e?.status === 403) onForbidden();
+    if (!handled && (e?.status === 409 || e?.unknownOutcome)) {
       setReconcile(true);
       setReconcileKind(e?.status === 409 ? 'conflict' : 'unknown');
     }
-    setMessage('');
     setWriteErrorEvent(event => event + 1);
   };
   const writeErrorNotification = writeErrorEvent > 0
     ? <Notification kind="error" eventKey={writeErrorEvent}>Не получилось записать изменения</Notification>
     : null;
+  const noticeNotification = notice && <Notification kind={notice.kind} eventKey={notice.event}>{notice.text}</Notification>;
+  const reconcileNotification = reconcile && <Notification kind="warning" eventKey={`calendar-reconcile:${campaignId}:${String(state?.revision)}:${reconcileKind}`}>
+    {reconcileKind === 'unknown' ? 'Результат записи не подтверждён. Не повторяйте её до явного перечитывания.' : 'Ревизия календаря изменилась. Черновик сохранён; перечитайте актуальное состояние перед повторной записью.'}
+  </Notification>;
   const readFresh = async () => {
     setBusy(true);
     try {
       if (await load(campaignId, true)) {
-        setReconcile(false); setReconcileKind(undefined); setMessage('Состояние перечитано. Проверьте черновик перед повторной отправкой.');
-      } else {
-        setMessage('Не удалось перечитать календарь. Запись остаётся заблокирована; повторите только перечитывание.');
+        setReconcile(false); setReconcileKind(undefined); notify('success', 'Состояние перечитано. Проверьте черновик перед повторной отправкой.');
       }
     } finally { setBusy(false); }
   };
@@ -279,7 +304,7 @@ export function CalendarPage({
     if (busy) return;
     const finish = () => {
       setShiftOpen(false); setShiftStart(undefined); setShiftDays('');
-      shiftBaseline.current = ''; setShiftSubmitted(false); setMessage('');
+      shiftBaseline.current = ''; setShiftSubmitted(false);
     };
     if (shiftDraftDirty) confirmation.confirm({
       title: 'Отказаться от сдвига?',
@@ -295,10 +320,9 @@ export function CalendarPage({
     const currentDate = toDate(initial);
     setEditorSubmitted(true);
     if (!rules || (!state && !currentDate)) {
-      setMessage('Проверьте обязательные поля и введите положительные целые числа в допустимом диапазоне.');
       return;
     }
-    setBusy(true); setMessage('');
+    setBusy(true);
     try {
       let saved: CalendarState;
       if (state) saved = await api.putCalendar(campaignId, { expectedRevision: state.revision, rules });
@@ -313,26 +337,52 @@ export function CalendarPage({
     setExactSubmitted(true);
     const currentDate = exact && toDate(exact);
     if (!state || !currentDate || !exactMonthsReady || !exactMonthValid || exactChoicesRevision !== String(state.revision) || !editable || busy) {
-      if (editable && exact && !toDate(exact)) setMessage('Введите положительные целые координаты даты в допустимом диапазоне.');
       return;
     }
-    setBusy(true); setMessage('');
+    setBusy(true);
     try {
       const saved = await api.putCalendarDate(campaignId, { expectedRevision: state.revision, currentDate });
       if (active.current && campaignRef.current === campaignId) refreshAfterWrite(saved);
     } catch (reason) { if (active.current && campaignRef.current === campaignId) writeError(reason); }
     finally { setBusy(false); }
   };
+  const openExactDate = () => {
+    if (!state || busy || reconcile) return;
+    const savedDate = dateDraft(state.currentDate);
+    setExact(savedDate);
+    exactBaseline.current = JSON.stringify(savedDate);
+    setExactSubmitted(false);
+    setExactOpen(true);
+  };
+  const closeExactDate = () => {
+    if (busy) return;
+    const finish = () => {
+      if (state) {
+        const savedDate = dateDraft(state.currentDate);
+        setExact(savedDate);
+        exactBaseline.current = JSON.stringify(savedDate);
+      }
+      setExactSubmitted(false);
+      setExactOpen(false);
+      clearDirty();
+    };
+    if (exactDraftDirty) confirmation.confirm({
+      title: 'Отказаться от изменения даты?',
+      message: 'Отказаться от черновика точной даты?',
+      confirmLabel: 'Отказаться',
+      onConfirm: finish,
+    });
+    else finish();
+  };
   const submitShift = async (rawDays: string) => {
     if (!editable || !state || busy || reconcile || shiftLock.current) return;
     setShiftSubmitted(true);
     const days = signedInt32(rawDays);
     if (days === undefined) {
-      setMessage('Введите целое число от −2 147 483 648 до 2 147 483 647.');
       return;
     }
     shiftLock.current = true;
-    setBusy(true); setMessage('');
+    setBusy(true);
     try {
       const saved = await api.shiftCalendarDays(campaignId, {
         expectedRevision: state.revision,
@@ -348,7 +398,7 @@ export function CalendarPage({
     setPendingDelete(false); setBusy(true);
     try {
       await api.deleteCalendar(campaignId, state.revision);
-      if (active.current && campaignRef.current === campaignId) { onWriteSuccess?.(); clearDirty(); setState(null); setView(undefined); setViewed(undefined); setEditor(false); setDraft(undefined); setExact(undefined); exactBaseline.current = undefined; }
+      if (active.current && campaignRef.current === campaignId) { onWriteSuccess?.(); notify('success', 'Календарь удалён.'); clearDirty(); setState(null); setView(undefined); setViewed(undefined); setEditor(false); setDraft(undefined); setExact(undefined); exactBaseline.current = undefined; }
     } catch (reason) { if (active.current && campaignRef.current === campaignId) writeError(reason); }
     finally { setBusy(false); }
   };
@@ -366,6 +416,7 @@ export function CalendarPage({
     });
     else finish();
   };
+  if (state !== undefined && !scopeReady) return <StatePanel kind="loading">Загрузка календаря…</StatePanel>;
   if (editor) return <>
     <CalendarEditor
     initial={initial}
@@ -373,28 +424,28 @@ export function CalendarPage({
     value={draft ?? toRulesDraft(state?.rules ?? emptyRules())}
     disabled={!editable || busy || reconcile}
     busy={busy}
-    onChange={rules => { setDraft(rules); setMessage(''); }}
-    onInitialChange={date => { setInitial(date); setMessage(''); }}
+    onChange={setDraft}
+    onInitialChange={setInitial}
     onCancel={cancelEditor}
     onSave={() => void saveRules()}
     onDelete={() => setPendingDelete(true)}
-    message={message}
     showErrors={editorSubmitted}
     reconcile={reconcile}
-    reconcileKind={reconcileKind}
     onReadFresh={() => void readFresh()}
   />
   {writeErrorNotification}
+  {noticeNotification}
+  {reconcileNotification}
   {confirmation.dialog}
   <ConfirmationDialog isOpen={pendingDelete} title="Удалить календарь?" confirmLabel="Удалить календарь" disabled={busy} onConfirm={() => void deleteCalendar()} onCancel={() => setPendingDelete(false)}>
     Будут удалены правила календаря и текущая дата.{draftDirty && ' Изменённый черновик также будет потерян.'}
     {deleteWarning}
   </ConfirmationDialog>
   </>;
-  if (!state) return <section><h1>Календарь</h1><p>Календарь не настроен.</p>{editable && <Button type="button" onClick={() => {
+  if (!state) return <section aria-label="Календарь"><p>Календарь не настроен.</p>{writeErrorNotification}{noticeNotification}{reconcileNotification}{editable && <Button type="button" onClick={() => {
     const rules = toRulesDraft(emptyRules());
     const date = { year: '1', month: '1', day: '1' };
-    setDraft(rules); setInitial(date); setEditorSubmitted(false); draftBaseline.current = JSON.stringify({ draft: rules, initial: date }); setMessage(''); setEditor(true);
+    setDraft(rules); setInitial(date); setEditorSubmitted(false); draftBaseline.current = JSON.stringify({ draft: rules, initial: date }); setEditor(true);
   }}>Настроить календарь</Button>}</section>;
   const validView = view && sameRevision(state, view) && view.year === viewed?.year && view.month === viewed?.month;
   const choose = (coordinate: { year: number; month: number } | null) => {
@@ -404,56 +455,61 @@ export function CalendarPage({
   const move = (coordinate: { year: number; month: number } | null) => choose(coordinate);
   const displayMonth = viewed?.month ?? 1;
   const weekday = state.rules.weekdays[state.currentWeekday - 1] ?? '';
-  const exactDirty = exactDraftDirty;
-  return <section className={styles.page} aria-busy={busy || loading || undefined}>
-    <header className={styles.header}><h1>Календарь</h1>{editable && <Button type="button" onClick={() => {
-      const rules = toRulesDraft(state.rules);
-      const date = { year: '1', month: '1', day: '1' };
-      setDraft(rules); setInitial(date); setEditorSubmitted(false); draftBaseline.current = JSON.stringify({ draft: rules, initial: date }); setMessage(''); setEditor(true);
-    }}>Настройки</Button>}</header>
-    {busy && <p role="status">Выполняется запрос к календарю…</p>}
-    <p>{reconcile && reconcileKind === 'unknown' ? 'Последняя подтверждённая дата:' : 'Сегодня:'} {dateText(state.currentDate)} · {weekday}</p>
-    {editable && <div className={styles.commands}>
+  return <section className={styles.page} aria-label="Календарь" aria-busy={busy || loading || undefined}>
+    <div className={styles.toolbar}>
+      <div className={styles.overviewGroup}>
+        <p className={styles.todaySummary}>{reconcile && reconcileKind === 'unknown' ? 'Последняя подтверждённая дата:' : 'Сегодня:'} {dateText(state.currentDate)} · {weekday}</p>
+        {editable && <div className={styles.commands}>
+          <Button type="button" size="small" variant="secondary" leadingIcon={<UiIcon icon="calendar-shift" />} disabled={busy || reconcile} busy={busy} onClick={() => void submitShift('1')}>+1 день</Button>
+          {!shiftOpen
+            ? <Button type="button" size="small" variant="secondary" leadingIcon={<UiIcon icon="calendar-shift" />} disabled={busy || reconcile} onClick={() => {
+          setShiftDays(''); shiftBaseline.current = ''; setShiftSubmitted(false); setShiftStart(state); setShiftOpen(true);
+          }}>Сдвинуть на…</Button>
+            : <div className={styles.shiftDraft}>
+              <p>Начальная дата: {dateText(shiftStart?.currentDate ?? state.currentDate)}</p>
+              <Field label="Сдвиг в днях" htmlFor="calendar-shift-days" error={shiftSubmitted && signedInt32(shiftDays) === undefined ? 'Введите целое число от −2 147 483 648 до 2 147 483 647.' : undefined}>
+                {field => <NumberInput {...field} id="calendar-shift-days" value={shiftDays} disabled={busy || reconcile} onValueChange={value => {
+                  setShiftDays(value);
+                }} />}
+              </Field>
+              <Button type="button" size="small" leadingIcon={<UiIcon icon="calendar-shift" />} disabled={busy || reconcile || signedInt32(shiftDays) === undefined} busy={busy} onClick={() => void submitShift(shiftDays)}>{busy ? 'Сдвигаем…' : 'Применить сдвиг'}</Button>
+              <Button type="button" size="small" variant="secondary" disabled={busy} onClick={cancelShift}>Отмена</Button>
+            </div>}
+          <Button type="button" size="small" leadingIcon={<UiIcon icon="calendar-date" />} disabled={busy || reconcile} onClick={openExactDate}>Установить дату…</Button>
+          <IconButton icon="settings" title="Настройки календаря" ariaLabel="Настройки календаря" size="small" disabled={!editable || busy || reconcile} onClick={() => {
+            const rules = toRulesDraft(state.rules);
+            const date = { year: '1', month: '1', day: '1' };
+            setDraft(rules); setInitial(date); setEditorSubmitted(false); draftBaseline.current = JSON.stringify({ draft: rules, initial: date }); setEditor(true);
+          }} />
+        </div>}
+      </div>
+      <div className={styles.navigation}>
+        <IconButton icon="chevron-left" title="Предыдущий месяц" ariaLabel="Предыдущий месяц" size="small" disabled={!view?.previous || busy} onClick={() => move(view?.previous ?? null)} />
+        <div className={styles.monthSelect}><Select aria-label="Месяц просмотра" value={String(displayMonth)} disabled={!validView || busy} onChange={event => choose({ year: viewed?.year ?? state.currentDate.year, month: Number(event.target.value) })}>
+          {(validView ? view?.months ?? [] : state.rules.months.map(m => m.name)).map((name, i) => <option key={`${i}:${name}`} value={i + 1}>{name}</option>)}
+        </Select></div>
+        <div className={styles.yearInput}><NumberInput aria-label="Год просмотра" min={1} max={2_147_483_647} step={1} value={String(viewed?.year ?? state.currentDate.year)} onValueChange={value => { const year = positiveInt(value); if (year) changeYear(year); }} /></div>
+        <IconButton icon="chevron-right" title="Следующий месяц" ariaLabel="Следующий месяц" size="small" disabled={!view?.next || busy} onClick={() => move(view?.next ?? null)} />
+        <IconButton icon="calendar-date" title="К текущей дате" ariaLabel="К текущей дате" size="small" disabled={busy} onClick={() => setViewed({ year: state.currentDate.year, month: state.currentDate.month })} />
+      </div>
+      {reconcile && <ActionRow><Button type="button" variant="secondary" disabled={busy} busy={busy} onClick={() => void readFresh()}>{busy ? 'Перечитывание…' : 'Перечитать календарь'}</Button></ActionRow>}
+    </div>
+    {writeErrorNotification}
+    {noticeNotification}
+    {reconcileNotification}
+    <ModalPortal isOpen={exactOpen} onClose={closeExactDate} title="Установить точную дату" size="compact" dismissDisabled={busy}
+      footer={<ActionRow>
+        <Button type="button" disabled={!editable || busy || reconcile || !exactMonthsReady || !exactMonthValid || exactChoicesRevision !== String(state.revision)} busy={busy} onClick={() => void setToday()}>{busy ? 'Сохранение…' : 'Применить'}</Button>
+        {reconcile && <Button type="button" variant="secondary" disabled={busy} busy={busy} onClick={() => void readFresh()}>{busy ? 'Перечитывание…' : 'Перечитать календарь'}</Button>}
+        <Button type="button" variant="secondary" disabled={busy} onClick={closeExactDate}>Отмена</Button>
+      </ActionRow>}>
       <CalendarDatePicker value={exact ?? dateDraft(state.currentDate)} onChange={date => {
         if (exact && (positiveInt(exact.year) !== positiveInt(date.year) || positiveInt(exact.month) !== positiveInt(date.month))) setExactMonthValid(false);
-        setExact(date); setMessage('');
-      }} campaignId={campaignId} revision={state.revision} choices showErrors={exactSubmitted} disabled={busy || reconcile} onChoicesReady={(ready, valid, revision) => { setExactMonthsReady(ready); setExactMonthValid(valid); setExactChoicesRevision(revision); }} onRevisionMismatch={() => void load(campaignId, true)} onForbidden={onForbidden} />
-      <Button type="button" disabled={busy || reconcile || !exactMonthsReady || !exactMonthValid || exactChoicesRevision !== String(state.revision)} onClick={() => void setToday()}>{busy ? 'Сохранение…' : 'Установить дату'}</Button>
-      {exactDirty && <Button type="button" variant="secondary" disabled={busy} onClick={() => confirmation.confirm({
-        title: 'Отказаться от изменения даты?',
-        message: 'Отказаться от черновика точной даты?',
-        confirmLabel: 'Отказаться',
-        onConfirm: () => { const date = dateDraft(state.currentDate); setExact(date); exactBaseline.current = JSON.stringify(date); setExactSubmitted(false); setMessage(''); clearDirty(); },
-      })}>Отмена</Button>}
-      <Button type="button" variant="secondary" disabled={busy || reconcile} onClick={() => void submitShift('-1')}>−1 день</Button>
-      <Button type="button" variant="secondary" disabled={busy || reconcile} onClick={() => void submitShift('1')}>+1 день</Button>
-      {!shiftOpen
-        ? <Button type="button" variant="secondary" disabled={busy || reconcile} onClick={() => {
-          setShiftDays(''); shiftBaseline.current = ''; setShiftSubmitted(false); setShiftStart(state); setShiftOpen(true); setMessage('');
-        }}>Сдвинуть на…</Button>
-        : <div className={styles.shiftDraft}>
-          <p>Начальная дата: {dateText(shiftStart?.currentDate ?? state.currentDate)}</p>
-          <Field label="Сдвиг в днях" htmlFor="calendar-shift-days" error={shiftSubmitted && signedInt32(shiftDays) === undefined ? 'Введите целое число от −2 147 483 648 до 2 147 483 647.' : undefined}>
-            {field => <NumberInput {...field} id="calendar-shift-days" value={shiftDays} disabled={busy || reconcile} onValueChange={value => {
-              setShiftDays(value); setMessage('');
-            }} />}
-          </Field>
-          <Button type="button" disabled={busy || reconcile || signedInt32(shiftDays) === undefined} onClick={() => void submitShift(shiftDays)}>{busy ? 'Сдвигаем…' : 'Применить сдвиг'}</Button>
-          <Button type="button" variant="secondary" disabled={busy} onClick={cancelShift}>Отмена</Button>
-        </div>}
-    </div>}
-    {writeErrorNotification}
-    {reconcile && <div><p role="status">{reconcileKind === 'unknown' ? 'Результат записи не подтверждён. Не повторяйте её до явного перечитывания.' : 'Ревизия календаря изменилась. Перечитайте актуальное состояние перед повторной записью.'} {message}</p><Button type="button" disabled={busy} onClick={() => void readFresh()}>Перечитать календарь</Button></div>}
-    {!reconcile && message && <p role="status">{message}</p>}
-    <div className={styles.navigation}>
-      <Button type="button" disabled={!view?.previous || busy} onClick={() => move(view?.previous ?? null)} aria-label="Предыдущий месяц">‹</Button>
-      <Select aria-label="Месяц" value={String(displayMonth)} disabled={!validView || busy} onChange={event => choose({ year: viewed?.year ?? state.currentDate.year, month: Number(event.target.value) })}>
-      {(validView ? view?.months ?? [] : state.rules.months.map(m => m.name)).map((name, i) => <option key={`${i}:${name}`} value={i + 1}>{name}</option>)}
-      </Select>
-      <NumberInput aria-label="Год" min={1} max={2_147_483_647} step={1} value={String(viewed?.year ?? state.currentDate.year)} onValueChange={value => { const year = positiveInt(value); if (year) changeYear(year); }} />
-      <Button type="button" disabled={!view?.next || busy} onClick={() => move(view?.next ?? null)} aria-label="Следующий месяц">›</Button>
-      <Button type="button" variant="secondary" onClick={() => setViewed({ year: state.currentDate.year, month: state.currentDate.month })}>К текущей дате</Button>
-    </div>
+        setExact(date);
+      }} campaignId={campaignId} revision={state.revision} choices showErrors={exactSubmitted} disabled={!editable || busy || reconcile}
+        onChoicesReady={(ready, valid, revision) => { setExactMonthsReady(ready); setExactMonthValid(valid); setExactChoicesRevision(revision); }}
+        onRevisionMismatch={() => void load(campaignId, true)} onForbidden={onForbidden} />
+    </ModalPortal>
     {!validView ? error
       ? <StatePanel kind="error" title={error instanceof CampaignApiError && error.status === 403 ? 'Нет доступа к календарю.' : 'Не удалось загрузить месяц календаря.'}><Button type="button" onClick={() => setMonthAttempt(attempt => attempt + 1)}>Повторить</Button></StatePanel>
       : <StatePanel kind="loading">Загрузка месяца…</StatePanel>
@@ -498,72 +554,128 @@ function CalendarDay({ day, monthName, year, isToday, past, todayRef, content }:
   </div>;
 }
 
-function CalendarEditor({ initial, state, value, disabled, busy, onChange, onInitialChange, onCancel, onSave, onDelete, message, showErrors, reconcile, reconcileKind, onReadFresh }: {
+function CalendarEditor({ initial, state, value, disabled, busy, onChange, onInitialChange, onCancel, onSave, onDelete, showErrors, reconcile, onReadFresh }: {
   initial: DateDraft; state: CalendarState | null; value: RulesDraft; disabled: boolean; busy: boolean;
   onChange: (rules: RulesDraft) => void; onInitialChange: (date: DateDraft) => void; onCancel: () => void; onSave: () => void; onDelete: () => void;
-  message: string; showErrors: boolean;
-  reconcile: boolean; reconcileKind?: 'conflict' | 'unknown'; onReadFresh: () => void;
+  showErrors: boolean;
+  reconcile: boolean; onReadFresh: () => void;
 }) {
   const id = useId();
+  const nextRowKey = useRef(0);
+  const [weekdayKeys, setWeekdayKeys] = useState(() => value.weekdays.map(() => `weekday:${nextRowKey.current++}`));
+  const [monthKeys, setMonthKeys] = useState(() => value.months.map(() => `month:${nextRowKey.current++}`));
   const updateWeekday = (index: number, name: string) => onChange({ ...value, weekdays: value.weekdays.map((item, i) => i === index ? name : item) });
   const updateMonthName = (index: number, name: string) => onChange({ ...value, months: value.months.map((month, i) => i === index ? { ...month, name } : month) });
-  const moveWeekday = (index: number, offset: number) => onChange({
-    ...value,
-    weekdays: reorder(value.weekdays, index, index + offset),
-  });
-  const moveMonth = (index: number, offset: number) => onChange({
-    ...value,
-    months: reorder(value.months, index, index + offset),
-  });
+  const moveWeekday = (index: number, offset: number) => {
+    onChange({ ...value, weekdays: reorder(value.weekdays, index, index + offset) });
+    setWeekdayKeys(keys => reorder(keys, index, index + offset));
+  };
+  const moveMonth = (index: number, offset: number) => {
+    onChange({ ...value, months: reorder(value.months, index, index + offset) });
+    setMonthKeys(keys => reorder(keys, index, index + offset));
+  };
   const drop = (list: 'weekdays' | 'months', event: React.DragEvent, index: number) => {
     event.preventDefault();
     const payload = parseDragPayload(event.dataTransfer.getData('text/plain'));
     if (!payload || payload.list !== list || payload.index === index) return;
-    if (list === 'weekdays') onChange({ ...value, weekdays: reorder(value.weekdays, payload.index, index) });
-    else onChange({ ...value, months: reorder(value.months, payload.index, index) });
+    if (list === 'weekdays') {
+      onChange({ ...value, weekdays: reorder(value.weekdays, payload.index, index) });
+      setWeekdayKeys(keys => reorder(keys, payload.index, index));
+    } else {
+      onChange({ ...value, months: reorder(value.months, payload.index, index) });
+      setMonthKeys(keys => reorder(keys, payload.index, index));
+    }
   };
   const updateLength = (index: number, key: 'ordinaryDays' | 'leapDays', raw: string) => {
     const months = value.months.map((month, i) => i === index ? { ...month, [key]: raw } : month);
     onChange({ ...value, months });
   };
-  const addWeekday = () => onChange({ ...value, weekdays: [...value.weekdays, ''] });
-  const addMonth = () => onChange({ ...value, months: [...value.months, { name: '', ordinaryDays: '30', leapDays: '', leapOnly: false }] });
-  const removeWeekday = (index: number) => onChange({ ...value, weekdays: value.weekdays.filter((_, i) => i !== index) });
-  const removeMonth = (index: number) => onChange({ ...value, months: value.months.filter((_, i) => i !== index) });
+  const addWeekday = () => {
+    onChange({ ...value, weekdays: [...value.weekdays, ''] });
+    setWeekdayKeys(keys => [...keys, `weekday:${nextRowKey.current++}`]);
+  };
+  const addMonth = () => {
+    onChange({ ...value, months: [...value.months, { name: '', ordinaryDays: '30', leapDays: '', leapOnly: false }] });
+    setMonthKeys(keys => [...keys, `month:${nextRowKey.current++}`]);
+  };
+  const removeWeekday = (index: number) => {
+    onChange({ ...value, weekdays: value.weekdays.filter((_, i) => i !== index) });
+    setWeekdayKeys(keys => keys.filter((_, i) => i !== index));
+  };
+  const removeMonth = (index: number) => {
+    onChange({ ...value, months: value.months.filter((_, i) => i !== index) });
+    setMonthKeys(keys => keys.filter((_, i) => i !== index));
+  };
   const numberError = (raw: string, label: string) => showErrors && !positiveInt(raw) ? `Введите ${label}: положительное целое число до 2 147 483 647.` : undefined;
-  return <section className={styles.page} aria-busy={busy || undefined}>
-    <header className={styles.header}><h1>{state ? 'Настройки календаря' : 'Настроить календарь'}</h1></header>
-    {busy && <p role="status">Выполняется запрос к календарю…</p>}
-    {message && <p role="alert">{message}</p>}
-    {reconcile && <div role="status"><p>{reconcileKind === 'unknown' ? 'Результат записи не подтверждён. Не отправляйте её снова до явного перечитывания.' : 'Ревизия календаря изменилась. Черновик сохранён локально; перечитайте состояние перед повторной записью.'}</p><Button type="button" disabled={busy} onClick={onReadFresh}>Перечитать календарь</Button></div>}
+  const onHandleKeyDown = (list: 'weekdays' | 'months', index: number) => (event: React.KeyboardEvent<HTMLButtonElement>) => {
+    if ((event.key !== 'ArrowUp' && event.key !== 'ArrowDown') || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || disabled) return;
+    const length = list === 'weekdays' ? value.weekdays.length : value.months.length;
+    const target = index + (event.key === 'ArrowUp' ? -1 : 1);
+    event.preventDefault();
+    if (target < 0 || target >= length) return;
+    if (list === 'weekdays') moveWeekday(index, target - index);
+    else moveMonth(index, target - index);
+  };
+  return <section className={styles.page} aria-label={state ? 'Настройки календаря' : 'Настройка календаря'} aria-busy={busy || undefined}>
+    <div className={styles.editorActions}><ActionRow>
+      <Button type="button" onClick={onSave} disabled={disabled} busy={busy}>Сохранить</Button>
+      <Button type="button" variant="secondary" onClick={onCancel} disabled={busy}>Отмена</Button>
+      {reconcile && <Button type="button" variant="secondary" onClick={onReadFresh} disabled={busy} busy={busy}>{busy ? 'Перечитывание…' : 'Перечитать календарь'}</Button>}
+    </ActionRow></div>
     <div className={styles.editor}>
-      <section><h2>Дни недели</h2>{value.weekdays.map((name, i) => <div className={styles.row} key={i} onDragOver={event => event.preventDefault()} onDrop={event => drop('weekdays', event, i)}>
-        <DragHandle label={`Переместить день недели ${i + 1}`} draggable={!disabled} onDragStart={event => event.dataTransfer.setData('text/plain', JSON.stringify({ list: 'weekdays', index: i }))} />
-        <Field label={`День недели ${i + 1}`} htmlFor={`${id}-weekday-${i}`} error={showErrors && !name.trim() ? 'Введите название дня недели.' : undefined}>{field => <Input {...field} value={name} disabled={disabled} onChange={e => updateWeekday(i, e.target.value)} />}</Field>
-        <Button type="button" variant="secondary" aria-label="Переместить выше" disabled={disabled || i === 0} onClick={() => moveWeekday(i, -1)}>↑</Button>
-        <Button type="button" variant="secondary" aria-label="Переместить ниже" disabled={disabled || i === value.weekdays.length - 1} onClick={() => moveWeekday(i, 1)}>↓</Button>
-        <Button type="button" variant="secondary" disabled={disabled || value.weekdays.length < 2} onClick={() => removeWeekday(i)}>Удалить</Button>
-      </div>)}<Button type="button" variant="secondary" disabled={disabled} onClick={addWeekday}>Добавить день недели</Button></section>
-      <section><h2>Месяцы</h2>{value.months.map((month, i) => <div className={styles.monthRow} key={i} onDragOver={event => event.preventDefault()} onDrop={event => drop('months', event, i)}>
-        <DragHandle label={`Переместить месяц ${i + 1}`} draggable={!disabled} onDragStart={event => event.dataTransfer.setData('text/plain', JSON.stringify({ list: 'months', index: i }))} />
-        <Field label={`Месяц ${i + 1}`} htmlFor={`${id}-month-name-${i}`} error={showErrors && !month.name.trim() ? 'Введите название месяца.' : undefined}>{field => <Input {...field} value={month.name} disabled={disabled} onChange={e => updateMonthName(i, e.target.value)} />}</Field>
-        <Checkbox label="Только в високосном году" checked={month.leapOnly} disabled={disabled || !value.cycleEnabled} onChange={event => onChange({ ...value, months: value.months.map((item, index) => index === i ? { ...item, leapOnly: event.target.checked } : item) })} />
-        {!month.leapOnly && <Field label="Обычных дней" htmlFor={`${id}-ordinary-${i}`} error={numberError(month.ordinaryDays, 'положительное количество обычных дней')}>{field => <NumberInput {...field} value={month.ordinaryDays} disabled={disabled} onValueChange={v => updateLength(i, 'ordinaryDays', v)} />}</Field>}
-        <Field label={month.leapOnly ? 'Дней в високосном году (обязательно)' : 'Дней в високосном году (необязательно)'} htmlFor={`${id}-leap-${i}`} error={month.leapOnly && showErrors && !positiveInt(month.leapDays) ? 'Для месяца, существующего только в високосном году, укажите положительную длину.' : month.leapDays !== '' ? numberError(month.leapDays, 'положительную длину високосного месяца') : undefined}>
-          {field => <NumberInput {...field} value={month.leapDays} disabled={disabled} onValueChange={v => updateLength(i, 'leapDays', v)} />}
-        </Field>
-        <Button type="button" variant="secondary" disabled={disabled || value.months.length < 2} onClick={() => removeMonth(i)}>Удалить</Button>
-        <Button type="button" variant="secondary" aria-label="Переместить выше" disabled={disabled || i === 0} onClick={() => moveMonth(i, -1)}>↑</Button>
-        <Button type="button" variant="secondary" aria-label="Переместить ниже" disabled={disabled || i === value.months.length - 1} onClick={() => moveMonth(i, 1)}>↓</Button>
-      </div>)}<Button type="button" variant="secondary" disabled={disabled} onClick={addMonth}>Добавить месяц</Button></section>
-      <section><h2>Високосный цикл</h2><Checkbox label="Использовать цикл" checked={value.cycleEnabled} disabled={disabled} onChange={e => onChange({ ...value, cycleEnabled: e.target.checked })} />
+      <section className={styles.editorSection} aria-labelledby={`${id}-weekdays`}>
+        <header className={styles.sectionHeader}>
+          <h2 id={`${id}-weekdays`}>Дни недели</h2>
+          <ActionRow><Button type="button" size="small" leadingIcon={<UiIcon icon="add" />} disabled={disabled} onClick={addWeekday}>Добавить день недели</Button></ActionRow>
+        </header>
+        <DataTable appearance="embedded" density="compact" minWidth="34rem" aria-label="Дни недели">
+          <thead><tr><DataTableCell as="th" scope="col" sizing="control">#</DataTableCell><DataTableCell as="th" scope="col">День недели</DataTableCell><DataTableCell as="th" scope="col" sizing="control">Действия</DataTableCell></tr></thead>
+          <tbody>{value.weekdays.map((name, i) => <DataTableRow key={weekdayKeys[i]} onDragOver={event => event.preventDefault()} onDrop={event => drop('weekdays', event, i)}>
+            <DataTableCell as="th" scope="row" sizing="control"><DataTableActions><span>{i + 1}</span><DragHandle label={`Переместить день недели ${i + 1}`} title="Перетащите или используйте стрелки вверх и вниз" draggable={!disabled} onDragStart={event => {
+              event.dataTransfer.setData('text/plain', JSON.stringify({ list: 'weekdays', index: i }));
+              event.dataTransfer.effectAllowed = 'move';
+            }} onKeyDown={onHandleKeyDown('weekdays', i)} /></DataTableActions></DataTableCell>
+            <DataTableCell sizing="editor"><FieldFeedback getError={() => showErrors && !name.trim() ? 'Введите название дня недели.' : undefined}>{feedback => <Input ref={feedback.ref} variant="embedded" value={name} aria-label={`День недели ${i + 1}`} aria-describedby={feedback['aria-describedby']} aria-invalid={feedback['aria-invalid']} disabled={disabled} onChange={e => updateWeekday(i, e.target.value)} />}</FieldFeedback></DataTableCell>
+            <DataTableCell sizing="control"><DataTableActions>
+              <IconButton icon="arrow-up" title={`Переместить день недели ${i + 1} выше`} ariaLabel={`Переместить день недели ${i + 1} выше`} size="small" disabled={disabled || i === 0} onClick={() => moveWeekday(i, -1)} />
+              <IconButton icon="arrow-down" title={`Переместить день недели ${i + 1} ниже`} ariaLabel={`Переместить день недели ${i + 1} ниже`} size="small" disabled={disabled || i === value.weekdays.length - 1} onClick={() => moveWeekday(i, 1)} />
+              <IconButton icon="delete" title={`Удалить день недели ${i + 1}`} ariaLabel={`Удалить день недели ${i + 1}`} size="small" variant="danger" disabled={disabled || value.weekdays.length < 2} onClick={() => removeWeekday(i)} />
+            </DataTableActions></DataTableCell>
+          </DataTableRow>)}</tbody>
+        </DataTable>
+      </section>
+      <section className={styles.editorSection} aria-labelledby={`${id}-months`}>
+        <header className={styles.sectionHeader}>
+          <h2 id={`${id}-months`}>Месяцы</h2>
+          <ActionRow><Button type="button" size="small" leadingIcon={<UiIcon icon="add" />} disabled={disabled} onClick={addMonth}>Добавить месяц</Button></ActionRow>
+        </header>
+        <DataTable appearance="embedded" density="compact" minWidth="68rem" aria-label="Месяцы">
+          <thead><tr><DataTableCell as="th" scope="col" sizing="control">#</DataTableCell><DataTableCell as="th" scope="col">Название</DataTableCell><DataTableCell as="th" scope="col">Только в високосном году</DataTableCell><DataTableCell as="th" scope="col">Обычных дней</DataTableCell><DataTableCell as="th" scope="col">Дней в високосном году</DataTableCell><DataTableCell as="th" scope="col" sizing="control">Действия</DataTableCell></tr></thead>
+          <tbody>{value.months.map((month, i) => <DataTableRow key={monthKeys[i]} onDragOver={event => event.preventDefault()} onDrop={event => drop('months', event, i)}>
+            <DataTableCell as="th" scope="row" sizing="control"><DataTableActions><span>{i + 1}</span><DragHandle label={`Переместить месяц ${i + 1}`} title="Перетащите или используйте стрелки вверх и вниз" draggable={!disabled} onDragStart={event => {
+              event.dataTransfer.setData('text/plain', JSON.stringify({ list: 'months', index: i }));
+              event.dataTransfer.effectAllowed = 'move';
+            }} onKeyDown={onHandleKeyDown('months', i)} /></DataTableActions></DataTableCell>
+            <DataTableCell sizing="editor"><FieldFeedback getError={() => showErrors && !month.name.trim() ? 'Введите название месяца.' : undefined}>{feedback => <Input ref={feedback.ref} variant="embedded" value={month.name} aria-label={`Название месяца ${i + 1}`} aria-describedby={feedback['aria-describedby']} aria-invalid={feedback['aria-invalid']} disabled={disabled} onChange={e => updateMonthName(i, e.target.value)} />}</FieldFeedback></DataTableCell>
+            <DataTableCell><Checkbox label={`Только в високосном году: ${month.name || `месяц ${i + 1}`}`} checked={month.leapOnly} disabled={disabled || !value.cycleEnabled} onChange={event => onChange({ ...value, months: value.months.map((item, index) => index === i ? { ...item, leapOnly: event.target.checked } : item) })} /></DataTableCell>
+            <DataTableCell sizing="editor">{!month.leapOnly && <FieldFeedback getError={() => numberError(month.ordinaryDays, 'положительное количество обычных дней')}>{feedback => <NumberInput ref={feedback.ref} variant="embedded" value={month.ordinaryDays} aria-label={`Обычных дней: ${month.name || `месяц ${i + 1}`}`} aria-describedby={feedback['aria-describedby']} aria-invalid={feedback['aria-invalid']} disabled={disabled} onValueChange={v => updateLength(i, 'ordinaryDays', v)} />}</FieldFeedback>}</DataTableCell>
+            <DataTableCell sizing="editor"><FieldFeedback getError={() => month.leapOnly && showErrors && !positiveInt(month.leapDays) ? 'Для месяца, существующего только в високосном году, укажите положительную длину.' : month.leapDays !== '' ? numberError(month.leapDays, 'положительную длину високосного месяца') : undefined}>{feedback => <NumberInput ref={feedback.ref} variant="embedded" value={month.leapDays} aria-label={`Дней в високосном году: ${month.name || `месяц ${i + 1}`}`} aria-describedby={feedback['aria-describedby']} aria-invalid={feedback['aria-invalid']} disabled={disabled} onValueChange={v => updateLength(i, 'leapDays', v)} />}</FieldFeedback></DataTableCell>
+            <DataTableCell sizing="control"><DataTableActions>
+              <IconButton icon="arrow-up" title={`Переместить месяц ${i + 1} выше`} ariaLabel={`Переместить месяц ${i + 1} выше`} size="small" disabled={disabled || i === 0} onClick={() => moveMonth(i, -1)} />
+              <IconButton icon="arrow-down" title={`Переместить месяц ${i + 1} ниже`} ariaLabel={`Переместить месяц ${i + 1} ниже`} size="small" disabled={disabled || i === value.months.length - 1} onClick={() => moveMonth(i, 1)} />
+              <IconButton icon="delete" title={`Удалить месяц ${i + 1}`} ariaLabel={`Удалить месяц ${i + 1}`} size="small" variant="danger" disabled={disabled || value.months.length < 2} onClick={() => removeMonth(i)} />
+            </DataTableActions></DataTableCell>
+          </DataTableRow>)}</tbody>
+        </DataTable>
+      </section>
+      <div className={styles.compactSections}>
+        <section className={styles.editorSection} aria-labelledby={`${id}-cycle`}><h2 id={`${id}-cycle`}>Високосный цикл</h2><FieldFeedback getError={() => showErrors && !value.cycleEnabled && value.months.some(month => month.leapOnly || month.leapDays !== '') ? 'Указаны длины или месяцы для високосного года. Включите цикл или исправьте черновик.' : undefined}>{feedback => <Checkbox ref={feedback.ref} label="Использовать цикл" checked={value.cycleEnabled} aria-describedby={feedback['aria-describedby']} aria-invalid={feedback['aria-invalid']} disabled={disabled} onChange={e => onChange({ ...value, cycleEnabled: e.target.checked })} />}</FieldFeedback>
         {value.cycleEnabled && <div className={styles.row}>
           <Field label="Первый год" htmlFor={`${id}-first-year`} error={numberError(value.leapCycle.firstYear, 'первый год')}>{field => <NumberInput {...field} value={value.leapCycle.firstYear} disabled={disabled} onValueChange={v => onChange({ ...value, leapCycle: { ...value.leapCycle!, firstYear: v } })} />}</Field>
           <Field label="Интервал" htmlFor={`${id}-interval`} error={numberError(value.leapCycle.interval, 'положительный интервал')}>{field => <NumberInput {...field} value={value.leapCycle.interval} disabled={disabled} onValueChange={v => onChange({ ...value, leapCycle: { ...value.leapCycle!, interval: v } })} />}</Field>
         </div>}
-        {showErrors && !value.cycleEnabled && value.months.some(month => month.leapOnly || month.leapDays !== '') && <p role="alert">Указаны длины или месяцы для високосного года, но цикл выключен. Включите цикл или исправьте черновик; введённые значения сохранены.</p>}
       </section>
-      <section><h2>Точка отсчёта недели</h2><p>Для даты укажите числовой номер месяца в выбранном году; в году без месяца номер не существует.</p><CalendarDatePicker value={value.anchor.date} showErrors={showErrors} disabled={disabled} onChange={date => onChange({ ...value, anchor: { ...value.anchor, date } })} />
+      <section className={styles.editorSection} aria-labelledby={`${id}-anchor`}><h2 id={`${id}-anchor`}>Точка отсчёта недели</h2><p>Для даты укажите числовой номер месяца в выбранном году; в году без месяца номер не существует.</p><CalendarDatePicker value={value.anchor.date} showErrors={showErrors} disabled={disabled} onChange={date => onChange({ ...value, anchor: { ...value.anchor, date } })} />
         <Field label="День недели" htmlFor={`${id}-anchor-weekday`} error={showErrors && (!positiveInt(value.anchor.weekday) || Number(value.anchor.weekday) > value.weekdays.length) ? 'Выберите существующий день недели.' : undefined}>
           {field => <Select {...field} value={value.anchor.weekday} disabled={disabled} onChange={event => onChange({ ...value, anchor: { ...value.anchor, weekday: event.target.value } })}>
             {(!positiveInt(value.anchor.weekday) || Number(value.anchor.weekday) > value.weekdays.length) && <option value={value.anchor.weekday}>№ {value.anchor.weekday} — отсутствует</option>}
@@ -571,10 +683,9 @@ function CalendarEditor({ initial, state, value, disabled, busy, onChange, onIni
           </Select>}
         </Field>
       </section>
-      {!state && <section><h2>Начальная дата</h2><p>Для даты укажите числовой номер месяца в выбранном году.</p><CalendarDatePicker value={initial} showErrors={showErrors} disabled={disabled} onChange={onInitialChange} />
-      </section>}
+      {!state && <section className={styles.editorSection} aria-labelledby={`${id}-initial`}><h2 id={`${id}-initial`}>Начальная дата</h2><p>Для даты укажите числовой номер месяца в выбранном году.</p><CalendarDatePicker value={initial} showErrors={showErrors} disabled={disabled} onChange={onInitialChange} /></section>}
+      </div>
     </div>
-    {state && <p>Текущая дата: {dateText(state.currentDate)}. Измените её отдельно на странице календаря.</p>}
-    <div className={styles.actions}><Button type="button" disabled={busy} onClick={onSave}>{busy ? 'Сохранение…' : 'Сохранить'}</Button><Button type="button" variant="secondary" disabled={busy} onClick={onCancel}>Отмена</Button>{state && <Button type="button" variant="danger" disabled={busy || disabled} onClick={onDelete}>Удалить календарь</Button>}</div>
+    {state && <section className={styles.editorSection} aria-labelledby={`${id}-delete`}><h2 id={`${id}-delete`}>Удаление календаря</h2><p>Удаление удалит правила календаря и текущую дату.</p><ActionRow><Button type="button" variant="danger" disabled={busy || disabled} onClick={onDelete}>Удалить календарь</Button></ActionRow></section>}
   </section>;
 }

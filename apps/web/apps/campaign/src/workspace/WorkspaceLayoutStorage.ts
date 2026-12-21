@@ -53,6 +53,11 @@ const parseRequest = (value: unknown, mode: WorkspaceMode): WorkspacePageRequest
     case 'journal-record':
       if (strictKeys(value, ['type', 'recordId']) && string(value.recordId)) request = { type: 'journal-record', recordId: value.recordId };
       break;
+    case 'journal-create':
+      if (strictKeys(value, ['type', 'kind']) && (value.kind === 'quest' || value.kind === 'promise')) {
+        request = { type: 'journal-create', kind: value.kind };
+      }
+      break;
     case 'characters':
       {
         const list = value.list;
@@ -200,6 +205,9 @@ export function saveWorkspaceLayout(sessionKey: string, campaignId: number, mode
           break;
         case 'journal-record':
           candidate = { type: source.type, recordId: source.recordId };
+          break;
+        case 'journal-create':
+          candidate = { type: source.type, kind: source.kind };
           break;
         case 'characters':
           candidate = { type: source.type, ...(source.list ? { list: source.list } : {}) };

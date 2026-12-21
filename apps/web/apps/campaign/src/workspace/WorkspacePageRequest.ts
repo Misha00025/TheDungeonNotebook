@@ -2,6 +2,7 @@ import type { CatalogKind } from './catalogTypes';
 import type { PresentationSurface } from './presentationModel';
 import type { MaterialKind, WorldMaterial, WorldMaterialBody } from './types';
 import { materialLabels } from './materialLabels';
+import type { JournalKind } from './types';
 
 type Titled<T> = T & { readonly title?: string };
 export type WorkspaceEditIntent = { readonly token: string };
@@ -31,7 +32,8 @@ export type WorkspacePageRequest =
    | Titled<{ readonly type: 'settings' }>
   | Titled<{ readonly type: 'calendar' }>
    | Titled<{ readonly type: 'journal'; readonly characterId?: string; readonly characterName?: string; readonly recordId?: string; readonly returnToCalendar?: boolean }>
-  | Titled<{ readonly type: 'journal-record'; readonly recordId: string }>
+   | Titled<{ readonly type: 'journal-create'; readonly kind: JournalKind }>
+   | Titled<{ readonly type: 'journal-record'; readonly recordId: string }>
   | Titled<{ readonly type: 'journal-statuses' }>
   | Titled<{ readonly type: 'members' }>
   | Titled<{ readonly type: 'export' }>;
@@ -59,6 +61,7 @@ export function isWorkspacePageRequestAllowed(request: WorkspacePageRequest, mod
   if (request.type === 'bestiary-creature') return mode === 'gm';
   if (request.type === 'journal-record') return mode === 'gm';
   if (request.type === 'journal-statuses') return mode === 'gm';
+  if (request.type === 'journal-create') return mode === 'gm';
   if (request.type === 'journal' && request.characterId !== undefined) return mode === 'player';
   if (mode === 'gm') return true;
   return ![
@@ -85,6 +88,7 @@ function requestIdentity(request: WorkspacePageRequest): readonly string[] {
     case 'settings': return ['tool', 'settings'];
     case 'calendar': return ['tool', 'calendar'];
     case 'journal': return ['tool', 'journal', request.characterId ?? ''];
+    case 'journal-create': return ['tool', 'journal-create', request.kind];
     case 'journal-record': return ['journal-record', request.recordId];
     case 'journal-statuses': return ['tool', 'journal-statuses'];
     case 'members': return ['tool', 'members'];
@@ -114,6 +118,7 @@ const defaultTitle = (request: WorkspacePageRequest): string => {
     case 'settings': return 'Общее';
     case 'calendar': return 'Календарь';
     case 'journal': return 'Задания и обещания';
+    case 'journal-create': return request.kind === 'quest' ? 'Новое задание' : 'Новое обещание';
     case 'journal-record': return 'Запись журнала';
     case 'journal-statuses': return 'Управление статусами';
     case 'members': return 'Участники';

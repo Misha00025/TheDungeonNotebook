@@ -103,8 +103,9 @@ but years 2 and 4 are not. The GM defines the following calendar:
 
 ### Entry and shared month view
 
-**CAL-12** — Place **Календарь** directly after **Мир** in the campaign navigation
-for both workspaces. Open the month containing the campaign's current date. Players
+**CAL-12** — Place **Календарь** inside both **Мир** and **Приключение** in the GM
+workspace; both entries open the same work tab. Keep **Календарь** directly after
+**Мир** in player navigation. Open the month containing the campaign's current date. Players
 and GMs see the same month view. Only a GM with write access sees **Настройки**
 and the date commands. Do not show disabled administrative controls to players.
 
@@ -114,7 +115,7 @@ Russian interface; names and the number of columns come from the campaign.
 ```text
 Календарь                                              [Настройки]
 Сегодня: 14 · Цветень · 1492 год · День Огня
-[−1 день] [+1 день] [Сдвинуть на…] [Установить дату…]
+[+1 день] [Сдвинуть на…] [Установить дату…]
 
 [‹]          [Цветень ▾] [1492]          [›]     [К текущей дате]
 
@@ -145,10 +146,11 @@ the label **Сегодня**. Never highlight a matching day number in another m
 
 ### GM commands during play
 
-**CAL-15** — Place frequent time controls beside or immediately below the saved date.
-**−1 день** and **+1 день** each apply one step directly. **Сдвинуть на…** opens a
-signed whole-day field; **Установить дату…** opens year, month and day fields initialized
-from the saved date. Both forms have explicit apply and cancel actions. Show which
+**CAL-15** — Place compact time controls together beside or immediately below the saved date.
+**+1 день** applies one step directly. **Сдвинуть на…** opens a signed whole-day field.
+**Установить дату…** opens a modal with year, month and day initialized from the
+saved date; opening it does not change the date. Both forms have explicit apply
+and cancel actions. Show which
 date a shift starts from, even when another month is open. Prevent repeat submissions
 while a write is pending. On success, show the new current date and its month. On
 rejection, leave today unchanged and keep the input available for correction.
@@ -157,23 +159,27 @@ rejection, leave today unchanged and keep the input available for correction.
 
 **CAL-16** — **Настроить календарь** in the empty state and **Настройки** in the
 month view open the same full-page editor in place of the grid, not a modal.
-Separate the ordered lists from the cycle and date fields. The sketch shows creation
-with a leap cycle enabled.
+Use a single full-width flow with editable rows modeled on campaign characteristics.
+Keep Save and Cancel at the top, available while scrolling. Do not repeat the tab
+title inside the editor. The sketch shows creation with a leap cycle enabled.
 
 ```text
-Настройка календаря                            [Отмена] [Сохранить]
+[Сохранить] [Отмена]
 
-Дни недели                           Високосный цикл          [вкл]
-⠿ [Воды  ]  [↑] [↓] [Удалить]        Первый год [4]  Интервал [4]
+Дни недели                                        [+ День недели]
+⠿ [Воды  ]  [↑] [↓] [Удалить]
 ⠿ [Земли ]  [↑] [↓] [Удалить]
-⠿ [Ветра ]  [↑] [↓] [Удалить]        Точка отсчёта недели
-[+ День недели]                      Год [1]  Месяц № [1]  День [1]
-                                     День недели [Воды ▾]
+⠿ [Ветра ]  [↑] [↓] [Удалить]
+
 Месяцы     Дней    В високосном
-⠿ Стужа    [30]        [31]          Начальная дата
-⠿ Оттепель   —         [ 5]          Год [3]  Месяц № [1]  День [30]
+⠿ Стужа    [30]        [31]
+⠿ Оттепель   —         [ 5]
 ⠿ Цветень  [30]        [30]
 [+ Месяц]
+
+Високосный цикл [вкл]  Первый год [4]  Интервал [4]
+Точка отсчёта недели   Год [1]  Месяц № [1]  День [1]  День недели [Воды ▾]
+Начальная дата         Год [3]  Месяц № [1]  День [30]
 ```
 
 - Add, rename, remove and reorder weekdays and months. Support drag and drop and
@@ -201,8 +207,12 @@ a rule change, name that date and explain that the GM must change it separately.
 Keep rejected drafts editable. If data changed elsewhere or a save outcome is
 uncertain, explain the situation and offer a reread without resubmitting the change.
 
-**CAL-18** — On narrow screens, wrap the date commands and navigation above the
-grid and stack the editor sections. Keep weekday names aligned with their columns.
+**CAL-18** — Group the month arrows, compact month selector and numeric year
+field in one toolbar; wrap groups only when space requires it. Use compact
+icon actions with accessible names and tooltips where an icon communicates the action.
+Keep row actions horizontal and give weekday and month tables a `#` column and
+a single visible name column header rather than labels in every row.
+Keep weekday names aligned with their columns.
 If the week cannot fit at a readable width, scroll the grid and its headings
 horizontally together, not the page. Keep full names accessible, visible focus,
 keyboard navigation and accessible labels for arrow controls.

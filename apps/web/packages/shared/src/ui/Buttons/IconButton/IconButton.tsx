@@ -6,7 +6,7 @@ import { Spinner } from '../../Spinner/Spinner';
 import Tooltip from '../../Tooltip/Tooltip';
 import styles from './IconButton.module.css';
 
-export type IconType = 'edit' | 'delete' | 'add' | 'view' | 'search' | 'close' | 'menu' | 'check' | 'status-info' | 'status-warning' | 'status-error' | 'undo' | 'sort' | 'sort-up' | 'sort-down' | 'arrow-up' | 'arrow-down' | 'arrow-left' | 'chevron-left' | 'chevron-right' | 'chevron-down' | 'people' | 'copy' | 'more' | 'expand-all' | 'collapse-all';
+export type IconType = 'edit' | 'delete' | 'add' | 'view' | 'search' | 'close' | 'menu' | 'check' | 'status-info' | 'status-warning' | 'status-error' | 'undo' | 'sort' | 'sort-up' | 'sort-down' | 'arrow-up' | 'arrow-down' | 'arrow-left' | 'chevron-left' | 'chevron-right' | 'chevron-down' | 'people' | 'copy' | 'more' | 'expand-all' | 'collapse-all' | 'calendar-date' | 'calendar-shift' | 'settings';
 
 type IconButtonVisualProps = {
   icon: IconType;
@@ -56,6 +56,9 @@ const iconGlyphs: Record<IconType, React.ReactNode> = {
   more: <><circle cx="5" cy="12" r="1" fill="currentColor" /><circle cx="12" cy="12" r="1" fill="currentColor" /><circle cx="19" cy="12" r="1" fill="currentColor" /></>,
   'expand-all': <><path d="m8 4 4 4 4-4M8 10l4 4 4-4M4 6v12M20 6v12" /><path d="M4 6h2M18 6h2M4 18h2M18 18h2" /></>,
   'collapse-all': <><path d="m8 8 4-4 4 4M8 14l4-4 4 4M4 6v12M20 6v12" /><path d="M4 6h2M18 6h2M4 18h2M18 18h2" /></>,
+  'calendar-date': <><rect x="3.5" y="5" width="17" height="15.5" rx="1.5" /><path d="M7.5 3v4M16.5 3v4M3.5 9.5h17M7.5 13h.01M12 13h.01M16.5 13h.01M7.5 16.5h.01" /><circle cx="16.5" cy="16.5" r="2.5" /></>,
+  'calendar-shift': <><rect x="3.5" y="5" width="17" height="15.5" rx="1.5" /><path d="M7.5 3v4M16.5 3v4M3.5 9.5h17M7 14h10m-3-3 3 3-3 3" /></>,
+  settings: <><path d="m10 3.5-.6 2.2a6.8 6.8 0 0 0-1.6.9L5.7 5.8 4 8.7l1.8 1.4a7.2 7.2 0 0 0 0 1.8L4 13.3l1.7 2.9 2.1-.8a6.8 6.8 0 0 0 1.6.9l.6 2.2h4l.6-2.2a6.8 6.8 0 0 0 1.6-.9l2.1.8 1.7-2.9-1.8-1.4a7.2 7.2 0 0 0 0-1.8L20 8.7l-1.7-2.9-2.1.8a6.8 6.8 0 0 0-1.6-.9L14 3.5z" /><circle cx="12" cy="11" r="2.5" /></>,
 };
 
 export function UiIcon({ icon }: { icon: IconType }) {

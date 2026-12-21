@@ -1,6 +1,6 @@
 import type { PropsWithChildren } from 'react';
 import { useEffect, useRef, useState } from 'react';
-import { Badge, Button, DisclosureListItem, Field, IconButton, Input, List, MarkdownEditor, MarkdownViewer, Notification, PageHeader, Select, StatePanel, TabBar, Tooltip } from './CampaignSheetUI';
+import { ActionRow, Badge, Button, DisclosureListItem, Field, IconButton, Input, List, ListItem, MarkdownEditor, MarkdownViewer, ModalPortal, Notification, PageHeader, Select, StatePanel, TabBar, Toolbar } from './CampaignSheetUI';
 import { ApiError } from './Feedback';
 import { CampaignApiError } from './api';
 import { CharacterDirectoryProvider, useCharacterDirectory } from './CharacterDirectory';
@@ -17,6 +17,7 @@ import type { DateDraft } from './CalendarDateFields';
 import { journalChangedEvent, publishJournalChanged } from './journalEvents';
 import type { JournalKind, JournalParticipant, JournalRecord, JournalRecordSummary, JournalStatus } from './types';
 import type { WorkspacePageOpen } from './WorkspacePageRequest';
+import MaterialSearchLayout from './MaterialSearchLayout';
 
 const kindTabs = [
   { id: 'all', label: 'Все' },
@@ -66,6 +67,9 @@ export function JournalPage({
   if (mode === 'gm' && !permissions.canRead && !permissions.canWrite) {
     return <StatePanel kind="error" title="Нет доступа к журналу кампании." />;
   }
+  if (mode === 'gm' && !recordId) {
+    return <StatePanel kind="empty">Выберите задание или обещание в дереве кампании.</StatePanel>;
+  }
   if (mode === 'player' && !characterId) {
     return <PlayableJournalPage campaignId={campaignId} sessionKey={sessionKey} recordId={recordId}
       openPage={openPage} closePage={closePage} onTitleResolved={onTitleResolved} />;
@@ -75,6 +79,29 @@ export function JournalPage({
       characterId={characterId} characterName={characterName} inspected={Boolean(characterId)}
       recordId={recordId} openPage={openPage} closePage={closePage} onTitleResolved={onTitleResolved}
       canCreate={mode === 'gm' && permissions.canWrite && !permissionsLoading} />
+  </JournalDirectory>;
+}
+
+export function JournalCreatePage({ campaignId, kind, openPage, closePage }: {
+  campaignId: number; kind: JournalKind; openPage: WorkspacePageOpen; closePage: () => void;
+}) {
+  const { sessionKey } = useWorkspace();
+  const { permissions, permissionsLoading } = useCampaignWorkspace();
+  if (permissionsLoading) return <StatePanel kind="loading">Проверка доступа…</StatePanel>;
+  if (!permissions.canWrite) return <StatePanel kind="error">Нет доступа к созданию записей журнала.</StatePanel>;
+  return <JournalDirectory campaignId={campaignId} sessionKey={sessionKey} mode="gm">
+    <JournalEditor
+      campaignId={campaignId}
+      mode="gm"
+      inspected={false}
+      fixedKind={kind}
+      onCancel={closePage}
+      onAccessLost={closePage}
+      onSaved={record => {
+        closePage();
+        if (record) openPage({ type: 'journal-record', recordId: record.id, title: record.title });
+      }}
+    />
   </JournalDirectory>;
 }
 
@@ -127,37 +154,41 @@ function JournalList({
     : { type: 'journal', ...(inspected ? { characterId, characterName } : {}), recordId: entry.id, title: entry.title });
 
   return <>
-    <section aria-label="Задания и обещания" hidden={Boolean(recordId)}>
-      <>
-      <PageHeader title={inspected ? `Задания и обещания · ${characterName ?? 'Персонаж'}` : `Задания и обещания${characterName ? ` · ${characterName}` : ''}`} headingLevel={2} inset="none" />
-      {canCreate && !creating && <Button type="button" onClick={() => setCreating(true)}>Создать запись</Button>}
-      {creating && canCreate && !isDenied(resource.error) && <JournalEditor key={`${sessionKey}:${campaignId}:${mode}:${characterId ?? 'campaign'}:new`}
-        campaignId={campaignId} mode={mode} characterId={characterId}
-        activeCharacterId={mode === 'player' && !inspected ? characterId : undefined} inspected={inspected}
-        onCancel={() => setCreating(false)} onAccessLost={() => setCreating(false)}
-        onRereadList={() => api.listJournalRecords(campaignId, mode === 'player' ? { characterId } : undefined)
-          .then(records => { resource.setData(records); })}
-        onSaved={record => { setCreating(false); resource.reload(); if (record) openRecord(record); }} />}
-      <TabBar aria-label="Вид записи" tabs={kindTabs} activeTabId={kind} onSelect={id => setKind(id as typeof kind)} />
-      <label>Состояние
-        <Select variant="single-line" value={closed ? 'closed' : 'open'} onChange={event => setClosed(event.target.value === 'closed')}>
-          <option value="open">Открытые</option><option value="closed">Закрытые</option>
-        </Select>
-      </label>
-      {resource.error && (isDenied(resource.error) ? denial() : <ApiError error={resource.error} onRetry={resource.reload} />)}
-      {resource.loading && !resource.data && <StatePanel kind="loading">Загрузка журнала…</StatePanel>}
-      {resource.data && !resource.error && !resource.data.length && <StatePanel kind="empty">Журнал пока пуст.</StatePanel>}
-      {resource.data && !resource.error && resource.data.length > 0 && !entries.length && <StatePanel kind="empty">По выбранным фильтрам записей нет.</StatePanel>}
-      {entries.length > 0 && <List aria-label="Записи журнала" layout="vertical" gap="small" stretch>
-        {entries.map(entry => {
-          const first = entry.kind === 'quest' ? 'Кто просит' : 'Кто обещает';
-          const second = entry.kind === 'quest' ? 'Исполнители' : 'Кому обещают';
-          return <DisclosureListItem key={entry.id} title={entry.title} titleAside={<Badge>{kindLabel[entry.kind]}</Badge>}
-          description={`${first}: ${entry.parties.first.map(person => person.name).join(', ')} · ${second}: ${entry.parties.second.map(person => person.name).join(', ')} · Статус: ${entry.status?.name ?? 'Без статуса'} · ${deadlineText(entry.deadline)} · ${entry.closed ? 'Закрыто' : 'Открыто'}`}
-            expanded={false} onExpandedChange={() => openRecord(entry)} />;
-        })}
-      </List>}
-      </>
+    <section aria-label={characterName ? `Задания и обещания персонажа ${characterName}` : 'Задания и обещания'} hidden={Boolean(recordId)}>
+      <MaterialSearchLayout>
+        <>
+          <TabBar aria-label="Вид записи" tabs={kindTabs} activeTabId={kind} onSelect={id => setKind(id as typeof kind)} />
+          <Toolbar density="compact">
+            <ActionRow>
+              <div role="group" aria-label="Фильтр по состоянию записи">
+                <Button type="button" size="small" variant={closed ? 'secondary' : 'primary'} aria-pressed={!closed} onClick={() => setClosed(false)}>Открытые</Button>
+                <Button type="button" size="small" variant={closed ? 'primary' : 'secondary'} aria-pressed={closed} onClick={() => setClosed(true)}>Закрытые</Button>
+              </div>
+              {canCreate && !creating && <Button type="button" size="small" onClick={() => setCreating(true)}>Создать</Button>}
+            </ActionRow>
+          </Toolbar>
+          {creating && canCreate && !isDenied(resource.error) && <JournalEditor key={`${sessionKey}:${campaignId}:${mode}:${characterId ?? 'campaign'}:new`}
+            campaignId={campaignId} mode={mode} characterId={characterId}
+            activeCharacterId={mode === 'player' && !inspected ? characterId : undefined} inspected={inspected}
+            onCancel={() => setCreating(false)} onAccessLost={() => setCreating(false)}
+            onRereadList={() => api.listJournalRecords(campaignId, mode === 'player' ? { characterId } : undefined)
+              .then(records => { resource.setData(records); })}
+            onSaved={record => { setCreating(false); resource.reload(); if (record) openRecord(record); }} />}
+          {resource.error && (isDenied(resource.error) ? denial() : <ApiError error={resource.error} onRetry={resource.reload} />)}
+          {resource.loading && !resource.data && <StatePanel kind="loading">Загрузка журнала…</StatePanel>}
+          {resource.data && !resource.error && !resource.data.length && <StatePanel kind="empty">Журнал пока пуст.</StatePanel>}
+          {resource.data && !resource.error && resource.data.length > 0 && !entries.length && <StatePanel kind="empty">По выбранным фильтрам записей нет.</StatePanel>}
+          {entries.length > 0 && <List aria-label="Записи журнала" layout="vertical" gap="small" stretch>
+            {entries.map(entry => {
+              const first = entry.kind === 'quest' ? 'Кто просит' : 'Кто обещает';
+              const second = entry.kind === 'quest' ? 'Исполнители' : 'Кому обещают';
+              return <DisclosureListItem key={entry.id} title={entry.title} titleAside={<Badge>{kindLabel[entry.kind]}</Badge>}
+                description={`${first}: ${entry.parties.first.map(person => person.name).join(', ')} · ${second}: ${entry.parties.second.map(person => person.name).join(', ')} · Статус: ${entry.status?.name ?? 'Без статуса'} · ${deadlineText(entry.deadline)} · ${entry.closed ? 'Закрыто' : 'Открыто'}`}
+                expanded={false} onExpandedChange={() => openRecord(entry)} />;
+            })}
+          </List>}
+        </>
+      </MaterialSearchLayout>
     </section>
     {recordId && <JournalRecordPage campaignId={campaignId} sessionKey={sessionKey} mode={mode} characterId={characterId}
       inspected={inspected} recordId={recordId} onClose={closePage} onTitleResolved={onTitleResolved} />}
@@ -248,17 +279,18 @@ const makeDraft = (record?: JournalRecord) => ({
 
 function JournalEditor({
   campaignId, mode, characterId, activeCharacterId, inspected, record, onCancel, onSaved,
-  onAccessLost, onRereadList,
+  onAccessLost, onRereadList, fixedKind,
 }: {
   campaignId: number; mode: 'gm' | 'player'; characterId?: string; activeCharacterId?: string; inspected: boolean;
   record?: JournalRecord; onCancel: () => void; onSaved: (record?: JournalRecord) => void; onAccessLost: () => void;
   onRereadList?: () => Promise<void>;
+  fixedKind?: JournalKind;
 }) {
   const { api, sessionKey } = useWorkspace();
   const campaign = useCampaignWorkspace();
   const { permissions, permissionsLoading } = campaign;
   const directory = useCharacterDirectory();
-  const [kind, setKind] = useState<JournalKind>(record?.kind ?? 'quest');
+  const [kind, setKind] = useState<JournalKind>(record?.kind ?? fixedKind ?? 'quest');
   const [title, setTitle] = useState(record?.title ?? '');
   const [description, setDescription] = useState(record?.description ?? '');
   const [statusId, setStatusId] = useState(record?.status?.id ?? '');
@@ -314,8 +346,10 @@ function JournalEditor({
   const secondLabel = kind === 'quest' ? 'Исполнители' : 'Кому обещают';
   const updateEntry = (side: 'first' | 'second', key: string, participant: JournalParticipant, displayName?: string) =>
     setParties(current => ({ ...current, [side]: current[side].map(entry => entry.key === key ? { ...entry, participant, displayName } : entry) }));
-  const append = (side: 'first' | 'second') => setParties(current => ({ ...current,
-    [side]: [...current[side], { key: `${side}:new:${Math.random()}`, participant: { name: '' } }] }));
+  const append = (side: 'first' | 'second', entry: DraftEntry) => setParties(current => ({
+    ...current,
+    [side]: [...current[side], entry],
+  }));
   const remove = (side: 'first' | 'second', key: string) =>
     setParties(current => ({ ...current, [side]: current[side].filter(entry => entry.key !== key) }));
   const validParties = parties.first.length > 0 && parties.second.length > 0
@@ -456,84 +490,92 @@ function JournalEditor({
   };
   if (inspected) return null;
   return <section aria-label={record ? 'Редактирование записи' : 'Создание записи'}>
-    <>
-    <PageHeader title={record ? 'Изменить запись' : 'Новая запись'} headingLevel={3} />
-    {!record && <Field label="Вид записи" htmlFor={`journal-kind-${identity}`}>
-      <Select id={`journal-kind-${identity}`} value={kind} onChange={event => setKind(event.target.value as JournalKind)}>
-        <option value="quest">Задание</option><option value="promise">Обещание</option>
-      </Select>
-    </Field>}
-    {record && canAssignStatus && <Field label="Статус" htmlFor={`journal-status-assignment-${identity}`}>
-      <Select id={`journal-status-assignment-${identity}`} value={statusId}
-        onChange={event => setStatusId(event.target.value)}>
-        <option value="">Без статуса</option>
-        {record.status && !statuses.data?.some(status => status.id === record.status?.id)
-          && <option value={record.status.id}>{record.status.name}</option>}
-        {(statuses.data ?? []).map(status => <option key={status.id} value={status.id}>{status.name}</option>)}
-      </Select>
-    </Field>}
-    {record && statuses.error && <Notification kind="warning" eventKey="journal-status-read-error">Список статусов недоступен. Остальные изменения записи можно сохранить.</Notification>}
-    {record?.deadline && 'text' in record.deadline && <p>{deadlineText(record.deadline)}</p>}
-    {calendar.error && <Notification kind="warning" eventKey="journal-calendar-read-error">
-      Не удалось прочитать календарь. Срок не изменён; остальные данные записи можно сохранить.
-    </Notification>}
-    {calendar.error && <Button type="button" variant="secondary" disabled={busy} onClick={calendar.reload}>Повторить чтение календаря</Button>}
-    {deadlineDraft && !calendar.data?.calendar && <p>{record?.deadline && 'date' in record.deadline ? deadlineText(record.deadline) : 'Срок будет назначен после загрузки календаря.'}</p>}
-    {calendar.data?.calendar && deadlineDraft && <CalendarDatePicker
-      value={deadlineDraft}
-      onChange={date => {
-        if (date.year !== deadlineDraft.year || date.month !== deadlineDraft.month) {
-          setDateChoicesReady(false);
-          setDateMonthValid(false);
-          setDateChoicesRevision(undefined);
-        }
-        setDeadlineDraft(date);
-      }}
-      campaignId={campaignId}
-      revision={calendar.data.calendar.revision}
-      choices
-      showErrors
-      disabled={busy}
-      onRevisionMismatch={calendar.reload}
-      onChoicesReady={(ready, valid, revision) => {
-        setDateChoicesReady(ready);
-        setDateMonthValid(valid);
-        setDateChoicesRevision(revision);
-      }}
-      onForbidden={campaign.reloadPermissions}
-    />}
-    {!calendar.loading && !calendar.error && calendar.data?.calendar === null && <p>Календарь не настроен. Запись можно сохранить без срока.</p>}
-    {calendar.data?.calendar && !deadlineDraft && <Button type="button" variant="secondary" disabled={busy} onClick={() => {
-      setDeadlineDraft(dateDraft(calendar.data!.calendar!.currentDate));
-      setErrorText('');
-    }}>Назначить срок</Button>}
-    {deadlineDraft === undefined && (!record || record.deadline === null) && <p>Без срока</p>}
-    {deadlineDraft && <Button type="button" variant="secondary" disabled={busy} onClick={() => {
-      setDeadlineDraft(record?.deadline && 'text' in record.deadline ? undefined : null);
-      setErrorText('');
-    }}>{record?.deadline && 'text' in record.deadline ? 'Вернуть прежний срок' : 'Убрать срок'}</Button>}
-    {deadlineDraft === null && <p>Без срока</p>}
-    <Field label="Название" htmlFor={`journal-title-${identity}`} error={fieldError && !title.trim() ? fieldError : undefined}>
-      <Tooltip text={fieldError && !title.trim() ? fieldError : ''}>{props =>
-        <span ref={props.ref}><Input id={`journal-title-${identity}`} aria-describedby={props['aria-describedby']}
-          value={title} onChange={event => setTitle(event.target.value)} disabled={busy} /></span>}
-      </Tooltip>
-    </Field>
-    <Field label="Описание" htmlFor={`journal-description-${identity}`}>
-      <MarkdownEditor value={description} onChange={setDescription} textareaProps={{ id: `journal-description-${identity}` }} />
-    </Field>
-    <PartyEditor side="first" label={firstLabel} entries={parties.first} characters={available} disabled={busy} update={updateEntry} append={append} remove={remove} />
-    <PartyEditor side="second" label={secondLabel} entries={parties.second} characters={available} disabled={busy} update={updateEntry} append={append} remove={remove} />
-    {fieldError && <Notification kind="error" eventKey={fieldError}>{fieldError}</Notification>}
-    {errorText && <Notification kind="error" eventKey={errorText}>{errorText}</Notification>}
-    {reconcile && <Button type="button" variant="secondary" disabled={busy} onClick={reread}>{record ? 'Перечитать запись' : 'Перечитать список'}</Button>}
-    <Button type="button" disabled={busy || reconcile || createUncertain} onClick={save}>{busy ? 'Сохранение…' : 'Сохранить'}</Button>
-    <Button type="button" variant="secondary" disabled={busy} onClick={() => {
-      if (!dirty) { onCancel(); return; }
-      confirmation.confirm({ title: 'Отменить изменения?', message: 'Несохранённые изменения будут отброшены.', confirmLabel: 'Отменить изменения', confirmVariant: 'danger', onConfirm: onCancel });
-    }}>Отмена</Button>
-    {confirmation.dialog}
-    </>
+    <MaterialSearchLayout>
+      <>
+      <Toolbar density="compact">
+        <ActionRow>
+          <>
+          <Button type="button" size="small" busy={busy} disabled={busy || reconcile || createUncertain} onClick={save}>Сохранить</Button>
+          <Button type="button" size="small" variant="secondary" disabled={busy} onClick={() => {
+            if (!dirty) { onCancel(); return; }
+            confirmation.confirm({ title: 'Отменить изменения?', message: 'Несохранённые изменения будут отброшены.', confirmLabel: 'Отменить изменения', confirmVariant: 'danger', onConfirm: onCancel });
+          }}>Отмена</Button>
+          {calendar.error && <Button type="button" size="small" variant="secondary" disabled={busy} onClick={calendar.reload}>Перечитать календарь</Button>}
+          {reconcile && <Button type="button" size="small" variant="secondary" disabled={busy} onClick={reread}>{record ? 'Перечитать запись' : 'Перечитать список'}</Button>}
+          </>
+        </ActionRow>
+      </Toolbar>
+      {fieldError && <Notification kind="error" eventKey={fieldError}>{fieldError}</Notification>}
+      {errorText && <Notification kind="error" eventKey={errorText}>{errorText}</Notification>}
+      {record && statuses.error && <Notification kind="warning" eventKey="journal-status-read-error">Список статусов недоступен. Остальные изменения записи можно сохранить.</Notification>}
+      {calendar.error && <Notification kind="warning" eventKey="journal-calendar-read-error">
+        Не удалось прочитать календарь. Срок не изменён; остальные данные записи можно сохранить.
+      </Notification>}
+      <Field label="Название" htmlFor={`journal-title-${identity}`}
+        getError={() => fieldError && !title.trim() ? fieldError : undefined}>
+        {props => <Input id={props.id} aria-describedby={props['aria-describedby']} aria-invalid={props['aria-invalid']}
+          value={title} onChange={event => setTitle(event.target.value)} disabled={busy} />}
+      </Field>
+      <ActionRow>
+        {!record && !fixedKind && <Field label="Вид записи" htmlFor={`journal-kind-${identity}`}>
+          <Select id={`journal-kind-${identity}`} value={kind} onChange={event => setKind(event.target.value as JournalKind)}>
+            <option value="quest">Задание</option><option value="promise">Обещание</option>
+          </Select>
+        </Field>}
+        {record && canAssignStatus && <Field label="Статус" htmlFor={`journal-status-assignment-${identity}`}>
+          <Select id={`journal-status-assignment-${identity}`} value={statusId}
+            onChange={event => setStatusId(event.target.value)}>
+            <option value="">Без статуса</option>
+            {record.status && !statuses.data?.some(status => status.id === record.status?.id)
+              && <option value={record.status.id}>{record.status.name}</option>}
+            {(statuses.data ?? []).map(status => <option key={status.id} value={status.id}>{status.name}</option>)}
+          </Select>
+        </Field>}
+        {record?.deadline && 'text' in record.deadline && <span>{deadlineText(record.deadline)}</span>}
+        {deadlineDraft === undefined && (!record || record.deadline === null) && <span>Без срока</span>}
+        {deadlineDraft === null && <span>Без срока</span>}
+        {!calendar.loading && !calendar.error && calendar.data?.calendar === null && <span>Календарь не настроен. Запись можно сохранить без срока.</span>}
+        {calendar.data?.calendar && !deadlineDraft && <Button type="button" size="small" variant="secondary" disabled={busy} onClick={() => {
+          setDeadlineDraft(dateDraft(calendar.data!.calendar!.currentDate));
+          setErrorText('');
+        }}>Назначить срок</Button>}
+        {deadlineDraft && <Button type="button" size="small" variant="secondary" disabled={busy} onClick={() => {
+          setDeadlineDraft(record?.deadline && 'text' in record.deadline ? undefined : null);
+          setErrorText('');
+        }}>{record?.deadline && 'text' in record.deadline ? 'Вернуть срок' : 'Убрать срок'}</Button>}
+      </ActionRow>
+      {deadlineDraft && !calendar.data?.calendar && <p>{record?.deadline && 'date' in record.deadline ? deadlineText(record.deadline) : 'Срок будет назначен после загрузки календаря.'}</p>}
+      {calendar.data?.calendar && deadlineDraft && <CalendarDatePicker
+        value={deadlineDraft}
+        onChange={date => {
+          if (date.year !== deadlineDraft.year || date.month !== deadlineDraft.month) {
+            setDateChoicesReady(false);
+            setDateMonthValid(false);
+            setDateChoicesRevision(undefined);
+          }
+          setDeadlineDraft(date);
+        }}
+        campaignId={campaignId}
+        revision={calendar.data.calendar.revision}
+        choices
+        showErrors
+        disabled={busy}
+        onRevisionMismatch={calendar.reload}
+        onChoicesReady={(ready, valid, revision) => {
+          setDateChoicesReady(ready);
+          setDateMonthValid(valid);
+          setDateChoicesRevision(revision);
+        }}
+        onForbidden={campaign.reloadPermissions}
+      />}
+      <Field label="Описание" htmlFor={`journal-description-${identity}`}>
+        <MarkdownEditor value={description} onChange={setDescription} textareaProps={{ id: `journal-description-${identity}` }} />
+      </Field>
+      <PartyEditor side="first" label={firstLabel} entries={parties.first} characters={available} disabled={busy} update={updateEntry} append={append} remove={remove} />
+      <PartyEditor side="second" label={secondLabel} entries={parties.second} characters={available} disabled={busy} update={updateEntry} append={append} remove={remove} />
+      {confirmation.dialog}
+      </>
+    </MaterialSearchLayout>
   </section>;
 }
 
@@ -542,28 +584,100 @@ function PartyEditor({
 }: {
   side: 'first' | 'second'; label: string; entries: DraftEntry[]; characters: { id: string; name: string }[]; disabled: boolean;
   update: (side: 'first' | 'second', key: string, participant: JournalParticipant, displayName?: string) => void;
-  append: (side: 'first' | 'second') => void; remove: (side: 'first' | 'second', key: string) => void;
+  append: (side: 'first' | 'second', entry: DraftEntry) => void; remove: (side: 'first' | 'second', key: string) => void;
 }) {
-  return <fieldset disabled={disabled}>
-    <legend>{label}</legend>
-    {entries.map((entry, index) => <div key={entry.key}>
-      <label htmlFor={`journal-party-type-${side}-${entry.key}`}>Участник {index + 1}</label>
-      <Select id={`journal-party-type-${side}-${entry.key}`} value={'characterId' in entry.participant ? 'character' : 'name'}
-        onChange={event => update(side, entry.key, event.target.value === 'character' ? { characterId: '' } : { name: entry.displayName ?? ('name' in entry.participant ? entry.participant.name : '') })}>
-        <option value="name">Имя</option><option value="character">Персонаж</option>
-      </Select>
-      {'characterId' in entry.participant
-        ? <Select aria-label={`Персонаж, ${label}`} value={entry.participant.characterId}
-            onChange={event => update(side, entry.key, { characterId: event.target.value }, characters.find(person => person.id === event.target.value)?.name)}>
+  const [editor, setEditor] = useState<{
+    target?: DraftEntry;
+    mode: 'name' | 'character';
+    name: string;
+    characterId: string;
+  }>();
+  const openAdd = () => setEditor({ mode: 'name', name: '', characterId: '' });
+  const openReplace = (entry: DraftEntry) => {
+    const isCharacter = 'characterId' in entry.participant;
+    let characterId = '';
+    if ('characterId' in entry.participant) {
+      const currentCharacterId = entry.participant.characterId;
+      if (characters.some(character => character.id === currentCharacterId)) characterId = currentCharacterId;
+    }
+    setEditor({
+      target: entry,
+      mode: isCharacter ? 'character' : 'name',
+      name: 'name' in entry.participant ? entry.participant.name : entry.displayName ?? '',
+      characterId,
+    });
+  };
+  const selectedCharacter = characters.find(character => character.id === editor?.characterId);
+  const valid = editor && (editor.mode === 'name' ? Boolean(editor.name.trim()) : Boolean(selectedCharacter));
+  const apply = () => {
+    if (!editor || !valid) return;
+    if (editor.mode === 'name') {
+      if (editor.target) update(side, editor.target.key, { name: editor.name }, editor.name);
+      else append(side, { key: `${side}:new:${Math.random()}`, participant: { name: editor.name }, displayName: editor.name });
+    } else if (selectedCharacter) {
+      if (editor.target) update(side, editor.target.key, { characterId: selectedCharacter.id }, selectedCharacter.name);
+      else append(side, {
+        key: `${side}:new:${Math.random()}`,
+        participant: { characterId: selectedCharacter.id },
+        displayName: selectedCharacter.name,
+      });
+    }
+    setEditor(undefined);
+  };
+  const entryName = (entry: DraftEntry) => 'name' in entry.participant
+    ? entry.participant.name
+    : entry.displayName || 'Персонаж';
+  const addTitle = label === 'Кто просит'
+    ? 'Добавить просителя'
+    : label === 'Исполнители'
+      ? 'Добавить исполнителя'
+      : label === 'Кто обещает'
+        ? 'Добавить обещающего'
+        : 'Добавить того, кому обещают';
+
+  return <section aria-label={label} style={{ maxWidth: '40rem' }}>
+    <ActionRow>
+      <h2>{label}</h2>
+      <IconButton icon="add" title={addTitle} ariaLabel={addTitle} size="small" variant="ghost"
+        disabled={disabled} onClick={openAdd} />
+    </ActionRow>
+    {entries.length > 0 && <List aria-label={label} layout="vertical" gap="small">
+      {entries.map(entry => <ListItem key={entry.key} density="compact" actions={<>
+        <IconButton icon="edit" title="Заменить участника" ariaLabel={`Заменить участника: ${entryName(entry)}`}
+          size="small" variant="ghost" disabled={disabled} onClick={() => openReplace(entry)} />
+        <IconButton icon="close" title="Удалить участника" ariaLabel={`Удалить участника: ${entryName(entry)}`}
+          size="small" variant="ghost" disabled={disabled} onClick={() => remove(side, entry.key)} />
+      </>}>
+        {entryName(entry)}
+      </ListItem>)}
+    </List>}
+    {editor && <ModalPortal isOpen size="compact" title={`${editor.target ? 'Заменить' : 'Добавить'} участника: ${label}`}
+      onClose={() => setEditor(undefined)} dismissDisabled={disabled}>
+      <Field label="Вид участника" htmlFor={`journal-party-mode-${side}`}>
+        <Select id={`journal-party-mode-${side}`} value={editor.mode} disabled={disabled}
+          onChange={event => setEditor(current => current ? { ...current, mode: event.target.value as 'name' | 'character' } : current)}>
+          <option value="name">Имя</option>
+          <option value="character">Персонаж</option>
+        </Select>
+      </Field>
+      {editor.mode === 'name'
+        ? <Field label="Имя" htmlFor={`journal-party-name-${side}`}>
+          <Input id={`journal-party-name-${side}`} value={editor.name} disabled={disabled}
+            onChange={event => setEditor(current => current ? { ...current, name: event.target.value } : current)} />
+        </Field>
+        : <Field label="Персонаж" htmlFor={`journal-party-character-${side}`}>
+          <Select id={`journal-party-character-${side}`} value={editor.characterId} disabled={disabled}
+            onChange={event => setEditor(current => current ? { ...current, characterId: event.target.value } : current)}>
             <option value="">Выберите персонажа</option>
             {characters.map(character => <option key={character.id} value={character.id}>{character.name}</option>)}
           </Select>
-        : <Input aria-label={`Имя участника, ${label}`} value={entry.participant.name}
-            onChange={event => update(side, entry.key, { name: event.target.value }, event.target.value)} />}
-      <IconButton icon="close" title="Удалить участника" ariaLabel="Удалить участника" variant="ghost" onClick={() => remove(side, entry.key)} />
-    </div>)}
-    <Button type="button" variant="secondary" onClick={() => append(side)}>Добавить участника</Button>
-  </fieldset>;
+        </Field>}
+      <ActionRow justify="end">
+        <Button type="button" variant="secondary" disabled={disabled} onClick={() => setEditor(undefined)}>Отмена</Button>
+        <Button type="button" disabled={disabled || !valid} onClick={apply}>{editor.target ? 'Заменить' : 'Добавить'}</Button>
+      </ActionRow>
+    </ModalPortal>}
+  </section>;
 }
 
 function RecordLifecycle({

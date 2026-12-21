@@ -36,13 +36,13 @@ export default function PlayerWorkspace({
           {selectedSection === 'characters' && <section key={selectedSection} className={styles.character}>
             <WorkspacePlayerSurface selectedSection={selectedSection} />
           </section>}
-          {selectedSection === 'calendar' && <section key={selectedSection}>
+          {selectedSection === 'calendar' && <section key={selectedSection} className={styles.character}>
             <WorkspacePlayerSurface selectedSection={selectedSection} />
           </section>}
           {selectedSection === 'reference' && <section key={selectedSection} className={styles.reference}>
             <PlayerReference initialTab={resourceTab === 'items' || resourceTab === 'skills' ? resourceTab : 'rules'} />
           </section>}
-          {selectedSection === 'world' && <section key={selectedSection} className={styles.world}>
+          {selectedSection === 'world' && <section key={selectedSection} className={styles.mainContent}>
             <PlayerWorld initialTab={resourceTab === 'characters' || resourceTab === 'locations' || resourceTab === 'organizations' ? resourceTab : 'lore'} />
           </section>}
           {(selectedSection === 'inventory' || selectedSection === 'skills') && <section key={selectedSection} className={styles.reference}>
@@ -50,10 +50,10 @@ export default function PlayerWorkspace({
               <PlayerCharacterCatalog kind={selectedSection === 'inventory' ? 'Item' : 'Skill'} />
             </div>
           </section>}
-          {selectedSection === 'journal' && <section key={selectedSection}>
+          {selectedSection === 'journal' && <section key={selectedSection} className={styles.mainContent}>
             <PlayerJournal campaignId={campaign.id} openPage={show} />
           </section>}
-          {selectedSection !== 'characters' && selectedSection !== 'world' && selectedSection !== 'reference' && selectedSection !== 'inventory' && selectedSection !== 'skills' && selectedSection !== 'journal' && (
+          {selectedSection !== 'characters' && selectedSection !== 'calendar' && selectedSection !== 'world' && selectedSection !== 'reference' && selectedSection !== 'inventory' && selectedSection !== 'skills' && selectedSection !== 'journal' && (
             <StatePanel kind="empty">
               Раздел «{sections.find(section => section.id === selectedSection)?.label}» пока не реализован.
             </StatePanel>

@@ -11,7 +11,7 @@ No new Hub navigation, global selection state or independent character directory
 
 | Action | Closest source | Shared behavior and journal-specific change |
 |---|---|---|
-| Find and open a GM record | `CampaignNavigator.tsx:513–528`, `WorkspaceDisplay.tsx:558`, `WorkspacePage.tsx:129` | Use the campaign tree, creation action and keyed work tabs. A record has one tab identity regardless of its entry point. |
+| Find, create and open a GM record | `CampaignNavigator.tsx:514–547,690–704,858–863,943` | Follow the active World material branches: searchable tree leaves, a branch add icon, and typed requests into keyed work tabs. Use sibling Quests and Promises branches without a GM list page. |
 | Browse and inspect as a player | `PlayerDiary.tsx:39–48,97–107`, `PlayerWorkspace.tsx:39`, `PlayerMaterialDetailFrame.tsx:35–62` | Use the tab strip, vertical list and linked detail host. Supply kind, closure and party labels instead of material categories. |
 | Resolve the current playable character | `PlayerCharacterCatalog.tsx:81–99`, `PlayerCharacterChooser.tsx:5`, `WorkspacePage.tsx:84–99` | Share the existing selected-character resolution with inventory and skills. No additional selector or fallback to every assignment. |
 | Inspect a readable character | `PlayerDiary.tsx:24–35,74–79`, `WorkspacePage.tsx:90`, `WorkspaceDisplay.tsx:638–683` | Use the inspected sheet's identity and existing detail frame. Return to that sheet without writing the active selection. |
@@ -26,11 +26,12 @@ deadlines. Works without a calendar installation or configured date.
 
 ### Navigation and character context
 
-1. Add **Задания и обещания** after **Календарь** when present, otherwise after
-   **Мир**, in `CampaignNavigator.tsx`. Connect GM tree entries and creation to
+1. Place **Приключение** after **Мир** for the GM and keep **Задания и обещания**
+   after **Календарь** for players. The GM navigator also opens the existing
+   calendar tab. Connect GM tree leaves and per-branch creation to
    `WorkspacePageRequest.ts`, `WorkspacePage.tsx` and `WorkspaceDisplay.tsx`.
    In `PlayerWorkspace.tsx` use the player section and linked detail pattern.
-   Keep one journal list behavior for **Все / Задания / Обещания** and the
+   Keep one player journal list behavior for **Все / Задания / Обещания** and the
    independent open/closed filter. Start with all kinds and open records.
 2. Reuse the current playable selection and its eligibility checks. If character
    resolution is inline in inventory and skills, share that resolution with the
@@ -80,8 +81,9 @@ that a closed record can be found again and a deleted one cannot.
 **Covers:** QP-03–04, 07, 09, 20, 23 and 25. No calendar dependency.
 
 - Add status reads and management calls to the existing journal client. Expose
-  **Управление статусами** from the GM journal using the same workspace page
-  opening pattern. Use SDK list rows and labelled fields for creation and rename.
+  **Управление статусами** as a modal from the GM navigator header action menu,
+  following the active Characters dropdown and catalog dialogs. Use an SDK table with compact create, rename and
+  delete actions; do not open a work tab.
   The delete confirmation explains the campaign-wide clearing effect.
 - In existing editable records allow choosing a label or **Без статуса**. Keep
   creation unlabelled and never require a status to close or reopen. Readers see

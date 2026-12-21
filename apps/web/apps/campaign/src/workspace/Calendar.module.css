@@ -1,8 +1,16 @@
 .page { display: grid; gap: 1rem; min-width: 0; }
-.header, .navigation, .commands, .actions { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; }
-.header { justify-content: space-between; }
+.toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem; min-width: 0; }
+.overviewGroup { display: flex; align-items: center; flex: 1 1 auto; flex-wrap: wrap; gap: .75rem; min-width: 0; }
+.todaySummary { margin: 0; }
+.commands, .navigation { display: flex; align-items: center; gap: .4rem; min-width: 0; }
+.commands { flex: 0 1 auto; }
+.navigation { flex: 0 0 auto; flex-wrap: nowrap; max-width: 100%; }
+.navigation > :not(.monthSelect):not(.yearInput) { flex: 0 0 auto; }
+.monthSelect { flex: 0 1 12rem; width: 12rem; min-width: 0; max-width: 14rem; }
+.yearInput { flex: 0 1 8rem; width: 8rem; min-width: 0; }
 .datePicker { display: flex; align-items: end; flex-wrap: wrap; gap: .5rem; }
 .shiftDraft { display: flex; align-items: end; flex-wrap: wrap; gap: .5rem; }
+.editorActions { position: sticky; inset-block-start: 0; z-index: 2; padding-block: .5rem; background: var(--tdn-surface-base, var(--bg-primary)); }
 .scroll { max-width: 100%; overflow-x: auto; }
 .grid { display: grid; min-width: max-content; }
 .heading, .day { min-width: 5rem; padding: .6rem; border: 1px solid var(--border-color, currentColor); }
@@ -11,11 +19,13 @@
 .past { opacity: .65; }
 .today { outline: 2px solid currentColor; background: color-mix(in srgb, currentColor 12%, transparent); }
 .today span { display: block; font-size: .8em; }
-.editor { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; }
-.row, .monthRow { display: flex; align-items: end; flex-wrap: wrap; gap: .5rem; margin-block: .5rem; }
-.monthRow > :first-child { flex: 1 1 10rem; }
-.monthRow > :nth-child(2), .monthRow > :nth-child(3) { flex: 0 1 8rem; }
+.editor { display: flex; flex-direction: column; gap: 1.5rem; min-width: 0; }
+.editorSection { min-width: 0; }
+.sectionHeader { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem; margin-block-end: .5rem; }
+.sectionHeader h2, .editorSection h2 { margin: 0 0 .5rem; }
+.compactSections { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); align-items: start; gap: 1.25rem; }
+.row { display: flex; align-items: end; flex-wrap: wrap; gap: .5rem; margin-block: .5rem; }
 @media (max-width: 48rem) {
-  .editor { grid-template-columns: 1fr; }
+  .sectionHeader { align-items: start; }
   .grid { width: max-content; }
 }

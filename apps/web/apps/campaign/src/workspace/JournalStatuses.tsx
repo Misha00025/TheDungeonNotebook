@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { Button, Field, Input, List, ListItem, Notification, PageHeader, StatePanel } from './CampaignSheetUI';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ActionRow, Button, DataTable, DataTableCell, DataTableRow, IconButton, Input, ModalPortal, Notification, StatePanel, Tooltip } from './CampaignSheetUI';
 import { CampaignApiError } from './api';
 import { useConfirmation } from './useConfirmation';
 import { useDirtyDraft } from './Workspace';
@@ -8,185 +8,369 @@ import { useResource } from './hooks';
 import { publishJournalChanged } from './journalEvents';
 import type { JournalStatus } from './types';
 
-export function JournalStatusesPage({
-  campaignId, canManage, permissionsLoading,
-}: {
-  campaignId: number; canManage: boolean; permissionsLoading: boolean;
-}) {
-  const { api, sessionKey } = useWorkspace();
-  const allowed = canManage && !permissionsLoading;
-  const resource = useResource<JournalStatus[]>(
-    `${sessionKey}:${campaignId}:journal-statuses`,
-    () => api.listJournalStatuses(campaignId),
-    allowed,
-  );
-  const [name, setName] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
-  const [reconcile, setReconcile] = useState(false);
-  const [uncertainName, setUncertainName] = useState('');
-  const [blockedName, setBlockedName] = useState('');
-  useDirtyDraft(`journal-status-create-${sessionKey}:${campaignId}`, Boolean(name.trim()));
+type Feedback = { id: number; kind: 'error' | 'warning' | 'info'; message: string };
+type StatusDraft = { key: string; id?: string; name: string; deleted?: boolean; missing?: boolean };
+type StatusModel = { baseline: JournalStatus[]; rows: StatusDraft[] };
 
-  const reread = async () => {
-    try {
-      resource.setData(await api.listJournalStatuses(campaignId));
-      setError('Список перечитан. Черновик названия сохранён.');
-      setReconcile(false);
-      if (uncertainName !== name.trim()) setBlockedName('');
-      return true;
-    } catch {
-      setError('Не удалось перечитать список статусов.');
-      return false;
-    }
-  };
-  const create = async () => {
-    if (!allowed || saving || !name.trim()) {
-      if (!name.trim()) setError('Укажите название статуса.');
-      return;
-    }
-    setSaving(true);
-    setError('');
-    try {
-      const created = await api.createJournalStatus(campaignId, { name: name.trim() });
-      resource.setData([...(resource.data ?? []), created]);
-      setName('');
-      setUncertainName('');
-      publishJournalChanged(sessionKey, campaignId);
-    } catch (failure) {
-      const uncertain = isUncertain(failure);
-      setError(statusOperationError(failure));
-      setReconcile(isConflictOrUncertain(failure));
-      if (isConflictOrUncertain(failure)) setBlockedName(name.trim());
-      if (uncertain) setUncertainName(name.trim());
-    } finally {
-      setSaving(false);
-    }
-  };
-  const update = (updated: JournalStatus) => {
-    resource.setData((resource.data ?? []).map(status => status.id === updated.id ? updated : status));
-    publishJournalChanged(sessionKey, campaignId);
-  };
-  const remove = (statusId: string) => {
-    resource.setData((resource.data ?? []).filter(status => status.id !== statusId));
-    publishJournalChanged(sessionKey, campaignId);
-  };
+const uncertainCreates = new Map<string, string>();
+const reconcileScopes = new Set<string>();
 
-  if (permissionsLoading) return <StatePanel kind="loading">Проверка прав управления статусами…</StatePanel>;
-  if (!canManage) return <StatePanel kind="error" title="Нет прав управления статусами кампании." />;
-  return <section aria-label="Управление статусами">
-    <>
-    <PageHeader title="Управление статусами" headingLevel={2} inset="none" />
-    <Field label="Название статуса" htmlFor={`journal-status-new-${campaignId}`}>
-      <Input id={`journal-status-new-${campaignId}`} value={name} onChange={event => {
-        setName(event.target.value);
-        if (event.target.value.trim() !== uncertainName) setUncertainName('');
-        if (event.target.value.trim() !== blockedName) setBlockedName('');
-      }} disabled={saving} />
-    </Field>
-    <Button type="button" disabled={saving || !resource.data || !name.trim() || name.trim() === uncertainName || name.trim() === blockedName} onClick={() => void create()}>
-      {saving ? 'Сохранение…' : 'Создать статус'}
-    </Button>
-    {error && <Notification kind="error" eventKey={error}>{error}</Notification>}
-    {reconcile && <Button type="button" variant="secondary" disabled={saving} onClick={() => void reread()}>Перечитать статусы</Button>}
-    {resource.loading && !resource.data && <StatePanel kind="loading">Загрузка статусов…</StatePanel>}
-    {resource.error && <>
-      <Notification kind="error" eventKey={resource.error}>Не удалось загрузить список статусов.</Notification>
-      <Button type="button" variant="secondary" onClick={() => void reread()}>Перечитать статусы</Button>
-    </>}
-    {resource.data && !resource.data.length && <StatePanel kind="empty">Статусы ещё не созданы. Записи можно создавать без статуса.</StatePanel>}
-    {resource.data && resource.data.length > 0 && <List aria-label="Статусы кампании" layout="vertical" gap="small" stretch>
-      {resource.data.map(status => <JournalStatusRow key={status.id} campaignId={campaignId} status={status}
-        onUpdate={update} onDelete={remove} onReread={reread} canManage={allowed} />)}
-    </List>}
-    </>
-  </section>;
-}
-
-function JournalStatusRow({
-  campaignId, status, onUpdate, onDelete, onReread, canManage,
-}: {
-  campaignId: number; status: JournalStatus; onUpdate: (status: JournalStatus) => void;
-  onDelete: (statusId: string) => void; onReread: () => Promise<boolean>; canManage: boolean;
-}) {
-  const { api, sessionKey } = useWorkspace();
-  const [name, setName] = useState(status.name);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [reconcile, setReconcile] = useState(false);
-  const previous = useRef(status);
-  const confirmation = useConfirmation();
-  useEffect(() => {
-    setName(current => current === previous.current.name ? status.name : current);
-    previous.current = status;
-  }, [status.name, status.revision]);
-  const dirty = name.trim() !== status.name;
-  useDirtyDraft(`journal-status-${sessionKey}:${campaignId}:${status.id}`, dirty);
-
-  const reread = async () => {
-    if (await onReread()) {
-      setError('Список перечитан. Черновик названия сохранён.');
-      setReconcile(false);
-    }
-  };
-  const rename = async () => {
-    if (!canManage || busy || reconcile || !dirty || !name.trim()) return;
-    setBusy(true);
-    setError('');
-    try {
-      const updated = await api.updateJournalStatus(campaignId, status.id, {
-        expectedRevision: status.revision,
-        name: name.trim(),
-      });
-      onUpdate(updated);
-    } catch (failure) {
-      setError(statusOperationError(failure));
-      setReconcile(isConflictOrUncertain(failure));
-    } finally {
-      setBusy(false);
-    }
-  };
-  const deleteStatus = async () => {
-    if (!canManage || busy || reconcile) return;
-    setBusy(true);
-    setError('');
-    try {
-      await api.deleteJournalStatus(campaignId, status.id, status.revision);
-      onDelete(status.id);
-    } catch (failure) {
-      setError(statusOperationError(failure));
-      setReconcile(isConflictOrUncertain(failure));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return <>
-    <ListItem actions={<>
-      <Button type="button" disabled={busy || reconcile || !dirty || !name.trim()} onClick={() => void rename()}>Сохранить название</Button>
-      <Button type="button" variant="secondary" disabled={busy || reconcile} onClick={() => confirmation.confirm({
-        title: 'Удалить статус?',
-        message: 'Все задания и обещания потеряют этот статус. Их открытость и закрытость не изменится.',
-        confirmLabel: 'Удалить статус',
-        confirmVariant: 'danger',
-        onConfirm: () => { void deleteStatus(); },
-      })}>Удалить</Button>
-      {reconcile && <Button type="button" variant="secondary" disabled={busy} onClick={() => void reread()}>Перечитать статусы</Button>}
-    </>}>
-    <Field label="Название статуса" htmlFor={`journal-status-${status.id}`}>
-      <Input id={`journal-status-${status.id}`} value={name} onChange={event => setName(event.target.value)} disabled={busy} />
-    </Field>
-    {error && <Notification kind="error" eventKey={error}>{error}</Notification>}
-    </ListItem>
-    {confirmation.dialog}
-  </>;
-}
-
+const draftsFrom = (statuses: JournalStatus[]): StatusDraft[] =>
+  statuses.map(status => ({ key: `status:${status.id}`, id: status.id, name: status.name }));
+const isDirty = (model: StatusModel | undefined) => Boolean(model?.rows.some(row =>
+  !row.id || row.deleted || row.missing || row.name.trim() !== model.baseline.find(status => status.id === row.id)?.name,
+));
 const isConflictOrUncertain = (error: unknown) => error instanceof CampaignApiError
   && (error.status === 409 || error.unknownOutcome || error.status === 0 || error.status === 502 || error.status === 504);
 const isUncertain = (error: unknown) => error instanceof CampaignApiError && error.unknownOutcome;
 const statusOperationError = (error: unknown) => error instanceof CampaignApiError && error.status === 403
-    ? 'Нет прав на управление статусами.'
-    : isConflictOrUncertain(error)
-      ? 'Результат операции требует перечитывания. Действие не повторялось.'
-      : 'Не удалось выполнить операцию со статусом.';
+  ? 'Нет прав на управление статусами.'
+  : isConflictOrUncertain(error)
+    ? 'Результат операции требует перечитывания. Действие не повторялось.'
+    : 'Не удалось сохранить изменения статусов.';
+
+export function JournalStatusesPage() {
+  return <StatePanel kind="empty">Откройте «Управление статусами» в меню раздела «Приключение».</StatePanel>;
+}
+
+export function JournalStatusesDialog({
+  campaignId, canManage, permissionsLoading, onClose, onForbidden,
+}: {
+  campaignId: number; canManage: boolean; permissionsLoading: boolean; onClose: () => void; onForbidden: () => void;
+}) {
+  const { api, sessionKey } = useWorkspace();
+  const scope = `${sessionKey}:${campaignId}`;
+  const allowed = canManage && !permissionsLoading;
+  const resource = useResource<JournalStatus[]>(
+    `${scope}:journal-statuses`,
+    () => api.listJournalStatuses(campaignId),
+    allowed,
+  );
+  const [model, setModel] = useState<StatusModel>();
+  const modelRef = useRef<StatusModel | undefined>(undefined);
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  const [reconcile, setReconcile] = useState(() => reconcileScopes.has(scope));
+  const [uncertainName, setUncertainName] = useState(() => uncertainCreates.get(scope));
+  const [invalidKeys, setInvalidKeys] = useState<Set<string>>(new Set());
+  const [focusKey, setFocusKey] = useState<string>();
+  const [feedback, setFeedback] = useState<Feedback>();
+  const feedbackId = useRef(0);
+  const confirmation = useConfirmation();
+  useDirtyDraft(`journal-status-draft-${scope}`, isDirty(model) || reconcile);
+
+  useEffect(() => {
+    if (resource.data === undefined || modelRef.current) return;
+    const initial = { baseline: resource.data, rows: draftsFrom(resource.data) };
+    modelRef.current = initial;
+    setModel(initial);
+  }, [model, resource.data]);
+  const notify = (kind: Feedback['kind'], message: string) => {
+    setFeedback({ id: ++feedbackId.current, kind, message });
+  };
+  const commitModel = (next: StatusModel) => {
+    modelRef.current = next;
+    setModel(next);
+  };
+  const updateRow = (key: string, change: (row: StatusDraft) => StatusDraft) => {
+    const current = modelRef.current;
+    if (!allowed || !current || savingRef.current) return;
+    commitModel({ ...current, rows: current.rows.map(row => row.key === key ? change(row) : row) });
+  };
+  const cancelDraft = () => {
+    const current = modelRef.current;
+    if (!current || savingRef.current) return;
+    commitModel({ baseline: current.baseline, rows: draftsFrom(current.baseline) });
+    setInvalidKeys(new Set());
+  };
+  const requestCancel = () => {
+    if (!isDirty(model) || saving) return;
+    confirmation.confirm({
+      title: 'Отменить изменения статусов?',
+      message: 'Отменить все изменения статусов?',
+      confirmLabel: 'Отменить изменения',
+      onConfirm: cancelDraft,
+    });
+  };
+  const requestClose = () => {
+    if (savingRef.current) return;
+    if (isDirty(model) || reconcile) {
+      confirmation.confirm({
+        title: 'Закрыть управление статусами?',
+        message: 'Есть несохранённые изменения или операция требует перечитывания. Закрыть и потерять черновик?',
+        confirmLabel: 'Закрыть без сохранения',
+        onConfirm: onClose,
+      });
+    } else {
+      onClose();
+    }
+  };
+  const addRow = () => {
+    const current = modelRef.current;
+    if (!allowed || savingRef.current || !current) return;
+    const row = { key: `draft:${crypto.randomUUID()}`, name: '' };
+    commitModel({ ...current, rows: [...current.rows, row] });
+    setFocusKey(row.key);
+  };
+  const deleteRow = (key: string) => {
+    const current = modelRef.current;
+    const row = current?.rows.find(item => item.key === key);
+    if (!allowed || !current || !row || savingRef.current) return;
+    if (!row.id) {
+      commitModel({ ...current, rows: current.rows.filter(item => item.key !== key) });
+      setInvalidKeys(keys => new Set([...keys].filter(item => item !== key)));
+      return;
+    }
+    updateRow(key, item => ({ ...item, deleted: true }));
+  };
+  const reread = async () => {
+    if (savingRef.current || !allowed) return;
+    savingRef.current = true;
+    setSaving(true);
+    try {
+      const latest = await api.listJournalStatuses(campaignId);
+      resource.setData(latest);
+      const current = modelRef.current;
+      if (!current) {
+        const initial = { baseline: latest, rows: draftsFrom(latest) };
+        modelRef.current = initial;
+        setModel(initial);
+      } else {
+        const oldById = new Map(current.baseline.map(status => [status.id, status]));
+        const latestById = new Map(latest.map(status => [status.id, status]));
+        let observedChange = false;
+        const existingIds = new Set(current.rows.flatMap(row => row.id ? [row.id] : []));
+        const nextRows = current.rows.flatMap(row => {
+          if (!row.id) return [row];
+          const previous = oldById.get(row.id);
+          const fresh = latestById.get(row.id);
+          if (!fresh) {
+            if (row.deleted) {
+              observedChange = true;
+              return [];
+            }
+            return [{ ...row, missing: true }];
+          }
+          const unchanged = previous !== undefined && row.name.trim() === previous.name;
+          if (!previous || String(previous.revision) !== String(fresh.revision) || previous.name !== fresh.name) observedChange = true;
+          return [{
+            ...row,
+            name: unchanged ? fresh.name : row.name,
+            deleted: row.deleted,
+            missing: false,
+          }];
+        });
+        const nextRowsWithExternal = [
+          ...nextRows,
+          ...latest.filter(status => !oldById.has(status.id) && !existingIds.has(status.id))
+            .map(status => ({ key: `status:${status.id}`, id: status.id, name: status.name })),
+        ];
+        if (latest.length !== current.baseline.length) observedChange = true;
+        commitModel({ baseline: latest, rows: nextRowsWithExternal });
+        if (observedChange) publishJournalChanged(sessionKey, campaignId);
+      }
+      reconcileScopes.delete(scope);
+      setReconcile(false);
+      notify('info', 'Список перечитан. Черновики сохранены; неизвестное создание не повторялось.');
+    } catch (failure) {
+      if (failure instanceof CampaignApiError && failure.status === 403) onForbidden();
+      notify('error', 'Не удалось перечитать список статусов.');
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+  };
+  const saveAll = async () => {
+    const initial = modelRef.current;
+    if (!allowed || savingRef.current || reconcile || !initial || initial.rows.some(row => row.missing)) return;
+    const emptyRows = initial.rows.filter(row => !row.deleted && !row.missing && !row.name.trim());
+    if (emptyRows.length) {
+      setInvalidKeys(new Set(emptyRows.map(row => row.key)));
+      notify('error', 'Укажите название для каждой строки.');
+      return;
+    }
+    if (uncertainName && initial.rows.some(row => !row.id && !row.deleted && row.name.trim() === uncertainName)) {
+      notify('warning', 'Неизвестный запрос создания не повторялся. Измените название перед новым созданием.');
+      return;
+    }
+    const deletes = initial.rows.filter(row => row.id && row.deleted);
+    const updates = initial.rows.filter(row => row.id && !row.deleted
+      && row.name.trim() !== initial.baseline.find(status => status.id === row.id)?.name);
+    const creates = initial.rows.filter(row => !row.id && !row.deleted);
+    if (!deletes.length && !updates.length && !creates.length) return;
+    savingRef.current = true;
+    setSaving(true);
+    setFeedback(undefined);
+    let working = initial;
+    let confirmed = 0;
+    let failed: unknown;
+    let failedCreateName: string | undefined;
+    const commit = (next: StatusModel) => {
+      working = next;
+      commitModel(next);
+    };
+    try {
+      for (const row of deletes) {
+        const baseline = working.baseline.find(status => status.id === row.id);
+        if (!baseline) throw new Error('Status baseline unavailable');
+        await api.deleteJournalStatus(campaignId, baseline.id, baseline.revision);
+        commit({
+          baseline: working.baseline.filter(status => status.id !== baseline.id),
+          rows: working.rows.filter(item => item.key !== row.key),
+        });
+        confirmed++;
+        publishJournalChanged(sessionKey, campaignId);
+      }
+      for (const row of updates) {
+        const baseline = working.baseline.find(status => status.id === row.id);
+        if (!baseline) throw new Error('Status baseline unavailable');
+        const updated = await api.updateJournalStatus(campaignId, baseline.id, {
+          expectedRevision: baseline.revision,
+          name: row.name.trim(),
+        });
+        commit({
+          baseline: working.baseline.map(status => status.id === updated.id ? updated : status),
+          rows: working.rows.map(item => item.key === row.key ? { ...item, name: updated.name } : item),
+        });
+        confirmed++;
+        publishJournalChanged(sessionKey, campaignId);
+      }
+      for (const row of creates) {
+        failedCreateName = row.name.trim();
+        const created = await api.createJournalStatus(campaignId, { name: row.name.trim() });
+        commit({
+          baseline: [...working.baseline, created],
+          rows: working.rows.map(item => item.key === row.key
+            ? { ...item, id: created.id, name: created.name, deleted: false, missing: false }
+            : item),
+        });
+        confirmed++;
+        publishJournalChanged(sessionKey, campaignId);
+        failedCreateName = undefined;
+      }
+    } catch (failure) {
+      failed = failure;
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+    if (failed !== undefined) {
+      if (failed instanceof CampaignApiError && failed.status === 403) onForbidden();
+      if (isConflictOrUncertain(failed)) {
+        reconcileScopes.add(scope);
+        setReconcile(true);
+      }
+      if (isUncertain(failed) && failedCreateName) {
+        uncertainCreates.set(scope, failedCreateName);
+        setUncertainName(failedCreateName);
+      }
+      notify(isConflictOrUncertain(failed) ? 'warning' : 'error', confirmed
+        ? `Часть изменений сохранена. Оставшиеся черновики сохранены. ${statusOperationError(failed)}`
+        : statusOperationError(failed));
+      return;
+    }
+    notify('info', 'Изменения статусов сохранены.');
+  };
+  const changeName = (key: string, name: string) => {
+    if (uncertainName && name.trim() !== uncertainName) {
+      uncertainCreates.delete(scope);
+      setUncertainName(undefined);
+    }
+    setInvalidKeys(keys => new Set([...keys].filter(item => item !== key)));
+    updateRow(key, row => ({ ...row, name }));
+  };
+  const dirty = isDirty(model);
+  const missing = Boolean(model?.rows.some(row => row.missing));
+
+  return <ModalPortal isOpen title="Управление статусами" size="wide" onClose={requestClose}
+    dismissDisabled={saving || confirmation.pending}>
+    {permissionsLoading
+      ? <StatePanel kind="loading">Проверка прав управления статусами…</StatePanel>
+      : !canManage
+        ? <StatePanel kind="error">Нет прав управления статусами кампании.</StatePanel>
+        : <>
+          {feedback && <Notification kind={feedback.kind} eventKey={feedback.id}>{feedback.message}</Notification>}
+          {model && <ActionRow>
+            <IconButton icon="add" title="Добавить статус" ariaLabel="Добавить статус" size="small" variant="ghost"
+              disabled={saving} onClick={addRow} />
+            <Button type="button" size="small" disabled={saving || reconcile || missing || !dirty} onClick={() => void saveAll()}>
+              {saving ? 'Сохранение…' : 'Сохранить'}
+            </Button>
+            <Button type="button" size="small" variant="secondary" disabled={saving || !dirty} onClick={requestCancel}>Отмена</Button>
+          </ActionRow>}
+          {reconcile && <Button type="button" size="small" variant="secondary" disabled={saving} onClick={() => void reread()}>Перечитать</Button>}
+          {missing && <Notification kind="warning" eventKey="journal-status-missing">Некоторые статусы больше недоступны. Отмените черновик после перечитывания.</Notification>}
+          {resource.loading && !model && <StatePanel kind="loading">Загрузка статусов…</StatePanel>}
+          {resource.error && <>
+            <Notification kind="error" eventKey={resource.error}>Не удалось загрузить список статусов.</Notification>
+            <Button type="button" size="small" variant="secondary" disabled={saving} onClick={() => void reread()}>Перечитать</Button>
+          </>}
+          {model && !model.rows.length && <StatePanel kind="empty">Статусов ещё нет.</StatePanel>}
+          {model && model.rows.length > 0 && <DataTable aria-label="Статусы кампании">
+            <thead><tr>
+              <DataTableCell as="th" scope="col" sizing="editor">Название</DataTableCell>
+              <DataTableCell as="th" scope="col" sizing="control">Действия</DataTableCell>
+            </tr></thead>
+            <tbody>{model.rows.map(row => <StatusDraftRow key={row.key} row={row}
+              disabled={!allowed || saving} invalid={invalidKeys.has(row.key)} autoFocus={focusKey === row.key}
+              onFocused={() => setFocusKey(current => current === row.key ? undefined : current)}
+              onChange={name => changeName(row.key, name)}
+              onDelete={() => deleteRow(row.key)}
+              onRestore={() => updateRow(row.key, item => ({ ...item, deleted: false }))} />)}</tbody>
+          </DataTable>}
+        </>}
+    {confirmation.dialog}
+  </ModalPortal>;
+}
+
+function StatusDraftRow({
+  row, disabled, invalid, autoFocus, onFocused, onChange, onDelete, onRestore,
+}: {
+  row: StatusDraft; disabled: boolean; invalid: boolean; autoFocus: boolean;
+  onFocused: () => void; onChange: (name: string) => void;
+  onDelete: () => void; onRestore: () => void;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const confirmation = useConfirmation();
+  useLayoutEffect(() => {
+    if (!autoFocus || disabled) return;
+    inputRef.current?.focus();
+    onFocused();
+  }, [autoFocus, disabled, onFocused]);
+  const input = <Input ref={inputRef} variant="embedded"
+    aria-label={`Название статуса ${row.name || 'новый'}`} aria-invalid={invalid || undefined}
+    value={row.name} disabled={disabled || Boolean(row.deleted) || Boolean(row.missing)}
+    onChange={event => onChange(event.target.value)} />;
+  return <>
+    <DataTableRow>
+      <DataTableCell sizing="editor">
+        {invalid
+          ? <Tooltip text="Укажите название статуса.">{props =>
+            <span ref={props.ref}><Input ref={inputRef} variant="embedded"
+              aria-label={`Название статуса ${row.name || 'новый'}`} aria-describedby={props['aria-describedby']}
+              aria-invalid value={row.name} disabled={disabled || Boolean(row.deleted) || Boolean(row.missing)}
+              onChange={event => onChange(event.target.value)} /></span>}</Tooltip>
+          : input}
+        {row.deleted && <span>Будет удалён после сохранения</span>}
+        {row.missing && <span>Статус больше недоступен</span>}
+      </DataTableCell>
+      <DataTableCell sizing="control">
+        {row.deleted
+          ? <IconButton icon="undo" title={`Отменить удаление статуса ${row.name}`} ariaLabel={`Отменить удаление статуса ${row.name}`}
+            size="small" variant="ghost" disabled={disabled} onClick={onRestore} />
+          : <IconButton icon="delete" title={`Удалить статус ${row.name || 'новый'}`} ariaLabel={`Удалить статус ${row.name || 'новый'}`}
+            size="small" variant="danger" disabled={disabled || Boolean(row.missing)} onClick={() => {
+              if (!row.id) { onDelete(); return; }
+              confirmation.confirm({
+                title: 'Удалить статус?',
+                message: 'Все задания и обещания потеряют этот статус после сохранения изменений. Их открытость и закрытость не изменится.',
+                confirmLabel: 'Удалить',
+                confirmVariant: 'danger',
+                onConfirm: onDelete,
+              });
+            }} />}
+      </DataTableCell>
+    </DataTableRow>
+    {confirmation.dialog}
+  </>;
+}

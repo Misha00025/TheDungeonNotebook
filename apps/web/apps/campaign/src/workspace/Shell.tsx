@@ -81,10 +81,10 @@ const CampaignShell: React.FC<{ mode: 'gm' | 'player'; campaignHeaderTarget?: HT
   const savedSection = readCampaignNavigation(sessionKey, id, mode).lastSection;
   const normalizedSavedSection = mode === 'player'
     ? savedSection === 'diary' ? 'world' : savedSection === 'adventure' ? 'characters' : savedSection
-    : savedSection;
+    : savedSection === 'calendar' ? 'world' : savedSection;
   const restoredSection = mode === 'player'
     ? sections.some(section => section.id === normalizedSavedSection) ? normalizedSavedSection! : initialSection
-    : savedSection ?? initialSection;
+    : normalizedSavedSection ?? initialSection;
   const [sectionState, setSectionState] = useState<{ scope: string; section: CampaignSectionId }>(() => {
     return { scope: navigationScope, section: restoredSection };
   });

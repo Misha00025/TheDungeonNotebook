@@ -145,11 +145,11 @@ GM также может редактировать общую схему тип
 
 ## Campaign calendar
 
-The Calendar section is available in both GM and player workspaces. Both roles can view the current date and browse calendar months. A GM with confirmed write permission can create or edit calendar rules, delete the calendar, set an exact date, or shift the saved date by one day or a signed number of days. After a write conflict or an uncertain result, further writes remain blocked until the GM explicitly rereads the calendar; a rejected shift keeps its input available for correction.
+The GM opens the same Calendar tab from World or Adventure. Players open Calendar as a separate section after World. Both roles can view the current date and browse months. A GM with confirmed write permission can create or edit calendar rules, delete the calendar, set an exact date, or shift the saved date by one day or a signed number of days. The rules editor uses editable weekday and month rows with Save and Cancel at the top. After a write conflict or an uncertain result, further writes remain blocked until the GM explicitly rereads the calendar; a rejected shift keeps its input available for correction.
 
 ## Quests and promises
 
-The campaign navigation places **Quests and Promises** immediately after **Calendar** in GM and player workspaces. The GM uses the campaign navigation tree and keyed work tabs for records. A player's journal uses the current playable character's scope. Opening a journal from another character's sheet is read-only and scoped to that inspected character; it does not change the playable character.
+The GM opens **Adventure** after **World**. Players open **Quests and Promises** after **Calendar**. In Adventure, records appear under separate **Quests** and **Promises** branches in the searchable navigation tree. Each branch has its own add action for a GM with write permission. Selecting a record opens or focuses its work tab; there is no separate GM list page. A GM with write permission opens status management from the navigator header menu. A player's journal uses the current playable character's scope. Opening a journal from another character's sheet is read-only and scoped to that inspected character; it does not change the playable character.
 
 The journal lists quests and promises with independent kind and open/closed filters. Permitted users can create, edit, close, reopen, and delete records. Closing or reopening a record does not change its status. The GM manages the campaign's shared status labels from the journal; eligible record managers can assign or clear a label.
 

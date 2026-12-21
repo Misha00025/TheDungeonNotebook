@@ -1,6 +1,6 @@
 import React from 'react';
 
-export type NavigationIconName = 'home' | 'people' | 'document' | 'function' | 'layout' | 'access' | 'settings' | 'arrow-left' | 'chart' | 'globe' | 'archive' | 'dragon';
+export type NavigationIconName = 'home' | 'people' | 'document' | 'function' | 'layout' | 'access' | 'settings' | 'arrow-left' | 'chart' | 'globe' | 'archive' | 'dragon' | 'calendar' | 'quest';
 
 export type NavigationIconProps = {
   name: NavigationIconName;
@@ -19,6 +19,8 @@ const paths: Record<NavigationIconName, React.ReactNode> = {
   globe: <><circle cx="12" cy="12" r="9" /><path d="M3.5 9h17M3.5 15h17M12 3c2.3 2.4 3.5 5.4 3.5 9s-1.2 6.6-3.5 9c-2.3-2.4-3.5-5.4-3.5-9S9.7 5.4 12 3z" /></>,
   archive: <><path d="M4 7h16v13H4zM3 4h18v3H3zM9 11h6M10 15h4" /><path d="m8 4 1-2h6l1 2" /></>,
   dragon: <><path d="m4 17 4-2-1-3 2-2 2-6 3 5 3 1 4 3-3 1 3 2h-6l-3 4-4-1z" /><circle cx="16" cy="12" r=".7" /></>,
+  calendar: <><rect x="3.5" y="5" width="17" height="15.5" rx="1.5" /><path d="M7.5 3v4M16.5 3v4M3.5 9.5h17M7.5 13h.01M12 13h.01M16.5 13h.01M7.5 16.5h.01M12 16.5h.01" /></>,
+  quest: <><circle cx="10" cy="14" r="7" /><circle cx="10" cy="14" r="3" /><path d="M10 11V3m0 1h8l-2.5 3L18 10h-8" /></>,
 };
 
 export default function NavigationIcon({ name }: NavigationIconProps) {
