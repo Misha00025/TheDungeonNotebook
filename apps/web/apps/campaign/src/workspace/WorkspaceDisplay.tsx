@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { PropsWithChildren } from 'react';
-import { IconButton, ModalPortal, NavigationIcon, OpenMaterialsList } from '@tdn/shared';
+import { IconButton, ModalPortal, NavigationIcon, OpenMaterialsList, PageHeader } from '@tdn/shared';
 import type { DockPlacement } from '@tdn/shared';
 import { WorkTabs } from './WorkTabs';
 import type { WorkTabsCommand, WorkTabsState } from './WorkTabs';
@@ -730,9 +730,13 @@ export function WorkspacePlayerLinkedDetail({ isMobile }: { isMobile: boolean })
   if (isMaterialDetail) return <>{pages}</>;
   const content = <div className={styles.playerDetailContent} aria-label={workspacePageTitle(detail.request)}>{pages}</div>;
   return isMobile
-    ? <ModalPortal isOpen onClose={closeDetail} title={workspacePageTitle(detail.request)} showTitle={false} mobilePresentation="fullscreen">{content}</ModalPortal>
+    ? <ModalPortal isOpen onClose={closeDetail} title={workspacePageTitle(detail.request)}
+        showTitle={detail.request.type === 'journal'} mobilePresentation="fullscreen">{content}</ModalPortal>
     : <aside className={styles.playerDetail}>
-        <header><IconButton icon="close" title="Закрыть" ariaLabel="Закрыть" onClick={closeDetail} /></header>
+        {detail.request.type === 'journal'
+          ? <PageHeader title={workspacePageTitle(detail.request)} headingLevel={2} inset="none"
+              actions={<IconButton icon="close" title="Закрыть" ariaLabel="Закрыть" onClick={closeDetail} />} />
+          : <header><IconButton icon="close" title="Закрыть" ariaLabel="Закрыть" onClick={closeDetail} /></header>}
         {content}
       </aside>;
 }

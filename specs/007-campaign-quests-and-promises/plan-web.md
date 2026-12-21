@@ -51,6 +51,21 @@ deadlines. Works without a calendar installation or configured date.
 
 ### Record content and actions
 
+- Treat reading and editing as separate surfaces. In the GM work tab, the tab owns
+  the title and close action; do not repeat the title or add a back-to-list button.
+  Keep the player detail's title and return action with its linked-detail host.
+  Use the active `WorldManagement.tsx` detail action grouping and the
+  `WorkspaceDisplay.tsx` linked-detail host only for those responsibilities.
+  Show type and closure together, then status, deadline, parties and description.
+  Keep Edit and the closure command in one compact action area; keep Delete in a
+  separate menu action with its existing confirmation. Editing replaces the read
+  surface and returns to it in the same context on save or cancel.
+- In the player list, make the record title primary and show the kind, closure,
+  status when assigned, and deadline as compact supporting facts. Keep full
+  party names and description in details. In the editor, display the deadline
+  as one value until the user opens date entry; applying the date changes the
+  record draft, not persisted state.
+
 - Add typed list, detail and write operations to `api.ts` and `types.ts` using the
   Campaign transport. Use server-authorized actions, further restricted by the
   read-only inspection host. Show loading, no character, empty list, no matches,

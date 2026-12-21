@@ -1,6 +1,6 @@
 import type { PropsWithChildren } from 'react';
-import { useEffect, useRef, useState } from 'react';
-import { ActionRow, Badge, Button, DisclosureListItem, Field, IconButton, Input, List, ListItem, MarkdownEditor, MarkdownViewer, ModalPortal, Notification, PageHeader, Select, StatePanel, TabBar, Toolbar } from './CampaignSheetUI';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ActionRow, Badge, Button, DisclosureListItem, DropdownMenu, Field, IconButton, Input, List, ListItem, MarkdownEditor, MarkdownViewer, ModalPortal, Notification, Select, StatePanel, TabBar, Toolbar } from './CampaignSheetUI';
 import { ApiError } from './Feedback';
 import { CampaignApiError } from './api';
 import { CharacterDirectoryProvider, useCharacterDirectory } from './CharacterDirectory';
@@ -182,8 +182,19 @@ function JournalList({
             {entries.map(entry => {
               const first = entry.kind === 'quest' ? 'Кто просит' : 'Кто обещает';
               const second = entry.kind === 'quest' ? 'Исполнители' : 'Кому обещают';
-              return <DisclosureListItem key={entry.id} title={entry.title} titleAside={<Badge>{kindLabel[entry.kind]}</Badge>}
-                description={`${first}: ${entry.parties.first.map(person => person.name).join(', ')} · ${second}: ${entry.parties.second.map(person => person.name).join(', ')} · Статус: ${entry.status?.name ?? 'Без статуса'} · ${deadlineText(entry.deadline)} · ${entry.closed ? 'Закрыто' : 'Открыто'}`}
+              const playerSummary = [
+                entry.status ? `Статус: ${entry.status.name}` : undefined,
+                entry.deadline === null
+                  ? undefined
+                  : 'text' in entry.deadline
+                    ? deadlineText(entry.deadline)
+                    : `Срок: ${deadlineText(entry.deadline)}`,
+              ].filter(Boolean).join(' · ');
+              return <DisclosureListItem key={entry.id} title={entry.title}
+                titleAside={<Badge>{mode === 'player' ? `${kindLabel[entry.kind]} · ${entry.closed ? 'Закрыто' : 'Открыто'}` : kindLabel[entry.kind]}</Badge>}
+                description={mode === 'player'
+                  ? playerSummary || undefined
+                  : `${first}: ${entry.parties.first.map(person => person.name).join(', ')} · ${second}: ${entry.parties.second.map(person => person.name).join(', ')} · Статус: ${entry.status?.name ?? 'Без статуса'} · ${deadlineText(entry.deadline)} · ${entry.closed ? 'Закрыто' : 'Открыто'}`}
                 expanded={false} onExpandedChange={() => openRecord(entry)} />;
             })}
           </List>}
@@ -232,37 +243,51 @@ function JournalRecordPageContent({
     return () => window.removeEventListener(journalChangedEvent, changed);
   }, [campaignId, resource.reload, sessionKey]);
   if (resource.error && isDenied(resource.error)) return denial();
-  if (resource.error) return <ApiError error={resource.error} onRetry={resource.reload} />;
+  if (resource.error && !resource.data) return <ApiError error={resource.error} onRetry={resource.reload} />;
   if (resource.loading && !resource.data) return <StatePanel kind="loading">Загрузка записи…</StatePanel>;
   if (!resource.data) return <StatePanel kind="empty">Запись недоступна.</StatePanel>;
   const readOnly = inspected || (mode === 'gm' && (!permissions.canWrite || permissionsLoading));
   const canManage = !readOnly && resource.data.canManage;
-  return <article>
-    {onClose && <IconButton icon="arrow-left" title="Назад к списку" ariaLabel="Назад к списку" variant="ghost" onClick={onClose} />}
-    <PageHeader title={resource.data.title} subtitle={kindLabel[resource.data.kind]} headingLevel={2} inset="none" />
-    <p>{resource.data.closed ? 'Закрыто' : 'Открыто'}</p>
-    <p>Статус: {resource.data.status?.name ?? 'Без статуса'}</p>
-    <PartyDetails record={resource.data} />
-    <MarkdownViewer value={resource.data.description} />
-    {!readOnly && canManage && !editing && <div>
-      <Button type="button" onClick={() => setEditing(true)}>Изменить</Button>
-      <RecordLifecycle campaignId={campaignId} mode={mode} characterId={characterId} record={resource.data}
-        reload={resource.reload} onDeleted={onClose} />
-    </div>}
-    {editing && canManage && <JournalEditor key={`${sessionKey}:${campaignId}:${mode}:${characterId ?? 'campaign'}:${resource.data.id}`}
+  if (editing && canManage) {
+    return <JournalEditor key={`${sessionKey}:${campaignId}:${mode}:${characterId ?? 'campaign'}:${resource.data.id}`}
       campaignId={campaignId} mode={mode} characterId={characterId}
       inspected={false} record={resource.data} onCancel={() => setEditing(false)}
       onAccessLost={() => { setEditing(false); onClose?.(); }}
-      onSaved={updated => { setEditing(false); if (updated) resource.setData(updated); else onClose?.(); }} />}
+      onSaved={updated => { setEditing(false); if (updated) resource.setData(updated); else onClose?.(); }} />;
+  }
+  return <article aria-label={`Запись ${resource.data.title}`}>
+    <>
+      {resource.error && <Notification kind="warning" eventKey="journal-record-refresh-error">Не удалось обновить запись. Показаны последние загруженные данные.</Notification>}
+    <MaterialSearchLayout>
+      <Toolbar density="compact">
+        <>
+          <span>{kindLabel[resource.data.kind]} · {resource.data.closed ? 'Закрыто' : 'Открыто'}</span>
+          {canManage && <ActionRow justify="end">
+            <Button type="button" size="small" onClick={() => setEditing(true)}>Изменить</Button>
+            <RecordLifecycle campaignId={campaignId} mode={mode} characterId={characterId} record={resource.data}
+              reload={resource.reload} onDeleted={onClose} />
+          </ActionRow>}
+          {resource.error && <Button type="button" size="small" variant="secondary" onClick={resource.reload}>Перечитать</Button>}
+        </>
+      </Toolbar>
+      <ActionRow>
+        <span>Статус: {resource.data.status?.name ?? 'Без статуса'}</span>
+        <span>Срок: {deadlineText(resource.data.deadline)}</span>
+      </ActionRow>
+      <PartyDetails record={resource.data} />
+      {resource.data.description.trim() && <MarkdownViewer value={resource.data.description} />}
+    </MaterialSearchLayout>
+    </>
   </article>;
 }
 
 function PartyDetails({ record }: { record: JournalRecord }) {
   const first = record.kind === 'quest' ? 'Кто просит' : 'Кто обещает';
   const second = record.kind === 'quest' ? 'Исполнители' : 'Кому обещают';
-  return <dl><dt>{first}</dt><dd>{record.parties.first.map(person => person.name).join(', ')}</dd>
-    <dt>{second}</dt><dd>{record.parties.second.map(person => person.name).join(', ')}</dd>
-     <dt>Срок</dt><dd>{deadlineText(record.deadline)}</dd></dl>;
+  return <List aria-label="Участники записи" groups={[
+    { id: 'first', heading: first, children: record.parties.first.map(person => person.name).join(', ') },
+    { id: 'second', heading: second, children: record.parties.second.map(person => person.name).join(', ') },
+  ]} />;
 }
 
 type DraftEntry = { key: string; originalIndex?: number; participant: JournalParticipant; displayName?: string };
@@ -301,6 +326,13 @@ function JournalEditor({
   const [dateChoicesReady, setDateChoicesReady] = useState(false);
   const [dateMonthValid, setDateMonthValid] = useState(false);
   const [dateChoicesRevision, setDateChoicesRevision] = useState<string | undefined>();
+  const [dateChoicesKey, setDateChoicesKey] = useState<string>();
+  const [appliedDeadlineChoicesKey, setAppliedDeadlineChoicesKey] = useState<string>();
+  const [deadlinePickerOpen, setDeadlinePickerOpen] = useState(false);
+  const [deadlinePickerDraft, setDeadlinePickerDraft] = useState<DateDraft>();
+  const deadlinePickerInitial = useRef<DateDraft | undefined>(undefined);
+  const deadlineActionRef = useRef<HTMLButtonElement>(null);
+  const wasDeadlinePickerOpen = useRef(false);
   const [calendarRevisionUnconfirmed, setCalendarRevisionUnconfirmed] = useState(false);
   const canAssignStatus = Boolean(record?.canManage && !inspected
     && (mode !== 'gm' || permissions.canWrite && !permissionsLoading));
@@ -316,9 +348,16 @@ function JournalEditor({
   const [fieldError, setFieldError] = useState('');
   const identity = `${sessionKey}:${campaignId}:${mode}:${characterId ?? 'campaign'}:${record?.id ?? 'new'}`;
   const initial = useRef(JSON.stringify({ kind, title, description, statusId, deadlineDraft, parties }));
-  const dirty = JSON.stringify({ kind, title, description, statusId, deadlineDraft, parties }) !== initial.current;
+  const pickerDirty = deadlinePickerOpen && deadlinePickerDraft !== undefined
+    && JSON.stringify(deadlinePickerDraft) !== JSON.stringify(deadlinePickerInitial.current);
+  const dirty = JSON.stringify({ kind, title, description, statusId, deadlineDraft, parties }) !== initial.current
+    || pickerDirty;
   useDirtyDraft(`journal-${identity}`, dirty && !busy);
   const confirmation = useConfirmation();
+  useLayoutEffect(() => {
+    if (wasDeadlinePickerOpen.current && !deadlinePickerOpen) deadlineActionRef.current?.focus();
+    wasDeadlinePickerOpen.current = deadlinePickerOpen;
+  }, [deadlinePickerOpen]);
   const requestId = useRef(0);
   const liveIdentity = useRef(identity);
   liveIdentity.current = identity;
@@ -360,7 +399,7 @@ function JournalEditor({
     'characterId' in entry.participant && entry.participant.characterId === activeCharacterId);
   const publish = () => publishJournalChanged(sessionKey, campaignId);
   const save = async () => {
-    if (busy || reconcile || inspected) return;
+    if (busy || reconcile || inspected || deadlinePickerOpen) return;
     if (!title.trim() || !validParties || !activeLinked) {
       setFieldError(!title.trim() ? 'Укажите название.' : !validParties ? 'Заполните обе стороны участниками.' : 'Добавьте ссылку на активного персонажа.');
       return;
@@ -377,9 +416,13 @@ function JournalEditor({
       return;
     }
     if (deadlineChanged && deadlineDraft && (calendarRevisionUnconfirmed || !calendar.data?.calendar
-      || dateChoicesRevision !== String(calendar.data.calendar.revision) || !dateChoicesReady || !dateMonthValid)) {
+      || appliedDeadlineChoicesKey !== `${deadlineDraft.year}:${deadlineDraft.month}:${String(calendar.data.calendar.revision)}`)) {
       setErrorText(calendar.error
         ? 'Не удалось прочитать календарь. Срок не изменён; остальные данные записи можно сохранить.'
+        : !calendar.data?.calendar
+          ? 'Календарь недоступен. Перечитайте календарь перед сохранением срока.'
+        : calendar.data?.calendar && appliedDeadlineChoicesKey !== `${deadlineDraft.year}:${deadlineDraft.month}:${String(calendar.data.calendar.revision)}`
+          ? 'Календарь изменился. Откройте срок снова, чтобы проверить дату.'
         : 'Дождитесь проверки даты по текущим правилам календаря.');
       return;
     }
@@ -488,6 +531,48 @@ function JournalEditor({
       setErrorText(isDenied(error) ? 'Запись или доступ больше не доступны.' : 'Не удалось перечитать запись и календарь.');
     } finally { if (request === requestId.current) setBusy(false); }
   };
+  const openDeadlinePicker = () => {
+    const currentDate = deadlineDraft && toDate(deadlineDraft);
+    const initialDate = currentDate
+      ? deadlineDraft!
+      : record?.deadline && 'date' in record.deadline
+        ? dateDraft(record.deadline.date)
+        : calendar.data?.calendar ? dateDraft(calendar.data.calendar.currentDate) : undefined;
+    if (!initialDate || !calendar.data?.calendar || busy) return;
+    deadlinePickerInitial.current = initialDate;
+    setDeadlinePickerDraft(initialDate);
+    setDeadlinePickerOpen(true);
+  };
+  const pickerRevision = calendar.data?.calendar && String(calendar.data.calendar.revision);
+  const pickerChoiceKey = deadlinePickerDraft && pickerRevision
+    ? `${deadlinePickerDraft.year}:${deadlinePickerDraft.month}:${pickerRevision}`
+    : undefined;
+  const canApplyDeadline = Boolean(deadlinePickerDraft && toDate(deadlinePickerDraft)
+    && !calendarRevisionUnconfirmed && dateChoicesReady && dateMonthValid
+    && dateChoicesRevision === pickerRevision && dateChoicesKey === pickerChoiceKey);
+  const applyDeadline = () => {
+    if (!deadlinePickerDraft || !canApplyDeadline || !pickerChoiceKey) return;
+    setDeadlineDraft(deadlinePickerDraft);
+    setAppliedDeadlineChoicesKey(pickerChoiceKey);
+    setDeadlinePickerOpen(false);
+    setDeadlinePickerDraft(undefined);
+  };
+  const cancelDeadlinePicker = () => {
+    setDeadlinePickerOpen(false);
+    setDeadlinePickerDraft(undefined);
+  };
+  const stagedDate = deadlineDraft && toDate(deadlineDraft);
+  const storedDate = record?.deadline && 'date' in record.deadline ? record.deadline.date : undefined;
+  const sameAsStoredDate = Boolean(stagedDate && storedDate
+    && stagedDate.year === storedDate.year && stagedDate.month === storedDate.month && stagedDate.day === storedDate.day);
+  const hasDeadline = deadlineDraft !== null && Boolean(deadlineDraft || record?.deadline);
+  const deadlineSummary = deadlineDraft === null
+    ? 'Без срока'
+    : stagedDate
+      ? sameAsStoredDate && record?.deadline
+        ? deadlineText(record.deadline)
+        : `Дата в черновике: ${stagedDate.day}.${stagedDate.month}.${stagedDate.year}`
+      : record?.deadline ? deadlineText(record.deadline) : 'Без срока';
   if (inspected) return null;
   return <section aria-label={record ? 'Редактирование записи' : 'Создание записи'}>
     <MaterialSearchLayout>
@@ -495,13 +580,13 @@ function JournalEditor({
       <Toolbar density="compact">
         <ActionRow>
           <>
-          <Button type="button" size="small" busy={busy} disabled={busy || reconcile || createUncertain} onClick={save}>Сохранить</Button>
+          <Button type="button" size="small" busy={busy} disabled={busy || reconcile || createUncertain || deadlinePickerOpen} onClick={save}>Сохранить</Button>
           <Button type="button" size="small" variant="secondary" disabled={busy} onClick={() => {
             if (!dirty) { onCancel(); return; }
             confirmation.confirm({ title: 'Отменить изменения?', message: 'Несохранённые изменения будут отброшены.', confirmLabel: 'Отменить изменения', confirmVariant: 'danger', onConfirm: onCancel });
           }}>Отмена</Button>
-          {calendar.error && <Button type="button" size="small" variant="secondary" disabled={busy} onClick={calendar.reload}>Перечитать календарь</Button>}
-          {reconcile && <Button type="button" size="small" variant="secondary" disabled={busy} onClick={reread}>{record ? 'Перечитать запись' : 'Перечитать список'}</Button>}
+          {calendar.error && <Button type="button" size="small" variant="secondary" disabled={busy || deadlinePickerOpen} onClick={calendar.reload}>Перечитать календарь</Button>}
+          {reconcile && <Button type="button" size="small" variant="secondary" disabled={busy || deadlinePickerOpen} onClick={reread}>{record ? 'Перечитать запись' : 'Перечитать список'}</Button>}
           </>
         </ActionRow>
       </Toolbar>
@@ -531,43 +616,52 @@ function JournalEditor({
             {(statuses.data ?? []).map(status => <option key={status.id} value={status.id}>{status.name}</option>)}
           </Select>
         </Field>}
-        {record?.deadline && 'text' in record.deadline && <span>{deadlineText(record.deadline)}</span>}
-        {deadlineDraft === undefined && (!record || record.deadline === null) && <span>Без срока</span>}
-        {deadlineDraft === null && <span>Без срока</span>}
-        {!calendar.loading && !calendar.error && calendar.data?.calendar === null && <span>Календарь не настроен. Запись можно сохранить без срока.</span>}
-        {calendar.data?.calendar && !deadlineDraft && <Button type="button" size="small" variant="secondary" disabled={busy} onClick={() => {
-          setDeadlineDraft(dateDraft(calendar.data!.calendar!.currentDate));
-          setErrorText('');
-        }}>Назначить срок</Button>}
-        {deadlineDraft && <Button type="button" size="small" variant="secondary" disabled={busy} onClick={() => {
+        <span>Срок: {deadlineSummary}</span>
+        {!calendar.loading && !calendar.error && calendar.data?.calendar === null
+          && <span>Календарь не настроен. Запись можно сохранить без срока.</span>}
+        {calendar.data?.calendar && <Button ref={deadlineActionRef} type="button" size="small" variant="secondary"
+          disabled={busy || deadlinePickerOpen} onClick={openDeadlinePicker}>
+          {hasDeadline ? 'Изменить срок' : 'Назначить срок'}
+        </Button>}
+        {deadlineDraft && <Button type="button" size="small" variant="secondary" disabled={busy || deadlinePickerOpen} onClick={() => {
           setDeadlineDraft(record?.deadline && 'text' in record.deadline ? undefined : null);
+          setAppliedDeadlineChoicesKey(undefined);
           setErrorText('');
-        }}>{record?.deadline && 'text' in record.deadline ? 'Вернуть срок' : 'Убрать срок'}</Button>}
+        }}>Убрать срок</Button>}
       </ActionRow>
-      {deadlineDraft && !calendar.data?.calendar && <p>{record?.deadline && 'date' in record.deadline ? deadlineText(record.deadline) : 'Срок будет назначен после загрузки календаря.'}</p>}
-      {calendar.data?.calendar && deadlineDraft && <CalendarDatePicker
-        value={deadlineDraft}
-        onChange={date => {
-          if (date.year !== deadlineDraft.year || date.month !== deadlineDraft.month) {
-            setDateChoicesReady(false);
-            setDateMonthValid(false);
-            setDateChoicesRevision(undefined);
-          }
-          setDeadlineDraft(date);
-        }}
-        campaignId={campaignId}
-        revision={calendar.data.calendar.revision}
-        choices
-        showErrors
-        disabled={busy}
-        onRevisionMismatch={calendar.reload}
-        onChoicesReady={(ready, valid, revision) => {
-          setDateChoicesReady(ready);
-          setDateMonthValid(valid);
-          setDateChoicesRevision(revision);
-        }}
-        onForbidden={campaign.reloadPermissions}
-      />}
+      {deadlinePickerOpen && deadlinePickerDraft && calendar.data?.calendar && <section aria-label="Выбор срока">
+        <CalendarDatePicker
+          value={deadlinePickerDraft}
+          onChange={date => {
+            if (date.year !== deadlinePickerDraft.year || date.month !== deadlinePickerDraft.month) {
+              setDateChoicesReady(false);
+              setDateMonthValid(false);
+              setDateChoicesRevision(undefined);
+              setDateChoicesKey(undefined);
+            }
+            setDeadlinePickerDraft(date);
+          }}
+          campaignId={campaignId}
+          revision={calendar.data.calendar.revision}
+          choices
+          showErrors
+          disabled={busy}
+          onRevisionMismatch={calendar.reload}
+          onChoicesReady={(ready, valid, revision) => {
+            setDateChoicesReady(ready);
+            setDateMonthValid(valid);
+            setDateChoicesRevision(revision);
+            setDateChoicesKey(ready && valid && revision && deadlinePickerDraft
+              ? `${deadlinePickerDraft.year}:${deadlinePickerDraft.month}:${revision}`
+              : undefined);
+          }}
+          onForbidden={campaign.reloadPermissions}
+        />
+        <ActionRow justify="end">
+          <Button type="button" size="small" variant="secondary" disabled={busy} onClick={cancelDeadlinePicker}>Отмена</Button>
+          <Button type="button" size="small" disabled={busy || !canApplyDeadline} onClick={applyDeadline}>Применить срок</Button>
+        </ActionRow>
+      </section>}
       <Field label="Описание" htmlFor={`journal-description-${identity}`}>
         <MarkdownEditor value={description} onChange={setDescription} textareaProps={{ id: `journal-description-${identity}` }} />
       </Field>
@@ -720,13 +814,16 @@ function RecordLifecycle({
     } finally { setBusy(false); }
   };
   if (!allowed) return null;
-  return <div>
-    <Button type="button" disabled={busy} onClick={() => void act(record.closed ? 'reopen' : 'close')}>{record.closed ? 'Открыть' : 'Закрыть'}</Button>
-    <Button type="button" variant="secondary" disabled={busy} onClick={() => confirmation.confirm({
-      title: 'Удалить запись?', message: 'Запись будет удалена и исчезнет из журнала.', confirmLabel: 'Удалить', confirmVariant: 'danger', onConfirm: () => { void act('delete'); },
-    })}>Удалить</Button>
+  return <>
+    <Button type="button" size="small" variant="secondary" busy={busy} disabled={busy}
+      aria-label={`${record.closed ? 'Открыть' : 'Закрыть'} запись «${record.title}»`}
+      onClick={() => void act(record.closed ? 'reopen' : 'close')}>{record.closed ? 'Открыть' : 'Закрыть'}</Button>
+    <DropdownMenu buttonTitle={`Другие действия записи «${record.title}»`} disabled={busy}
+      items={[{ label: 'Удалить запись', onClick: () => confirmation.confirm({
+        title: 'Удалить запись?', message: 'Запись будет удалена и исчезнет из журнала.', confirmLabel: 'Удалить', confirmVariant: 'danger', onConfirm: () => { void act('delete'); },
+      }) }]} />
     {error && <Notification kind="error" eventKey={error}>{error}</Notification>}
-    {needsReread && <Button type="button" variant="secondary" disabled={busy} onClick={() => { reload(); setNeedsReread(false); }}>Перечитать запись</Button>}
+    {needsReread && <Button type="button" size="small" variant="secondary" disabled={busy} onClick={() => { reload(); setNeedsReread(false); }}>Перечитать запись</Button>}
     {confirmation.dialog}
-  </div>;
+  </>;
 }
