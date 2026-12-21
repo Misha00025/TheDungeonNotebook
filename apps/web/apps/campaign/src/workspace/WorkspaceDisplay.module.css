@@ -18,8 +18,23 @@
   flex: 0 0 50%;
   min-width: 0;
   min-height: 0;
-  overflow: auto;
+  overflow: hidden;
   border-inline-start: 1px solid var(--color-border, currentColor);
+}
+
+.playerDetailPage {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+}
+
+.playerDetailPage[hidden] {
+  display: none;
+}
+
+.playerDetailPage > section {
+  flex: 1 1 0;
 }
 
 .playerDetail > header {
@@ -29,8 +44,9 @@
   padding: 0.75rem;
 }
 
-.playerDetailContent {
+.playerDetail > .playerDetailContent {
   display: flex;
+  flex-direction: column;
   flex: 1 1 0;
   min-width: 0;
   min-height: 0;

@@ -30,7 +30,7 @@ export function PlayerMaterialDetailFrame({
     disabled={closeDisabled}
     onClick={onClose}
   />;
-  const content = <div className={styles.content}>{children}</div>;
+  const content = <div className={mobile ? styles.content : styles.desktopContent}>{children}</div>;
 
   return mobile
     ? <ModalPortal
@@ -51,7 +51,7 @@ export function PlayerMaterialDetailFrame({
           {content}
         </section>
       </ModalPortal>
-    : <aside className={styles.aside} aria-label={title}>
+    : <section className={styles.desktopFrame} aria-label={title}>
         <MaterialDetailHeading
           title={title}
           typeLabel={typeLabel}
@@ -59,5 +59,5 @@ export function PlayerMaterialDetailFrame({
           actions={<ActionRow justify="end">{editAction}{closeAction}</ActionRow>}
         />
         {content}
-      </aside>;
+      </section>;
 }

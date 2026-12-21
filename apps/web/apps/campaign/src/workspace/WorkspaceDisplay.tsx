@@ -710,7 +710,7 @@ export function WorkspacePlayerLinkedDetail({ isMobile }: { isMobile: boolean })
           editAction={parts.actions}
         >{parts.children}</PlayerMaterialDetailFrame>
       : undefined;
-    return <div key={item.key} hidden={!active}>
+    return <div key={item.key} className={!isMobile ? styles.playerDetailPage : undefined} hidden={!active}>
       <DirtyScopeProvider scope={tabDirtyScope(display.sessionKey, display.campaignId, display.mode, itemKey)}>
         <WorkspacePage
           campaignId={display.campaignId}
@@ -727,16 +727,16 @@ export function WorkspacePlayerLinkedDetail({ isMobile }: { isMobile: boolean })
       </DirtyScopeProvider>
     </div>;
   });
-  if (isMaterialDetail) return <>{pages}</>;
   const content = <div className={styles.playerDetailContent} aria-label={workspacePageTitle(detail.request)}>{pages}</div>;
-  return isMobile
-    ? <ModalPortal isOpen onClose={closeDetail} title={workspacePageTitle(detail.request)}
-        showTitle={detail.request.type === 'journal'} mobilePresentation="fullscreen">{content}</ModalPortal>
-    : <aside className={styles.playerDetail}>
-        {detail.request.type === 'journal'
+  if (isMobile) return isMaterialDetail
+    ? <>{pages}</>
+    : <ModalPortal isOpen onClose={closeDetail} title={workspacePageTitle(detail.request)}
+        showTitle={detail.request.type === 'journal'} mobilePresentation="fullscreen">{content}</ModalPortal>;
+  return <aside className={styles.playerDetail}>
+        {!isMaterialDetail && (detail.request.type === 'journal'
           ? <PageHeader title={workspacePageTitle(detail.request)} headingLevel={2} inset="none"
               actions={<IconButton icon="close" title="Закрыть" ariaLabel="Закрыть" onClick={closeDetail} />} />
-          : <header><IconButton icon="close" title="Закрыть" ariaLabel="Закрыть" onClick={closeDetail} /></header>}
+          : <header><IconButton icon="close" title="Закрыть" ariaLabel="Закрыть" onClick={closeDetail} /></header>)}
         {content}
       </aside>;
 }
