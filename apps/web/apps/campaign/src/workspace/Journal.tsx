@@ -472,11 +472,13 @@ function JournalEditor({
         return;
       }
       if (apiError?.status === 409 || apiError?.unknownOutcome || apiError?.status === 0 || apiError?.status === 502 || apiError?.status === 504) {
-        setReconcile(true);
+        if (!record) setReconcile(true);
         if (!record && apiError.problem.code !== 'calendar_revision_conflict') setCreateUncertain(true);
         if (apiError.problem.code === 'calendar_revision_conflict') setCalendarRevisionUnconfirmed(true);
       }
-      setErrorText(apiError?.status === 409
+      setErrorText(record && (apiError?.status === 409 || apiError?.unknownOutcome || apiError?.status === 0 || apiError?.status === 502 || apiError?.status === 504)
+        ? 'Не получилось записать изменения.'
+        : apiError?.status === 409
         ? apiError.problem.code === 'calendar_revision_conflict'
           ? 'Календарь изменился. Перечитайте календарь перед продолжением.'
           : 'Запись изменилась. Перечитайте данные перед продолжением.'
@@ -586,7 +588,7 @@ function JournalEditor({
             confirmation.confirm({ title: 'Отменить изменения?', message: 'Несохранённые изменения будут отброшены.', confirmLabel: 'Отменить изменения', confirmVariant: 'danger', onConfirm: onCancel });
           }}>Отмена</Button>
           {calendar.error && <Button type="button" size="small" variant="secondary" disabled={busy || deadlinePickerOpen} onClick={calendar.reload}>Перечитать календарь</Button>}
-          {reconcile && <Button type="button" size="small" variant="secondary" disabled={busy || deadlinePickerOpen} onClick={reread}>{record ? 'Перечитать запись' : 'Перечитать список'}</Button>}
+          {reconcile && !record && <Button type="button" size="small" variant="secondary" disabled={busy || deadlinePickerOpen} onClick={reread}>Перечитать список</Button>}
           </>
         </ActionRow>
       </Toolbar>
@@ -806,11 +808,13 @@ function RecordLifecycle({
         onDeleted?.();
         return;
       }
-      setError(apiError?.status === 409 || apiError?.unknownOutcome || apiError?.status === 0
-        ? 'Результат операции требует перечитывания. Действие не повторялось.'
+      setError(action !== 'delete' && (apiError?.status === 409 || apiError?.unknownOutcome || apiError?.status === 0)
+        ? 'Не получилось записать изменения.'
+        : apiError?.status === 409 || apiError?.unknownOutcome || apiError?.status === 0
+          ? 'Результат операции требует перечитывания. Действие не повторялось.'
         : apiError?.status === 403 || apiError?.status === 404 ? 'Нет доступа к записи.'
           : 'Не удалось изменить запись.');
-      if (apiError?.status === 409 || apiError?.unknownOutcome || apiError?.status === 0) setNeedsReread(true);
+      if (action === 'delete' && (apiError?.status === 409 || apiError?.unknownOutcome || apiError?.status === 0)) setNeedsReread(true);
     } finally { setBusy(false); }
   };
   if (!allowed) return null;

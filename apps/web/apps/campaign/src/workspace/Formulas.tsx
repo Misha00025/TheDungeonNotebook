@@ -170,10 +170,10 @@ const FormulaTableEditor: React.FC<{ campaignId: number }> = ({ campaignId }) =>
           <DataTableCell sizing="editor"><Textarea variant="embedded" rows={2} aria-label={`Выражение формулы ${label}`} value={row.expression} disabled={!rows.writable || rows.busy || creating || row.missing || !row.contentBaseline} onChange={event => rows.change(row.id, 'expression', event.target.value)} /></DataTableCell>
           <DataTableCell sizing="editor"><Textarea variant="embedded" rows={2} aria-label={`Параметры формулы ${label}`} placeholder="По одному в строке" value={row.parametersText} disabled={!rows.writable || rows.busy || creating || row.missing || !row.contentBaseline} onChange={event => rows.change(row.id, 'parametersText', event.target.value)} />
             {Boolean(row.loadError) && <ApiError error={row.loadError} />}
-            {Boolean(row.nameError) && <ApiError error={row.nameError} />}
-              {Boolean(row.contentError) && <ApiError error={row.contentError} />}
-              {row.missing && <p role="alert">{row.nameBlocked || row.contentBlocked ? 'Формула отсутствует в списке. Перечитайте формулу для проверки результата.' : 'Формула отсутствует на сервере. Отмените черновик.'}</p>}
-              {(Boolean(row.loadError) || row.nameBlocked || row.contentBlocked) && <Button type="button" variant="secondary" disabled={rows.busy || creating} onClick={() => void rows.rereadRow(row.id)}>Перечитать формулу {label}</Button>}
+            {Boolean(row.nameError) && <ApiError error={row.nameError} context="edit-write" />}
+              {Boolean(row.contentError) && <ApiError error={row.contentError} context="edit-write" />}
+              {row.missing && <p role="alert">{row.nameBlocked || row.contentBlocked ? 'Не получилось записать изменения.' : 'Формула отсутствует на сервере. Отмените черновик.'}</p>}
+              {Boolean(row.loadError) && <Button type="button" variant="secondary" disabled={rows.busy || creating} onClick={() => void rows.rereadRow(row.id)}>Перечитать формулу {label}</Button>}
             </DataTableCell>
             <DataTableCell sizing="control">{canDelete && <IconButton icon="delete" variant="danger" size="small" title={`Удалить формулу ${label}`} ariaLabel={`Удалить формулу ${label}`} onClick={() => openDeleteConfirmation(row, label)} />}</DataTableCell>
          </DataTableRow>;

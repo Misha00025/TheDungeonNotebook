@@ -1158,10 +1158,8 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
       </div>}
       {Boolean(sheetResource.error) && <ApiError error={sheetResource.error} onRetry={retryCardData} />}
       {readAllowed && !sheet && !sheetResource.error && <StatePanel kind="loading">Загрузка характеристик…</StatePanel>}
-      {serverSheetSnapshot && <div className={characterStyles.pageConflict}><Notification kind="warning" eventKey={String(serverSheetSnapshot.contentRevision)}>Лист изменился на сервере. Черновые значения сохранены и не отправлены.</Notification><ActionRow><Button type="button" onClick={useServerSheetAsBase}>Использовать актуальную ревизию</Button><Button variant="secondary" type="button" onClick={loadServerSheet}>Загрузить серверную версию</Button></ActionRow></div>}
-      {Boolean(sheetBlocked || snapshotError) && !serverSheetSnapshot && <div className={characterStyles.pageConflict}><Notification kind="warning" eventKey={`${sheetBlocked}:${String(sheet?.contentRevision ?? '')}`}>Проверка данных требуется. Черновые значения сохранены; повторная запись не выполняется.</Notification><Button variant="secondary" type="button" disabled={snapshotBusy} onClick={retryCardData}>Проверить данные и права</Button></div>}
       {Boolean(computedReadError) && <div className={characterStyles.cardFeedback}><ApiError error={computedReadError} /><Button variant="secondary" type="button" disabled={computedReadBusy || contentBusy || snapshotBusy} onClick={() => void refreshComputedSheet()}>Повторить обновление расчётов</Button></div>}
-      {Boolean(writeError) && <ApiError error={writeError} onRetry={retrySnapshot} />}
+      {Boolean(writeError) && <ApiError error={writeError} context="edit-write" />}
       {writeStatus && <Notification kind={writeStatusKind} eventKey={writeStatusEvent}>{writeStatus}</Notification>}
       {loadedRecovery.length > 0 && <section className={characterStyles.recoveryTray} aria-label="Неподтверждённые значения"><h2>Неподтверждённые значения</h2>{loadedRecovery}</section>}
     </section>);
@@ -1294,8 +1292,8 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
       confirmation.confirm({ title: 'Отменить текст о персонаже?', message: 'Отменить черновик текста о персонаже?', confirmLabel: 'Отменить черновик', onConfirm: cancelPageDraft });
     }}
     onDelete={openContentDeleteConfirmation}
-    serverSnapshot={contentServerSnapshot}
-    serverSnapshotError={contentCheckError}
+    serverSnapshot={undefined}
+    serverSnapshotError={undefined}
     checking={contentChecking}
     onCheck={() => void checkCharacterContent()}
     onUseServerAsBase={useContentSnapshotAsBase}
@@ -1308,21 +1306,18 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
     {baseEntryWithDraft && pages.length > 0 && <div className={characterStyles.pageConflict}><Notification kind="info" eventKey={`${scope}:base-entry`}>Черновые значения сохранены. Сейчас показана первая доступная страница без смены адреса.</Notification><Button variant="secondary" type="button" onClick={() => goToPage(pages[0].key)}>Открыть страницу «{pages[0].title}»</Button></div>}
      {!gmServicePage && !contentPage && !presentationUnavailable && pages.length === 0 && <StatePanel kind="empty" title="Страницы кампании" actions={canManageViews && <Button type="button" variant="secondary" onClick={() => openPage?.({ type: 'view-assignments' })}>Настроить страницы</Button>}>Для кампании ещё не настроены страницы.</StatePanel>}
     {!gmServicePage && !contentPage && !presentationUnavailable && pageRefreshConflict && <div className={characterStyles.pageConflict}><Notification kind="warning" eventKey={`${scope}:${selectedTabId ?? ''}`}>Текущая страница больше не назначена. Неподтверждённые значения сохранены ниже.</Notification>{pages.length > 0 && <Button type="button" onClick={openCurrentPage}>Перейти к доступной странице «{pages[0].title}»</Button>}</div>}
-    {!characterEditorOpen && serverSheetSnapshot ? <div className={characterStyles.pageConflict}><Notification kind="warning" eventKey={String(serverSheetSnapshot.contentRevision)}>Лист изменился на сервере. Черновые значения сохранены и не отправлены.</Notification><ActionRow><Button type="button" onClick={useServerSheetAsBase}>Использовать актуальную ревизию</Button><Button variant="secondary" type="button" onClick={loadServerSheet}>Загрузить серверную версию</Button></ActionRow></div> : null}
-    {!characterEditorOpen && serverMetadataSnapshot ? <div className={characterStyles.pageConflict}><Notification kind="warning" eventKey={String(serverMetadataSnapshot.metadataRevision)}>Метаданные персонажа изменились на сервере.</Notification><ActionRow><Button type="button" onClick={useServerMetadataAsBase}>Использовать актуальную ревизию</Button><Button variant="secondary" type="button" onClick={loadServerMetadata}>Загрузить серверную версию</Button></ActionRow></div> : null}
-    {!characterEditorOpen && (sheetBlocked || metadataBlocked) && !serverSheetSnapshot && !serverMetadataSnapshot && <div className={characterStyles.pageConflict}><Notification kind="warning" eventKey={`${sheetBlocked}:${metadataBlocked}`}>Проверяем результат сохранения. Повторная запись автоматически не выполняется.</Notification><Button variant="secondary" type="button" disabled={snapshotBusy} onClick={retrySnapshot}>Проверить данные и права</Button></div>}
     {!characterEditorOpen && Boolean(snapshotError) && <ApiError error={snapshotError} onRetry={retrySnapshot} />}
     {!characterEditorOpen && Boolean(computedReadError) && <><ApiError error={computedReadError} /><Button variant="secondary" type="button" disabled={computedReadBusy || contentBusy || snapshotBusy} onClick={() => void refreshComputedSheet()}>Повторить обновление расчётов</Button></>}
     {gmStatsPage && readAllowed && presentationSheet && <CharacterStatsTable sheet={presentationSheet} renderValue={editorAllowed ? renderValue : undefined} onVisibleFieldsChange={onPageVisibleFieldsChange} />}
     {pageNavigable && visiblePage && (!pageRefreshConflict || isInternalContentDirty()) && presentationSheet && <CharacterPresentation campaignId={campaignId} characterId={characterId} pageKey={displayedPageKey!} surface="page" sheet={presentationSheet} conditionSheet={sheet} refreshKey={presentationRefreshKey} resolvedPresentation={playerScreen?.resolvedPresentations[displayedPageKey!]} onRetryResolved={playerScreenMode ? () => void refreshAll() : undefined} renderValue={editorAllowed ? renderValue : undefined} onVisibleFieldsChange={onPageVisibleFieldsChange} />}
     {(contentPage || showContentStartupCheck) && characterContentView}
-    {!characterEditorOpen && Boolean(writeError) && <ApiError error={writeError} onRetry={() => void refreshAll()} />}{!characterEditorOpen && Boolean(metadataError) && <ApiError error={metadataError} onRetry={() => void refreshAll()} />}
+    {!characterEditorOpen && Boolean(writeError) && <ApiError error={writeError} context="edit-write" />}{!characterEditorOpen && Boolean(metadataError) && <ApiError error={metadataError} />}
     {writeStatus && <Notification kind={writeStatusKind} eventKey={writeStatusEvent}>{writeStatus}</Notification>}
   </>;
   return withCatalogs(<section className={`${characterStyles.sheetSection} ${isPlayerMainSheet ? characterStyles.playerMainSheet : ''}`} aria-busy={shellBusy}>
     {!(contentPage ? contentReadAllowed : gmCatalogPage ? catalogCanRead : readAllowed) ? <div className={characterStyles.accessState}>
        {Boolean(permissionError || snapshotError) ? <><ApiError error={permissionError ?? snapshotError} onRetry={() => void refreshAll()} /><Button variant="secondary" type="button" onClick={() => void refreshAll()}>Проверить доступ и данные</Button></> : <Notification kind="warning" eventKey={`${scope}:permission`}>Доступ к актуальным данным персонажа не подтверждён.</Notification>}
-       {Boolean(writeError) && <ApiError error={writeError} onRetry={() => void refreshAll()} />}{Boolean(metadataError) && <ApiError error={metadataError} onRetry={() => void refreshAll()} />}
+        {Boolean(writeError) && <ApiError error={writeError} context="edit-write" />}{Boolean(metadataError) && <ApiError error={metadataError} />}
         </div> : <CharacterSheetComposition
       mode={mode}
       showContentTab={variant === 'sheet' && contentReadAllowed && contentTabVisible}
@@ -1358,13 +1353,10 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
       </List>}
       {!editorSheetReady && sheetResource.error && <><ApiError error={sheetResource.error} /><Button type="button" variant="secondary" disabled={editorBusy} onClick={() => void refreshComputedSheet()}>Повторить загрузку описания</Button></>}
       {!editorSheetReady && !sheetResource.error && <StatePanel kind="loading">Загрузка описания персонажа…</StatePanel>}
-      {Boolean(metadataError) && <><ApiError error={metadataError} onRetry={retrySnapshot} /><Button type="button" variant="secondary" disabled={editorBusy || snapshotBusy} onClick={retrySnapshot}>Проверить имя и важность</Button></>}
-      {Boolean(writeError) && <><ApiError error={writeError} onRetry={retrySnapshot} /><Button type="button" variant="secondary" disabled={editorBusy || snapshotBusy} onClick={retrySnapshot}>Проверить описание и данные</Button></>}
+       {Boolean(metadataError) && <ApiError error={metadataError} context="edit-write" />}
+       {Boolean(writeError) && <ApiError error={writeError} context="edit-write" />}
       {Boolean(snapshotError) && <><ApiError error={snapshotError} onRetry={retrySnapshot} /><Button type="button" variant="secondary" disabled={editorBusy || snapshotBusy} onClick={retrySnapshot}>Проверить данные и права</Button></>}
       {Boolean(computedReadError) && <><ApiError error={computedReadError} /><Button type="button" variant="secondary" disabled={editorBusy || computedReadBusy} onClick={() => void refreshComputedSheet()}>Повторить загрузку описания</Button></>}
-      {serverSheetSnapshot && <div className={characterStyles.pageConflict}><Notification kind="warning" eventKey={String(serverSheetSnapshot.contentRevision)}>Лист изменился на сервере. Черновые значения сохранены и не отправлены.</Notification><ActionRow><Button type="button" disabled={editorBusy} onClick={useServerSheetAsBase}>Использовать актуальную ревизию</Button><Button variant="secondary" type="button" disabled={editorBusy} onClick={loadServerSheet}>Загрузить серверную версию</Button></ActionRow></div>}
-      {serverMetadataSnapshot && <div className={characterStyles.pageConflict}><Notification kind="warning" eventKey={String(serverMetadataSnapshot.metadataRevision)}>Метаданные персонажа изменились на сервере.</Notification><ActionRow><Button type="button" disabled={editorBusy} onClick={useServerMetadataAsBase}>Использовать актуальную ревизию</Button><Button variant="secondary" type="button" disabled={editorBusy} onClick={loadServerMetadata}>Загрузить серверную версию</Button></ActionRow></div>}
-      {(sheetBlocked || metadataBlocked) && !serverSheetSnapshot && !serverMetadataSnapshot && <div className={characterStyles.pageConflict}><Notification kind="warning" eventKey={`${sheetBlocked}:${metadataBlocked}`}>Проверяем результат сохранения. Повторная запись автоматически не выполняется.</Notification><Button variant="secondary" type="button" disabled={editorBusy || snapshotBusy} onClick={retrySnapshot}>Проверить данные и права</Button></div>}
       {characterEditorStatus && <p role="status">{characterEditorStatus}</p>}
        {deletePermissionAllowed && <ActionRow justify="start"><Button variant="danger" type="button" disabled={deletionBlockedForCharacter || deleteOperationBusy || editorBusy || permissionPending || !metadataConfirmed || deletionBusyForCharacter} busy={deletionBusyForCharacter} onClick={requestCharacterDeletion}>{deletionBusyForCharacter ? 'Проверка или удаление…' : 'Удалить персонажа'}</Button></ActionRow>}
       </>

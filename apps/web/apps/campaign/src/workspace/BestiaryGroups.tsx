@@ -228,19 +228,7 @@ const BestiaryGroups: React.FC<Props> = ({ kind }) => {
       <Button type="button" disabled={!catalog.canWrite || busy || blocked || !valid} busy={busy} onClick={() => void save()}>Сохранить группы</Button>
     </ActionRow>
     {!valid && <p role="alert">Укажите шанс от 0 до 100%, минимум одну допустимую альтернативу, положительный целый вес и допустимое количество.</p>}
-    {error && <ApiError error={error} />}
-    {blocked && <section>
-      <>
-      <p role="status">Конфигурация групп изменилась или результат записи не подтверждён. Черновик сохранён, повторная запись остановлена.</p>
-      <ActionRow>
-        <Button type="button" disabled={busy} onClick={() => void checkServer()}>Проверить группы</Button>
-        {snapshot && <Button type="button" disabled={busy} onClick={useServerRevision}>Использовать ревизию, сохранив черновик</Button>}
-        {snapshot && <Button type="button" variant="secondary" disabled={busy} onClick={loadServerGroups}>Загрузить серверные группы</Button>}
-      </ActionRow>
-      {snapshotError && <ApiError error={snapshotError} />}
-      {confirmation.dialog}
-      </>
-    </section>}
+      {error && <ApiError error={error} context="edit-write" />}
     </>
   </section>;
 };

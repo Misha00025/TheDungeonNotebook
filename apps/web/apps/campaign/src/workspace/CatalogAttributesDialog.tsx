@@ -52,15 +52,6 @@ const toInputs = (rows: AttributeRow[]): CatalogAttributeInput[] => rows.filter(
   options,
 }));
 
-const safeMessage = (error: unknown) => {
-  if (!(error instanceof CampaignApiError)) return 'Не удалось выполнить операцию. Попробуйте ещё раз.';
-  if (error.unknownOutcome || error.status === 0) return 'Результат записи неизвестен. Перечитайте схему перед продолжением.';
-  if (error.status === 409) return 'Схема изменилась на сервере. Перечитайте актуальную версию.';
-  if (error.status === 403) return 'Право управления каталогом больше недоступно.';
-  if (error.status === 400) return 'Проверьте названия и варианты атрибутов.';
-  return 'Не удалось выполнить операцию. Попробуйте ещё раз.';
-};
-
 const isRecoverable = (error: unknown) => error instanceof CampaignApiError
   && (error.conflict || error.unknownOutcome || error.status === 0);
 
@@ -416,25 +407,8 @@ const CatalogAttributesDialog: React.FC<Props> = ({
         </tr>)}</tbody>
       </DataTable>
       {!writesDisabled && <Button type="button" onClick={addDefinition}>Добавить атрибут</Button>}
-      {Boolean(failure) && <>
-        <ApiError error={failure} />
-        <p role="alert">{safeMessage(failure)}</p>
-      </>}
+      {Boolean(failure) && <ApiError error={failure} context="edit-write" />}
       {status && <p role="status">{status}</p>}
-      {blocked && <section>
-        <h3>Восстановление схемы</h3>
-        <p>Запись заблокирована. Перечитайте серверную схему перед выбором дальнейшего действия.</p>
-        {!recoverySchema
-          ? <Button type="button" disabled={recovering || busy} onClick={() => void reread()}>Перечитать серверную схему</Button>
-          : <>
-            <p>Серверная схема прочитана. Новые атрибуты после неопределённого результата нельзя повторно создавать автоматически.</p>
-            <Button type="button" disabled={recovering || busy} onClick={() => resolveRecovery('accept')}>Принять серверную схему</Button>
-            {!acceptOnly && <>
-              <p>Оставление черновика сохранит дополнительные серверные атрибуты. Следующее сохранение отправит схему целиком.</p>
-              <Button type="button" variant="secondary" disabled={recovering || busy} onClick={() => resolveRecovery('keep')}>Оставить черновик с новой ревизией</Button>
-            </>}
-          </>}
-      </section>}
       {!blocked && <Button type="button" disabled={writesDisabled || invalid || !dirty} onClick={() => void save()}>{busy ? 'Сохранение…' : 'Сохранить схему'}</Button>}
       <Button type="button" variant="secondary" disabled={busy || recovering} onClick={close}>Отмена</Button>
     </> : null}

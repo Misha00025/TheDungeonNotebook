@@ -6,6 +6,7 @@ import { useCampaignWorkspace } from './Shell';
 import { useDirtyDraft, useWorkspace } from './Workspace';
 import type { MaterialKind, WorldMaterialSecret } from './types';
 import { WorldErrorPanel } from './WorldErrorPanel';
+import { ApiError } from './Feedback';
 import ConfirmationDialog from './ConfirmationDialog';
 import { useConfirmation } from './useConfirmation';
 import styles from './World.module.css';
@@ -269,18 +270,16 @@ const WorldMaterialSecrets: React.FC<{
           <Button type="button" size="small" variant="secondary" disabled={Boolean(operation)} onClick={cancelEditing}>Отменить</Button>
         </ActionRow>
       </>}
-      {blockedOperation && <StatePanel kind="info" actions={<ActionRow>
+      {blockedOperation === 'delete' && <StatePanel kind="info" actions={<ActionRow>
         <Button type="button" size="small" disabled={operation === 'checking'} onClick={() => void checkLatest()}>{operation === 'checking' ? 'Проверка…' : 'Проверить данные'}</Button>
         {verified && <Button type="button" size="small" variant="secondary" onClick={continueAfterCheck}>Продолжить с моим черновиком</Button>}
       </ActionRow>}>
         <>
-          {blockedOperation === 'save'
-            ? 'Сохранение не подтверждено. Черновик сохранён; повторная запись заблокирована до проверки данных.'
-            : 'Результат удаления не подтверждён. Повторное удаление заблокировано до проверки данных.'}
+          Результат удаления не подтверждён. Повторное удаление заблокировано до проверки данных.
           {checkFailure && <WorldErrorPanel error={checkFailure} />}
         </>
       </StatePanel>}
-      {failure && <WorldErrorPanel error={failure} />}
+      {failure && (blockedOperation === 'save' ? <ApiError error={failure} context="edit-write" /> : <WorldErrorPanel error={failure} />)}
     </>
     </Panel>
     <ConfirmationDialog

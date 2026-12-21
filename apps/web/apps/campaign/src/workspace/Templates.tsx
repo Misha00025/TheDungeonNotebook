@@ -134,9 +134,8 @@ export const TemplateEditor: React.FC<{ campaignId: number }> = ({ campaignId })
     {header}
     {confirmation.dialog}
     {Boolean(fields.readError) && <ApiError error={fields.readError} onRetry={fields.blocked ? undefined : () => void fields.reread()} />}
-    {Boolean(fields.mutationError) && <ApiError error={fields.mutationError} />}
+    {Boolean(fields.mutationError) && <ApiError error={fields.mutationError} context="edit-write" />}
     {fields.feedback && <Notification kind={fields.feedback.kind} eventKey={fields.feedback.event}>{fields.feedback.message}</Notification>}
-    {fields.blocked && <Button type="button" disabled={fields.busy} onClick={() => void fields.reread()}>Перечитать содержимое</Button>}
 
     <section className={styles.section} aria-labelledby="template-base-fields-heading">
       <header className={styles.sectionHeader}>

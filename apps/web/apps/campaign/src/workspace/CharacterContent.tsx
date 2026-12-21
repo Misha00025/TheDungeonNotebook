@@ -1,5 +1,5 @@
 import React from 'react';
-import { ActionRow, Button, MarkdownEditor, MarkdownViewer, Notification, StatePanel } from './CampaignSheetUI';
+import { ActionRow, Button, MarkdownEditor, MarkdownViewer, StatePanel } from './CampaignSheetUI';
 import type { CharacterContentEnvelope, Revision } from './types';
 import { ApiError } from './Feedback';
 
@@ -28,8 +28,7 @@ type Props = {
 
 const CharacterContent: React.FC<Props> = ({
   envelope, loading, error, onRetry, canWrite, busy, blocked, editing, draft, onDraftChange,
-  onEdit, onSave, onCancel, onDelete, serverSnapshot, serverSnapshotError, checking, onCheck,
-  onUseServerAsBase, onLoadServer
+  onEdit, onSave, onCancel, onDelete
 }) => {
   if (loading && !envelope) return <StatePanel kind="loading">Загрузка текста о персонаже…</StatePanel>;
   if (error && !envelope) return <StatePanel kind="error" actions={<ActionRow><Button type="button" variant="secondary" disabled={loading} onClick={onRetry}>Повторить загрузку</Button></ActionRow>}>Не удалось загрузить текст о персонаже.</StatePanel>;
@@ -48,17 +47,6 @@ const CharacterContent: React.FC<Props> = ({
 
   const feedback = <>
     {error && <ApiError error={error} onRetry={onRetry} />}
-    {blocked && <StatePanel kind="info" actions={<ActionRow><Button type="button" size="small" variant="secondary" disabled={checking || busy} onClick={onCheck}>Проверить текст</Button></ActionRow>}>
-      Сохранение не подтверждено. Черновик сохранён; повторная запись не выполняется.
-    </StatePanel>}
-    {serverSnapshotError && <ApiError error={serverSnapshotError} onRetry={onCheck} />}
-    {serverSnapshot && <div>
-      <Notification kind="warning" eventKey={String(serverSnapshot.contentRevision)}>Текст или общая ревизия листа изменились. Черновик сохранён и не отправлен.</Notification>
-      <ActionRow>
-        <Button type="button" size="small" disabled={checking || busy} onClick={() => onUseServerAsBase(serverSnapshot.contentRevision)}>Использовать актуальную ревизию, сохранив черновик</Button>
-        <Button type="button" size="small" variant="secondary" disabled={checking || busy} onClick={() => onLoadServer(serverSnapshot)}>Заменить черновик серверным текстом</Button>
-      </ActionRow>
-    </div>}
   </>;
 
   if (!editing && !hasBody) {

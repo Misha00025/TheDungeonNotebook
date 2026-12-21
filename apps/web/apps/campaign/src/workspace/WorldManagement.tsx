@@ -8,6 +8,7 @@ import type { MaterialKind, WorldMaterial, WorldMaterialBody, WorldMaterialCreat
 import type { WorldMaterialRef } from './WorldMaterialRef';
 import { materialLabels } from './materialLabels';
 import { WorldErrorPanel } from './WorldErrorPanel';
+import { ApiError } from './Feedback';
 import WorldMaterialSecrets from './WorldMaterialSecrets';
 import { useConfirmation } from './useConfirmation';
 import { isRecoverableWorldMaterialWrite, isWorldMaterialNotFound, useWorldMaterialDeletion } from './WorldMaterialDeletion';
@@ -757,16 +758,7 @@ export const WorldMaterialDetail: React.FC<{
                 <Checkbox id={publishedId} checked={metadataDraft.isPublished} disabled={metadataSaving} onChange={event => setMetadataDraft(current => current ? { ...current, isPublished: event.target.checked } : current)} />
               </Field>
             </div>
-        {metadataBlocked && <StatePanel kind="info" actions={<ActionRow>
-          <Button type="button" size="small" disabled={metadataChecking} onClick={() => void checkMetadata()}>Проверить данные</Button>
-          {metadataVerified && <Button type="button" size="small" variant="secondary" onClick={continueMetadata}>Продолжить с моим черновиком</Button>}
-        </ActionRow>}>
-          <>
-            Сохранение не подтверждено. Черновик сохранён; повторная запись заблокирована до проверки данных.
-            {metadataCheckFailure && <WorldErrorPanel error={metadataCheckFailure} />}
-          </>
-        </StatePanel>}
-            {metadataFailure && <WorldErrorPanel error={metadataFailure} />}
+            {metadataFailure && <ApiError error={metadataFailure} context="edit-write" />}
             <ActionRow justify="end">
               <Button type="button" size="small" disabled={!writeAllowed || !metadataDirty || metadataBlocked || metadataSaving || hasEmptyMetadataTag} onClick={() => void saveMetadata()}>Сохранить</Button>
             </ActionRow>
@@ -775,16 +767,7 @@ export const WorldMaterialDetail: React.FC<{
         <Panel>
           <>
             <MarkdownEditor id={bodyId} value={bodyDraft} onChange={setBodyDraft} disabled={bodySaving} height={500} preview="edit" textareaProps={{ 'aria-label': `Текст: ${materialLabels[kind].createLabel}` }} />
-        {bodyBlocked && <StatePanel kind="info" actions={<ActionRow>
-          <Button type="button" size="small" disabled={bodyChecking} onClick={() => void checkBody()}>Проверить данные</Button>
-          {bodyVerified && <Button type="button" size="small" variant="secondary" onClick={continueBody}>Продолжить с моим черновиком</Button>}
-        </ActionRow>}>
-          <>
-            Сохранение текста не подтверждено. Черновик сохранён; повторная запись заблокирована до проверки данных.
-            {bodyCheckFailure && <WorldErrorPanel error={bodyCheckFailure} />}
-          </>
-        </StatePanel>}
-            {bodyFailure && <WorldErrorPanel error={bodyFailure} />}
+            {bodyFailure && <ApiError error={bodyFailure} context="edit-write" />}
             <ActionRow justify="end">
               <Button type="button" size="small" disabled={!writeAllowed || !bodyDirty || bodyBlocked || bodySaving} onClick={() => void saveBody()}>Сохранить</Button>
             </ActionRow>

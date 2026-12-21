@@ -26,13 +26,16 @@ export async function runContentWrite<T>({
   lock.current = true;
   try {
     onStarted?.();
-    const result = await operation(expectedRevision);
+    let result: T;
+    try {
+      result = await operation(expectedRevision);
+    } catch (error) {
+      if (isActive()) onFailed(error);
+      return false;
+    }
     if (!isActive()) return false;
     await onConfirmed(result);
     return true;
-  } catch (error) {
-    if (isActive()) onFailed(error);
-    return false;
   } finally {
     lock.current = false;
     onFinished?.();

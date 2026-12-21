@@ -572,8 +572,8 @@ const BestiaryCreatureSheet: React.FC<Props> = ({ campaignId, creatureId, onTitl
         setSharedContentBlocked(false);
       } catch (error) { setContentError(error); setSharedContentBlocked(true); }
     } })}
-    serverSnapshot={serverContentSnapshot}
-    serverSnapshotError={snapshotError}
+    serverSnapshot={undefined}
+    serverSnapshotError={undefined}
     checking={checking}
     onCheck={() => void checkServerContent()}
     onUseServerAsBase={useServerRevision}
@@ -643,18 +643,8 @@ const BestiaryCreatureSheet: React.FC<Props> = ({ campaignId, creatureId, onTitl
   >
     <>
     {metadataError && !metadataOpen && <ApiError error={metadataError} onRetry={() => void checkCreatureAfterDelete()} />}
-    {(contentError || contentBlocked || snapshotError) && <section aria-label="Состояние сохранения">
-      <>
-      {contentError && <ApiError error={contentError} />}
-      {contentBlocked && <Notification kind="warning" eventKey={`${scope}:${String(revisionRef.current ?? '')}`}>Лист изменился на сервере. Черновики сохранены; сначала проверьте актуальные данные.</Notification>}
-      {snapshotError && <ApiError error={snapshotError} />}
-      {contentBlocked && <ActionRow>
-        <Button type="button" disabled={checking || contentBusy || fieldBusy} onClick={() => void checkServerContent()}>Проверить серверные данные</Button>
-        {serverContentSnapshot && serverSheetSnapshot && <Button type="button" disabled={checking || contentBusy || fieldBusy} onClick={() => useServerRevision(serverContentSnapshot.contentRevision)}>Использовать ревизию, сохранив черновик</Button>}
-        {serverContentSnapshot && <Button type="button" variant="secondary" disabled={checking || contentBusy || fieldBusy} onClick={() => loadServerContent(serverContentSnapshot)}>Загрузить серверную версию</Button>}
-      </ActionRow>}
-      </>
-    </section>}
+    {contentError && !rangeDraft && <ApiError error={contentError} context="edit-write" />}
+    {snapshotError && <ApiError error={snapshotError} />}
     <CharacterSheetComposition
     mode="gm"
     showContentTab
@@ -687,13 +677,7 @@ const BestiaryCreatureSheet: React.FC<Props> = ({ campaignId, creatureId, onTitl
       <List layout="vertical" stretch>
         <>
         <NameField sheet id={`${scope}-name`} label="Имя" autoFocus required value={metadataDraft} disabled={metadataBusy} onChange={setMetadataDraft} />
-        {metadataError && <ApiError error={metadataError} onRetry={() => void (metadataBlocked ? checkServerMetadata() : saveMetadata())} />}
-        {metadataBlocked && <p role="status">Имя изменилось на сервере или результат записи не подтверждён. Черновик сохранён; сначала проверьте актуальные данные.</p>}
-        {serverMetadataSnapshot && <ActionRow>
-          <Button type="button" disabled={metadataBusy} onClick={useServerMetadataRevision}>Использовать актуальную ревизию</Button>
-          <Button type="button" variant="secondary" disabled={metadataBusy} onClick={loadServerMetadata}>Загрузить серверное имя</Button>
-        </ActionRow>}
-        {metadataBlocked && !serverMetadataSnapshot && <Button type="button" variant="secondary" disabled={metadataBusy} onClick={() => void checkServerMetadata()}>Проверить серверное имя</Button>}
+        {metadataError && <ApiError error={metadataError} />}
         </>
       </List>
     </ModalPortal>
@@ -711,8 +695,7 @@ const BestiaryCreatureSheet: React.FC<Props> = ({ campaignId, creatureId, onTitl
           <>
           <Field label="Минимум" htmlFor={`${scope}-range-min`}><Input variant="single-line" id={`${scope}-range-min`} inputMode="decimal" value={rangeDraft.min} disabled={fieldBusy} onChange={event => setRangeDraft(current => ({ ...(current ?? { min: '', max: '' }), min: event.target.value }))} /></Field>
           <Field label="Максимум" htmlFor={`${scope}-range-max`}><Input variant="single-line" id={`${scope}-range-max`} inputMode="decimal" value={rangeDraft.max} disabled={fieldBusy} onChange={event => setRangeDraft(current => ({ ...(current ?? { min: '', max: '' }), max: event.target.value }))} /></Field>
-          {contentError && <ApiError error={contentError} />}
-          {contentBlocked && <p role="status">Лист изменился на сервере. Черновик диапазона сохранён; сначала проверьте актуальные данные.</p>}
+          {contentError && <ApiError error={contentError} context="edit-write" />}
           </>
         </List>
       </>}

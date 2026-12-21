@@ -45,15 +45,6 @@ function initialExpandedKeys(rows: CatalogGroupDraftRow[]) {
   return new Set(rows.filter(row => row.parentKey === null || !parentKeys.has(row.clientKey)).map(row => row.clientKey));
 }
 
-const safeMessage = (error: unknown) => {
-  if (!(error instanceof CampaignApiError)) return 'Не удалось выполнить операцию. Попробуйте ещё раз.';
-  if (error.unknownOutcome || error.status === 0) return 'Результат записи неизвестен. Перечитайте конфигурацию перед продолжением.';
-  if (error.status === 409) return 'Конфигурация групп изменилась на сервере. Перечитайте актуальную версию.';
-  if (error.status === 403) return 'Право управления каталогом больше недоступно.';
-  if (error.status === 400) return 'Проверьте названия, состав, иерархию и условия групп.';
-  return 'Не удалось выполнить операцию. Попробуйте ещё раз.';
-};
-
 const isRecoverable = (error: unknown) => error instanceof CampaignApiError
   && (error.conflict || error.unknownOutcome || error.status === 0);
 
@@ -552,24 +543,8 @@ const CatalogGroupsDialog: React.FC<Props> = ({
           onClose={() => setActiveEditor(undefined)}
         /> : null;
       })()}
-      {Boolean(failure) && <>
-        <ApiError error={failure} />
-        <p role="alert">{safeMessage(failure)}</p>
-      </>}
+      {Boolean(failure) && <ApiError error={failure} context="edit-write" />}
       {status && <p role="status">{status}</p>}
-      {blocked && <section>
-        <h3>Восстановление конфигурации</h3>
-        <p>Запись заблокирована. Перечитайте конфигурацию перед выбором дальнейшего действия.</p>
-        {!recovery
-          ? <Button type="button" disabled={recovering || busy} onClick={() => void reread()}>Перечитать группы и состав</Button>
-          : <>
-            <p>Серверная конфигурация перечитана. Неопубликованные новые группы не будут отправлены повторно после неизвестного результата.</p>
-            <ActionRow style={{ gap: '0.5rem' }}>
-              <Button type="button" disabled={recovering || busy} onClick={() => resolveRecovery('accept')}>Принять серверную конфигурацию</Button>
-              {!acceptOnly && <Button type="button" variant="secondary" disabled={recovering || busy} onClick={() => resolveRecovery('keep')}>Оставить черновик с новой ревизией</Button>}
-            </ActionRow>
-          </>}
-      </section>}
       <ActionRow style={{ gap: '0.5rem' }}>
         {!blocked && <Button type="button" disabled={controlsDisabled || Boolean(activeEditor) || invalid || !dirty} onClick={() => void save()}>{busy ? 'Сохранение…' : 'Сохранить группы'}</Button>}
         <Button type="button" variant="secondary" disabled={busy || recovering} onClick={close}>Отмена</Button>

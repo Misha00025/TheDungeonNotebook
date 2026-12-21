@@ -39,18 +39,6 @@ export type CharacterCatalogEntryDialogProps = {
 
 const noop = () => {};
 
-function safeErrorMessage(error: unknown): string {
-  if (!(error instanceof CampaignApiError)) return 'Не удалось выполнить операцию. Попробуйте ещё раз.';
-  if (error.unknownOutcome || error.status === 0) return 'Не удалось подтвердить сохранение. Проверьте актуальные данные перед продолжением.';
-  if (error.status === 400 && error.problem.code === 'stack_state_not_supported') return 'Личные характеристики доступны только для навыков и предметов с количеством «Единичный».';
-  if (error.status === 400) return 'Сервер не принял количество или характеристики. Проверьте введённые данные.';
-  if (error.status === 403) return 'Право записи больше недоступно.';
-  if (error.status === 404) return 'Личная запись больше недоступна.';
-  if (error.status === 409) return 'Данные изменились на сервере. Проверьте актуальные данные перед продолжением.';
-  if (error.status === 503) return 'Сервис временно недоступен.';
-  return 'Не удалось выполнить операцию. Попробуйте ещё раз.';
-}
-
 function safeReadErrorMessage(error: unknown): string {
   if (!(error instanceof CampaignApiError)) return 'Не удалось загрузить личную запись. Попробуйте ещё раз.';
   if (error.status === 403) return 'Доступ к личной записи больше недоступен.';
@@ -835,27 +823,11 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
       </div>
 
       {Boolean(failure) && <>
-        <ApiError error={failure} />
-        <p role="alert">{safeErrorMessage(failure)}</p>
+        <ApiError error={failure} context="edit-write" />
+        {failure instanceof CampaignApiError && failure.status === 400 && failure.problem.code === 'stack_state_not_supported' && <p role="alert">Личные характеристики доступны только для навыков и предметов с количеством «Единичный».</p>}
       </>}
       {status && <p role="status">{status}</p>}
 
-      {blockedDomains.size > 0 && !readOnly && <section>
-        <h3>Восстановление записи</h3>
-        {[...blockedDomains].map(domain => {
-          const snapshot = recoverySnapshots[domain];
-          return <div key={domain}>
-            <p>{domain === 'quantity' ? 'Количество' : domain === 'chance' ? 'Шанс' : 'Характеристики'} не сохранены. Проверьте актуальные данные перед продолжением.</p>
-            {!snapshot
-              ? <Button type="button" disabled={recovering || busy || !catalog.canRead} onClick={() => void readRecovery(domain)}>Проверить актуальные данные</Button>
-              : <>
-                <p>Выберите, использовать актуальные значения или оставить свой черновик.</p>
-                <Button type="button" disabled={recovering || busy} onClick={() => resolveRecovery(domain, 'accept')}>Использовать актуальные значения</Button>
-                <Button type="button" variant="secondary" disabled={recovering || busy} onClick={() => resolveRecovery(domain, 'keep')}>Оставить мой черновик</Button>
-              </>}
-          </div>;
-        })}
-      </section>}
 
       {deleteBlocked && !readOnly && <section>
         <h3>Проверка удаления</h3>

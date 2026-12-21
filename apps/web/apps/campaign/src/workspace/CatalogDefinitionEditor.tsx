@@ -58,11 +58,11 @@ function draftFromServer(metadata: CatalogMetadata, content: CatalogContentEnvel
 
 function safeFailureMessage(error: unknown): string {
   if (!(error instanceof CampaignApiError)) return 'Не удалось выполнить операцию. Попробуйте ещё раз.';
-  if (error.unknownOutcome || error.status === 0) return 'Результат записи пока не подтверждён. Проверьте актуальные данные перед продолжением.';
+  if (error.unknownOutcome || error.status === 0) return 'Не получилось записать изменения.';
   if (error.status === 400) return 'Проверьте введённые данные.';
   if (error.status === 403) return 'Право записи больше недоступно.';
   if (error.status === 404) return 'Не удалось подтвердить созданную запись каталога.';
-  if (error.status === 409) return 'Данные изменились на сервере. Перечитайте актуальную версию.';
+  if (error.status === 409) return 'Не получилось записать изменения.';
   if (error.status === 503) return 'Сервис временно недоступен.';
   return 'Не удалось выполнить операцию. Попробуйте ещё раз.';
 }
@@ -705,7 +705,7 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
           : <CatalogDefinitionFields key={fieldsGeneration} campaignId={campaignId} draft={draft} onChange={setDraft} definitions={schema.data.definitions} canPublish={canPublish} savedAttributes={contentBaseline?.data.attributes ?? []} readOnly={fieldReadOnly} disabled={fieldDisabled} onValidityChange={setInvalid} autoFocusName={autoFocusName} sheetFocusStyle={sheetFocusStyle} />}
       </>}
       {Boolean(failure) && <>
-        <ApiError error={failure} />
+        <ApiError error={failure} context="edit-write" />
         <p role="alert">{safeFailureMessage(failure)}</p>
       </>}
       {status && <p role="status">{status}</p>}
@@ -722,23 +722,6 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
             if (mountedRef.current) setBusy(false);
           });
         }}>Повторить проверку создания</Button>
-      </section>}
-      {entryId && blockedDomains.size > 0 && <section>
-        <h3>Восстановление сохранения</h3>
-        {[...blockedDomains].map(domain => {
-          const snapshot = recoverySnapshots[domain];
-          const label = domain === 'metadata' ? 'названия и настроек' : 'описания и характеристик';
-          return <div key={domain}>
-            <p>Изменения {label} не сохранены. Проверьте актуальные данные перед продолжением.</p>
-            {!snapshot
-              ? <Button type="button" disabled={recovering || busy} onClick={() => void readRecovery(domain)}>Проверить актуальные данные</Button>
-              : <>
-                <p>Актуальные данные загружены. Выберите, как продолжить.</p>
-                <Button type="button" disabled={recovering || busy} onClick={() => resolveRecovery(domain, 'accept')}>Использовать актуальные значения</Button>
-                <Button type="button" variant="secondary" disabled={recovering || busy} onClick={() => resolveRecovery(domain, 'keep')}>Оставить мой черновик</Button>
-              </>}
-          </div>;
-        })}
       </section>}
       </> : null}
       {!initialEditResolved && !loading && !loadingError && <StatePanel kind="loading">Проверка прав…</StatePanel>}

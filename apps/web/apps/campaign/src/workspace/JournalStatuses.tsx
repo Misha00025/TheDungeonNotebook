@@ -256,7 +256,7 @@ export function JournalStatusesDialog({
     }
     if (failed !== undefined) {
       if (failed instanceof CampaignApiError && failed.status === 403) onForbidden();
-      if (isConflictOrUncertain(failed)) {
+      if (failedCreateName && isConflictOrUncertain(failed)) {
         reconcileScopes.add(scope);
         setReconcile(true);
       }
@@ -264,9 +264,11 @@ export function JournalStatusesDialog({
         uncertainCreates.set(scope, failedCreateName);
         setUncertainName(failedCreateName);
       }
-      notify(isConflictOrUncertain(failed) ? 'warning' : 'error', confirmed
-        ? `Часть изменений сохранена. Оставшиеся черновики сохранены. ${statusOperationError(failed)}`
-        : statusOperationError(failed));
+      notify(failedCreateName && isConflictOrUncertain(failed) ? 'warning' : 'error', confirmed
+        ? failedCreateName
+          ? `Часть изменений сохранена. Оставшиеся черновики сохранены. ${statusOperationError(failed)}`
+          : 'Часть изменений сохранена. Остальные изменения не записаны.'
+        : failedCreateName ? statusOperationError(failed) : 'Не получилось записать изменения.');
       return;
     }
     notify('info', 'Изменения статусов сохранены.');

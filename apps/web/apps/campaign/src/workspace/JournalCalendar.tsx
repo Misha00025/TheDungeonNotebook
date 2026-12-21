@@ -36,7 +36,6 @@ function JournalCalendarComposition({
   const { api, sessionKey } = useWorkspace();
   const [month, setMonth] = useState<CalendarMonthContext | null>(null);
   const [blockers, setBlockers] = useState<CalendarDeadlineBlocker[]>([]);
-  const [revisionConflict, setRevisionConflict] = useState(0);
   const [dueInvalid, setDueInvalid] = useState(false);
   const scope = mode === 'gm' ? 'gm' : characterId ?? 'no-playable-character';
   const queryKey = JSON.stringify([sessionKey, campaignId, scope, month?.year, month?.month, month?.revision === undefined ? undefined : String(month.revision)]);
@@ -56,17 +55,6 @@ function JournalCalendarComposition({
     window.addEventListener(journalChangedEvent, changed);
     return () => window.removeEventListener(journalChangedEvent, changed);
   }, [campaignId, due.reload, sessionKey]);
-  useEffect(() => {
-    if (due.error instanceof CampaignApiError && due.error.problem.code === 'calendar_revision_conflict') {
-      setRevisionConflict(value => value + 1);
-    }
-  }, [due.error]);
-  useEffect(() => {
-    if (due.data && month && (due.data.year !== month.year || due.data.month !== month.month
-      || String(due.data.calendarRevision) !== String(month.revision))) {
-      setRevisionConflict(value => value + 1);
-    }
-  }, [due.data, month]);
   useEffect(() => {
     if (due.data && !due.loading && !due.error) setDueInvalid(false);
   }, [due.data, due.error, due.loading]);
@@ -118,7 +106,6 @@ function JournalCalendarComposition({
       renderDayContent={renderDayContent}
       onWriteError={handleWriteError}
       onWriteSuccess={() => setBlockers([])}
-      externalRevisionConflict={revisionConflict}
       deleteWarning={<p>Живые сроки записей сохранятся как исторический текст и больше не будут отображаться в календаре.</p>}
     />
   </>;

@@ -204,8 +204,11 @@ title inside the editor. The sketch shows creation with a leap cycle enabled.
 without a calendar. In the last case, show **Календарь не настроен** and offer setup
 only to the GM. Identify invalid values near their fields. If the saved date blocks
 a rule change, name that date and explain that the GM must change it separately.
-Keep rejected drafts editable. If data changed elsewhere or a save outcome is
-uncertain, explain the situation and offer a reread without resubmitting the change.
+Keep rejected drafts editable. Report a failed or unconfirmed save without
+asking the GM to compare versions or resolve a conflict. If part of the save
+was confirmed, keep that result and identify the unsaved part. Do not resolve
+the error by substituting a newer revision, merging drafts, or resubmitting
+the change.
 
 **CAL-18** — Group the month arrows, compact month selector and numeric year
 field in one toolbar; wrap groups only when space requires it. Use compact

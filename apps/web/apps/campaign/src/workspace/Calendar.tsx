@@ -19,7 +19,6 @@ type Props = {
   deleteWarning?: ReactNode;
   onWriteError?: (error: unknown) => boolean;
   onWriteSuccess?: () => void;
-  externalRevisionConflict?: number;
 };
 const sameRevision = (a: CalendarState, b: CalendarMonthView) => String(a.revision) === String(b.revision);
 const dateText = (date: CalendarDate) => `${date.day}.${date.month}.${date.year}`;
@@ -101,7 +100,7 @@ const emptyRules = (): CalendarRules => ({
 
 export function CalendarPage({
   campaignId, mode, canWrite, permissionsLoading, onForbidden, onMonthContext, renderDayContent,
-  deleteWarning, onWriteError, onWriteSuccess, externalRevisionConflict = 0,
+  deleteWarning, onWriteError, onWriteSuccess,
 }: Props) {
   const { api, sessionKey } = useWorkspace();
   const scopeKey = `${sessionKey}:${campaignId}`;
@@ -140,20 +139,12 @@ export function CalendarPage({
   const shiftLock = useRef(false);
   const shiftBaseline = useRef('');
   const pendingScrollRevision = useRef<string | undefined>(undefined);
-  const seenExternalConflict = useRef(externalRevisionConflict);
   const todayCellRef = useRef<HTMLDivElement | null>(null);
   const campaignRef = useRef(campaignId);
   campaignRef.current = campaignId;
   const requestId = useRef(0);
   const active = useRef(true);
   useEffect(() => { active.current = true; return () => { active.current = false; requestId.current++; }; }, []);
-  useEffect(() => {
-    if (externalRevisionConflict <= seenExternalConflict.current) return;
-    seenExternalConflict.current = externalRevisionConflict;
-    setReconcile(true);
-    setReconcileKind('conflict');
-  }, [externalRevisionConflict]);
-
   const load = async (targetCampaign = campaignId, preserveView = false, retry = 0): Promise<boolean> => {
     const id = ++requestId.current;
     setLoading(true); setError(undefined);
@@ -274,11 +265,11 @@ export function CalendarPage({
     setViewed({ year: saved.currentDate.year, month: saved.currentDate.month });
     if (scrollToday) pendingScrollRevision.current = String(saved.revision);
   };
-  const writeError = (reason: unknown) => {
+  const writeError = (reason: unknown, requiresVerification = true) => {
     const handled = onWriteError?.(reason) ?? false;
     const e = reason instanceof CampaignApiError ? reason : undefined;
     if (!handled && e?.status === 403) onForbidden();
-    if (!handled && (e?.status === 409 || e?.unknownOutcome)) {
+    if (!handled && requiresVerification && (e?.status === 409 || e?.unknownOutcome)) {
       setReconcile(true);
       setReconcileKind(e?.status === 409 ? 'conflict' : 'unknown');
     }
@@ -330,7 +321,7 @@ export function CalendarPage({
       else return;
       if (!active.current || campaignRef.current !== campaignId) return;
       refreshAfterWrite(saved);
-    } catch (reason) { if (active.current && campaignRef.current === campaignId) writeError(reason); }
+    } catch (reason) { if (active.current && campaignRef.current === campaignId) writeError(reason, false); }
     finally { setBusy(false); }
   };
   const setToday = async () => {
@@ -343,7 +334,7 @@ export function CalendarPage({
     try {
       const saved = await api.putCalendarDate(campaignId, { expectedRevision: state.revision, currentDate });
       if (active.current && campaignRef.current === campaignId) refreshAfterWrite(saved);
-    } catch (reason) { if (active.current && campaignRef.current === campaignId) writeError(reason); }
+    } catch (reason) { if (active.current && campaignRef.current === campaignId) writeError(reason, false); }
     finally { setBusy(false); }
   };
   const openExactDate = () => {

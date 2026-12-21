@@ -365,7 +365,7 @@ export function useTemplateFields(campaignId: number) {
       update(value => ({
         ...value,
         blocked: uncertain ? true : value.blocked,
-        mutationError: error,
+         mutationError: baseConfirmed ? undefined : error,
         pending,
         feedback: baseConfirmed ? {
           kind: 'warning',
