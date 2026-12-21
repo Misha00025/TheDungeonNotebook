@@ -1312,7 +1312,7 @@ const CampaignNavigatorView: React.FC<{
           </>
         </NavigatorPanel>
       </div>
-      <main ref={workAreaRef} onScroll={event => { scrollPositions.current.work = event.currentTarget.scrollTop; }} className={[styles.workArea, isMobile && mobileNavigatorOpen && styles.hiddenOnMobile].filter(Boolean).join(' ')}>
+      <main ref={workAreaRef} onScroll={event => { scrollPositions.current.work = event.currentTarget.scrollTop; }} className={[styles.workArea, mode === 'gm' && !isMobile && styles.gmWorkArea, isMobile && mobileNavigatorOpen && styles.hiddenOnMobile].filter(Boolean).join(' ')}>
         {children}
       </main>
     </div>

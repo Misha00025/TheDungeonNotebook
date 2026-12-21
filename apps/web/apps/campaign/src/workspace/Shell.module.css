@@ -71,6 +71,10 @@
   container-type: inline-size;
 }
 
+.gmWorkArea {
+  border-inline-start: 1px solid var(--color-border, currentColor);
+}
+
 .navigatorItem {
   min-height: 32px;
 }
