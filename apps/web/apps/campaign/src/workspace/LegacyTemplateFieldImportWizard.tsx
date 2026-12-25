@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActionRow, Button, Checkbox, DataTable, DataTableCell, DragHandle, ModalPortal, Panel, Select, StatePanel } from '@tdn/shared';
+import { ActionRow, Button, Checkbox, DataTable, DataTableCell, DragHandle, Panel, Select, StatePanel } from '@tdn/shared';
+import { CampaignModalPage } from './CampaignModalPage';
+import type { CampaignPageExitReason, CampaignPageExitResult } from './CampaignPage';
 import { isLosslessNumber } from 'lossless-json';
 import { useDirtyDraft, useWorkspace } from './Workspace';
 import { useCampaignWorkspace } from './Shell';
@@ -14,6 +16,7 @@ import { useConfirmation } from './useConfirmation';
 type ImportRow = { field: LegacyField; sourceIndex: number; valueType?: ValueType; value?: JsonValue; reason?: string };
 type ClassifiedImportRow = Omit<ImportRow, 'sourceIndex'>;
 type Props = { sources: LegacyObject[]; campaignId: number; onClose: () => void };
+type TemplateImportReport = { operationKey: string; addedCount: number };
 
 const classify = (field: LegacyField): ClassifiedImportRow => {
   const formula = field.data.formula;
@@ -67,6 +70,10 @@ const LegacyTemplateFieldImportWizard: React.FC<Props> = ({ sources, campaignId,
   const [addedCount, setAddedCount] = useState<number>();
   const active = useRef(true);
   const busyRef = useRef(false);
+  const operationSequence = useRef(0);
+  const activeOperation = useRef('');
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
   const draggingKeyRef = useRef<string | undefined>(undefined);
   const source = sourceIndex === '' ? undefined : sources[Number(sourceIndex)];
   const rows = useMemo(() => (source?.fields ?? []).flatMap((field, sourceIndex) => {
@@ -114,10 +121,6 @@ const LegacyTemplateFieldImportWizard: React.FC<Props> = ({ sources, campaignId,
     active.current = true;
     return () => { active.current = false; };
   }, []);
-
-  useEffect(() => {
-    if (!canWrite) onClose();
-  }, [canWrite, onClose]);
 
   const targetKeys = useMemo(() => new Set(content?.data.baseFields.map(field => field.key) ?? []), [content]);
   const selectableRows = rows.filter(row => !row.reason && !targetKeys.has(row.field.key));
@@ -182,8 +185,10 @@ const LegacyTemplateFieldImportWizard: React.FC<Props> = ({ sources, campaignId,
     draggingKeyRef.current = undefined;
   };
 
-  const importSelected = async () => {
+  const importSelected = async (reportResult: (result: TemplateImportReport) => void) => {
     if (!canWrite || busyRef.current || !content || blocked || selectedRows.length === 0) return;
+    const operationKey = `template-import:${++operationSequence.current}`;
+    activeOperation.current = operationKey;
     busyRef.current = true;
     setBusy(true);
     setWriteError(undefined);
@@ -193,7 +198,7 @@ const LegacyTemplateFieldImportWizard: React.FC<Props> = ({ sources, campaignId,
         description: content.data.description,
         baseFields: [...content.data.baseFields.map(projectBaseField), ...orderedRows.map(toInput)]
       });
-      if (active.current) setAddedCount(orderedRows.length);
+      if (active.current) reportResult({ operationKey, addedCount: orderedRows.length });
     } catch (error) {
       if (active.current) {
         setWriteError(error);
@@ -228,23 +233,41 @@ const LegacyTemplateFieldImportWizard: React.FC<Props> = ({ sources, campaignId,
   const stepHeading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { stepHeading.current?.focus(); }, [step]);
 
-  const finishClose = () => {
-    if (busyRef.current) return;
+  const finishClose = (): CampaignPageExitResult => {
+    if (busyRef.current || !active.current) return 'stayed';
     clearDirty();
     onClose();
+    return 'left';
   };
-  const requestClose = () => {
-    if (busyRef.current) return;
-    if (!dirty) { finishClose(); return; }
-    confirmation.confirm({ title: 'Отказаться от выбора полей?', message: 'Выбранные поля не импортированы. Отказаться от текущего выбора?', confirmLabel: 'Отказаться', onConfirm: finishClose });
+  const requestClose = async (_reason: CampaignPageExitReason): Promise<CampaignPageExitResult> => {
+    if (busyRef.current) return 'stayed';
+    if (!dirty) return finishClose();
+    const targetSelection = selectedRef.current;
+    return new Promise(resolve => {
+      const accepted = confirmation.confirm({
+        title: 'Отказаться от выбора полей?',
+        message: 'Выбранные поля не импортированы. Отказаться от текущего выбора?',
+        confirmLabel: 'Отказаться',
+        onConfirm: () => resolve(active.current && !busyRef.current && selectedRef.current === targetSelection ? finishClose() : 'stayed'),
+        onCancel: () => resolve('stayed'),
+      });
+      if (!accepted) resolve('stayed');
+    });
   };
 
-  const footer = <ActionRow>
-    <Button type="button" variant="secondary" disabled={busy} onClick={requestClose}>{addedCount !== undefined ? 'Закрыть' : 'Отмена'}</Button>
-    {addedCount === undefined && step === 1 && <Button type="button" disabled={!source || !canWrite || busy || !content || blocked || selectedRows.length === 0} onClick={goToOrder}>Далее</Button>}
-    {addedCount === undefined && step === 2 && <><Button type="button" variant="secondary" disabled={busy} onClick={goBack}>Назад</Button><Button type="button" disabled={!canWrite || busy || !content || blocked || orderedRows.length === 0} onClick={() => void importSelected()}>Импортировать выбранные поля</Button></>}
-  </ActionRow>;
-  return <ModalPortal isOpen onClose={requestClose} title="Импорт базовых полей шаблона" subtitle={`Шаг ${step} из 2 · ${step === 1 ? 'выберите поля' : 'проверьте порядок'}`} footer={footer} size="wide" dismissDisabled={busy || confirmation.pending}>
+  useEffect(() => { if (!canWrite) void requestClose('close'); }, [canWrite, onClose]);
+  const pageKey = `legacy-template-import:${sessionKey}:${campaignId}`;
+  const page = {
+    descriptor: { key: pageKey, title: 'Импорт базовых полей шаблона' },
+    state: { step, busy, addedCount },
+    commands: { requestExit: requestClose },
+    resultless: false as const,
+    requestExit: requestClose,
+    isCurrent: () => active.current,
+    isResultValid: (result: TemplateImportReport) => active.current && result.operationKey === activeOperation.current,
+    completionKey: (result: TemplateImportReport) => result.operationKey,
+    continuation: (result: TemplateImportReport) => setAddedCount(result.addedCount),
+    body: (_reportResult: (result: TemplateImportReport) => void) => <>
     <h2 ref={stepHeading} tabIndex={-1}>{step === 1 ? 'Выбор базовых полей' : 'Порядок новых полей'}</h2>
     {step === 1 && sources.length > 1 && <Select aria-label="Источник шаблона" value={sourceIndex} disabled={busy} onChange={event => changeSource(event.target.value)}>
       <option value="">Выберите шаблон</option>
@@ -288,7 +311,21 @@ const LegacyTemplateFieldImportWizard: React.FC<Props> = ({ sources, campaignId,
     </Panel>}
     {addedCount !== undefined && <Panel><p role="status">Добавлено полей: {addedCount}.</p></Panel>}
     {confirmation.dialog}
-  </ModalPortal>;
+  </>,
+  };
+  return <CampaignModalPage
+    isOpen
+    page={page}
+    title="Импорт базовых полей шаблона"
+    subtitle={`Шаг ${step} из 2 · ${step === 1 ? 'выберите поля' : 'проверьте порядок'}`}
+    footer={reportResult => <ActionRow>
+      <Button type="button" variant="secondary" disabled={busy} onClick={() => { void requestClose('cancel'); }}>{addedCount !== undefined ? 'Закрыть' : 'Отмена'}</Button>
+      {addedCount === undefined && step === 1 && <Button type="button" disabled={!source || !canWrite || busy || !content || blocked || selectedRows.length === 0} onClick={goToOrder}>Далее</Button>}
+      {addedCount === undefined && step === 2 && <><Button type="button" variant="secondary" disabled={busy} onClick={goBack}>Назад</Button><Button type="button" disabled={!canWrite || busy || !content || blocked || orderedRows.length === 0} onClick={() => void importSelected(reportResult)}>Импортировать выбранные поля</Button></>}
+    </ActionRow>}
+    size="wide"
+    dismissDisabled={busy || confirmation.pending}
+  />;
 };
 
 export default LegacyTemplateFieldImportWizard;

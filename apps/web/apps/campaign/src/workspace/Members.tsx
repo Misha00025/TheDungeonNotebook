@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { ActionRow, Button, DataTable, DataTableActions, DataTableCell, DropdownMenu, Field, IconButton, List, ListItem, ModalPortal, Notification, Panel, Select } from '@tdn/shared';
+import { ActionRow, Button, DataTable, DataTableActions, DataTableCell, DropdownMenu, Field, IconButton, List, ListItem, Notification, Panel, Select } from '@tdn/shared';
 import ConfirmationDialog from './ConfirmationDialog';
 import CampaignSearchToolbar from './CampaignSearchToolbar';
 import { useWorkspace } from './Workspace';
@@ -9,6 +9,8 @@ import { ApiError } from './Feedback';
 import { useMembersAccess } from './useMembersAccess';
 import type { CharacterAccessEntry, MemberOperation } from './useMembersAccess';
 import type { Member, User } from './types';
+import { CampaignModalPage } from './CampaignModalPage';
+import type { CampaignPageExitReason, CampaignPageExitResult } from './CampaignPage';
 import styles from './Members.module.css';
 
 const int32UserId = (value: number) => Number.isInteger(value) && value >= -2147483648 && value <= 2147483647;
@@ -91,6 +93,7 @@ const AssignmentLine: React.FC<{ entry: CharacterAccessEntry; userName: string; 
     </ListItem>
     <ConfirmationDialog
       isOpen={Boolean(pendingDelete && pendingDelete.identity === identity)}
+      decisionIdentity={pendingDelete}
       title={`Снять доступ к «${entry.character.name}»?`}
       confirmLabel="Снять доступ"
       onConfirm={confirmDelete}
@@ -172,6 +175,7 @@ const MemberRow: React.FC<{ member: Member; campaignId: number; sessionKey: stri
     </DataTableActions></DataTableCell>
     <ConfirmationDialog
       isOpen={Boolean(pendingDelete && pendingDelete.identity === identity)}
+      decisionIdentity={pendingDelete}
       title={`Удалить членство участника «${name}»?`}
       confirmLabel="Удалить участника"
       onConfirm={confirmDelete}
@@ -196,13 +200,13 @@ const PendingAdd: React.FC<{ op: MemberOperation; access: ReturnType<typeof useM
   </Panel>;
 };
 
-const AssignmentDialog: React.FC<{ member: Member; memberName: string; isOpen: boolean; access: ReturnType<typeof useMembersAccess>; onClose: () => void; participantsLoading: boolean }> = ({ member, memberName, isOpen, access, onClose, participantsLoading }) => {
+const AssignmentDialog: React.FC<{ campaignId: number; sessionKey: string; member: Member; memberName: string; openingKey: string; isOpen: boolean; access: ReturnType<typeof useMembersAccess>; onClose: () => void; participantsLoading: boolean }> = ({ campaignId, sessionKey, member, memberName, openingKey, isOpen, access, onClose, participantsLoading }) => {
   const selectId = useId();
   const [characterId, setCharacterId] = useState('');
   const [canWrite, setCanWrite] = useState(false);
   const mounted = useRef(false);
-  const activeRef = useRef({ isOpen, memberId: member.userId });
-  activeRef.current = { isOpen, memberId: member.userId };
+  const activeRef = useRef({ isOpen, memberId: member.userId, openingKey });
+  activeRef.current = { isOpen, memberId: member.userId, openingKey };
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const assignedIds = new Set(access.characters.filter(entry => entry.assignments.some(row => row.userId === member.userId)).map(entry => entry.character.id));
   const currentMemberPresent = access.members.some(item => item.userId === member.userId);
@@ -210,15 +214,29 @@ const AssignmentDialog: React.FC<{ member: Member; memberName: string; isOpen: b
   const selected = access.characters.find(entry => entry.character.id === characterId);
   const addOp = access.pendingAssignmentAdds.find(([, op]) => op.userId === member.userId && op.characterId === characterId)?.[1];
   const pendingAssignmentBlocked = access.pendingAssignmentAdds.some(([, op]) => op.blocked);
-  const close = () => { if (!access.isBusy) onClose(); };
+  const isCurrent = () => activeRef.current.isOpen
+    && activeRef.current.memberId === member.userId
+    && activeRef.current.openingKey === openingKey;
+  const requestExit = async (_reason: CampaignPageExitReason): Promise<CampaignPageExitResult> => {
+    if (!isCurrent() || access.isBusy) return 'stayed';
+    onClose();
+    return 'left';
+  };
   const submit = async () => {
     if (!currentMemberPresent || assignedIds.has(characterId)) return;
     const originalMemberId = member.userId;
     const originalCharacterId = characterId;
     const result = await access.addAssignment(originalCharacterId, originalMemberId, canWrite);
-    if (result && mounted.current && activeRef.current.isOpen && activeRef.current.memberId === originalMemberId) onClose();
+    if (result && mounted.current && isCurrent() && activeRef.current.memberId === originalMemberId) onClose();
   };
-  return <ModalPortal isOpen={isOpen} onClose={close} dismissDisabled={access.isBusy} title={`Назначить персонажа ${memberName}`}>
+  const page = {
+    descriptor: { key: JSON.stringify([sessionKey, campaignId, member.userId]), title: `Назначить персонажа ${memberName}` },
+    state: { member, memberName, participantsLoading, busy: access.isBusy },
+    commands: { requestExit, submit },
+    requestExit,
+    isCurrent,
+    resultless: true as const,
+    body: <>
     {access.pendingAssignmentAdds.map(([key, op]) => <PendingAdd key={key} op={op} access={access} memberName={op.userId === member.userId ? memberName : 'Участник'} characterName={access.characters.find(entry => entry.character.id === op.characterId)?.character.name} />)}
     <Field label="Персонаж" htmlFor={selectId} getError={() => characterId && assignedIds.has(characterId) ? 'Участнику уже назначен этот персонаж.' : undefined}>
       {({ id, 'aria-describedby': describedBy, 'aria-invalid': invalid }) => <Select variant="single-line" id={id} aria-describedby={describedBy} aria-invalid={invalid} value={characterId} disabled={access.isBusy || Boolean(addOp?.blocked)} onChange={event => setCharacterId(event.target.value)}>
@@ -232,10 +250,12 @@ const AssignmentDialog: React.FC<{ member: Member; memberName: string; isOpen: b
     </Field>
     {!currentMemberPresent && <p role="alert">Участник больше не состоит в кампании.</p>}
     <ActionRow className={styles.dialogActions}>
-      <Button type="button" variant="secondary" disabled={access.isBusy} onClick={close}>Отмена</Button>
+      <Button type="button" variant="secondary" disabled={access.isBusy} onClick={() => { void requestExit('cancel'); }}>Отмена</Button>
       <Button type="button" disabled={participantsLoading || !currentMemberPresent || !characterId || assignedIds.has(characterId) || !selected || selected.loading || Boolean(access.charsError || selected.error || selected.unavailable) || !selected.permissions?.canManageAccess || !access.writable || access.isBusy || pendingAssignmentBlocked || access.pendingAssignmentAdds.length > 0 || Boolean(addOp?.blocked)} onClick={() => void submit()}>Назначить</Button>
     </ActionRow>
-  </ModalPortal>;
+    </>,
+  };
+  return <CampaignModalPage page={page} isOpen={isOpen} openingKey={`${sessionKey}:${campaignId}:${member.userId}:${openingKey}`} dismissDisabled={access.isBusy} title={`Назначить персонажа ${memberName}`} />;
 };
 
 const MembersPage: React.FC<{ campaignId: number }> = ({ campaignId }) => {
@@ -245,7 +265,7 @@ const MembersPage: React.FC<{ campaignId: number }> = ({ campaignId }) => {
   const [searchResults, setSearchResults] = useState<User[] | undefined>();
   const [searchError, setSearchError] = useState<unknown>();
   const [searching, setSearching] = useState(false);
-  const [dialogMember, setDialogMember] = useState<{ member: Member; name: string }>();
+  const [dialogMember, setDialogMember] = useState<{ member: Member; name: string; openingKey: string }>();
   const [profileStates, setProfileStates] = useState<Record<number, { loading: boolean; failed: boolean }>>({});
   const [profileRetryVersion, setProfileRetryVersion] = useState(0);
   const profileStatesRef = useRef(profileStates);
@@ -288,7 +308,7 @@ const MembersPage: React.FC<{ campaignId: number }> = ({ campaignId }) => {
   const assignmentsLoading = access.charsLoading || access.characters.some(entry => entry.loading);
   const participantsLoading = profilesLoading || assignmentsLoading;
   const profilesFailed = access.members.some(member => profileStates[member.userId]?.failed);
-  const openAssignment = (member: Member, name: string) => setDialogMember({ member, name });
+  const openAssignment = (member: Member, name: string) => setDialogMember({ member, name, openingKey: crypto.randomUUID() });
   const closeAssignment = () => setDialogMember(undefined);
   const pendingMemberAdds = access.pendingMemberAdds;
   const pendingAssignmentAdds = access.pendingAssignmentAdds;
@@ -338,7 +358,7 @@ const MembersPage: React.FC<{ campaignId: number }> = ({ campaignId }) => {
         <thead><tr><DataTableCell as="th" scope="col" sizing="content">Участник</DataTableCell><DataTableCell as="th" scope="col">Персонажи</DataTableCell><DataTableCell as="th" scope="col" sizing="control">Действия</DataTableCell></tr></thead>
         <tbody>{access.members.map(member => <MemberRow key={`${campaignId}:${member.userId}`} member={member} campaignId={campaignId} sessionKey={sessionKey} access={access} onAssign={openAssignment} charactersComplete={charactersComplete} participantsLoading={participantsLoading} onProfileState={updateProfileState} profileRetryVersion={profileRetryVersion} />)}</tbody>
       </DataTable>
-      {dialogMember && <AssignmentDialog member={dialogMember.member} memberName={dialogMember.name} isOpen access={access} onClose={closeAssignment} participantsLoading={participantsLoading} />}
+       {dialogMember && <AssignmentDialog campaignId={campaignId} sessionKey={sessionKey} member={dialogMember.member} memberName={dialogMember.name} openingKey={dialogMember.openingKey} isOpen access={access} onClose={closeAssignment} participantsLoading={participantsLoading} />}
     </>}
   </section>;
 };

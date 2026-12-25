@@ -1,9 +1,12 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { ActionRow, Button, Checkbox, ConfirmationDialog, DataTable, DataTableActions, DataTableCell, DataTableRow, DragHandle, Field, FieldFeedback, IconButton, Input, ModalPortal, Notification, NumberInput, Select, StatePanel, UiIcon } from '@tdn/shared';
+import { ActionRow, Button, Checkbox, DataTable, DataTableActions, DataTableCell, DataTableRow, DragHandle, Field, FieldFeedback, IconButton, Input, Notification, NumberInput, Select, StatePanel, UiIcon } from '@tdn/shared';
+import ConfirmationDialog from './ConfirmationDialog';
 import { CampaignApiError } from './api';
 import { useDirtyDraft, useWorkspace } from './Workspace';
 import { useConfirmation } from './useConfirmation';
+import { CampaignModalPage } from './CampaignModalPage';
+import type { CampaignPageExitReason, CampaignPageExitResult } from './CampaignPage';
 import { CalendarDatePicker, dateDraft, positiveInt, toDate } from './CalendarDateFields';
 import type { DateDraft } from './CalendarDateFields';
 import type { CalendarDate, CalendarMonthView, CalendarRules, CalendarState } from './types';
@@ -324,7 +327,8 @@ export function CalendarPage({
     } catch (reason) { if (active.current && campaignRef.current === campaignId) writeError(reason, false); }
     finally { setBusy(false); }
   };
-  const setToday = async () => {
+  type CalendarDateSaveResult = { campaignId: number; openingKey: string; revision: CalendarState['revision']; saved: CalendarState };
+  const setToday = async (reportResult: (result: CalendarDateSaveResult) => void) => {
     setExactSubmitted(true);
     const currentDate = exact && toDate(exact);
     if (!state || !currentDate || !exactMonthsReady || !exactMonthValid || exactChoicesRevision !== String(state.revision) || !editable || busy) {
@@ -333,7 +337,7 @@ export function CalendarPage({
     setBusy(true);
     try {
       const saved = await api.putCalendarDate(campaignId, { expectedRevision: state.revision, currentDate });
-      if (active.current && campaignRef.current === campaignId) refreshAfterWrite(saved);
+      if (active.current && campaignRef.current === campaignId) reportResult({ campaignId, openingKey: exactOpeningKey, revision: state.revision, saved });
     } catch (reason) { if (active.current && campaignRef.current === campaignId) writeError(reason, false); }
     finally { setBusy(false); }
   };
@@ -345,9 +349,11 @@ export function CalendarPage({
     setExactSubmitted(false);
     setExactOpen(true);
   };
-  const closeExactDate = () => {
-    if (busy) return;
+  const exactOpeningKey = `${scopeKey}:exact:${exactOpen ? exactBaseline.current ?? '' : ''}`;
+  const requestExactExit = (_reason: CampaignPageExitReason): Promise<CampaignPageExitResult> => {
+    if (busy || !active.current || campaignRef.current !== campaignId || !exactOpen) return Promise.resolve('stayed');
     const finish = () => {
+      if (!active.current || campaignRef.current !== campaignId || !exactOpen) return false;
       if (state) {
         const savedDate = dateDraft(state.currentDate);
         setExact(savedDate);
@@ -356,14 +362,19 @@ export function CalendarPage({
       setExactSubmitted(false);
       setExactOpen(false);
       clearDirty();
+      return true;
     };
-    if (exactDraftDirty) confirmation.confirm({
-      title: 'Отказаться от изменения даты?',
-      message: 'Отказаться от черновика точной даты?',
-      confirmLabel: 'Отказаться',
-      onConfirm: finish,
+    if (!exactDraftDirty) return Promise.resolve(finish() ? 'left' : 'stayed');
+    return new Promise(resolve => {
+      const accepted = confirmation.confirm({
+        title: 'Отказаться от изменения даты?',
+        message: 'Отказаться от черновика точной даты?',
+        confirmLabel: 'Отказаться',
+        onConfirm: () => resolve(finish() ? 'left' : 'stayed'),
+        onCancel: () => resolve('stayed'),
+      });
+      if (!accepted) resolve('stayed');
     });
-    else finish();
   };
   const submitShift = async (rawDays: string) => {
     if (!editable || !state || busy || reconcile || shiftLock.current) return;
@@ -488,19 +499,31 @@ export function CalendarPage({
     {writeErrorNotification}
     {noticeNotification}
     {reconcileNotification}
-    <ModalPortal isOpen={exactOpen} onClose={closeExactDate} title="Установить точную дату" size="compact" dismissDisabled={busy}
-      footer={<ActionRow>
-        <Button type="button" disabled={!editable || busy || reconcile || exactChoicesRevision !== String(state.revision)} busy={busy} onClick={() => void setToday()}>{busy ? 'Сохранение…' : 'Применить'}</Button>
-        {reconcile && <Button type="button" variant="secondary" disabled={busy} busy={busy} onClick={() => void readFresh()}>{busy ? 'Перечитывание…' : 'Перечитать календарь'}</Button>}
-        <Button type="button" variant="secondary" disabled={busy} onClick={closeExactDate}>Отмена</Button>
-      </ActionRow>}>
-      <CalendarDatePicker value={exact ?? dateDraft(state.currentDate)} onChange={date => {
+    <CampaignModalPage isOpen={exactOpen} openingKey={exactOpeningKey} page={{
+      descriptor: { key: `${scopeKey}:exact-date`, title: 'Установить точную дату' },
+      state: { campaignId, revision: state.revision, busy, exact },
+      commands: { requestExit: requestExactExit },
+      requestExit: requestExactExit,
+      isCurrent: () => active.current && campaignRef.current === campaignId && exactOpen,
+       isResultValid: (result: CalendarDateSaveResult) => result.campaignId === campaignId && result.openingKey === exactOpeningKey
+        && String(result.revision) === String(state.revision),
+      resultless: false,
+      body: () => <CalendarDatePicker value={exact ?? dateDraft(state.currentDate)} onChange={date => {
         if (exact && (positiveInt(exact.year) !== positiveInt(date.year) || positiveInt(exact.month) !== positiveInt(date.month))) setExactMonthValid(false);
         setExact(date);
       }} campaignId={campaignId} revision={state.revision} choices showErrors={exactSubmitted} disabled={!editable || busy || reconcile}
         onChoicesReady={(ready, valid, revision) => { setExactMonthsReady(ready); setExactMonthValid(valid); setExactChoicesRevision(revision); }}
-        onRevisionMismatch={() => void load(campaignId, true)} onForbidden={onForbidden} />
-    </ModalPortal>
+        onRevisionMismatch={() => void load(campaignId, true)} onForbidden={onForbidden} />,
+      continuation: (result: CalendarDateSaveResult) => {
+        if (active.current && campaignRef.current === result.campaignId && exactOpen
+          && String(state.revision) === String(result.revision)) refreshAfterWrite(result.saved);
+      },
+    }} footer={(reportResult: (result: CalendarDateSaveResult) => void) => <ActionRow>
+      <Button type="button" disabled={!editable || busy || reconcile || exactChoicesRevision !== String(state.revision)} busy={busy} onClick={() => void setToday(reportResult)}>{busy ? 'Сохранение…' : 'Применить'}</Button>
+      {reconcile && <Button type="button" variant="secondary" disabled={busy} busy={busy} onClick={() => void readFresh()}>{busy ? 'Перечитывание…' : 'Перечитать календарь'}</Button>}
+      <Button type="button" variant="secondary" disabled={busy} onClick={() => { void requestExactExit('cancel'); }}>Отмена</Button>
+    </ActionRow>}
+      title="Установить точную дату" size="compact" dismissDisabled={busy} />
     {!validView ? error
       ? <StatePanel kind="error" title={error instanceof CampaignApiError && error.status === 403 ? 'Нет доступа к календарю.' : 'Не удалось загрузить месяц календаря.'}><Button type="button" onClick={() => setMonthAttempt(attempt => attempt + 1)}>Повторить</Button></StatePanel>
       : <StatePanel kind="loading">Загрузка месяца…</StatePanel>

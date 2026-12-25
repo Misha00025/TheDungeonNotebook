@@ -300,6 +300,7 @@ const ViewDeletionOwner: React.FC<ViewDeletionOwnerProps> = ({
     {children}
     <ConfirmationDialog
       isOpen={Boolean(activePending)}
+      decisionIdentity={activePending}
       title={`Удалить сохранённое отображение «${activePending?.ref.name ?? ''}»?`}
       confirmLabel="Удалить отображение"
       disabled={busy}

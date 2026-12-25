@@ -29,6 +29,17 @@ import { JournalStatusesPage } from './JournalStatuses';
 import type { WorkspaceEditIntentRequest } from './WorkspacePageRequest';
 import type { MaterialDetailHost } from './MaterialDetailPage';
 import styles from './WorkspacePage.module.css';
+import { CampaignPageBinding } from './CampaignPageBinding';
+import type { CampaignPageInstance, CampaignPageExitReason, ResultCampaignPage, ResultlessCampaignPage } from './CampaignPage';
+import { createCampaignPageInstance } from './CampaignPage';
+import type { WorldMaterial, WorldMaterialBody } from './types';
+import type { DefinitionCreate } from './types';
+import type { JournalRecord } from './types';
+import type { PresentationSurface } from './presentationModel';
+
+type MaterialCreateResult = { readonly material: WorldMaterial; readonly body?: WorldMaterialBody };
+type ViewCreateResult = { readonly created: DefinitionCreate; readonly surface: PresentationSurface };
+type JournalCreateResult = JournalRecord | undefined;
 
 export type { WorkspacePageRequest } from './WorkspacePageRequest';
 export { workspacePageKey, workspacePageTitle };
@@ -37,9 +48,13 @@ export type WorkspacePageProps = {
   campaignId: number;
   mode: WorkspaceMode;
   request: WorkspacePageRequest;
+  title?: string;
   onTitleResolved?: (title: string) => void;
   openPage: WorkspacePageOpen;
   closePage: () => void;
+  instance?: CampaignPageInstance;
+  requestExit?: (reason: CampaignPageExitReason) => Promise<'stayed' | 'left'>;
+  isCurrent?: () => boolean;
   leaveCampaign: () => void;
   onEditIntentConsumed?: (request: WorkspaceEditIntentRequest) => void;
   disableMountAutoSelection?: boolean;
@@ -52,9 +67,13 @@ export function WorkspacePage({
   campaignId,
   mode,
   request,
+  title,
   onTitleResolved,
   openPage,
   closePage,
+  instance: suppliedInstance,
+  requestExit: suppliedRequestExit,
+  isCurrent,
   leaveCampaign,
   onEditIntentConsumed,
   disableMountAutoSelection,
@@ -70,10 +89,16 @@ export function WorkspacePage({
   const shareAction = resourceLink ? <CopyResourceLinkAction campaignId={campaignId} resource={resourceLink} /> : undefined;
   const consumeEditIntent = (target: WorkspacePageRequest) =>
     hasWorkspaceEditIntent(target) ? () => onEditIntentConsumed?.(target) : undefined;
+  const [fallbackInstance] = React.useState(createCampaignPageInstance);
+  const instance = suppliedInstance ?? fallbackInstance;
+  const requestExit: (reason: CampaignPageExitReason) => Promise<'stayed' | 'left'> = suppliedRequestExit ?? (async () => {
+    closePage();
+    return 'left';
+  });
 
   if (!isWorkspacePageRequestAllowed(request, mode)) return null;
 
-  const page = (() => {
+  const renderPage = () => (() => {
     switch (request.type) {
       case 'overview':
         return <CampaignOverview openPage={openPage} />;
@@ -102,7 +127,7 @@ export function WorkspacePage({
             openPage({ type: 'character', characterId, title });
           }}
           openPage={openPage}
-          onClosePage={closePage}
+          onClosePage={() => { void requestExit('back'); }}
           initialEditIntent={request.editIntent}
           onEditIntentConsumed={consumeEditIntent(request)}
           onTitleResolved={onTitleResolved}
@@ -135,7 +160,7 @@ export function WorkspacePage({
           scope={`${sessionKey}:${campaignId}:${mode}:${request.kind}`}
           canWrite={canWrite}
           permissionsLoading={Boolean(campaign.permissionsLoading)}
-          onBack={closePage}
+          onBack={() => { void requestExit('back'); }}
           hidePageBack={hidePageBack}
           renderMaterialHost={renderMaterialHost}
           initialMaterial={seedMaterial}
@@ -146,19 +171,9 @@ export function WorkspacePage({
         />;
       }
       case 'material-create':
-        return <WorldCreatePage
-          campaignId={campaignId}
-          kind={request.kind}
-          sessionKey={sessionKey}
-          canWrite={canWrite}
-          permissionsLoading={Boolean(campaign.permissionsLoading)}
-          onCancel={closePage}
-          onCreated={(material, body) => {
-            publishMaterialCreated({ ref: { campaignId: material.campaignId, kind: material.kind, materialId: material.id } });
-            openPage({ type: 'material', kind: request.kind, materialId: material.id, title: material.title, seedMaterial: material, seedBody: body });
-            closePage();
-          }}
-        />;
+      case 'view-create':
+      case 'journal-create':
+        return null;
       case 'catalog-entry':
         return <CatalogEntryPage
           campaignId={campaignId}
@@ -171,22 +186,13 @@ export function WorkspacePage({
           initialMode="view"
           editIntent={hasWorkspaceEditIntent(request) ? request.editIntent : undefined}
           onEditIntentConsumed={consumeEditIntent(request)}
-          onClose={closePage}
+          onClose={() => { void requestExit('back'); }}
           onTitleResolved={onTitleResolved}
         />;
       case 'templates':
         return <TemplatesPage campaignId={campaignId} />;
       case 'formulas':
         return <FormulasPage campaignId={campaignId} />;
-      case 'view-create':
-        return <ViewCreatePage
-          campaignId={campaignId}
-          onCancel={closePage}
-          onCreated={(created, surface) => {
-            openPage({ type: 'view', viewId: created.id, title: created.name, initialSurface: surface, createdInWorkspace: true });
-            closePage();
-          }}
-        />;
       case 'view':
         return <ViewEditorPage campaignId={campaignId} viewId={request.viewId} initialSurface={request.initialSurface} focusSurface={request.focusSurface} onTitleResolved={onTitleResolved} onAssignSavedView={request.createdInWorkspace ? viewKey => openPage({ type: 'view-assignments', editIntent: { token: crypto.randomUUID(), viewKey } }) : undefined} />;
       case 'view-assignments':
@@ -209,18 +215,16 @@ export function WorkspacePage({
           characterName={request.characterName}
           recordId={request.recordId}
           openPage={openPage}
-          closePage={closePage}
+          closePage={() => { void requestExit('back'); }}
           onTitleResolved={onTitleResolved}
         />;
-      case 'journal-create':
-        return <JournalCreatePage campaignId={campaignId} kind={request.kind} openPage={openPage} closePage={closePage} />;
       case 'journal-record':
         return <JournalRecordPage
           campaignId={campaignId}
           sessionKey={sessionKey}
           mode={mode}
           recordId={request.recordId}
-          onClose={closePage}
+          onClose={() => { void requestExit('back'); }}
           onTitleResolved={onTitleResolved}
         />;
       case 'journal-statuses':
@@ -232,7 +236,65 @@ export function WorkspacePage({
     }
   })();
 
+  const descriptor = { key: workspacePageKey(campaignId, request), title: title ?? workspacePageTitle(request) };
+  let pageBinding: React.ReactElement;
+  if (request.type === 'material-create') {
+    const page: ResultCampaignPage<{}, {}, MaterialCreateResult> = {
+      descriptor, instance, state: {}, commands: {}, resultless: false, requestExit, isCurrent,
+      body: reportResult => <WorldCreatePage
+        campaignId={campaignId}
+        kind={request.kind}
+        sessionKey={sessionKey}
+        canWrite={canWrite}
+        permissionsLoading={Boolean(campaign.permissionsLoading)}
+        onCancel={() => { void requestExit('cancel'); }}
+        onCreated={(material, body) => reportResult({ material, body })}
+      />,
+      continuation: result => {
+        publishMaterialCreated({ ref: { campaignId: result.material.campaignId, kind: result.material.kind, materialId: result.material.id } });
+        openPage({ type: 'material', kind: request.kind, materialId: result.material.id, title: result.material.title, seedMaterial: result.material, seedBody: result.body });
+        void requestExit('close');
+      },
+    };
+    pageBinding = <CampaignPageBinding page={page} />;
+  } else if (request.type === 'view-create') {
+    const page: ResultCampaignPage<{}, {}, ViewCreateResult> = {
+      descriptor, instance, state: {}, commands: {}, resultless: false, requestExit, isCurrent,
+      body: reportResult => <ViewCreatePage
+        campaignId={campaignId}
+        onCancel={() => { void requestExit('cancel'); }}
+        onCreated={(created, surface) => reportResult({ created, surface })}
+      />,
+      continuation: result => {
+        openPage({ type: 'view', viewId: result.created.id, title: result.created.name, initialSurface: result.surface, createdInWorkspace: true });
+        void requestExit('close');
+      },
+    };
+    pageBinding = <CampaignPageBinding page={page} />;
+  } else if (request.type === 'journal-create') {
+    const page: ResultCampaignPage<{}, {}, JournalCreateResult> = {
+      descriptor, instance, state: {}, commands: {}, resultless: false, requestExit, isCurrent,
+      body: reportResult => <JournalCreatePage
+        campaignId={campaignId}
+        kind={request.kind}
+        onCancel={() => { void requestExit('cancel'); }}
+        onCreated={reportResult}
+      />,
+      continuation: result => {
+        void requestExit('close').then(exit => {
+          if (exit === 'left' && result) openPage({ type: 'journal-record', recordId: result.id, title: result.title });
+        });
+      },
+    };
+    pageBinding = <CampaignPageBinding page={page} />;
+  } else {
+    const page: ResultlessCampaignPage<{}, {}> = {
+      descriptor, instance, state: {}, commands: {}, resultless: true, requestExit, isCurrent, body: renderPage(),
+    };
+    pageBinding = <CampaignPageBinding page={page} />;
+  }
+
   return ((request.type === 'material' || request.type === 'catalog-entry') && Boolean(renderMaterialHost))
-    ? page
-    : <section className={styles.page} aria-label={request.type === 'bestiary-creature' ? 'Существо' : workspacePageTitle(request)}>{page}</section>;
+    ? pageBinding
+    : <section className={styles.page} aria-label={request.type === 'bestiary-creature' ? 'Существо' : workspacePageTitle(request)}>{pageBinding}</section>;
 }

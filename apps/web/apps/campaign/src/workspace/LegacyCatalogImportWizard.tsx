@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActionRow, Button, Checkbox, DataTable, DataTableCell, ModalPortal, Panel, Select, StatePanel } from '@tdn/shared';
+import { ActionRow, Button, Checkbox, DataTable, DataTableCell, Panel, Select, StatePanel } from '@tdn/shared';
+import { CampaignModalPage } from './CampaignModalPage';
+import type { CampaignPageExitReason, CampaignPageExitResult } from './CampaignPage';
 import { CampaignApiError } from './api';
 import { ApiError } from './Feedback';
 import type { LegacyObject } from './legacyDiscovery';
@@ -13,6 +15,7 @@ type Props = { items: LegacyObject[]; skills: LegacyObject[]; skillAttributes: L
 type Kind = CatalogKind;
 type SchemaState = Partial<Record<Kind, CatalogAttributeSchemaEnvelope>>;
 type Outcome = { kind: string; name: string; status: string };
+type CatalogImportReport = { operationKey: string; outcomes: Outcome[] };
 
 const kinds: Kind[] = ['Item', 'Skill'];
 const label = (kind: Kind) => kind === 'Item' ? 'предмет' : 'навык';
@@ -38,6 +41,12 @@ const LegacyCatalogImportWizard: React.FC<Props> = ({ items, skills, skillAttrib
   const blockedRef = useRef(blocked);
   const active = useRef(true);
   const busyRef = useRef(false);
+  const operationSequence = useRef(0);
+  const activeOperation = useRef('');
+  const selectedRef = useRef(selected);
+  const outcomesRef = useRef(outcomes);
+  selectedRef.current = selected;
+  outcomesRef.current = outcomes;
   const picked = (kind: Kind) => [...selected[kind]].sort((a, b) => a - b).map(index => sources[kind][index]).filter((source): source is LegacyObject => Boolean(source));
   const proposalMap = useMemo(() => ({ Item: discoverCatalogAttributes('Item', picked('Item'), []), Skill: discoverCatalogAttributes('Skill', picked('Skill'), skillAttributes) }), [items, skills, skillAttributes, selected]);
   const optionMap = useMemo(() => ({ Item: discoverCatalogChoiceOptions(items, choices.Item), Skill: discoverCatalogChoiceOptions(skills, choices.Skill) }), [items, skills, choices]);
@@ -72,8 +81,6 @@ const LegacyCatalogImportWizard: React.FC<Props> = ({ items, skills, skillAttrib
     void read();
     return () => { active.current = false; };
   }, []);
-  useEffect(() => { if (!canWrite) onClose(); }, [canWrite, onClose]);
-
   const selectedCount = kinds.reduce((total, kind) => total + selected[kind].size, 0);
   const updateSelection = (kind: Kind, index: number, checked: boolean) => setSelected(current => {
     const next = new Set(current[kind]);
@@ -85,8 +92,10 @@ const LegacyCatalogImportWizard: React.FC<Props> = ({ items, skills, skillAttrib
     return { ...current, [kind]: { ...current[kind], [key]: { ...choice, ...patch } } };
   });
 
-  const performImportSelected = async () => {
+  const performImportSelected = async (reportResult: (result: CatalogImportReport) => void) => {
     if (!canWrite || busyRef.current || blocked || selectedCount === 0) return;
+    const operationKey = `catalog-import:${++operationSequence.current}`;
+    activeOperation.current = operationKey;
     busyRef.current = true;
     setBusy(true);
     setFailure(undefined);
@@ -151,13 +160,13 @@ const LegacyCatalogImportWizard: React.FC<Props> = ({ items, skills, skillAttrib
       }
     } finally {
       if (active.current) {
-        setOutcomes(report);
+        reportResult({ operationKey, outcomes: report });
         setBusy(false);
       }
       busyRef.current = false;
     }
   };
-  const importSelected = () => {
+  const importSelected = (reportResult: (result: CatalogImportReport) => void) => {
     if (!canWrite || busyRef.current || blocked || selectedCount === 0) return;
     confirmation.confirm({
       title: 'Импортировать выбранные определения?',
@@ -166,31 +175,50 @@ const LegacyCatalogImportWizard: React.FC<Props> = ({ items, skills, skillAttrib
       confirmVariant: 'primary',
       onConfirm: () => {
         if (!canWriteRef.current || busyRef.current || blockedRef.current || selectedCount === 0) return;
-        void performImportSelected().catch(error => { if (active.current) setFailure(error); });
+        void performImportSelected(reportResult).catch(error => { if (active.current) setFailure(error); });
       },
     });
   };
 
-  const finishClose = () => {
-    if (busyRef.current) return;
+  const finishClose = (): CampaignPageExitResult => {
+    if (busyRef.current || !active.current) return 'stayed';
     clearDirty();
     onClose();
+    return 'left';
   };
-  const close = () => {
-    if (busyRef.current) return;
-    if (!dirty) { finishClose(); return; }
-    confirmation.confirm({ title: 'Отказаться от выбора определений?', message: 'Выбранные определения ещё не импортированы. Отказаться от выбора?', confirmLabel: 'Отказаться', onConfirm: finishClose });
+  const close = async (_reason: CampaignPageExitReason): Promise<CampaignPageExitResult> => {
+    if (busyRef.current) return 'stayed';
+    if (!dirty) return finishClose();
+    const targetSelection = selectedRef.current;
+    const targetOutcomes = outcomesRef.current;
+    const targetOperation = activeOperation.current;
+    return new Promise(resolve => {
+      const accepted = confirmation.confirm({
+        title: 'Отказаться от выбора определений?',
+        message: 'Выбранные определения ещё не импортированы. Отказаться от выбора?',
+        confirmLabel: 'Отказаться',
+        onConfirm: () => resolve(active.current && !busyRef.current && selectedRef.current === targetSelection && outcomesRef.current === targetOutcomes && activeOperation.current === targetOperation && outcomesRef.current.length === 0 ? finishClose() : 'stayed'),
+        onCancel: () => resolve('stayed'),
+      });
+      if (!accepted) resolve('stayed');
+    });
   };
 
-  const footer = <ActionRow>
-    <Button type="button" variant="secondary" disabled={busy} onClick={close}>{outcomes.length ? 'Закрыть' : 'Отмена'}</Button>
-    {outcomes.length === 0 && step === 2 && <Button type="button" variant="secondary" disabled={busy} onClick={() => setStep(1)}>Назад</Button>}
-    {outcomes.length === 0 && step === 1 && <Button type="button" disabled={!canWrite || loading || Boolean(loadError) || blocked || selectedCount === 0} onClick={() => setStep(2)}>Далее</Button>}
-    {outcomes.length === 0 && step === 2 && <Button type="button" disabled={!canWrite || busy || blocked} onClick={() => void importSelected()}>Подтвердить импорт</Button>}
-  </ActionRow>;
+  useEffect(() => { if (!canWrite) void close('close'); }, [canWrite, onClose]);
   const stepHeading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { stepHeading.current?.focus(); }, [step]);
-  return <ModalPortal isOpen onClose={close} title="Импорт определений каталога" subtitle={`Шаг ${step} из 2 · ${step === 1 ? 'выберите определения' : 'настройте атрибуты'}`} footer={footer} size="wide" dismissDisabled={busy || confirmation.pending}>
+  const pageKey = `legacy-catalog-import:${sessionKey}:${campaignId}`;
+  const page = {
+    descriptor: { key: pageKey, title: 'Импорт определений каталога' },
+    state: { step, busy, outcomes },
+    commands: { requestExit: close },
+    resultless: false as const,
+    requestExit: close,
+    isCurrent: () => active.current,
+    isResultValid: (result: CatalogImportReport) => active.current && result.operationKey === activeOperation.current,
+    completionKey: (result: CatalogImportReport) => result.operationKey,
+    continuation: (result: CatalogImportReport) => setOutcomes(result.outcomes),
+    body: (_reportResult: (result: CatalogImportReport) => void) => <>
     <h2 ref={stepHeading} tabIndex={-1}>{step === 1 ? 'Выбор определений' : 'Настройка атрибутов'}</h2>
     <Panel><p>Импортируются только определения предметов и навыков в каталоги кампании. Назначения персонажам и изображения не импортируются.</p></Panel>
     {loading && <StatePanel kind="loading">Загрузка схем каталогов…</StatePanel>}
@@ -230,7 +258,22 @@ const LegacyCatalogImportWizard: React.FC<Props> = ({ items, skills, skillAttrib
     {Boolean(failure) && <ApiError error={failure} />}
     {outcomes.length > 0 && <Panel title="Результат импорта"><ul>{outcomes.map((item, index) => <li key={`${item.kind}:${item.name}:${index}`}>{item.kind === 'Item' ? 'Предмет' : item.kind === 'Skill' ? 'Навык' : item.kind}: «{item.name}» — {item.status}</li>)}</ul><p>Импорт выполняется поэтапно; подтверждённые изменения не откатываются при последующей ошибке.</p></Panel>}
     {confirmation.dialog}
-  </ModalPortal>;
+  </>,
+  };
+  return <CampaignModalPage
+    isOpen
+    page={page}
+    title="Импорт определений каталога"
+    subtitle={`Шаг ${step} из 2 · ${step === 1 ? 'выберите определения' : 'настройте атрибуты'}`}
+    footer={reportResult => <ActionRow>
+      <Button type="button" variant="secondary" disabled={busy} onClick={() => { void close('cancel'); }}>{outcomes.length ? 'Закрыть' : 'Отмена'}</Button>
+      {outcomes.length === 0 && step === 2 && <Button type="button" variant="secondary" disabled={busy} onClick={() => setStep(1)}>Назад</Button>}
+      {outcomes.length === 0 && step === 1 && <Button type="button" disabled={!canWrite || loading || Boolean(loadError) || blocked || selectedCount === 0} onClick={() => setStep(2)}>Далее</Button>}
+      {outcomes.length === 0 && step === 2 && <Button type="button" disabled={!canWrite || busy || blocked} onClick={() => importSelected(reportResult)}>Подтвердить импорт</Button>}
+    </ActionRow>}
+    size="wide"
+    dismissDisabled={busy || confirmation.pending}
+  />;
 };
 
 export default LegacyCatalogImportWizard;

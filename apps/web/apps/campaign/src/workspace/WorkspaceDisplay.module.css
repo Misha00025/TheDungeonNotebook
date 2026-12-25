@@ -44,7 +44,15 @@
   padding: 0.75rem;
 }
 
-.playerDetail > .playerDetailContent {
+.playerDetailAttachment {
+  display: contents;
+}
+
+.playerDetailHost {
+  display: contents;
+}
+
+.playerDetailContent {
   display: flex;
   flex-direction: column;
   flex: 1 1 0;

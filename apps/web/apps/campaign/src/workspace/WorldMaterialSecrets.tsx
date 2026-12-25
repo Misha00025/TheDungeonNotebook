@@ -308,6 +308,7 @@ const WorldMaterialSecrets: React.FC<{
     </Panel>
     <ConfirmationDialog
       isOpen={Boolean(pendingDelete && pendingDelete.scope === scope && pendingDelete.campaignId === campaignId && pendingDelete.kind === kind && pendingDelete.materialId === materialId)}
+      decisionIdentity={pendingDelete}
       title="Удалить секрет материала?"
       confirmLabel="Удалить"
       disabled={operation === 'deleting'}

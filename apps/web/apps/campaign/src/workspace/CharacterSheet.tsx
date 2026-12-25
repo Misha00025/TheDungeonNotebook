@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ActionRow, Badge, Button, Field, FieldFeedback, FieldSet, IconButton, List, ModalPortal, Notification, StatePanel } from './CampaignSheetUI';
+import { ActionRow, Badge, Button, Field, FieldFeedback, FieldSet, IconButton, List, Notification, StatePanel } from './CampaignSheetUI';
 import ConfirmationDialog from './ConfirmationDialog';
 import { useConfirmation } from './useConfirmation';
 import type { NotificationKind } from '@tdn/shared';
@@ -32,6 +32,8 @@ import { SheetCheckbox, SheetInput, SheetSelect, SheetTextarea, sheetFocusClassN
 import CharacterSheetComposition from './CharacterSheetComposition';
 import NameField from './NameField';
 import { runContentWrite } from './runContentWrite';
+import { CampaignModalPage } from './CampaignModalPage';
+import type { CampaignPageExitReason, CampaignPageExitResult } from './CampaignPage';
 
 const importanceLabel: Record<string, string> = { Background: 'Фоновый', Secondary: 'Второстепенный', Key: 'Ключевой' };
 type MetadataDraft = { name: string; importance: CharacterMetadata['importance'] };
@@ -40,6 +42,7 @@ type PendingFieldWrite = { value: JsonValue; raw?: string; fingerprint: FieldFin
 type ContentWriter = <T extends { contentRevision: Revision }>(operation: (revision: Revision) => Promise<T>, confirmed: (result: T) => void, refreshComputed?: boolean) => Promise<boolean>;
 type PendingCharacterDelete =
   | { kind: 'delete-description'; scope: string; id: string; revision: Revision; warning: string };
+type CharacterEditorResult = { metadataSaved: boolean; descriptionSaved: boolean };
 const sheetSchemaFingerprint = (value: ComputedSheet) => stringifyJson({ templateContentRevision: value.templateContentRevision, baseFields: value.baseFields.map(field => ({ id: field.id, key: field.key, title: field.title, description: field.description, valueType: field.valueType, typeRevision: field.typeRevision, options: field.options })) });
 const fieldFingerprint = (field: ComputedSheet['baseFields'][number]): FieldFingerprint => ({ valueType: field.valueType, typeRevision: field.typeRevision, options: field.options.map(option => ({ optionKey: option.optionKey, title: option.title })), baselineValue: field.effectiveValue });
 const sameFingerprint = (left: FieldFingerprint, right: FieldFingerprint) => left.valueType === right.valueType && stringifyJson(left.typeRevision) === stringifyJson(right.typeRevision) && stringifyJson(left.options) === stringifyJson(right.options);
@@ -102,6 +105,8 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
   const [presentationRefreshKey, setPresentationRefreshKey] = useState(0);
   const [descriptionDraft, setDescriptionDraft] = useState<string>();
   const [characterEditorOpen, setCharacterEditorOpen] = useState(false);
+  const [characterEditorOpening, setCharacterEditorOpening] = useState<string>();
+  const characterEditorOpeningRef = useRef<string | undefined>(undefined);
   const [characterEditorStatus, setCharacterEditorStatus] = useState('');
   const [characterEditorBusy, setCharacterEditorBusy] = useState(false);
   const [contentEditing, setContentEditing] = useState(false);
@@ -418,6 +423,9 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
     setMetadataDraft({ name: metadata.name, importance: metadata.importance });
     setDescriptionDraft(editorSheetReady ? sheet?.description : undefined);
     setCharacterEditorStatus('');
+    const opening = crypto.randomUUID();
+    characterEditorOpeningRef.current = opening;
+    setCharacterEditorOpening(opening);
     setCharacterEditorOpen(true);
   };
   useEffect(() => {
@@ -1162,34 +1170,52 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
   const characterEditorDirty = metadataDirty || descriptionFormDirty;
   const editorBusy = characterEditorBusy || metadataMutation.busy || contentBusy || contentChecking || computedReadBusy || snapshotBusy || metadataResource.loading || permissionResource.loading || Boolean(characterDeletion?.busyFor(characterDeletionRef)) || processorBusyRef.current || pendingFieldWritesRef.current.size > 0;
   const editorWriteDisabled = !editorCanWrite || permissionPending || !metadataConfirmed || !editorSheetReady || editorBusy || metadataBlocked || sheetBlocked || snapshotError !== undefined || !metadataDraft || descriptionDraft === undefined;
-  const closeCharacterEditor = () => {
-    if (characterEditorBusyRef.current || metadataBusyRef.current || contentBusyRef.current || contentCheckBusyRef.current || computedReadBusyRef.current || snapshotBusyRef.current || processorBusyRef.current || pendingFieldWritesRef.current.size > 0 || characterDeletion?.busyFor(characterDeletionRef)) return;
-    if (characterEditorDirty) {
-      confirmation.confirm({ title: 'Отменить изменения персонажа?', message: 'Отменить несохранённые изменения персонажа?', confirmLabel: 'Отменить изменения', onConfirm: () => {
-        if (characterEditorBusyRef.current || metadataBusyRef.current || contentBusyRef.current || contentCheckBusyRef.current || computedReadBusyRef.current || snapshotBusyRef.current || processorBusyRef.current || pendingFieldWritesRef.current.size > 0 || characterDeletion?.busyFor(characterDeletionRef)) return;
-        finishCloseCharacterEditor();
-      } });
-      return;
-    }
-    finishCloseCharacterEditor();
+  const requestCharacterEditorExit = (_reason: CampaignPageExitReason): Promise<CampaignPageExitResult> => {
+    const expectedScope = scope;
+    const expectedOpening = characterEditorOpening;
+    const isCurrent = () => activeRef.current && scopeRef.current === expectedScope
+      && Boolean(expectedOpening) && characterEditorOpeningRef.current === expectedOpening;
+    const isBusy = () => characterEditorBusyRef.current || metadataBusyRef.current || contentBusyRef.current
+      || contentCheckBusyRef.current || computedReadBusyRef.current || snapshotBusyRef.current
+      || processorBusyRef.current || pendingFieldWritesRef.current.size > 0
+      || Boolean(characterDeletion?.busyFor(characterDeletionRef));
+    if (!isCurrent() || isBusy()) return Promise.resolve('stayed');
+    if (!characterEditorDirty) return Promise.resolve(finishCloseCharacterEditor() ? 'left' : 'stayed');
+    return new Promise(resolve => {
+      const accepted = confirmation.confirm({
+        title: 'Отменить изменения персонажа?',
+        message: 'Отменить несохранённые изменения персонажа?',
+        confirmLabel: 'Отменить изменения',
+        onConfirm: () => {
+          if (!isCurrent() || isBusy()) { resolve('stayed'); return; }
+          resolve(finishCloseCharacterEditor() ? 'left' : 'stayed');
+        },
+        onCancel: () => resolve('stayed'),
+      });
+      if (!accepted) resolve('stayed');
+    });
   };
   const finishCloseCharacterEditor = () => {
-    if (characterEditorBusyRef.current || metadataBusyRef.current || contentBusyRef.current || contentCheckBusyRef.current || computedReadBusyRef.current || snapshotBusyRef.current || processorBusyRef.current || pendingFieldWritesRef.current.size > 0 || characterDeletion?.busyFor(characterDeletionRef)) return;
+    if (characterEditorBusyRef.current || metadataBusyRef.current || contentBusyRef.current || contentCheckBusyRef.current || computedReadBusyRef.current || snapshotBusyRef.current || processorBusyRef.current || pendingFieldWritesRef.current.size > 0 || characterDeletion?.busyFor(characterDeletionRef)) return false;
     setCharacterEditorOpen(false);
+    characterEditorOpeningRef.current = undefined;
+    setCharacterEditorOpening(undefined);
     setMetadataDraft(undefined);
     setDescriptionDraft(undefined);
     setCharacterEditorStatus('');
+    return true;
   };
-  const saveCharacterEditor = async () => {
+  const saveCharacterEditor = async (reportResult: (result: CharacterEditorResult) => void) => {
     const submittedMetadata = metadataDraft && { ...metadataDraft };
     const submittedDescription = descriptionDraft;
     if (!submittedMetadata || submittedDescription === undefined || editorWriteDisabled || characterEditorBusyRef.current || metadataBusyRef.current || contentBusyRef.current || contentCheckBusyRef.current || computedReadBusyRef.current || snapshotBusyRef.current || processorBusyRef.current || pendingFieldWritesRef.current.size > 0 || characterDeletion?.busyFor(characterDeletionRef)) return;
     const saveMetadataDomain = Boolean(metadata && (submittedMetadata.name !== metadata.name || submittedMetadata.importance !== metadata.importance));
     const saveDescriptionDomain = Boolean(sheet && submittedDescription !== sheet.description);
-    if (!saveMetadataDomain && !saveDescriptionDomain) { closeCharacterEditor(); return; }
+    if (!saveMetadataDomain && !saveDescriptionDomain) { void requestCharacterEditorExit('cancel'); return; }
     characterEditorBusyRef.current = true;
     setCharacterEditorBusy(true);
     setCharacterEditorStatus('');
+    let confirmedResult: CharacterEditorResult | undefined;
     try {
       let metadataAccepted = false;
       if (saveMetadataDomain) {
@@ -1205,15 +1231,13 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
           return;
         }
       }
-      setCharacterEditorOpen(false);
-      setMetadataDraft(undefined);
-      setDescriptionDraft(undefined);
-      setCharacterEditorStatus('');
+      confirmedResult = { metadataSaved: metadataAccepted, descriptionSaved: saveDescriptionDomain };
     } finally {
       characterEditorBusyRef.current = false;
       if (activeRef.current) setCharacterEditorBusy(false);
       if (refreshQueuedRef.current && activeRef.current) { refreshQueuedRef.current = false; void refreshAll(); }
     }
+    if (confirmedResult) reportResult(confirmedResult);
   };
   const identityTitle = metadata.name;
   const playerCharacterChooser = isPlayerMainSheet && <PlayerCharacterChooser
@@ -1302,6 +1326,49 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
     {!characterEditorOpen && Boolean(writeError) && <ApiError error={writeError} context="edit-write" />}{!characterEditorOpen && Boolean(metadataError) && <ApiError error={metadataError} />}
     {writeStatus && <Notification kind={writeStatusKind} eventKey={writeStatusEvent}>{writeStatus}</Notification>}
   </>;
+  const characterEditorTarget = JSON.stringify([scope, characterEditorOpening ?? 'closed']);
+  const characterEditorPage = {
+    descriptor: { key: JSON.stringify([scope, 'character-edit']), title: 'Редактировать персонажа' },
+    state: { campaignId, characterId, busy: editorBusy, dirty: characterEditorDirty },
+    commands: { requestExit: requestCharacterEditorExit },
+    requestExit: requestCharacterEditorExit,
+    isCurrent: () => activeRef.current && scopeRef.current === scope && Boolean(characterEditorOpening)
+      && characterEditorOpeningRef.current === characterEditorOpening && characterEditorOpen,
+    isResultValid: (result: CharacterEditorResult) => result.metadataSaved || result.descriptionSaved,
+    resultless: false as const,
+    body: (reportResult: (result: CharacterEditorResult) => void) => <>
+      {metadataDraft && <List layout="vertical" stretch>
+        <NameField sheet id={`${scope}-character-name`} label="Имя" autoFocus value={metadataDraft.name} disabled={!editorCanWrite || editorBusy || permissionPending || metadataBlocked} onChange={name => { setCharacterEditorStatus(''); setMetadataDraft(current => current ? { ...current, name } : current); }} />
+        <Field label="Важность" htmlFor={`${scope}-character-importance`}>
+          <SheetSelect variant="single-line" id={`${scope}-character-importance`} value={metadataDraft.importance} disabled={!editorCanWrite || editorBusy || permissionPending || metadataBlocked} onChange={event => { setCharacterEditorStatus(''); setMetadataDraft(current => current ? { ...current, importance: event.target.value as CharacterMetadata['importance'] } : current); }}>
+            <option value="Background">Фоновый</option><option value="Secondary">Второстепенный</option><option value="Key">Ключевой</option>
+          </SheetSelect>
+        </Field>
+        <Field label="Описание" htmlFor={`${scope}-character-description`}>
+          <SheetTextarea variant="multiline" id={`${scope}-character-description`} rows={4} value={descriptionDraft ?? ''} disabled={!editorCanWrite || editorBusy || !editorSheetReady || sheetBlocked} onChange={event => { setCharacterEditorStatus(''); setDescriptionDraft(event.target.value); }} />
+        </Field>
+      </List>}
+      {!editorSheetReady && sheetResource.error && <><ApiError error={sheetResource.error} /><Button type="button" variant="secondary" disabled={editorBusy} onClick={() => void refreshComputedSheet()}>Повторить загрузку описания</Button></>}
+      {!editorSheetReady && !sheetResource.error && <StatePanel kind="loading">Загрузка описания персонажа…</StatePanel>}
+      {Boolean(metadataError) && <ApiError error={metadataError} context="edit-write" />}
+      {Boolean(writeError) && <ApiError error={writeError} context="edit-write" />}
+      {Boolean(snapshotError) && <><ApiError error={snapshotError} onRetry={retrySnapshot} /><Button type="button" variant="secondary" disabled={editorBusy || snapshotBusy} onClick={retrySnapshot}>Проверить данные и права</Button></>}
+      {Boolean(computedReadError) && <><ApiError error={computedReadError} /><Button type="button" variant="secondary" disabled={editorBusy || computedReadBusy} onClick={() => void refreshComputedSheet()}>Повторить загрузку описания</Button></>}
+      {characterEditorStatus && <p role="status">{characterEditorStatus}</p>}
+      {deletePermissionAllowed && <ActionRow justify="start"><Button variant="danger" type="button" disabled={deletionBlockedForCharacter || deleteOperationBusy || editorBusy || permissionPending || !metadataConfirmed || deletionBusyForCharacter} busy={deletionBusyForCharacter} onClick={requestCharacterDeletion}>{deletionBusyForCharacter ? 'Проверка или удаление…' : 'Удалить персонажа'}</Button></ActionRow>}
+    </>,
+    continuation: (result: CharacterEditorResult) => {
+      if (!activeRef.current || scopeRef.current !== scope || characterEditorOpeningRef.current !== characterEditorOpening) return;
+      if (result.metadataSaved || result.descriptionSaved) {
+        setCharacterEditorOpen(false);
+        characterEditorOpeningRef.current = undefined;
+        setCharacterEditorOpening(undefined);
+        setMetadataDraft(undefined);
+        setDescriptionDraft(undefined);
+        setCharacterEditorStatus('');
+      }
+    },
+  };
   return withCatalogs(<section className={`${characterStyles.sheetSection} ${isPlayerMainSheet ? characterStyles.playerMainSheet : ''}`} aria-busy={shellBusy}>
     {!(contentPage ? contentReadAllowed : gmCatalogPage ? catalogCanRead : readAllowed) ? <div className={characterStyles.accessState}>
        {Boolean(permissionError || snapshotError) ? <><ApiError error={permissionError ?? snapshotError} onRetry={() => void refreshAll()} /><Button variant="secondary" type="button" onClick={() => void refreshAll()}>Проверить доступ и данные</Button></> : <Notification kind="warning" eventKey={`${scope}:permission`}>Доступ к актуальным данным персонажа не подтверждён.</Notification>}
@@ -1323,34 +1390,20 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
       headerFeedback={headerFeedback}
     />}
     {loadedRecovery.length > 0 && <section className={characterStyles.recoveryTray} aria-label="Неподтверждённые значения"><h2>Неподтверждённые значения</h2>{loadedRecovery}</section>}
-    {characterEditorOpen && <ModalPortal isOpen onClose={closeCharacterEditor} title="Редактировать персонажа" footer={<ActionRow justify="end">
-      <Button type="button" variant="secondary" disabled={editorBusy} onClick={closeCharacterEditor}>Отмена</Button>
-      <Button type="button" disabled={editorWriteDisabled || !characterEditorDirty} busy={characterEditorBusy} onClick={() => void saveCharacterEditor()}>{characterEditorBusy ? 'Сохранение…' : 'Сохранить'}</Button>
-    </ActionRow>} dismissDisabled={characterEditorBusy || editorBusy || confirmation.pending || Boolean(pendingDeletion?.scope === scope)}>
-      <>
-      {metadataDraft && <List layout="vertical" stretch>
-        <NameField sheet id={`${scope}-character-name`} label="Имя" autoFocus value={metadataDraft.name} disabled={!editorCanWrite || editorBusy || permissionPending || metadataBlocked} onChange={name => { setCharacterEditorStatus(''); setMetadataDraft(current => current ? { ...current, name } : current); }} />
-        <Field label="Важность" htmlFor={`${scope}-character-importance`}>
-          <SheetSelect variant="single-line" id={`${scope}-character-importance`} value={metadataDraft.importance} disabled={!editorCanWrite || editorBusy || permissionPending || metadataBlocked} onChange={event => { setCharacterEditorStatus(''); setMetadataDraft(current => current ? { ...current, importance: event.target.value as CharacterMetadata['importance'] } : current); }}>
-            <option value="Background">Фоновый</option><option value="Secondary">Второстепенный</option><option value="Key">Ключевой</option>
-          </SheetSelect>
-        </Field>
-        <Field label="Описание" htmlFor={`${scope}-character-description`}>
-          <SheetTextarea variant="multiline" id={`${scope}-character-description`} rows={4} value={descriptionDraft ?? ''} disabled={!editorCanWrite || editorBusy || !editorSheetReady || sheetBlocked} onChange={event => { setCharacterEditorStatus(''); setDescriptionDraft(event.target.value); }} />
-        </Field>
-      </List>}
-      {!editorSheetReady && sheetResource.error && <><ApiError error={sheetResource.error} /><Button type="button" variant="secondary" disabled={editorBusy} onClick={() => void refreshComputedSheet()}>Повторить загрузку описания</Button></>}
-      {!editorSheetReady && !sheetResource.error && <StatePanel kind="loading">Загрузка описания персонажа…</StatePanel>}
-       {Boolean(metadataError) && <ApiError error={metadataError} context="edit-write" />}
-       {Boolean(writeError) && <ApiError error={writeError} context="edit-write" />}
-      {Boolean(snapshotError) && <><ApiError error={snapshotError} onRetry={retrySnapshot} /><Button type="button" variant="secondary" disabled={editorBusy || snapshotBusy} onClick={retrySnapshot}>Проверить данные и права</Button></>}
-      {Boolean(computedReadError) && <><ApiError error={computedReadError} /><Button type="button" variant="secondary" disabled={editorBusy || computedReadBusy} onClick={() => void refreshComputedSheet()}>Повторить загрузку описания</Button></>}
-      {characterEditorStatus && <p role="status">{characterEditorStatus}</p>}
-       {deletePermissionAllowed && <ActionRow justify="start"><Button variant="danger" type="button" disabled={deletionBlockedForCharacter || deleteOperationBusy || editorBusy || permissionPending || !metadataConfirmed || deletionBusyForCharacter} busy={deletionBusyForCharacter} onClick={requestCharacterDeletion}>{deletionBusyForCharacter ? 'Проверка или удаление…' : 'Удалить персонажа'}</Button></ActionRow>}
-      </>
-    </ModalPortal>}
+    {characterEditorOpen && <CampaignModalPage
+      page={characterEditorPage}
+      isOpen
+      openingKey={characterEditorTarget}
+      title="Редактировать персонажа"
+      dismissDisabled={characterEditorBusy || editorBusy || confirmation.pending || Boolean(pendingDeletion?.scope === scope)}
+      footer={reportResult => <ActionRow justify="end">
+        <Button type="button" variant="secondary" disabled={editorBusy} onClick={() => { void requestCharacterEditorExit('cancel'); }}>Отмена</Button>
+        <Button type="button" disabled={editorWriteDisabled || !characterEditorDirty} busy={characterEditorBusy} onClick={() => void saveCharacterEditor(reportResult)}>{characterEditorBusy ? 'Сохранение…' : 'Сохранить'}</Button>
+      </ActionRow>}
+    />}
     <ConfirmationDialog
       isOpen={Boolean(pendingDeletion && pendingDeletion.scope === scope)}
+      decisionIdentity={pendingDeletion}
        title="Удалить текст о персонаже?"
        confirmLabel="Удалить текст"
        disabled={contentBusy}

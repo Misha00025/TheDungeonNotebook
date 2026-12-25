@@ -254,6 +254,7 @@ export const CharacterDeletionProvider: React.FC<{
     </StatePanel>}
     <ConfirmationDialog
       isOpen={Boolean(pending && pending.scope === scope)}
+      decisionIdentity={pending}
       title={`Удалить персонажа «${pending?.name ?? ''}»?`}
       confirmLabel="Удалить персонажа"
       disabled={busy}

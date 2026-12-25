@@ -9,8 +9,24 @@ import Campaigns from './workspace/Campaigns';
 import Shell from './workspace/Shell';
 import '@tdn/shared/styles/globals.css';
 import { parseResourceLink } from './ResourceLink';
+import { CampaignPageBinding } from './workspace/CampaignPageBinding';
+import { createCampaignPageInstance } from './workspace/CampaignPage';
+import type { ResultlessCampaignPage } from './workspace/CampaignPage';
 
 const NotFound: React.FC = () => { const { path } = useWorkspace(); return <section><h2>Страница не найдена</h2><Link to={path('/')}>К кампаниям</Link></section>; };
+const CampaignDirectoryRoutePage: React.FC = () => {
+  const [instance] = React.useState(createCampaignPageInstance);
+  const page: ResultlessCampaignPage<{}, {}> = {
+    descriptor: { key: 'campaign-directory', title: 'Кампании' },
+    instance,
+    state: {},
+    commands: {},
+    resultless: true,
+    requestExit: async () => 'stayed',
+    body: <Campaigns />,
+  };
+  return <CampaignPageBinding page={page} />;
+};
 const ModeEntry: React.FC<{ resourceEntry?: boolean }> = ({ resourceEntry = false }) => {
   const { groupId = '' } = useParams();
   const { api, path, sessionKey } = useWorkspace();
@@ -40,7 +56,7 @@ const ModeEntry: React.FC<{ resourceEntry?: boolean }> = ({ resourceEntry = fals
 const GuardedRoutes: React.FC<{ campaignHeaderTarget?: HubRemoteProps['campaignHeaderTarget']; mobileChromeTargets?: HubRemoteProps['mobileChromeTargets'] }> = ({ campaignHeaderTarget, mobileChromeTargets }) => {
   const accepted = useAcceptedLocation();
   return <Routes location={accepted}>
-    <Route index element={<Campaigns />} />
+    <Route index element={<CampaignDirectoryRoutePage />} />
       <Route path=":groupId">
         <Route index element={<ModeEntry />} />
         <Route path="resources" element={<ModeEntry resourceEntry />} />

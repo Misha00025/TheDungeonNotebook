@@ -6,18 +6,26 @@ import { CampaignApiError } from './api';
 import { useMutation } from './hooks';
 import type { DefinitionCreate, Revision } from './types';
 import { ApiError } from './Feedback';
-import { ActionRow, Button, DataTable, DataTableCell, DataTableRow, Field, IconButton, Input, ModalPortal, Notification, PageHeader, Textarea } from '@tdn/shared';
+import { ActionRow, Button, DataTable, DataTableCell, DataTableRow, Field, IconButton, Input, Notification, PageHeader, Textarea } from '@tdn/shared';
 import { rowDirty, useFormulaRows } from './useFormulaRows';
 import ConfirmationDialog from './ConfirmationDialog';
 import { useConfirmation } from './useConfirmation';
 import styles from './Formulas.module.css';
+import { CampaignModalPage } from './CampaignModalPage';
+import type { CampaignPageExitReason, CampaignPageExitResult } from './CampaignPage';
 
 const parametersFrom = (text: string) => text.split('\n').filter((item, index, values) => index < values.length - 1 || item.length > 0);
 const isUncertain = (failure: unknown) => failure instanceof CampaignApiError && (failure.unknownOutcome || ['already_published', 'content_already_prepared', 'creation_already_published'].includes(failure.problem.code));
 
 export const CreateFormula: React.FC<{ campaignId: number; onCreated: (formula: DefinitionCreate) => void; onCancel: () => void }> = ({ campaignId, onCreated, onCancel }) => {
   const confirmation = useConfirmation();
-  const { api } = useWorkspace();
+  const { api, sessionKey } = useWorkspace();
+  const targetKey = JSON.stringify([sessionKey, campaignId]);
+  const openingKey = useState(() => crypto.randomUUID())[0];
+  const active = React.useRef(true);
+  const currentTarget = React.useRef(targetKey);
+  currentTarget.current = targetKey;
+  useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
   const { permissions, permissionsLoading, campaign } = useCampaignWorkspace();
   const writable = permissions.canWrite && !permissionsLoading && campaign.id === campaignId;
   const [name, setName] = useState('');
@@ -33,19 +41,17 @@ export const CreateFormula: React.FC<{ campaignId: number; onCreated: (formula: 
   const nameInputRef = React.useRef<HTMLInputElement>(null);
   const [uncertain, setUncertain] = useState(false);
   const retryPayload = React.useRef<Parameters<typeof api.createFormula>[1] | undefined>(undefined);
-  const active = React.useRef(true);
-  useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
   const dirty = Boolean(name || expression || parametersText);
   const clearDirty = useDirtyDraft(`formula-create-${campaignId}-${requestId}`, dirty);
   const mutation = useMutation((payload: Parameters<typeof api.createFormula>[1]) => api.createFormula(campaignId, payload));
-  const create = async (event: React.FormEvent) => {
+  const create = async (event: React.FormEvent, reportResult: (result: DefinitionCreate) => void) => {
     event.preventDefault();
     if (!name.trim()) { setNameSubmitted(true); nameInputRef.current?.focus(); return; }
     if (!writable || mutation.busy || uncertain) return;
     try {
       const payload = retryPayload.current ?? { requestId, name: name.trim(), expression, parameters: parametersFrom(parametersText) };
       const result = await mutation.run(payload);
-      if (result && active.current) { clearDirty(); onCreated(result); }
+      if (result && active.current) { clearDirty(); reportResult(result); }
     } catch (failure) {
       if (active.current) {
         setError(failure);
@@ -57,42 +63,59 @@ export const CreateFormula: React.FC<{ campaignId: number; onCreated: (formula: 
       }
     }
   };
-  const check = async () => {
+  const check = async (reportResult: (result: DefinitionCreate) => void) => {
     setError(undefined);
     setCheckError(undefined);
     if (!writable || mutation.busy || !retryPayload.current) return;
     try {
       const result = await api.createFormula(campaignId, retryPayload.current!);
-      if (active.current) { clearDirty(); onCreated(result); }
+      if (active.current) { clearDirty(); reportResult(result); }
     }
     catch (failure) { if (active.current) setCheckError(failure); }
   };
-  const cancel = () => {
-    if (mutation.busy) return;
+  const requestExit = (_reason: CampaignPageExitReason): Promise<CampaignPageExitResult> => {
+    if (!active.current || currentTarget.current !== targetKey || mutation.busy) return Promise.resolve('stayed');
     if (uncertain) {
-      confirmation.confirm({
+      return new Promise(resolve => {
+        const accepted = confirmation.confirm({
         title: 'Отказаться от проверки создания?',
         message: 'Результат создания формулы неизвестен. Отказаться от проверки? Формула может существовать.',
         confirmLabel: 'Отказаться от проверки',
         onConfirm: () => {
-          if (mutation.busy || !uncertain) return;
+          if (!active.current || currentTarget.current !== targetKey || mutation.busy || !uncertain) { resolve('stayed'); return; }
           clearDirty();
           onCancel();
+          resolve('left');
         },
+        onCancel: () => resolve('stayed'),
       });
-      return;
+        if (!accepted) resolve('stayed');
+      });
     } else if (dirty) {
-      confirmation.confirm({ title: 'Отказаться от черновика формулы?', message: 'Отказаться от черновика формулы?', confirmLabel: 'Отказаться', onConfirm: () => {
-        if (mutation.busy || uncertain) return;
+      return new Promise(resolve => {
+        const accepted = confirmation.confirm({ title: 'Отказаться от черновика формулы?', message: 'Отказаться от черновика формулы?', confirmLabel: 'Отказаться', onConfirm: () => {
+        if (!active.current || currentTarget.current !== targetKey || mutation.busy || uncertain) { resolve('stayed'); return; }
         clearDirty();
         onCancel();
-      } });
-      return;
+        resolve('left');
+      }, onCancel: () => resolve('stayed') });
+        if (!accepted) resolve('stayed');
+      });
     }
-    clearDirty(); onCancel();
+    clearDirty();
+    onCancel();
+    return Promise.resolve('left');
   };
-  return <ModalPortal isOpen title="Создать формулу" onClose={cancel} dismissDisabled={mutation.busy || confirmation.pending}>
-    <form onSubmit={create}>
+  const page = {
+    descriptor: { key: targetKey, title: 'Создать формулу' },
+    state: { campaignId, busy: mutation.busy, dirty, uncertain },
+    commands: { requestExit },
+    requestExit,
+    isCurrent: () => active.current && currentTarget.current === targetKey,
+    isResultValid: (result: DefinitionCreate) => result.campaignId === campaignId,
+    resultless: false as const,
+    body: (reportResult: (result: DefinitionCreate) => void) => <>
+    <form onSubmit={event => { void create(event, reportResult); }}>
       <Field label="Название" htmlFor={nameId} getError={() => nameSubmitted && !name.trim() ? 'Введите название формулы.' : undefined}>
         {props => <Input ref={nameInputRef} variant="single-line" id={nameId} autoFocus value={name} aria-describedby={props['aria-describedby']} aria-invalid={props['aria-invalid']} disabled={!writable || uncertain || mutation.busy} onChange={event => setName(event.target.value)} />}
       </Field>
@@ -100,12 +123,15 @@ export const CreateFormula: React.FC<{ campaignId: number; onCreated: (formula: 
       <Field label="Параметры, по одному в строке" htmlFor={parametersId}><Textarea variant="multiline" id={parametersId} value={parametersText} disabled={!writable || uncertain || mutation.busy} onChange={event => setParametersText(event.target.value)} /></Field>
       {Boolean(error) && <ApiError error={error} />}{Boolean(checkError) && <ApiError error={checkError} />}
       <ActionRow>
-        {uncertain ? <Button type="button" disabled={!writable || mutation.busy} onClick={() => void check()}>Повторить проверку создания</Button> : <Button type="submit" disabled={!writable || mutation.busy}>Создать</Button>}
-        <Button variant="secondary" type="button" disabled={mutation.busy} onClick={cancel}>{uncertain ? 'Отказаться от проверки' : 'Отмена'}</Button>
+        {uncertain ? <Button type="button" disabled={!writable || mutation.busy} onClick={() => void check(reportResult)}>Повторить проверку создания</Button> : <Button type="submit" disabled={!writable || mutation.busy}>Создать</Button>}
+        <Button variant="secondary" type="button" disabled={mutation.busy} onClick={() => { void requestExit('cancel'); }}>{uncertain ? 'Отказаться от проверки' : 'Отмена'}</Button>
       </ActionRow>
     </form>
     {confirmation.dialog}
-  </ModalPortal>;
+    </>,
+    continuation: onCreated,
+  };
+  return <CampaignModalPage page={page} isOpen openingKey={`${targetKey}:${openingKey}`} title="Создать формулу" dismissDisabled={mutation.busy || confirmation.pending} />;
 };
 
 const FormulaTableEditor: React.FC<{ campaignId: number }> = ({ campaignId }) => {
@@ -194,9 +220,10 @@ const FormulaTableEditor: React.FC<{ campaignId: number }> = ({ campaignId }) =>
       {' '}<Button type="button" variant="secondary" disabled={rows.busy || creating} onClick={() => void rows.reload()}>Перечитать список</Button>
     </p>}
      {creating && <CreateFormula campaignId={campaignId} onCancel={() => setCreating(false)} onCreated={() => { setCreating(false); rows.created(); }} />}
-     <ConfirmationDialog
-       isOpen={Boolean(pendingDelete && pendingDelete.identity === identity)}
-       title={`Удалить формулу «${pendingDelete?.label ?? ''}»?`}
+      <ConfirmationDialog
+        isOpen={Boolean(pendingDelete && pendingDelete.identity === identity)}
+        decisionIdentity={pendingDelete}
+        title={`Удалить формулу «${pendingDelete?.label ?? ''}»?`}
        confirmLabel="Удалить формулу"
        disabled={rows.busy}
        onConfirm={confirmDeleteFormula}

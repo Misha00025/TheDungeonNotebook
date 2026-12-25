@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ActionRow, Button, DataTable, DataTableActions, DataTableCell, DataTableNote, Field, IconButton, ModalPortal, Select } from './CampaignSheetUI';
+import { ActionRow, Button, DataTable, DataTableActions, DataTableCell, DataTableNote, Field, IconButton, Select } from './CampaignSheetUI';
 import { useDirtyDraft } from './Workspace';
 import type { CatalogAttributeDefinition, CatalogAttributeOccurrence, CatalogEditLevel } from './catalogTypes';
 import { catalogAttributeField, catalogAttributeIssue, catalogValueLabel, createCatalogOccurrence, defaultTypedValue } from './catalogModel';
@@ -8,6 +8,8 @@ import { ValueInput } from './ValueInput';
 import { SheetSelect, sheetFocusClassName } from './CharacterSheetControls';
 import CatalogAttributeReadout from './CatalogAttributeReadout';
 import styles from './CatalogDefinitionFields.module.css';
+import { CampaignModalPage } from './CampaignModalPage';
+import type { CampaignPageExitReason, CampaignPageExitResult } from './CampaignPage';
 
 export type CatalogAttributeValuesEditorProps = {
   definitions: CatalogAttributeDefinition[];
@@ -42,11 +44,27 @@ export const CatalogAttributeValuesEditor: React.FC<CatalogAttributeValuesEditor
   const baselineRef = useRef(savedValues ?? values);
   const [inputErrors, setInputErrors] = useState<Record<string, boolean>>({});
   const [newAttributeId, setNewAttributeId] = useState('');
-  const [choiceDraft, setChoiceDraft] = useState<{ row: CatalogAttributeOccurrence; value: CatalogAttributeOccurrence['value']; definition: { typeKey: string; options: CatalogAttributeDefinition['options'] }; error?: string }>();
+  const [choiceDraft, setChoiceDraft] = useState<{ openingKey: string; row: CatalogAttributeOccurrence; value: CatalogAttributeOccurrence['value']; definition: { typeKey: string; options: CatalogAttributeDefinition['options'] }; error?: string }>();
+  const choiceDraftRef = useRef(choiceDraft);
+  const valuesRef = useRef(values);
+  const definitionByIdRef = useRef(new Map<string, CatalogAttributeDefinition>());
+  const disabledRef = useRef(disabled);
+  const readOnlyRef = useRef(readOnly);
+  const modeRef = useRef(mode);
+  const immutableBindingIdsRef = useRef(immutableBindingIds);
+  const lockedOccurrenceIdsRef = useRef(lockedOccurrenceIds);
+  choiceDraftRef.current = choiceDraft;
+  valuesRef.current = values;
+  disabledRef.current = disabled;
+  readOnlyRef.current = readOnly;
+  modeRef.current = mode;
+  immutableBindingIdsRef.current = immutableBindingIds;
+  lockedOccurrenceIdsRef.current = lockedOccurrenceIds;
   const validityCallback = useRef(onValidityChange);
   validityCallback.current = onValidityChange;
 
   const definitionById = useMemo(() => new Map(definitions.map(item => [item.id, item])), [definitions]);
+  definitionByIdRef.current = definitionById;
   const baselineById = useMemo(() => new Map((savedValues ?? baselineRef.current).map(row => [row.id, row])), [savedValues]);
   const immutableBindings = useMemo(() => new Set(immutableBindingIds), [immutableBindingIds]);
   const lockedOccurrences = useMemo(() => new Set(lockedOccurrenceIds), [lockedOccurrenceIds]);
@@ -129,7 +147,12 @@ export const CatalogAttributeValuesEditor: React.FC<CatalogAttributeValuesEditor
       <DataTableCell sizing="editor">{rowReadOnly || issue
         ? definition ? catalogValueLabel(row.value, definition) : '—'
         : canEdit && isMultiChoice
-          ? <><span>{catalogValueLabel(row.value, definition) || 'Не выбрано'}</span> <Button type="button" size="small" variant="secondary" disabled={disabled} onClick={() => setChoiceDraft({ row, value: row.value, definition: { typeKey: definition.typeKey, options: definition.options }, error: issue })}>Выбрать значения</Button></>
+          ? <><span>{catalogValueLabel(row.value, definition) || 'Не выбрано'}</span> <Button type="button" size="small" variant="secondary" disabled={disabled} onClick={() => {
+            const openingKey = crypto.randomUUID();
+            const nextDraft = { openingKey, row, value: row.value, definition: { typeKey: definition.typeKey, options: definition.options }, error: issue };
+            choiceDraftRef.current = nextDraft;
+            setChoiceDraft(nextDraft);
+          }}>Выбрать значения</Button></>
           : canEdit && field && definition
              ? <ValueInput focusClassName={sheetFocusStyle ? sheetFocusClassName : undefined} variant="embedded" field={field} value={row.value} label={`Значение: ${definition.title}`} compact disabled={disabled} onChange={value => updateRow(row.id, { ...row, value })} onValidityChange={error => setInputErrors(current => current[row.id] === Boolean(error) ? current : { ...current, [row.id]: Boolean(error) })} />
             : catalogValueLabel(row.value, definition)}
@@ -175,18 +198,72 @@ export const CatalogAttributeValuesEditor: React.FC<CatalogAttributeValuesEditor
       const error = currentField ? undefined : 'Схема характеристики недоступна.';
       const validValue = currentField && currentRow ? !catalogAttributeIssue(currentDefinition, { ...currentRow, value: choiceDraft.value }) : false;
       const canApply = Boolean(editable && validValue && !error);
-      return <ModalPortal isOpen onClose={() => setChoiceDraft(undefined)} title={`Значения: ${currentDefinition?.title ?? 'характеристика'}`}>
-        {!editable && <p role="status">Характеристика или право редактирования изменились. Черновик выбора сохранён.</p>}
-        {currentField && editable
-          ? <ValueInput focusClassName={sheetFocusStyle ? sheetFocusClassName : undefined} variant="single-line" field={currentField} value={choiceDraft.value} label={`Значение: ${currentDefinition?.title ?? 'характеристика'}`} onChange={value => setChoiceDraft(current => current ? { ...current, value } : current)} onValidityChange={value => setChoiceDraft(current => current ? { ...current, error: value } : current)} />
-          : <p>{currentDefinition?.typeKey === 'multiChoice' ? catalogValueLabel(choiceDraft.value, currentDefinition) : 'Выбор недоступен'}</p>}
-        {error && <p role="alert">{error}</p>}
-        <ActionRow><Button type="button" disabled={!canApply || Boolean(choiceDraft.error)} onClick={() => {
-          if (!canApply || !currentRow) return;
-          updateRow(currentRow.id, { ...currentRow, value: choiceDraft.value });
+      const openingKey = choiceDraft.openingKey;
+      const targetKey = JSON.stringify([idPrefix, choiceDraft.row.id]);
+      const isTargetCurrent = () => {
+        const latestDraft = choiceDraftRef.current;
+        const latestRow = latestDraft && valuesRef.current.find(row => row.id === latestDraft.row.id);
+        const latestDefinition = latestRow ? definitionByIdRef.current.get(latestRow.attributeId) : undefined;
+        return Boolean(latestDraft?.openingKey === openingKey && latestRow
+          && latestRow.attributeId === latestDraft.row.attributeId
+          && latestRow.editLevel === latestDraft.row.editLevel
+          && latestDefinition?.typeKey === latestDraft.definition.typeKey
+          && stringifyJson(latestDefinition.options) === stringifyJson(latestDraft.definition.options));
+      };
+      const isResultValid = (result: { readonly targetKey: string; readonly openingKey: string; readonly rowId: string; readonly value: CatalogAttributeOccurrence['value'] }) => {
+        const latestDraft = choiceDraftRef.current;
+        const latestRow = latestDraft && valuesRef.current.find(row => row.id === latestDraft.row.id);
+        const latestDefinition = latestRow ? definitionByIdRef.current.get(latestRow.attributeId) : undefined;
+        return result.targetKey === targetKey
+          && result.openingKey === openingKey
+          && result.rowId === latestDraft?.row.id
+          && isTargetCurrent()
+          && Boolean(latestDraft && latestRow && latestDefinition
+            && !disabledRef.current
+            && !readOnlyRef.current
+            && (modeRef.current === 'definition' || latestRow.editLevel === 'Character')
+            && !lockedOccurrenceIdsRef.current.includes(latestRow.id)
+            && !immutableBindingIdsRef.current.includes(latestRow.id)
+            && latestDefinition.typeKey === latestDraft.definition.typeKey
+            && stringifyJson(latestDefinition.options) === stringifyJson(latestDraft.definition.options)
+            && !catalogAttributeIssue(latestDefinition, { ...latestRow, value: result.value })
+            && stringifyJson(result.value) === stringifyJson(latestDraft.value));
+      };
+      const requestExit = async (_reason: CampaignPageExitReason): Promise<CampaignPageExitResult> => {
+        if (!isTargetCurrent()) return 'stayed';
+        choiceDraftRef.current = undefined;
+        setChoiceDraft(undefined);
+        return 'left';
+      };
+      const page = {
+        descriptor: { key: `catalog-attribute-choice:${targetKey}`, title: `Значения: ${currentDefinition?.title ?? 'характеристика'}` },
+        state: { row: choiceDraft.row, value: choiceDraft.value, definition: choiceDraft.definition, editable },
+        commands: { requestExit, onChange: (value: CatalogAttributeOccurrence['value']) => setChoiceDraft(current => current ? { ...current, value } : current) },
+        requestExit,
+        isCurrent: isTargetCurrent,
+        isResultValid,
+        resultless: false as const,
+        body: (reportResult: (result: { readonly targetKey: string; readonly openingKey: string; readonly rowId: string; readonly value: CatalogAttributeOccurrence['value'] }) => void) => <>
+          {!editable && <p role="status">Характеристика или право редактирования изменились. Черновик выбора сохранён.</p>}
+          {currentField && editable
+            ? <ValueInput focusClassName={sheetFocusStyle ? sheetFocusClassName : undefined} variant="single-line" field={currentField} value={choiceDraft.value} label={`Значение: ${currentDefinition?.title ?? 'характеристика'}`} onChange={value => setChoiceDraft(current => current ? { ...current, value } : current)} onValidityChange={value => setChoiceDraft(current => current ? { ...current, error: value } : current)} />
+            : <p>{currentDefinition?.typeKey === 'multiChoice' ? catalogValueLabel(choiceDraft.value, currentDefinition) : 'Выбор недоступен'}</p>}
+          {error && <p role="alert">{error}</p>}
+          <ActionRow><Button type="button" disabled={!canApply || Boolean(choiceDraft.error)} onClick={() => {
+            if (!canApply || !currentRow) return;
+            reportResult({ targetKey, openingKey, rowId: currentRow.id, value: choiceDraft.value });
+          }}>Применить</Button><Button type="button" variant="secondary" onClick={() => { void requestExit('cancel'); }}>Отмена</Button></ActionRow>
+        </>,
+        continuation: (result: { readonly targetKey: string; readonly openingKey: string; readonly rowId: string; readonly value: CatalogAttributeOccurrence['value'] }) => {
+          if (!isResultValid(result)) return;
+          const current = values.find(row => row.id === result.rowId);
+          if (!current) return;
+          updateRow(current.id, { ...current, value: result.value });
+          choiceDraftRef.current = undefined;
           setChoiceDraft(undefined);
-        }}>Применить</Button><Button type="button" variant="secondary" onClick={() => setChoiceDraft(undefined)}>Отмена</Button></ActionRow>
-      </ModalPortal>;
+        },
+      };
+      return <CampaignModalPage page={page} isOpen openingKey={`${targetKey}:${openingKey}`} title={`Значения: ${currentDefinition?.title ?? 'характеристика'}`} />;
     })()}
   </section>;
 };

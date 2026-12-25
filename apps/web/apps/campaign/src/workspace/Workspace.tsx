@@ -8,6 +8,7 @@ import type { HubNavigationGuard } from '@tdn/shared';
 import { createCampaignApi } from './api';
 import { VisitHistoryProvider } from './VisitHistory';
 import { useConfirmation } from './useConfirmation';
+import { requestGuardedPageExit } from './CampaignPageExit';
 
 type WorkspaceValue = { api: ReturnType<typeof createCampaignApi>; mountPath: string; path: (relative?: string) => string; navigate: ReturnType<typeof useNavigate>; sessionKey: string };
 const Context = createContext<WorkspaceValue | null>(null);
@@ -35,7 +36,7 @@ export const useWorkspace = () => {
 
 type NavigationCall = (this: unknown, to: To, state?: unknown, options?: unknown) => void;
 type NavigatorLike = { push: NavigationCall; replace: NavigationCall };
-type NavigationRequest = (target: string, resume: () => void, cancel: () => void) => void;
+type NavigationRequest = (target: string, resume: () => boolean, cancel: () => void) => void;
 type NavigationGuard = {
   dirty: React.MutableRefObject<boolean>;
   currentPath: React.MutableRefObject<string>;
@@ -86,10 +87,11 @@ const patchNavigator = (navigator: object, guard: NavigationGuard) => {
       const transition = {};
       state.pendingTransition = transition;
       const resume = () => {
-        if (state.pendingTransition !== transition) return;
+        if (state.pendingTransition !== transition) return false;
         state.pendingTransition = null;
         for (const item of guards) item.confirmedPath.current = target;
         original.call(receiver, to, historyState, options);
+        return true;
       };
       const cancel = () => {
         if (state.pendingTransition === transition) state.pendingTransition = null;
@@ -230,7 +232,7 @@ export const DirtyProvider: React.FC<React.PropsWithChildren<{ onNavigationGuard
      });
    }, []);
   const isDirty = Object.values(owners).some(Boolean);
-  const request = useCallback((resume: () => void, cancel: () => void, replacePending = false) => {
+  const request = useCallback((resume: () => boolean, cancel: () => void, replacePending = false) => {
     if (pendingRequestRef.current) {
       if (!replacePending) return;
       replacingPendingRef.current = true;
@@ -244,24 +246,29 @@ export const DirtyProvider: React.FC<React.PropsWithChildren<{ onNavigationGuard
     const originKey = locationRef.current.key;
     pendingRequestRef.current = { token, originKey };
     pendingTransition.current = true;
-    confirmation.confirm({
-      title: 'Покинуть страницу?',
-      message: 'Есть несохранённые изменения. Покинуть страницу?',
-      confirmLabel: 'Покинуть страницу',
-      onConfirm: () => {
-        if (pendingRequestRef.current?.token !== token) return;
+    void requestGuardedPageExit(confirmation, {
+      isCurrent: () => pendingRequestRef.current?.token === token && locationRef.current.key === originKey,
+      isDirty: () => dirtyRef.current,
+      leave: () => {
+        if (pendingRequestRef.current?.token !== token || locationRef.current.key !== originKey) return false;
+        if (!resume()) return false;
         pendingRequestRef.current = undefined;
         pendingTransition.current = false;
-        resume();
+        return true;
       },
-      onCancel: () => {
+      decision: {
+        title: 'Покинуть страницу?',
+        message: 'Есть несохранённые изменения. Покинуть страницу?',
+        confirmLabel: 'Покинуть страницу',
+      },
+      onStay: () => {
         if (pendingRequestRef.current?.token !== token) return;
         pendingRequestRef.current = undefined;
         pendingTransition.current = false;
         cancel();
       },
     });
-  }, [confirmation.cancel, confirmation.confirm]);
+  }, [confirmation.cancel, confirmation.confirm, confirmation.hasPending]);
   const requestRef = useRef<NavigationRequest>((_target, _resume, _cancel) => {});
   requestRef.current = (_target, resume, cancel) => {
     request(resume, cancel);
@@ -271,7 +278,10 @@ export const DirtyProvider: React.FC<React.PropsWithChildren<{ onNavigationGuard
     shouldBlock: () => dirtyRef.current,
     request: (resume, cancel) => {
       const originKey = locationRef.current.key;
-      request(resume, () => {
+      request(() => {
+        resume();
+        return true;
+      }, () => {
         if (!replacingPendingRef.current && locationRef.current.key === originKey) bypassPath.current = currentPath.current;
         cancel();
       }, true);
@@ -329,11 +339,12 @@ export const DirtyProvider: React.FC<React.PropsWithChildren<{ onNavigationGuard
     const token = {};
     localPopRef.current = { key: target.key, token };
     request(() => {
-      if (localPopRef.current?.token !== token || locationRef.current.key !== target.key) return;
+      if (localPopRef.current?.token !== token || locationRef.current.key !== target.key) return false;
       localPopRef.current = undefined;
       confirmedPath.current = currentPathValue;
       acceptedRef.current = target;
       setAccepted(target);
+      return true;
     }, () => {
       if (localPopRef.current?.token !== token) return;
       localPopRef.current = undefined;
@@ -342,7 +353,7 @@ export const DirtyProvider: React.FC<React.PropsWithChildren<{ onNavigationGuard
       bypassPath.current = rollbackPath;
       navigate(rollbackPath, { replace: true });
     });
-  }, [location, accepted, navigationType, isDirty, confirmation.cancel, navigate, request]);
+  }, [location, accepted, navigationType, isDirty, confirmation.cancel, confirmation.hasPending, navigate, request]);
   useEffect(() => {
     const handler = (event: BeforeUnloadEvent) => { if (dirtyRef.current) { event.preventDefault(); event.returnValue = ''; } };
     window.addEventListener('beforeunload', handler);

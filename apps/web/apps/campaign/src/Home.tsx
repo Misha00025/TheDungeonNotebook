@@ -4,10 +4,27 @@ import { RemoteAuthProvider, useAuth } from '@tdn/shared';
 import type { HubRemoteProps } from '@tdn/shared';
 import { DirtyProvider, useAcceptedLocation, WorkspaceProvider } from './workspace/Workspace';
 import Dashboard from './pages/Dashboard';
+import { CampaignPageBinding } from './workspace/CampaignPageBinding';
+import { createCampaignPageInstance } from './workspace/CampaignPage';
+import type { ResultlessCampaignPage } from './workspace/CampaignPage';
+
+const DashboardRoutePage: React.FC = () => {
+  const [instance] = React.useState(createCampaignPageInstance);
+  const page: ResultlessCampaignPage<{}, {}> = {
+    descriptor: { key: 'campaign-home:dashboard', title: 'Главная' },
+    instance,
+    state: {},
+    commands: {},
+    resultless: true,
+    requestExit: async () => 'stayed',
+    body: <Dashboard />,
+  };
+  return <CampaignPageBinding page={page} />;
+};
 
 const HomeRoutes: React.FC = () => {
   const accepted = useAcceptedLocation();
-  return <Routes location={accepted}><Route index element={<Dashboard />} /><Route path="*" element={<Dashboard />} /></Routes>;
+  return <Routes location={accepted}><Route index element={<DashboardRoutePage />} /><Route path="*" element={<DashboardRoutePage />} /></Routes>;
 };
 
 const HomeContent: React.FC<{ onNavigationGuardChange?: HubRemoteProps['onNavigationGuardChange'] }> = ({ onNavigationGuardChange }) => {

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActionRow, Button, FieldSet, ModalPortal, Notification, StatePanel } from './CampaignSheetUI';
+import { ActionRow, Button, FieldSet, Notification, StatePanel } from './CampaignSheetUI';
 import { useAuth } from '@tdn/shared';
 import { compareNumber } from 'lossless-json';
 import { useResource } from './hooks';
@@ -22,6 +22,8 @@ import { useConfirmation } from './useConfirmation';
 import styles from './CharacterCatalogDialog.module.css';
 import type { CatalogAttributeOccurrence, CatalogKind, CatalogMetadata, CatalogContentEnvelope, CharacterCatalogAddRequest, CharacterCatalogCreateRequest, CharacterCatalogEntryEnvelope } from './catalogTypes';
 import type { JsonNumber } from './types';
+import { CampaignModalPage } from './CampaignModalPage';
+import type { CampaignPageExitReason, CampaignPageExitResult } from './CampaignPage';
 
 type Mode = 'catalog' | 'own';
 export type CharacterCatalogAddDialogProps = {
@@ -79,13 +81,16 @@ const CharacterCatalogAddDialog: React.FC<CharacterCatalogAddDialogProps> = ({
   const auth = useAuth();
   const catalog = useCharacterCatalog();
   const kind = catalog.kind;
-  const identity = `${sessionKey}:${catalog.campaignId}:${catalog.characterId}:${kind}`;
+  const identity = `${sessionKey}:${catalog.campaignId}:${catalog.resourceKind}:${catalog.characterId}:${kind}`;
+  const [openingKey] = useState(() => crypto.randomUUID());
   useEffect(() => { confirmation.cancel(); }, [identity]);
   const mountedRef = useRef(false);
   const busyRef = useRef(false);
   const sourceReadGeneration = useRef(0);
   const requestIdRef = useRef<string | null>(null);
   const canWriteRef = useRef(catalog.canWrite);
+  const liveTarget = useRef(identity);
+  liveTarget.current = identity;
   const onCloseRef = useRef(onClose);
   const onAddedRef = useRef(onAdded);
   onCloseRef.current = onClose;
@@ -116,8 +121,9 @@ const CharacterCatalogAddDialog: React.FC<CharacterCatalogAddDialogProps> = ({
   const [blocked, setBlocked] = useState(false);
   const [failure, setFailure] = useState<unknown>();
   const fieldsRef = useRef<HTMLDivElement>(null);
+  const exitStateRef = useRef({ dirty: false, blocked: false });
 
-  const scope = `${sessionKey}:${catalog.campaignId}:${catalog.characterId}:${kind}`;
+  const scope = `${sessionKey}:${catalog.campaignId}:${catalog.resourceKind}:${catalog.characterId}:${kind}`;
   const preview = useResource(`${scope}:definition-preview:${previewEntryId ?? ''}`, async () => {
     if (!previewEntryId) throw new Error('Preview entry is unavailable.');
     const [metadata, content] = await Promise.all([
@@ -235,6 +241,7 @@ const CharacterCatalogAddDialog: React.FC<CharacterCatalogAddDialogProps> = ({
   const ownDirty = mode === 'own' && (ownDraftDirty || localAttributesDirty || quantityDirty);
   const sourceDirty = mode === 'catalog' && Boolean(selectedEntryId) && (localAttributesDirty || quantityDirty);
   const dirty = ownDirty || sourceDirty;
+  exitStateRef.current = { dirty, blocked };
 
   const lockedOccurrenceIds = [...new Set([
     ...localBindingMismatches.map(value => value.id),
@@ -244,14 +251,18 @@ const CharacterCatalogAddDialog: React.FC<CharacterCatalogAddDialogProps> = ({
   const canPublish = canPublishDefinition && canWriteRef.current && !catalog.permissionsPending && !definitionPermissionsPending;
   useDirtyDraft(`character-catalog-add-${scope}-${requestIdRef.current}`, dirty || blocked);
 
-  const acceptConfirmedEntry = (entry: CharacterCatalogEntryEnvelope) => {
+  const acceptConfirmedEntry = (entry: CharacterCatalogEntryEnvelope, reportResult: (entry: CharacterCatalogEntryEnvelope) => void) => {
+    reportResult(entry);
+  };
+
+  const completeConfirmedEntry = (entry: CharacterCatalogEntryEnvelope) => {
     catalog.upsert(entry);
     setBlocked(false);
     onAddedRef.current?.(entry);
     onCloseRef.current();
   };
 
-  const submit = async () => {
+  const submit = async (reportResult: (entry: CharacterCatalogEntryEnvelope) => void) => {
     if (busyRef.current || blocked || !canWriteRef.current || catalog.permissionsPending || definitionPermissionsPending || !schemaReady) return;
     if (invalid || mode === 'own' && !ownDraft.name.trim()) {
       fieldsRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
@@ -327,7 +338,7 @@ const CharacterCatalogAddDialog: React.FC<CharacterCatalogAddDialogProps> = ({
         setFailure(mismatch);
         return;
       }
-      acceptConfirmedEntry(response.entry);
+      acceptConfirmedEntry(response.entry, reportResult);
     } catch (error) {
       if (!mountedRef.current) return;
       const status = (error as { status?: number })?.status;
@@ -437,47 +448,64 @@ const CharacterCatalogAddDialog: React.FC<CharacterCatalogAddDialogProps> = ({
 
   const changeSourceRetry = () => setSourceRetry(value => value + 1);
 
-  const close = () => {
-    if (busyRef.current) return;
-    if (blocked) {
-      confirmation.confirm({
-        title: 'Закрыть операцию с неизвестным результатом?',
-        message: 'Результат добавления неизвестен. Закрыть операцию?',
-        confirmLabel: 'Закрыть операцию',
-        onConfirm: () => {
-          if (busyRef.current || !blocked) return;
-          onCloseRef.current();
-        },
-      });
-      return;
-    }
-    if (!dirty) { onCloseRef.current(); return; }
-    confirmation.confirm({ title: 'Закрыть добавление?', message: 'Закрыть и потерять несохранённые изменения?', confirmLabel: 'Закрыть без сохранения', onConfirm: () => { if (!busyRef.current && !blocked) onCloseRef.current(); } });
-  };
-
   const title = kind === 'Item' ? 'Добавить предмет' : 'Добавить навык';
-  const footer = <div className={styles.footer}>
+  const requestExit = (reason: CampaignPageExitReason): Promise<CampaignPageExitResult> => {
+    void reason;
+    if (busyRef.current || liveTarget.current !== identity) return Promise.resolve('stayed');
+    if (!exitStateRef.current.dirty && !exitStateRef.current.blocked) {
+      onCloseRef.current();
+      return Promise.resolve('left');
+    }
+    return new Promise(resolve => {
+      let settled = false;
+      const finish = (result: CampaignPageExitResult) => {
+        if (settled) return;
+        settled = true;
+        resolve(result);
+      };
+      const accepted = confirmation.confirm({
+        title: exitStateRef.current.blocked ? 'Закрыть операцию с неизвестным результатом?' : 'Закрыть добавление?',
+        message: exitStateRef.current.blocked ? 'Результат добавления неизвестен. Закрыть операцию?' : 'Закрыть и потерять несохранённые изменения?',
+        confirmLabel: exitStateRef.current.blocked ? 'Закрыть операцию' : 'Закрыть без сохранения',
+        onConfirm: () => {
+          if (busyRef.current || liveTarget.current !== identity || !exitStateRef.current.dirty && !exitStateRef.current.blocked) { finish('stayed'); return; }
+          onCloseRef.current();
+          finish('left');
+        },
+        onCancel: () => finish('stayed'),
+      });
+      if (!accepted) finish('stayed');
+    });
+  };
+  const page = {
+    descriptor: { key: identity, title },
+    state: { kind, mode, dirty, blocked, busy },
+    commands: {},
+    requestExit,
+    isCurrent: () => mountedRef.current && liveTarget.current === identity,
+    isResultValid: (entry: CharacterCatalogEntryEnvelope) => entry.record.campaignId === catalog.campaignId
+      && entry.record.characterId === catalog.characterId && entry.definition.kind === kind,
+    resultless: false as const,
+    footer: (reportResult: (entry: CharacterCatalogEntryEnvelope) => void) => <div className={styles.footer}>
     <span />
     <ActionRow className={styles.footerActions} justify="end">
       {previewEntryId
           ? <>
-            <Button type="button" variant="secondary" disabled={busy} onClick={close}>Отмена</Button>
+            <Button type="button" variant="secondary" disabled={busy} onClick={() => { void requestExit('cancel'); }}>Отмена</Button>
             <Button type="button" disabled={busy || blocked || !catalog.canWrite || catalog.permissionsPending || definitionPermissionsPending || !schemaReady || preview.loading || Boolean(preview.error) || !preview.data} onClick={choosePreview}>Выбрать</Button>
           </>
         : <>
-          <Button type="button" variant="secondary" disabled={busy} onClick={close}>Отмена</Button>
+            <Button type="button" variant="secondary" disabled={busy} onClick={() => { void requestExit('cancel'); }}>Отмена</Button>
           <Button
             type="button"
             disabled={busy || blocked || !catalog.canWrite || catalog.permissionsPending || definitionPermissionsPending
               || !schemaReady || (mode === 'catalog' ? !selectedSource || choosing : false)}
-            onClick={() => void submit()}
+            onClick={() => void submit(reportResult)}
           >{busy ? 'Добавление…' : mode === 'catalog' ? 'Добавить персонажу' : 'Создать и добавить'}</Button>
         </>}
     </ActionRow>
-  </div>;
-  const subtitle = characterName ? `У персонажа «${characterName}»` : undefined;
-
-  return <ModalPortal isOpen onClose={close} title={title} subtitle={subtitle} footer={footer} size="wide" dismissDisabled={busy || confirmation.pending}>
+  </div>,
+    body: (_reportResult: (entry: CharacterCatalogEntryEnvelope) => void) => <>
     <div ref={fieldsRef} className={styles.content}>
         {!previewEntryId && <ActionRow className={styles.modeActions}>
           <Button type="button" size="small" variant={mode === 'catalog' ? 'primary' : 'secondary'} disabled={busy || blocked || !canWriteRef.current} onClick={() => changeMode('catalog')}>Из каталога</Button>
@@ -595,7 +623,12 @@ const CharacterCatalogAddDialog: React.FC<CharacterCatalogAddDialogProps> = ({
         </section>}
       </div>
     {confirmation.dialog}
-  </ModalPortal>;
+  </>,
+    continuation: completeConfirmedEntry,
+    completionKey: (entry: CharacterCatalogEntryEnvelope) => `${entry.record.id}:${entry.record.metadataRevision}:${entry.localContentRevision}`,
+  };
+
+  return <CampaignModalPage page={page} isOpen openingKey={`${identity}:${openingKey}`} title={title} subtitle={characterName ? `У персонажа «${characterName}»` : undefined} size="wide" dismissDisabled={busy || confirmation.pending} footer={page.footer} />;
 };
 
 export default CharacterCatalogAddDialog;

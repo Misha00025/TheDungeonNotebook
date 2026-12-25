@@ -1,16 +1,23 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ActionRow, Button, DataTable, DataTableCell, DataTableRow, IconButton, Input, ModalPortal, Notification, StatePanel, Tooltip } from './CampaignSheetUI';
+import { ActionRow, Button, DataTable, DataTableCell, DataTableRow, IconButton, Input, Notification, StatePanel, Tooltip } from './CampaignSheetUI';
 import { CampaignApiError } from './api';
 import { useConfirmation } from './useConfirmation';
 import { useDirtyDraft } from './Workspace';
 import { useWorkspace } from './Workspace';
 import { useResource } from './hooks';
+import { CampaignModalPage } from './CampaignModalPage';
+import type { CampaignPageExitReason, CampaignPageExitResult } from './CampaignPage';
 import { publishJournalChanged } from './journalEvents';
 import type { JournalStatus } from './types';
 
 type Feedback = { id: number; kind: 'error' | 'warning' | 'info'; message: string };
 type StatusDraft = { key: string; id?: string; name: string; deleted?: boolean; missing?: boolean };
 type StatusModel = { baseline: JournalStatus[]; rows: StatusDraft[] };
+type StatusSaveResult = {
+  campaignId: number; scope: string; requestKey: string; completionKey: string;
+  operation: 'create' | 'update' | 'delete'; statusId: string;
+  expectedRevision?: JournalStatus['revision'];
+};
 
 const uncertainCreates = new Map<string, string>();
 const reconcileScopes = new Set<string>();
@@ -34,9 +41,10 @@ export function JournalStatusesPage() {
 }
 
 export function JournalStatusesDialog({
-  campaignId, canManage, permissionsLoading, onClose, onForbidden,
+  campaignId, canManage, permissionsLoading, onClose, onForbidden, onSaved,
 }: {
   campaignId: number; canManage: boolean; permissionsLoading: boolean; onClose: () => void; onForbidden: () => void;
+  onSaved?: (result: StatusSaveResult) => void;
 }) {
   const { api, sessionKey } = useWorkspace();
   const scope = `${sessionKey}:${campaignId}`;
@@ -57,6 +65,11 @@ export function JournalStatusesDialog({
   const [feedback, setFeedback] = useState<Feedback>();
   const feedbackId = useRef(0);
   const confirmation = useConfirmation();
+  const openingKey = useRef(crypto.randomUUID()).current;
+  const active = useRef(true);
+  const liveScope = useRef(scope);
+  liveScope.current = scope;
+  useEffect(() => () => { active.current = false; }, []);
   useDirtyDraft(`journal-status-draft-${scope}`, isDirty(model) || reconcile);
 
   useEffect(() => {
@@ -72,38 +85,55 @@ export function JournalStatusesDialog({
     modelRef.current = next;
     setModel(next);
   };
+  const cancelDraft = () => {
+    const current = modelRef.current;
+    if (!current || savingRef.current) return false;
+    commitModel({ baseline: current.baseline, rows: draftsFrom(current.baseline) });
+    setInvalidKeys(new Set());
+    return true;
+  };
   const updateRow = (key: string, change: (row: StatusDraft) => StatusDraft) => {
     const current = modelRef.current;
     if (!allowed || !current || savingRef.current) return;
     commitModel({ ...current, rows: current.rows.map(row => row.key === key ? change(row) : row) });
   };
-  const cancelDraft = () => {
-    const current = modelRef.current;
-    if (!current || savingRef.current) return;
-    commitModel({ baseline: current.baseline, rows: draftsFrom(current.baseline) });
-    setInvalidKeys(new Set());
-  };
-  const requestCancel = () => {
-    if (!isDirty(model) || saving) return;
-    confirmation.confirm({
-      title: 'Отменить изменения статусов?',
-      message: 'Отменить все изменения статусов?',
-      confirmLabel: 'Отменить изменения',
-      onConfirm: cancelDraft,
-    });
-  };
-  const requestClose = () => {
-    if (savingRef.current) return;
-    if (isDirty(model) || reconcile) {
-      confirmation.confirm({
-        title: 'Закрыть управление статусами?',
-        message: 'Есть несохранённые изменения или операция требует перечитывания. Закрыть и потерять черновик?',
-        confirmLabel: 'Закрыть без сохранения',
-        onConfirm: onClose,
+  const requestExit = (reason: CampaignPageExitReason): Promise<CampaignPageExitResult> => {
+    if (!active.current || liveScope.current !== scope || savingRef.current) return Promise.resolve('stayed');
+    if (reason === 'cancel') {
+      if (!isDirty(model)) return Promise.resolve('stayed');
+      return new Promise(resolve => {
+        const accepted = confirmation.confirm({
+          title: 'Отменить изменения статусов?',
+          message: 'Отменить все изменения статусов?',
+          confirmLabel: 'Отменить изменения',
+          onConfirm: () => {
+            if (!active.current || liveScope.current !== scope || !cancelDraft()) { resolve('stayed'); return; }
+            resolve('stayed');
+          },
+          onCancel: () => resolve('stayed'),
+        });
+        if (!accepted) resolve('stayed');
       });
-    } else {
-      onClose();
     }
+    if (isDirty(model) || reconcile) {
+      return new Promise(resolve => {
+        const accepted = confirmation.confirm({
+          title: 'Закрыть управление статусами?',
+          message: 'Есть несохранённые изменения или операция требует перечитывания. Закрыть и потерять черновик?',
+          confirmLabel: 'Закрыть без сохранения',
+          onConfirm: () => {
+            if (!active.current || liveScope.current !== scope || savingRef.current) { resolve('stayed'); return; }
+            onClose();
+            resolve('left');
+          },
+          onCancel: () => resolve('stayed'),
+        });
+        if (!accepted) resolve('stayed');
+      });
+    }
+    if (!active.current || liveScope.current !== scope) return Promise.resolve('stayed');
+    onClose();
+    return Promise.resolve('left');
   };
   const addRow = () => {
     const current = modelRef.current;
@@ -180,7 +210,7 @@ export function JournalStatusesDialog({
       setSaving(false);
     }
   };
-  const saveAll = async () => {
+  const saveAll = async (reportResult: (result: StatusSaveResult) => void) => {
     const initial = modelRef.current;
     if (!allowed || savingRef.current || reconcile || !initial || initial.rows.some(row => row.missing)) return;
     const emptyRows = initial.rows.filter(row => !row.deleted && !row.missing && !row.name.trim());
@@ -202,6 +232,7 @@ export function JournalStatusesDialog({
     savingRef.current = true;
     setSaving(true);
     setFeedback(undefined);
+    const requestKey = crypto.randomUUID();
     let working = initial;
     let confirmed = 0;
     let failed: unknown;
@@ -215,6 +246,7 @@ export function JournalStatusesDialog({
         const baseline = working.baseline.find(status => status.id === row.id);
         if (!baseline) throw new Error('Status baseline unavailable');
         await api.deleteJournalStatus(campaignId, baseline.id, baseline.revision);
+        reportResult({ campaignId, scope, requestKey, completionKey: `${requestKey}:delete:${baseline.id}`, operation: 'delete', statusId: baseline.id, expectedRevision: baseline.revision });
         commit({
           baseline: working.baseline.filter(status => status.id !== baseline.id),
           rows: working.rows.filter(item => item.key !== row.key),
@@ -229,6 +261,7 @@ export function JournalStatusesDialog({
           expectedRevision: baseline.revision,
           name: row.name.trim(),
         });
+        reportResult({ campaignId, scope, requestKey, completionKey: `${requestKey}:update:${updated.id}`, operation: 'update', statusId: updated.id, expectedRevision: baseline.revision });
         commit({
           baseline: working.baseline.map(status => status.id === updated.id ? updated : status),
           rows: working.rows.map(item => item.key === row.key ? { ...item, name: updated.name } : item),
@@ -239,6 +272,7 @@ export function JournalStatusesDialog({
       for (const row of creates) {
         failedCreateName = row.name.trim();
         const created = await api.createJournalStatus(campaignId, { name: row.name.trim() });
+        reportResult({ campaignId, scope, requestKey, completionKey: `${requestKey}:create:${created.id}`, operation: 'create', statusId: created.id });
         commit({
           baseline: [...working.baseline, created],
           rows: working.rows.map(item => item.key === row.key
@@ -285,8 +319,15 @@ export function JournalStatusesDialog({
   const dirty = isDirty(model);
   const missing = Boolean(model?.rows.some(row => row.missing));
 
-  return <ModalPortal isOpen title="Управление статусами" size="wide" onClose={requestClose}
-    dismissDisabled={saving || confirmation.pending}>
+  const page = {
+    descriptor: { key: `journal-statuses:${scope}`, title: 'Управление статусами' },
+    state: { campaignId, scope, model, saving, reconcile },
+    commands: { requestExit },
+    requestExit,
+    isCurrent: () => active.current && liveScope.current === scope,
+    isResultValid: (result: StatusSaveResult) => result.campaignId === campaignId && result.scope === scope,
+    resultless: false as const,
+    body: (reportResult: (result: StatusSaveResult) => void) => <>
     {permissionsLoading
       ? <StatePanel kind="loading">Проверка прав управления статусами…</StatePanel>
       : !canManage
@@ -296,10 +337,10 @@ export function JournalStatusesDialog({
           {model && <ActionRow>
             <IconButton icon="add" title="Добавить статус" ariaLabel="Добавить статус" size="small" variant="ghost"
               disabled={saving} onClick={addRow} />
-            <Button type="button" size="small" disabled={saving || reconcile || missing || !dirty} onClick={() => void saveAll()}>
+            <Button type="button" size="small" disabled={saving || reconcile || missing || !dirty} onClick={() => void saveAll(reportResult)}>
               {saving ? 'Сохранение…' : 'Сохранить'}
             </Button>
-            <Button type="button" size="small" variant="secondary" disabled={saving || !dirty} onClick={requestCancel}>Отмена</Button>
+            <Button type="button" size="small" variant="secondary" disabled={saving || !dirty} onClick={() => { void requestExit('cancel'); }}>Отмена</Button>
           </ActionRow>}
           {reconcile && <Button type="button" size="small" variant="secondary" disabled={saving} onClick={() => void reread()}>Перечитать</Button>}
           {missing && <Notification kind="warning" eventKey="journal-status-missing">Некоторые статусы больше недоступны. Отмените черновик после перечитывания.</Notification>}
@@ -323,7 +364,11 @@ export function JournalStatusesDialog({
           </DataTable>}
         </>}
     {confirmation.dialog}
-  </ModalPortal>;
+    </>,
+    continuation: (result: StatusSaveResult) => onSaved?.(result),
+    completionKey: (result: StatusSaveResult) => result.completionKey,
+  };
+  return <CampaignModalPage isOpen page={page} openingKey={`${scope}:${openingKey}`} title="Управление статусами" size="wide" dismissDisabled={saving || confirmation.pending} />;
 }
 
 function StatusDraftRow({

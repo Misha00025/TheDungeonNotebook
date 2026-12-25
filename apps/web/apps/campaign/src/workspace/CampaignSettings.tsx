@@ -192,6 +192,7 @@ export const CampaignSettingsPage: React.FC<{ campaignId: number; onDeleted: () 
      </section>}
     <ConfirmationDialog
       isOpen={Boolean(pendingDelete && pendingDelete.campaignId === id && pendingDelete.sessionKey === sessionKey)}
+      decisionIdentity={pendingDelete}
       title={`Удалить кампанию «${pendingDelete?.name ?? ''}»?`}
       confirmLabel="Удалить кампанию"
       disabled={deleteBusy}

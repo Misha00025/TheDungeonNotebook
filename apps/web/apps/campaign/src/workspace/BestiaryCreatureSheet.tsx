@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActionRow, Button, Field, IconButton, Input, List, ModalPortal, Notification, StatePanel } from './CampaignSheetUI';
+import { ActionRow, Button, Field, IconButton, Input, List, Notification, StatePanel } from './CampaignSheetUI';
 import { useDirtyDraft, useWorkspace } from './Workspace';
 import { useResource } from './hooks';
 import { CampaignApiError } from './api';
@@ -16,6 +16,8 @@ import CharacterCatalogPanel from './CharacterCatalogPanel';
 import { CharacterCatalogScope } from './CharacterCatalogContext';
 import { useBestiaryDirectory } from './BestiaryDirectory';
 import { runContentWrite } from './runContentWrite';
+import { CampaignModalPage } from './CampaignModalPage';
+import type { CampaignPageExitReason, CampaignPageExitResult } from './CampaignPage';
 import InlineValueEditor from './InlineValueEditor';
 import { parseFieldValue, validateFieldValue, ValueInput } from './ValueInput';
 import { LosslessNumber, compareNumber } from 'lossless-json';
@@ -79,6 +81,8 @@ const BestiaryCreatureSheet: React.FC<Props> = ({ campaignId, creatureId, onTitl
   const [metadataError, setMetadataError] = useState<unknown>();
   const [metadataBusy, setMetadataBusy] = useState(false);
   const [metadataBlocked, setMetadataBlocked] = useState(false);
+  const [metadataOpening, setMetadataOpening] = useState<string>();
+  const metadataOpeningRef = useRef<string | undefined>(undefined);
   const [serverMetadataSnapshot, setServerMetadataSnapshot] = useState<import('./types').BestiaryCreature>();
   const [contentDraft, setContentDraft] = useState('');
   const [contentEditing, setContentEditing] = useState(false);
@@ -96,9 +100,11 @@ const BestiaryCreatureSheet: React.FC<Props> = ({ campaignId, creatureId, onTitl
   const [fieldDrafts, setFieldDrafts] = useState<Record<string, BestiaryFieldDraft>>({});
   const [rangeFieldId, setRangeFieldId] = useState<string>();
   const [rangeDraft, setRangeDraft] = useState<{ min: string; max: string }>();
+  const [rangeOpening, setRangeOpening] = useState<string>();
+  const rangeOpeningRef = useRef<string | undefined>(undefined);
   const pendingContentWrite = useRef<Promise<boolean> | undefined>(undefined);
   const pendingFieldWrite = useRef<Promise<boolean> | undefined>(undefined);
-  const saveRangeRef = useRef<() => Promise<boolean>>(async () => true);
+  const saveRangeRef = useRef<() => Promise<unknown>>(async () => true);
   const editorStateRef = useRef<{
     editing: boolean;
     draft: string;
@@ -117,10 +123,12 @@ const BestiaryCreatureSheet: React.FC<Props> = ({ campaignId, creatureId, onTitl
   const metadataOpenRef = useRef(metadataOpen);
   const metadataBlockedRef = useRef(false);
   const metadataBusyRef = useRef(false);
-  const pendingMetadataWrite = useRef<{ scope: string; promise: Promise<boolean> } | undefined>(undefined);
+  const pendingMetadataWrite = useRef<{ scope: string; promise: Promise<import('./types').BestiaryCreature | undefined> } | undefined>(undefined);
   fieldDraftsRef.current = fieldDrafts;
   metadataDraftRef.current = metadataDraft;
   metadataOpenRef.current = metadataOpen;
+  metadataOpeningRef.current = metadataOpening;
+  rangeOpeningRef.current = rangeOpening;
   metadataBlockedRef.current = metadataBlocked;
   contentBlockedRef.current = contentBlocked;
   const metadataDirty = Boolean(metadata.data && metadataOpen && metadataDraft !== metadata.data.name);
@@ -203,46 +211,32 @@ const BestiaryCreatureSheet: React.FC<Props> = ({ campaignId, creatureId, onTitl
     return pending;
   };
   const saveContentRef = useRef<() => Promise<boolean>>(async () => false);
-  const saveMetadata = async (): Promise<boolean> => {
+  const saveMetadata = async (): Promise<import('./types').BestiaryCreature | undefined> => {
     const pending = pendingMetadataWrite.current;
-    if (pending) return pending.scope === scope ? pending.promise : false;
+    if (pending) return undefined;
     const current = metadata.data;
     const name = metadataDraftRef.current;
     const targetScope = scope;
-    if (!current || !name.trim() || metadataBusyRef.current || metadataBlockedRef.current) return false;
+    if (!current || !name.trim() || metadataBusyRef.current || metadataBlockedRef.current) return undefined;
     if (name === current.name) {
-      setMetadataOpen(false);
-      return true;
+      return current;
     }
     metadataBusyRef.current = true;
     setMetadataBusy(true);
     setMetadataError(undefined);
-    let write!: { scope: string; promise: Promise<boolean> };
-    const operation = async (): Promise<boolean> => {
+    let write!: { scope: string; promise: Promise<import('./types').BestiaryCreature | undefined> };
+    const operation = async (): Promise<import('./types').BestiaryCreature | undefined> => {
       try {
         const saved = await api.putBestiaryCreature(campaignId, creatureId, { name: name.trim(), expectedRevision: current.metadataRevision });
-        if (scopeRef.current !== targetScope) return false;
+        if (scopeRef.current !== targetScope) return undefined;
         metadata.setData(saved);
-        setMetadataDraft(saved.name);
-        setServerMetadataSnapshot(undefined);
-        setMetadataBlocked(false);
-        setMetadataOpen(false);
-        bestiaryDirectory?.reload();
-        onTitleResolved?.(saved.name);
-        editorStateRef.current = {
-          ...editorStateRef.current!,
-          metadataOpen: false,
-          metadataDirty: false,
-          metadataInvalid: false,
-          metadataBlocked: false,
-        };
-        return true;
+        return saved;
       } catch (error) {
         if (scopeRef.current === targetScope) {
           setMetadataError(error);
           if (error instanceof CampaignApiError && (error.conflict || error.unknownOutcome || error.status === 0)) setMetadataBlocked(true);
         }
-        return false;
+        return undefined;
       } finally {
         if (pendingMetadataWrite.current === write) {
           pendingMetadataWrite.current = undefined;
@@ -254,6 +248,22 @@ const BestiaryCreatureSheet: React.FC<Props> = ({ campaignId, creatureId, onTitl
     write = { scope: targetScope, promise: operation() };
     pendingMetadataWrite.current = write;
     return write.promise;
+  };
+  const finishMetadataSave = (saved: import('./types').BestiaryCreature) => {
+    setMetadataDraft(saved.name);
+    setServerMetadataSnapshot(undefined);
+    setMetadataBlocked(false);
+    setMetadataOpen(false);
+    setMetadataOpening(undefined);
+    bestiaryDirectory?.reload();
+    onTitleResolved?.(saved.name);
+    if (editorStateRef.current) editorStateRef.current = {
+      ...editorStateRef.current,
+      metadataOpen: false,
+      metadataDirty: false,
+      metadataInvalid: false,
+      metadataBlocked: false,
+    };
   };
   const checkServerMetadata = async () => {
     const targetScope = scope;
@@ -352,9 +362,10 @@ const BestiaryCreatureSheet: React.FC<Props> = ({ campaignId, creatureId, onTitl
     },
   });
   const saveFieldRule = async (fieldId: string, rule: CreatureFieldRule | null) => {
-    if (pendingFieldWrite.current) return pendingFieldWrite.current;
-    if (!canWriteSharedContent() || fieldBusyRef.current || contentBusyRef.current) return false;
+    if (pendingFieldWrite.current) return undefined;
+    if (!canWriteSharedContent() || fieldBusyRef.current || contentBusyRef.current) return undefined;
     const targetScope = scope;
+    let confirmed: import('./types').CreatureSheetEnvelope | undefined;
     const pending = runContentWrite({
       lock: contentBusyRef,
       isActive: () => scopeRef.current === targetScope,
@@ -364,6 +375,7 @@ const BestiaryCreatureSheet: React.FC<Props> = ({ campaignId, creatureId, onTitl
         : api.resetBestiaryCreatureBaseValue(campaignId, creatureId, fieldId, expectedRevision),
       onStarted: () => { fieldBusyRef.current = true; setFieldBusy(true); setContentError(undefined); },
       onConfirmed: saved => {
+        confirmed = saved;
         revisionRef.current = saved.contentRevision;
         sheet.setData(saved);
         setContentError(undefined);
@@ -378,7 +390,7 @@ const BestiaryCreatureSheet: React.FC<Props> = ({ campaignId, creatureId, onTitl
       onFinished: () => { fieldBusyRef.current = false; setFieldBusy(false); },
     }).finally(() => { pendingFieldWrite.current = undefined; });
     pendingFieldWrite.current = pending;
-    return pending;
+    return await pending ? confirmed : undefined;
   };
   const saveFieldDraft = async (fieldId: string): Promise<boolean> => {
     const field = sheet.data?.baseFields.find(candidate => candidate.id === fieldId);
@@ -386,26 +398,30 @@ const BestiaryCreatureSheet: React.FC<Props> = ({ campaignId, creatureId, onTitl
     if (!field || !draft) return false;
     const typeField = { valueType: field.valueType, options: field.options };
     const numeric = field.valueType === 'Integer' || field.valueType === 'Number';
-    if (draft.mode === 'unset') return saveFieldRule(fieldId, null);
+    if (draft.mode === 'unset') return Boolean(await saveFieldRule(fieldId, null));
     if (draft.mode === 'range' && numeric) {
       try {
         const min = new LosslessNumber(draft.min);
         const max = new LosslessNumber(draft.max);
         if (validateFieldValue(typeField, min, draft.min) || validateFieldValue(typeField, max, draft.max) || compareNumber(String(min), String(max)) > 0) return false;
-        return saveFieldRule(fieldId, { range: { min, max } });
+        return Boolean(await saveFieldRule(fieldId, { range: { min, max } }));
       } catch { return false; }
     }
     try {
       const value = parseFieldValue(typeField, draft.value);
       if (validateFieldValue(typeField, value, draft.value)) return false;
-      return saveFieldRule(fieldId, { value });
+      return Boolean(await saveFieldRule(fieldId, { value }));
     } catch { return false; }
   };
   const saveAllDrafts = async () => {
     if (!canWriteSharedContent()) return false;
     const state = editorStateRef.current;
     if (state?.metadataBlocked || state?.metadataInvalid) return false;
-    if (state?.metadataDirty && !await saveMetadata()) return false;
+    if (state?.metadataDirty) {
+      const saved = await saveMetadata();
+      if (!saved) return false;
+      finishMetadataSave(saved);
+    }
     if (state?.editing && state.draft !== state.baseline && !await saveContentRef.current()) return false;
     if (rangeFieldId && rangeDraft && !await saveRangeRef.current()) return false;
     for (const fieldId of Object.keys(fieldDraftsRef.current)) {
@@ -464,6 +480,7 @@ const BestiaryCreatureSheet: React.FC<Props> = ({ campaignId, creatureId, onTitl
     };
     const setDraft = (patch: Partial<typeof draft>) => {
       if (patch.mode === 'range') {
+        if (!rangeDraft) setRangeOpening(crypto.randomUUID());
         setRangeDraft(current => current ?? { min: rule?.range ? String(rule.range.min) : '', max: rule?.range ? String(rule.range.max) : '' });
         setRangeFieldId(field.id);
       } else setFieldDrafts(current => ({ ...current, [field.id]: { ...draft, ...patch } }));
@@ -489,33 +506,69 @@ const BestiaryCreatureSheet: React.FC<Props> = ({ campaignId, creatureId, onTitl
   };
   const rangeField = rangeFieldId ? sheet.data?.baseFields.find(field => field.id === rangeFieldId) : undefined;
   const rangeSaved = rangeField?.rule?.range;
-  const closeRange = () => {
-    if (!rangeField || !rangeDraft || !rangeDirty) { setRangeDraft(undefined); setRangeFieldId(undefined); return; }
-    confirmation.confirm({
-      title: 'Отменить диапазон?',
-      message: 'Отменить несохранённый диапазон?',
-      confirmLabel: 'Отменить изменения',
-      onConfirm: () => {
-        if (fieldBusyRef.current) return;
-        setRangeDraft(undefined);
-        setRangeFieldId(undefined);
-      },
+  const finishMetadataClose = () => {
+    if (metadataBusyRef.current || pendingMetadataWrite.current) return false;
+    setMetadataDraft(metadata.data?.name ?? '');
+    setMetadataOpen(false);
+    setMetadataOpening(undefined);
+    setMetadataBlocked(false);
+    setMetadataError(undefined);
+    setServerMetadataSnapshot(undefined);
+    return true;
+  };
+  const metadataPageCurrent = (opening: string, targetScope: string) =>
+    scopeRef.current === targetScope && metadataOpeningRef.current === opening && metadataOpenRef.current;
+  const requestMetadataExit = (opening: string, targetScope: string, _reason: CampaignPageExitReason): Promise<CampaignPageExitResult> => {
+    if (!metadataPageCurrent(opening, targetScope) || metadataBusyRef.current || pendingMetadataWrite.current) return Promise.resolve('stayed');
+    if (!metadataDirty && !metadataBlocked) return Promise.resolve(finishMetadataClose() ? 'left' : 'stayed');
+    return new Promise(resolve => {
+      const accepted = confirmation.confirm({
+        title: 'Отменить переименование?',
+        message: 'Отменить несохранённое имя существа?',
+        confirmLabel: 'Отменить изменения',
+        onConfirm: () => resolve(metadataPageCurrent(opening, targetScope) && finishMetadataClose() ? 'left' : 'stayed'),
+        onCancel: () => resolve('stayed'),
+      });
+      if (!accepted) resolve('stayed');
     });
   };
-  const saveRange = async (): Promise<boolean> => {
-    if (!rangeField || !rangeDraft || !rangeDirty) { setRangeDraft(undefined); setRangeFieldId(undefined); return true; }
+  const finishRangeClose = () => {
+    if (fieldBusyRef.current) return false;
+    setRangeDraft(undefined);
+    setRangeFieldId(undefined);
+    setRangeOpening(undefined);
+    return true;
+  };
+  const rangePageCurrent = (opening: string, targetScope: string, fieldId: string) =>
+    scopeRef.current === targetScope && rangeOpeningRef.current === opening && rangeFieldId === fieldId;
+  const requestRangeExit = (opening: string, targetScope: string, fieldId: string, _reason: CampaignPageExitReason): Promise<CampaignPageExitResult> => {
+    if (!rangePageCurrent(opening, targetScope, fieldId) || fieldBusyRef.current) return Promise.resolve('stayed');
+    if (!rangeDirty) return Promise.resolve(finishRangeClose() ? 'left' : 'stayed');
+    return new Promise(resolve => {
+      const accepted = confirmation.confirm({
+        title: 'Отменить диапазон?',
+        message: 'Отменить несохранённый диапазон?',
+        confirmLabel: 'Отменить изменения',
+        onConfirm: () => resolve(rangePageCurrent(opening, targetScope, fieldId) && finishRangeClose() ? 'left' : 'stayed'),
+        onCancel: () => resolve('stayed'),
+      });
+      if (!accepted) resolve('stayed');
+    });
+  };
+  const saveRange = async (): Promise<{ fieldId: string; opening: string; sheet: import('./types').CreatureSheetEnvelope } | undefined> => {
+    if (!rangeField || !rangeDraft || !rangeOpening || !rangeDirty) return undefined;
+    const opening = rangeOpening;
+    const targetScope = scope;
+    const fieldId = rangeField.id;
     const typeField = { valueType: rangeField.valueType, options: rangeField.options };
     try {
       const min = new LosslessNumber(rangeDraft.min);
       const max = new LosslessNumber(rangeDraft.max);
-      if (validateFieldValue(typeField, min, rangeDraft.min) || validateFieldValue(typeField, max, rangeDraft.max) || compareNumber(String(min), String(max)) > 0) return false;
-      if (await saveFieldRule(rangeField.id, { range: { min, max } })) {
-        setRangeDraft(undefined);
-        setRangeFieldId(undefined);
-        return true;
-      }
-      return false;
-    } catch { return false; }
+      if (validateFieldValue(typeField, min, rangeDraft.min) || validateFieldValue(typeField, max, rangeDraft.max) || compareNumber(String(min), String(max)) > 0) return undefined;
+      if (!rangePageCurrent(opening, targetScope, fieldId) || !canWriteSharedContent() || fieldBusyRef.current || contentBusyRef.current) return undefined;
+      const saved = await saveFieldRule(fieldId, { range: { min, max } });
+      return saved && rangePageCurrent(opening, targetScope, fieldId) ? { fieldId, opening, sheet: saved } : undefined;
+    } catch { return undefined; }
   };
   saveRangeRef.current = saveRange;
   const statsContent = activeTabId === 'all-stats' && statsSheet
@@ -596,6 +649,79 @@ const BestiaryCreatureSheet: React.FC<Props> = ({ campaignId, creatureId, onTitl
   } : undefined;
   const internalContentScope = `${scope}:local-tabs`;
   const section = (children: React.ReactNode, busy = false) => <section className={styles.sheetSection} aria-busy={busy}>{children}</section>;
+  const metadataExit = metadataOpening
+    ? (reason: CampaignPageExitReason) => requestMetadataExit(metadataOpening, scope, reason)
+    : undefined;
+  const rangeExit = rangeField && rangeOpening
+    ? (reason: CampaignPageExitReason) => requestRangeExit(rangeOpening, scope, rangeField.id, reason)
+    : undefined;
+  const metadataPage = metadataOpen && metadataOpening ? {
+    descriptor: { key: `${scope}:rename`, title: 'Переименовать существо' },
+    state: { creatureId, busy: metadataBusy, blocked: metadataBlocked },
+    commands: {},
+    requestExit: metadataExit!,
+    isCurrent: () => metadataPageCurrent(metadataOpening, scope),
+    isResultValid: (result: import('./types').BestiaryCreature) =>
+      result.id === creatureId && metadataPageCurrent(metadataOpening, scope),
+    resultless: false as const,
+    body: (_reportResult: (result: import('./types').BestiaryCreature) => void) => <List layout="vertical" stretch>
+      <>
+      <NameField sheet id={`${scope}-name`} label="Имя" autoFocus required value={metadataDraft} disabled={metadataBusy} onChange={setMetadataDraft} />
+      {metadataError && <ApiError error={metadataError} />}
+      </>
+    </List>,
+    continuation: (result: import('./types').BestiaryCreature) => {
+      if (!metadataPageCurrent(metadataOpening, scope) || result.id !== creatureId) return;
+      finishMetadataSave(result);
+    },
+  } : undefined;
+  const rangePage = rangeField && rangeDraft && rangeOpening ? {
+    descriptor: { key: `${scope}:range:${rangeField.id}`, title: rangeField.title ?? 'Диапазон' },
+    state: { creatureId, fieldId: rangeField.id, rangeDraft, busy: fieldBusy, blocked: contentBlocked },
+    commands: {},
+    requestExit: rangeExit!,
+    isCurrent: () => rangePageCurrent(rangeOpening, scope, rangeField.id),
+    isResultValid: (result: { fieldId: string; opening: string; sheet: import('./types').CreatureSheetEnvelope; reset: boolean }) =>
+      result.fieldId === rangeField.id && result.opening === rangeOpening && rangePageCurrent(rangeOpening, scope, rangeField.id),
+    resultless: false as const,
+    body: (_reportResult: (result: { fieldId: string; opening: string; sheet: import('./types').CreatureSheetEnvelope; reset: boolean }) => void) => <>
+      <List layout="vertical" stretch>
+        <>
+        <Field label="Минимум" htmlFor={`${scope}-range-min`}><Input variant="single-line" id={`${scope}-range-min`} inputMode="decimal" value={rangeDraft.min} disabled={fieldBusy} onChange={event => setRangeDraft(current => ({ ...(current ?? { min: '', max: '' }), min: event.target.value }))} /></Field>
+        <Field label="Максимум" htmlFor={`${scope}-range-max`}><Input variant="single-line" id={`${scope}-range-max`} inputMode="decimal" value={rangeDraft.max} disabled={fieldBusy} onChange={event => setRangeDraft(current => ({ ...(current ?? { min: '', max: '' }), max: event.target.value }))} /></Field>
+        {contentError && <ApiError error={contentError} context="edit-write" />}
+        </>
+      </List>
+    </>,
+    continuation: (result: { fieldId: string; opening: string; sheet: import('./types').CreatureSheetEnvelope; reset: boolean }) => {
+      if (result.fieldId === rangeField.id && result.opening === rangeOpening && rangePageCurrent(rangeOpening, scope, rangeField.id)) finishRangeClose();
+    },
+  } : undefined;
+  const metadataFooter = (reportResult: (result: import('./types').BestiaryCreature) => void) => <ActionRow justify="end">
+    <>
+      <Button type="button" variant="secondary" disabled={metadataBusy} onClick={() => { void metadataExit?.('cancel'); }}>Отмена</Button>
+      <Button type="button" disabled={!metadataDraft.trim() || metadataBusy || metadataBlocked} busy={metadataBusy} onClick={async () => {
+        const result = await saveMetadata();
+        if (result) reportResult(result);
+      }}>Сохранить</Button>
+    </>
+  </ActionRow>;
+  const rangeFooter = (reportResult: (result: { fieldId: string; opening: string; sheet: import('./types').CreatureSheetEnvelope; reset: boolean }) => void) => <ActionRow justify="end">
+    <>
+        {rangeSaved && <Button type="button" variant="secondary" disabled={fieldBusy || contentBlocked} onClick={async () => {
+          const field = rangeField;
+          const opening = rangeOpening;
+          if (!field || !opening || !rangePageCurrent(opening, scope, field.id) || !canWriteSharedContent() || fieldBusyRef.current) return;
+          const saved = await saveFieldRule(field.id, null);
+          if (saved) reportResult({ fieldId: field.id, opening, sheet: saved, reset: true });
+        }}>Сбросить</Button>}
+        <Button type="button" variant="secondary" disabled={fieldBusy} onClick={() => { void rangeExit?.('cancel'); }}>Отмена</Button>
+        <Button type="button" disabled={fieldBusy || contentBlocked || !rangeDirty} busy={fieldBusy} onClick={async () => {
+          const result = await saveRange();
+          if (result) reportResult({ ...result, reset: false });
+        }}>Сохранить</Button>
+    </>
+  </ActionRow>;
 
   if (metadataInaccessible) return section(<ApiError error={metadata.error} onRetry={metadata.reload} />);
   if (sheetInaccessible) return section(<ApiError error={sheet.error} onRetry={sheet.reload} />);
@@ -637,43 +763,14 @@ const BestiaryCreatureSheet: React.FC<Props> = ({ campaignId, creatureId, onTitl
          setMetadataError(undefined);
          setMetadataBlocked(false);
          setServerMetadataSnapshot(undefined);
-         setMetadataOpen(true);
+          setMetadataOpening(crypto.randomUUID());
+          setMetadataOpen(true);
        }} />
     </>}
     headerFeedback={presentation.error ? <ApiError error={presentation.error} onRetry={presentation.reload} /> : null}
     />
-    <ModalPortal isOpen={metadataOpen} title="Переименовать существо" onClose={cancelMetadata} dismissDisabled={metadataBusy || Boolean(pendingMetadataWrite.current) || confirmation.pending} footer={<ActionRow justify="end">
-      <>
-      <Button type="button" variant="secondary" disabled={metadataBusy} onClick={cancelMetadata}>Отмена</Button>
-      <Button type="button" disabled={!metadataDraft.trim() || metadataBusy || metadataBlocked} busy={metadataBusy} onClick={() => void saveMetadata()}>Сохранить</Button>
-      </>
-    </ActionRow>}>
-      <List layout="vertical" stretch>
-        <>
-        <NameField sheet id={`${scope}-name`} label="Имя" autoFocus required value={metadataDraft} disabled={metadataBusy} onChange={setMetadataDraft} />
-        {metadataError && <ApiError error={metadataError} />}
-        </>
-      </List>
-    </ModalPortal>
-    <ModalPortal isOpen={Boolean(rangeField && rangeDraft)} title={rangeField?.title ?? 'Диапазон'} onClose={closeRange} dismissDisabled={fieldBusy || confirmation.pending} footer={<ActionRow justify="end">
-      <>
-      {rangeSaved && <Button type="button" variant="secondary" disabled={fieldBusy || contentBlocked} onClick={async () => {
-        if (await saveFieldRule(rangeField!.id, null)) { setRangeDraft(undefined); setRangeFieldId(undefined); }
-      }}>Сбросить</Button>}
-      <Button type="button" variant="secondary" disabled={fieldBusy} onClick={closeRange}>Отмена</Button>
-      <Button type="button" disabled={fieldBusy || contentBlocked || !rangeDirty} busy={fieldBusy} onClick={() => void saveRange()}>Сохранить</Button>
-      </>
-    </ActionRow>}>
-      {rangeField && rangeDraft && <>
-        <List layout="vertical" stretch>
-          <>
-          <Field label="Минимум" htmlFor={`${scope}-range-min`}><Input variant="single-line" id={`${scope}-range-min`} inputMode="decimal" value={rangeDraft.min} disabled={fieldBusy} onChange={event => setRangeDraft(current => ({ ...(current ?? { min: '', max: '' }), min: event.target.value }))} /></Field>
-          <Field label="Максимум" htmlFor={`${scope}-range-max`}><Input variant="single-line" id={`${scope}-range-max`} inputMode="decimal" value={rangeDraft.max} disabled={fieldBusy} onChange={event => setRangeDraft(current => ({ ...(current ?? { min: '', max: '' }), max: event.target.value }))} /></Field>
-          {contentError && <ApiError error={contentError} context="edit-write" />}
-          </>
-        </List>
-      </>}
-    </ModalPortal>
+    {metadataPage && <CampaignModalPage page={metadataPage} isOpen openingKey={`${scope}:${metadataOpening}`} title="Переименовать существо" dismissDisabled={metadataBusy || Boolean(pendingMetadataWrite.current) || confirmation.pending} footer={metadataFooter} />}
+    {rangePage && <CampaignModalPage page={rangePage} isOpen openingKey={`${scope}:${rangeOpening}`} title={rangePage.descriptor.title} dismissDisabled={fieldBusy || confirmation.pending} footer={rangeFooter} />}
     {confirmation.dialog}
     </>
   </PresentationCatalogProvider>, sheet.loading || metadata.loading);

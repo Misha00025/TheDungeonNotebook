@@ -169,6 +169,7 @@ export const CatalogDeletionProvider: React.FC<{
       : 'Удаление недоступно, пока открытая запись сохраняется или восстанавливается.'}</StatePanel>}
     <ConfirmationDialog
       isOpen={Boolean(pending && pending.scope === scope)}
+      decisionIdentity={pending}
       title={`Удалить определение ${pending?.ref.kind === 'Item' ? 'предмет' : 'навык'} «${pending?.name ?? ''}»?`}
       confirmLabel="Удалить"
       disabled={busy}

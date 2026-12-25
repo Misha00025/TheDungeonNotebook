@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ActionRow, Button, IconButton, Notification, StatePanel } from './CampaignSheetUI';
 import { useAuth } from '@tdn/shared';
 import type { CatalogAttributeSchemaEnvelope, CatalogContentEnvelope, CatalogCreateRequest, CatalogCreateResult, CatalogKind, CatalogMetadata } from './catalogTypes';
@@ -18,6 +18,7 @@ import { useConfirmation } from './useConfirmation';
 import type { WorkspaceEditIntent } from './WorkspacePageRequest';
 import { MaterialDetailPage } from './MaterialDetailPage';
 import type { MaterialDetailHost } from './MaterialDetailPage';
+import type { CampaignPageExitReason, CampaignPageExitResult } from './CampaignPage';
 
 type Domain = 'metadata' | 'content';
 type RecoverySnapshot = { metadata: CatalogMetadata; content: CatalogContentEnvelope; schema: CatalogAttributeSchemaEnvelope };
@@ -33,10 +34,16 @@ export type CatalogDefinitionEditorProps = {
   audience?: 'gm' | 'player';
   permissionsPending?: boolean;
   onClose: () => void;
-  onSaved?: (metadata: CatalogMetadata, content?: CatalogContentEnvelope) => void;
+  onSaved?: (metadata: CatalogMetadata, content?: CatalogContentEnvelope, operationKey?: string) => void;
   onTitleResolved?: (title: string) => void;
   onEditIntentConsumed?: (intent: WorkspaceEditIntent) => void;
   onForbidden: () => void;
+  onExitRequestChange?: (
+    handler: ((reason: CampaignPageExitReason) => Promise<CampaignPageExitResult>) | undefined,
+    expected?: (reason: CampaignPageExitReason) => Promise<CampaignPageExitResult>,
+  ) => void;
+  onModalRequestExit?: (reason: CampaignPageExitReason) => Promise<CampaignPageExitResult>;
+  onModalChromeStateChange?: (state: { title: string; closeDisabled: boolean }) => void;
   presentation?: 'modal' | 'page';
   hidePageBack?: boolean;
   renderMaterialHost?: MaterialDetailHost;
@@ -112,6 +119,9 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
   onTitleResolved,
   onEditIntentConsumed,
   onForbidden,
+  onExitRequestChange,
+  onModalRequestExit,
+  onModalChromeStateChange,
   presentation = 'modal',
   hidePageBack = false,
   renderMaterialHost,
@@ -130,6 +140,7 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
   const recoveryBusyRef = useRef(false);
   const mountedRef = useRef(false);
   const readGeneration = useRef(0);
+  const recoveryGeneration = useRef(0);
   const onCloseRef = useRef(onClose);
   const onSavedRef = useRef(onSaved);
   const onForbiddenRef = useRef(onForbidden);
@@ -313,22 +324,43 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
     if (autoFocusName && editing && !loading && !loadingError && schema) setAutoFocusName(false);
   }, [autoFocusName, editing, loading, loadingError, schema]);
 
-  const finishClose = () => {
-    if (busyRef.current || recoveryBusyRef.current || recovering) return;
+  const finishClose = (): CampaignPageExitResult => {
+    if (busyRef.current || recoveryBusyRef.current || recovering) return 'stayed';
     if (presentation === 'page') clearDirty();
     onCloseRef.current();
+    return 'left';
   };
-  const close = () => {
-    if (busyRef.current || recoveryBusyRef.current || recovering) return;
-    if (!dirty && blockedDomains.size === 0 && !creationBlocked) { finishClose(); return; }
-    confirmation.confirm({ title: 'Закрыть редактор?', message: 'Закрыть и потерять несохранённые изменения и состояние восстановления?', confirmLabel: 'Закрыть без сохранения', onConfirm: finishClose });
+  const close = (): Promise<CampaignPageExitResult> => {
+    if (busyRef.current || recoveryBusyRef.current || recovering) return Promise.resolve('stayed');
+    if (!dirty && blockedDomains.size === 0 && !creationBlocked) return Promise.resolve(finishClose());
+    return new Promise(resolve => {
+      const accepted = confirmation.confirm({
+        title: 'Закрыть редактор?',
+        message: 'Закрыть и потерять несохранённые изменения и состояние восстановления?',
+        confirmLabel: 'Закрыть без сохранения',
+        onConfirm: () => resolve(finishClose()),
+        onCancel: () => resolve('stayed'),
+      });
+      if (!accepted) resolve('stayed');
+    });
   };
+  const closeRef = useRef(close);
+  closeRef.current = close;
+  useLayoutEffect(() => {
+    const requestExit = async (reason: CampaignPageExitReason) =>
+      reason === 'close' && confirmation.pending ? 'stayed' : closeRef.current();
+    onExitRequestChange?.(requestExit);
+    return () => onExitRequestChange?.(undefined, requestExit);
+  }, [confirmation.pending, onExitRequestChange]);
+  const requestClose = () => presentation === 'modal' && onModalRequestExit
+    ? onModalRequestExit('cancel')
+    : close();
 
   const acceptCreated = (created: CatalogCreateResult) => {
     if (!mountedRef.current) return;
     setCreationBlocked(false);
     setCreationCheckFailed(false);
-    onSavedRef.current?.(created.entry, created.content);
+    onSavedRef.current?.(created.entry, created.content, `create:${created.entry.id}:${created.entry.metadataRevision}:${created.content?.contentRevision ?? ''}`);
     onCloseRef.current();
   };
 
@@ -424,7 +456,7 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
           previousRevision: metadataBaseline.metadataRevision,
           metadata: result,
         });
-        onSavedRef.current?.(result);
+        onSavedRef.current?.(result, undefined, `metadata:${result.id}:${result.metadataRevision}`);
         setStatus('Название и настройки сохранены.');
       }
       if (metadataSaved && mountedRef.current) {
@@ -449,7 +481,7 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
           setDraft(current => ({ ...current, description: freshContent.data.description, attributes: freshContent.data.attributes, skillActivation: freshContent.data.skillActivation ?? { isSwitchable: false, modifiers: [] } }));
           setFieldsGeneration(value => value + 1);
           setBlockedDomains(new Set());
-          onSavedRef.current?.(savedMetadataBaseline, freshContent);
+          onSavedRef.current?.(savedMetadataBaseline, freshContent, `saved:${savedMetadataBaseline.id}:${savedMetadataBaseline.metadataRevision}:${freshContent.contentRevision}`);
           setStatus('Название и настройки сохранены.');
           setEditing(false);
           return;
@@ -457,7 +489,7 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
         if (contentChanged) {
           setBlockedDomains(current => new Set(current).add('content'));
           setRecoverySnapshots(current => ({ ...current, content: { metadata: savedMetadataBaseline, content: freshContent, schema: freshSchema } }));
-          onSavedRef.current?.(savedMetadataBaseline, freshContent);
+          onSavedRef.current?.(savedMetadataBaseline, freshContent, `saved:${savedMetadataBaseline.id}:${savedMetadataBaseline.metadataRevision}:${freshContent.contentRevision}`);
           setStatus('Название и настройки сохранены. Содержимое изменилось; проверьте актуальные значения перед сохранением черновика.');
           return;
         }
@@ -470,7 +502,7 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
         if (invalidChangedAttribute) {
           setBlockedDomains(current => new Set(current).add('content'));
           setRecoverySnapshots(current => ({ ...current, content: { metadata: savedMetadataBaseline, content: freshContent, schema: freshSchema } }));
-          onSavedRef.current?.(savedMetadataBaseline, freshContent);
+          onSavedRef.current?.(savedMetadataBaseline, freshContent, `saved:${savedMetadataBaseline.id}:${savedMetadataBaseline.metadataRevision}:${freshContent.contentRevision}`);
           setStatus('Название и настройки сохранены. Проверьте характеристики по актуальной схеме перед сохранением содержимого.');
           return;
         }
@@ -493,7 +525,7 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
         setContentBaseline(result);
         setDraft(current => ({ ...current, description: result.data.description, attributes: result.data.attributes, skillActivation: result.data.skillActivation ?? { isSwitchable: false, modifiers: [] } }));
         setFieldsGeneration(value => value + 1);
-        onSavedRef.current?.(savedMetadataBaseline, result);
+        onSavedRef.current?.(savedMetadataBaseline, result, `saved:${savedMetadataBaseline.id}:${savedMetadataBaseline.metadataRevision}:${result.contentRevision}`);
         setStatus(metadataSaved ? 'Изменения сохранены.' : 'Описание и характеристики сохранены.');
       }
       if (mountedRef.current && !blockedDomains.size) setEditing(false);
@@ -524,6 +556,7 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
 
   const readRecovery = async (domain: Domain) => {
     if (!entryId || busyRef.current || recoveryBusyRef.current) return;
+    const operation = ++recoveryGeneration.current;
     recoveryBusyRef.current = true;
     setRecovering(true);
     setFailure(undefined);
@@ -541,7 +574,7 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
       if (!mountedRef.current) return;
       setSchema(freshSchema);
       setRecoverySnapshots(current => ({ ...current, [domain]: { metadata, content, schema: freshSchema } }));
-      onSavedRef.current?.(metadata, content);
+      onSavedRef.current?.(metadata, content, `recovery:${entryId}:${domain}:${operation}:${metadata.metadataRevision}:${content.contentRevision}`);
     } catch (error) {
       if (!mountedRef.current) return;
       setFailure(error);
@@ -627,6 +660,9 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
   const kindName = entryKind === 'Item' ? 'предмет' : 'навык';
   const kindGenitive = entryKind === 'Item' ? 'предмета' : 'навыка';
   const title = entryId ? metadataBaseline?.name ?? (entryKind === 'Item' ? 'Предмет' : 'Навык') : `Новый ${kindName}`;
+  useLayoutEffect(() => {
+    onModalChromeStateChange?.({ title, closeDisabled: busy || recovering || confirmation.pending });
+  }, [busy, confirmation.pending, onModalChromeStateChange, recovering, title]);
   const fieldReadOnly = !canEdit || loading || Boolean(loadingError);
   const fieldDisabled = busy || recovering || permissionsPending || revoked || creationBlocked;
   const finishCancelEditing = () => {
@@ -658,7 +694,7 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
   const canShowPageBack = presentation === 'page' && !hidePageBack
     && (loading || Boolean(loadingError) || !schema || Boolean(entryId && (!initialEditResolved || !editing)));
   const backAction = canShowPageBack
-    ? <Button type="button" variant="secondary" disabled={busy || recovering} onClick={close}>К списку</Button>
+    ? <Button type="button" variant="secondary" disabled={busy || recovering} onClick={() => { void requestClose(); }}>К списку</Button>
     : null;
   const editAction = canStartEdit
     ? <IconButton icon="edit" title="Редактировать" ariaLabel="Редактировать" size="small" variant="ghost" onClick={startEditing} />
@@ -677,7 +713,7 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
         </ActionRow>
       : null
     : <ActionRow justify="end">
-        <Button type="button" variant="secondary" disabled={busy || recovering} onClick={close}>Отмена</Button>
+        <Button type="button" variant="secondary" disabled={busy || recovering} onClick={() => { void requestClose(); }}>Отмена</Button>
         {canPublish && <Button type="button" disabled={busy || recovering || creationBlocked} onClick={save}>{busy ? 'Создание…' : `Создать ${kindName}`}</Button>}
       </ActionRow>;
 

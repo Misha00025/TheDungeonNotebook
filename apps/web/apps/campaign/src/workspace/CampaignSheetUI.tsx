@@ -12,7 +12,7 @@ import {
   ModalPortal as SdkModalPortal, Notification as SdkNotification, PageHeader as SdkPageHeader,
   Panel as SdkPanel, SearchBar as SdkSearchBar, Section as SdkSection, Select as SdkSelect,
   StatePanel as SdkStatePanel, Textarea as SdkTextarea, Toolbar as SdkToolbar, UiIcon as SdkUiIcon,
-  Accordion as SdkAccordion, ConfirmationDialog as SdkConfirmationDialog, DropdownMenu as SdkDropdownMenu,
+  Accordion as SdkAccordion, DropdownMenu as SdkDropdownMenu,
    ProgressBar as SdkProgressBar, Statistic as SdkStatistic, TabBar as SdkTabBar, Tooltip as SdkTooltip,
 } from '@tdn/shared';
 import styles from './CharacterSheetControls.module.css';
@@ -72,8 +72,8 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>((props, r
 export const Toolbar = (props: Props<typeof SdkToolbar>) => <SdkToolbar {...props} />;
 export const UiIcon = (props: Props<typeof SdkUiIcon>) => <SdkUiIcon {...props} />;
 export const Accordion = (props: Props<typeof SdkAccordion>) => <SdkAccordion {...props} />;
-export const ConfirmationDialog = (props: Props<typeof SdkConfirmationDialog>) => <SdkConfirmationDialog {...props} />;
-export type { ConfirmationDialogProps } from '@tdn/shared';
+export { ConfirmationDialog } from './ConfirmationDialog';
+export type { ConfirmationDialogProps } from './ConfirmationDialog';
 export const DropdownMenu = (props: Props<typeof SdkDropdownMenu>) => <SdkDropdownMenu {...props} />;
 export const ProgressBar = (props: Props<typeof SdkProgressBar>) => <SdkProgressBar {...props} />;
 export const Statistic = (props: Props<typeof SdkStatistic>) => <SdkStatistic {...props} />;

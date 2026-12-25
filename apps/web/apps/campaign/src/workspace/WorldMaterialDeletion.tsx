@@ -277,6 +277,7 @@ export const WorldMaterialDeletionProvider: React.FC<{
       </StatePanel>}
       <ConfirmationDialog
         isOpen={Boolean(pending && pending.scope === scope)}
+        decisionIdentity={pending}
         title={`Подтверждение удаления: ${pending?.label ?? ''}`}
         confirmLabel="Удалить"
         disabled={Boolean(status?.busy)}

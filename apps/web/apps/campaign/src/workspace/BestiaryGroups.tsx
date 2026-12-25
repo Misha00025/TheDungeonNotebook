@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ActionRow, Button, DataTable, DataTableCell, DataTableRow, Field, FieldFeedback, Input, ModalPortal, StatePanel } from './CampaignSheetUI';
+import { ActionRow, Button, DataTable, DataTableCell, DataTableRow, Field, FieldFeedback, Input, StatePanel } from './CampaignSheetUI';
 import { ApiError } from './Feedback';
 import { useResource } from './hooks';
 import { useWorkspace } from './Workspace';
@@ -12,6 +12,8 @@ import { validateCharacterQuantity } from './characterCatalogModel';
 import type { CharacterQuantityIssue } from './characterCatalogModel';
 import { CampaignApiError } from './api';
 import { useConfirmation } from './useConfirmation';
+import { CampaignModalPage } from './CampaignModalPage';
+import type { CampaignPageExitReason, CampaignPageExitResult } from './CampaignPage';
 import type { BestiaryGroupConfiguration } from './catalogTypes';
 import CatalogBrowser from './CatalogBrowser';
 import styles from './BestiaryGroups.module.css';
@@ -57,7 +59,19 @@ const BestiaryGroups: React.FC<Props> = ({ kind }) => {
   const [blocked, setBlocked] = useState(false);
   const [snapshot, setSnapshot] = useState<BestiaryGroupConfiguration>();
   const [snapshotError, setSnapshotError] = useState<unknown>();
-  const [selectionTarget, setSelectionTarget] = useState<{ groupIndex: number; alternativeIndex: number }>();
+  const [selectionTarget, setSelectionTarget] = useState<{
+    groupIndex: number;
+    alternativeIndex: number;
+    group: GroupDraft;
+    alternative: GroupAlternativeDraft;
+    opening: string;
+  }>();
+  const groupsRef = React.useRef(groups);
+  const selectionTargetRef = React.useRef(selectionTarget);
+  const availabilityRef = React.useRef({ canWrite: catalog.canWrite, busy, blocked });
+  groupsRef.current = groups;
+  selectionTargetRef.current = selectionTarget;
+  availabilityRef.current = { canWrite: catalog.canWrite, busy, blocked };
   const pendingRef = React.useRef<Promise<boolean> | undefined>(undefined);
   const savedGroups = React.useMemo(() => groupsToDraft(resource.data?.groups ?? []), [resource.data]);
   const dirty = Boolean(resource.data && stringifyJson(groups) !== stringifyJson(savedGroups));
@@ -173,6 +187,55 @@ const BestiaryGroups: React.FC<Props> = ({ kind }) => {
   if (resource.loading && !resource.data) return <StatePanel kind="loading">Загрузка групп…</StatePanel>;
   if (resource.error && !resource.data) return <ApiError error={resource.error} onRetry={resource.reload} />;
   const updateGroup = (index: number, patch: Partial<GroupDraft>) => setGroups(current => current.map((group, itemIndex) => itemIndex === index ? { ...group, ...patch } : group));
+  const selectionIsCurrent = (target: NonNullable<typeof selectionTarget>) =>
+    selectionTargetRef.current?.opening === target.opening
+    && groupsRef.current[target.groupIndex] === target.group
+    && target.group.alternatives[target.alternativeIndex] === target.alternative
+    && availabilityRef.current.canWrite && !availabilityRef.current.busy && !availabilityRef.current.blocked;
+  const closeSelection = () => {
+    if (!selectionTarget || !selectionIsCurrent(selectionTarget)) return false;
+    setSelectionTarget(undefined);
+    return true;
+  };
+  const requestSelectionExit = (_reason: CampaignPageExitReason): Promise<CampaignPageExitResult> =>
+    Promise.resolve(closeSelection() ? 'left' : 'stayed');
+  const selectionPage = selectionTarget && {
+    descriptor: {
+      key: `bestiary-group-choice:${catalog.characterId}:${kind}:${selectionTarget.groupIndex}:${selectionTarget.alternativeIndex}`,
+      title: `Выбрать ${kind === 'Item' ? 'предмет' : 'навык'} для группы ${selectionTarget.groupIndex + 1}, вариант ${selectionTarget.alternativeIndex + 1}`,
+    },
+    state: { kind, campaignId: catalog.campaignId, characterId: catalog.characterId, busy, blocked },
+    commands: { requestExit: requestSelectionExit },
+    requestExit: requestSelectionExit,
+    isCurrent: () => selectionIsCurrent(selectionTarget),
+    isResultValid: (entryId: string) => Boolean(entryId) && selectionIsCurrent(selectionTarget),
+    resultless: false as const,
+    body: (reportResult: (entryId: string) => void) => <CatalogBrowser
+      campaignId={catalog.campaignId}
+      kind={kind}
+      audience="gm"
+      canManage={false}
+      onForbidden={() => {}}
+      selectionDisabled={!catalog.canWrite || busy || blocked}
+      onSelectEntry={entry => { if (selectionIsCurrent(selectionTarget)) reportResult(entry.id); }}
+    />,
+    continuation: (entryId: string) => {
+      const target = selectionTarget;
+      if (!target || !selectionIsCurrent(target)) return;
+      setGroups(current => {
+        if (current[target.groupIndex] !== target.group
+          || target.group.alternatives[target.alternativeIndex] !== target.alternative
+          || !availabilityRef.current.canWrite || availabilityRef.current.busy || availabilityRef.current.blocked) return current;
+        return current.map((group, index) => index !== target.groupIndex ? group : {
+          ...group,
+          alternatives: group.alternatives.map((alternative, index) => index !== target.alternativeIndex
+            ? alternative
+            : { ...alternative, catalogEntryId: entryId }),
+        });
+      });
+      setSelectionTarget(undefined);
+    },
+  };
   const columnCount = kind === 'Item' ? 4 : 3;
   return <section aria-label={kind === 'Item' ? 'Группы предметов' : 'Группы навыков'}>
     <>
@@ -209,7 +272,7 @@ const BestiaryGroups: React.FC<Props> = ({ kind }) => {
           return <DataTableRow key={`${groupIndex}-${alternativeIndex}`}>
             <DataTableCell sizing="editor">
               <FieldFeedback getError={() => definitions.data && !definition ? `Выберите ${kind === 'Item' ? 'предмет' : 'навык'}.` : undefined}>
-                {feedback => <Button ref={feedback.ref} id={`${rowId}-choice`} aria-describedby={feedback['aria-describedby']} aria-invalid={feedback['aria-invalid']} type="button" variant="secondary" disabled={busy || !catalog.canWrite} aria-label={`Выбрать ${kind === 'Item' ? 'предмет' : 'навык'} для группы ${groupIndex + 1}, вариант ${alternativeIndex + 1}${definition ? `: ${definition.name}` : ''}`} onClick={() => setSelectionTarget({ groupIndex, alternativeIndex })}>
+                 {feedback => <Button ref={feedback.ref} id={`${rowId}-choice`} aria-describedby={feedback['aria-describedby']} aria-invalid={feedback['aria-invalid']} type="button" variant="secondary" disabled={busy || !catalog.canWrite} aria-label={`Выбрать ${kind === 'Item' ? 'предмет' : 'навык'} для группы ${groupIndex + 1}, вариант ${alternativeIndex + 1}${definition ? `: ${definition.name}` : ''}`} onClick={() => setSelectionTarget({ groupIndex, alternativeIndex, group, alternative, opening: crypto.randomUUID() })}>
                   {definition?.name ?? `Выбрать ${kind === 'Item' ? 'предмет' : 'навык'}`}
                 </Button>}
               </FieldFeedback>
@@ -264,25 +327,14 @@ const BestiaryGroups: React.FC<Props> = ({ kind }) => {
       <Button type="button" variant="secondary" disabled={!catalog.canWrite || busy} onClick={addGroup}>Добавить группу</Button>
     </ActionRow>
     {error && <ApiError error={error} context="edit-write" />}
-    {selectionTarget && <ModalPortal isOpen title={`Выбрать ${kind === 'Item' ? 'предмет' : 'навык'} для группы ${selectionTarget.groupIndex + 1}, вариант ${selectionTarget.alternativeIndex + 1}`} onClose={() => setSelectionTarget(undefined)} size="wide" dismissDisabled={busy}>
-      <CatalogBrowser
-        campaignId={catalog.campaignId}
-        kind={kind}
-        audience="gm"
-        canManage={false}
-        onForbidden={() => {}}
-        selectionDisabled={!catalog.canWrite || busy || blocked}
-        onSelectEntry={metadata => {
-          setGroups(current => current.map((group, groupIndex) => groupIndex !== selectionTarget.groupIndex ? group : {
-            ...group,
-            alternatives: group.alternatives.map((alternative, alternativeIndex) => alternativeIndex !== selectionTarget.alternativeIndex
-              ? alternative
-              : { ...alternative, catalogEntryId: metadata.id }),
-          }));
-          setSelectionTarget(undefined);
-        }}
-      />
-    </ModalPortal>}
+    {selectionTarget && selectionPage && <CampaignModalPage
+      page={selectionPage}
+      isOpen
+      openingKey={selectionTarget.opening}
+      title={selectionPage.descriptor.title}
+      size="wide"
+      dismissDisabled={busy || blocked || !catalog.canWrite}
+    />}
     </>
   </section>;
 };

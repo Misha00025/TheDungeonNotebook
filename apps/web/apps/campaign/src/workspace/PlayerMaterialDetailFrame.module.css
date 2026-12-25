@@ -35,3 +35,7 @@
 .desktopContent {
   min-width: 0;
 }
+
+.hostAttachment {
+  display: contents;
+}

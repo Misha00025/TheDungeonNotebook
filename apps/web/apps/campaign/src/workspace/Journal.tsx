@@ -1,11 +1,13 @@
 import type { PropsWithChildren } from 'react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ActionRow, Badge, Button, DisclosureListItem, DropdownMenu, Field, IconButton, Input, List, ListItem, MarkdownEditor, MarkdownViewer, ModalPortal, Notification, Select, StatePanel, TabBar, Toolbar } from './CampaignSheetUI';
+import { ActionRow, Badge, Button, DisclosureListItem, DropdownMenu, Field, IconButton, Input, List, ListItem, MarkdownEditor, MarkdownViewer, Notification, Select, StatePanel, TabBar, Toolbar } from './CampaignSheetUI';
 import { ApiError } from './Feedback';
 import { CampaignApiError } from './api';
 import { CharacterDirectoryProvider, useCharacterDirectory } from './CharacterDirectory';
 import { useCampaignWorkspace } from './Shell';
 import { useConfirmation } from './useConfirmation';
+import { CampaignModalPage } from './CampaignModalPage';
+import type { CampaignPageExitReason, CampaignPageExitResult } from './CampaignPage';
 import { useDirtyDraft } from './Workspace';
 import { useWorkspace } from './Workspace';
 import { useResource } from './hooks';
@@ -82,8 +84,8 @@ export function JournalPage({
   </JournalDirectory>;
 }
 
-export function JournalCreatePage({ campaignId, kind, openPage, closePage }: {
-  campaignId: number; kind: JournalKind; openPage: WorkspacePageOpen; closePage: () => void;
+export function JournalCreatePage({ campaignId, kind, onCancel, onCreated }: {
+  campaignId: number; kind: JournalKind; onCancel: () => void; onCreated: (record: JournalRecord | undefined) => void;
 }) {
   const { sessionKey } = useWorkspace();
   const { permissions, permissionsLoading } = useCampaignWorkspace();
@@ -95,12 +97,9 @@ export function JournalCreatePage({ campaignId, kind, openPage, closePage }: {
       mode="gm"
       inspected={false}
       fixedKind={kind}
-      onCancel={closePage}
-      onAccessLost={closePage}
-      onSaved={record => {
-        closePage();
-        if (record) openPage({ type: 'journal-record', recordId: record.id, title: record.title });
-      }}
+       onCancel={onCancel}
+       onAccessLost={onCancel}
+       onSaved={onCreated}
     />
   </JournalDirectory>;
 }
@@ -701,15 +700,18 @@ function PartyEditor({
   append: (side: 'first' | 'second', entry: DraftEntry) => void; remove: (side: 'first' | 'second', key: string) => void;
 }) {
   const [editor, setEditor] = useState<{
+    openingKey: string;
     target?: DraftEntry;
     mode: 'name' | 'character';
     name: string;
     characterId: string;
   }>();
+  const editorRef = useRef(editor);
+  editorRef.current = editor;
   const [validationAttempted, setValidationAttempted] = useState(false);
   const nameInputRef = useRef<HTMLInputElement>(null);
   const characterSelectRef = useRef<HTMLSelectElement>(null);
-  const openAdd = () => { setValidationAttempted(false); setEditor({ mode: 'name', name: '', characterId: '' }); };
+  const openAdd = () => { setValidationAttempted(false); setEditor({ openingKey: crypto.randomUUID(), mode: 'name', name: '', characterId: '' }); };
   const openReplace = (entry: DraftEntry) => {
     setValidationAttempted(false);
     const isCharacter = 'characterId' in entry.participant;
@@ -719,6 +721,7 @@ function PartyEditor({
       if (characters.some(character => character.id === currentCharacterId)) characterId = currentCharacterId;
     }
     setEditor({
+      openingKey: crypto.randomUUID(),
       target: entry,
       mode: isCharacter ? 'character' : 'name',
       name: 'name' in entry.participant ? entry.participant.name : entry.displayName ?? '',
@@ -727,7 +730,10 @@ function PartyEditor({
   };
   const selectedCharacter = characters.find(character => character.id === editor?.characterId);
   const valid = editor && (editor.mode === 'name' ? Boolean(editor.name.trim()) : Boolean(selectedCharacter));
-  const apply = () => {
+  const apply = (reportResult: (result: {
+    side: 'first' | 'second'; targetKey?: string; openingKey: string;
+    participant: JournalParticipant; displayName: string;
+  }) => void) => {
     if (!editor) return;
     if (!valid) {
       setValidationAttempted(true);
@@ -736,16 +742,36 @@ function PartyEditor({
       return;
     }
     if (editor.mode === 'name') {
-      if (editor.target) update(side, editor.target.key, { name: editor.name }, editor.name);
-      else append(side, { key: `${side}:new:${Math.random()}`, participant: { name: editor.name }, displayName: editor.name });
+      reportPartyResult({ side, targetKey: editor.target?.key, openingKey: editor.openingKey,
+        participant: { name: editor.name }, displayName: editor.name });
     } else if (selectedCharacter) {
-      if (editor.target) update(side, editor.target.key, { characterId: selectedCharacter.id }, selectedCharacter.name);
-      else append(side, {
-        key: `${side}:new:${Math.random()}`,
-        participant: { characterId: selectedCharacter.id },
-        displayName: selectedCharacter.name,
-      });
+      reportPartyResult({ side, targetKey: editor.target?.key, openingKey: editor.openingKey,
+        participant: { characterId: selectedCharacter.id }, displayName: selectedCharacter.name });
     }
+  };
+  const requestExit = (_reason: CampaignPageExitReason): Promise<CampaignPageExitResult> => {
+    if (disabled || !editor || editorRef.current?.openingKey !== editor.openingKey) return Promise.resolve('stayed');
+    setEditor(undefined);
+    return Promise.resolve('left');
+  };
+  const isEligibleParticipant = (participant: JournalParticipant) => {
+    if ('characterId' in participant) {
+      const { characterId } = participant;
+      return characters.some(character => character.id === characterId);
+    }
+    return true;
+  };
+  const reportPartyResult = (result: {
+    side: 'first' | 'second'; targetKey?: string; openingKey: string;
+    participant: JournalParticipant; displayName: string;
+  }) => {
+    const liveEditor = editorRef.current;
+    if (!liveEditor || result.openingKey !== liveEditor.openingKey || result.side !== side) return;
+    if (result.targetKey ? !entries.some(entry => entry.key === result.targetKey) : Boolean(liveEditor.target)) return;
+    const participant = result.participant;
+    if (!isEligibleParticipant(participant)) return;
+    if (result.targetKey) update(result.side, result.targetKey, participant, result.displayName);
+    else append(result.side, { key: `${result.side}:new:${Math.random()}`, participant, displayName: result.displayName });
     setEditor(undefined);
   };
   const entryName = (entry: DraftEntry) => 'name' in entry.participant
@@ -775,13 +801,22 @@ function PartyEditor({
         {entryName(entry)}
       </ListItem>)}
     </List>}
-    {editor && <ModalPortal isOpen size="compact" title={`${editor.target ? 'Заменить' : 'Добавить'} участника: ${label}`}
-      onClose={() => setEditor(undefined)} dismissDisabled={disabled}>
-      <Field label="Вид участника" htmlFor={`journal-party-mode-${side}`}>
+    {editor && <CampaignModalPage isOpen size="compact" title={`${editor.target ? 'Заменить' : 'Добавить'} участника: ${label}`}
+      openingKey={`${side}:${editor.openingKey}`} dismissDisabled={disabled} page={{
+        descriptor: { key: `journal-party:${side}:${editor.target?.key ?? 'add'}`, title: `${editor.target ? 'Заменить' : 'Добавить'} участника: ${label}` },
+        state: { side, targetKey: editor.target?.key, openingKey: editor.openingKey, entries, characters, editor },
+        commands: { requestExit },
+        requestExit,
+        isCurrent: () => editorRef.current?.openingKey === editor.openingKey,
+        isResultValid: result => result.side === side && result.openingKey === editor.openingKey
+          && (result.targetKey ? entries.some(entry => entry.key === result.targetKey) : !editor.target)
+           && isEligibleParticipant(result.participant),
+        resultless: false,
+        body: reportResult => <><Field label="Вид участника" htmlFor={`journal-party-mode-${side}`}>
         <Select id={`journal-party-mode-${side}`} value={editor.mode} disabled={disabled}
           onChange={event => setEditor(current => current ? { ...current, mode: event.target.value as 'name' | 'character' } : current)}>
           <option value="name">Имя</option>
-          <option value="character">Персонаж</option>
+            <option value="character">Персонаж</option>
         </Select>
       </Field>
       {editor.mode === 'name'
@@ -797,10 +832,12 @@ function PartyEditor({
           </Select>}
         </Field>}
       <ActionRow justify="end">
-        <Button type="button" variant="secondary" disabled={disabled} onClick={() => setEditor(undefined)}>Отмена</Button>
-        <Button type="button" disabled={disabled} onClick={apply}>{editor.target ? 'Заменить' : 'Добавить'}</Button>
+        <Button type="button" variant="secondary" disabled={disabled} onClick={() => { void requestExit('cancel'); }}>Отмена</Button>
+        <Button type="button" disabled={disabled} onClick={() => apply(reportResult)}>{editor.target ? 'Заменить' : 'Добавить'}</Button>
       </ActionRow>
-    </ModalPortal>}
+        </>,
+        continuation: reportPartyResult,
+      }} />}
   </section>;
 }
 
