@@ -6,6 +6,7 @@ import { stringifyJson } from './json';
 import type { CatalogAttributeDefinition, CatalogAttributeOccurrence, CatalogGroupCondition } from './catalogTypes';
 import { CatalogAttributeValuesEditor } from './CatalogAttributeValuesEditor';
 import { CatalogConditionEditor } from './CatalogConditionEditor';
+import CatalogGroupConditionDialog from './CatalogGroupConditionDialog';
 
 const definitions: CatalogAttributeDefinition[] = [
   { id: 'attr-stale', title: 'Old strength', typeKey: 'integer', options: [] },
@@ -169,5 +170,69 @@ describe('catalog domain editors', () => {
     expect(stringifyJson(submittedCondition.mock.calls[0][0])).toBe(
       '{"operator":"any","children":[{"operator":"exists","attributeId":"attr-strength"}]}',
     );
+  });
+
+  it('moves a typed condition branch and applies it only to the original group draft', async () => {
+    const original: CatalogGroupCondition = {
+      operator: 'all',
+      children: [
+        {
+          operator: 'any',
+          children: [
+            { operator: 'not', children: [{ operator: 'eq', attributeId: 'attr-strength', value: 17 }] },
+            { operator: 'eq', attributeId: 'attr-enabled', value: true },
+          ],
+        },
+        { operator: 'eq', attributeId: 'attr-rate', value: new LosslessNumber('1.5') },
+        {
+          operator: 'all',
+          children: [{ operator: 'eq', attributeId: 'attr-strength', value: 9 }],
+        },
+      ],
+    };
+    const applied = vi.fn();
+    render(
+      <CatalogGroupConditionDialog
+        groupLabel="Original"
+        targetKey="original-group"
+        openingKey="condition-opening"
+        initialCondition={original}
+        definitions={definitions}
+        disabled={false}
+        isCurrent={() => true}
+        canApplyResult={() => true}
+        onApply={applied}
+        onClose={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Переместить Любое условие' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Все условия:' }));
+    expect(applied).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Применить' }));
+
+    expect(applied).toHaveBeenCalledTimes(1);
+    const result = applied.mock.calls[0][0] as CatalogGroupCondition;
+    expect(result).toEqual({
+      operator: 'all',
+      children: [
+        { operator: 'eq', attributeId: 'attr-rate', value: new LosslessNumber('1.5') },
+        {
+          operator: 'all',
+          children: [
+            { operator: 'eq', attributeId: 'attr-strength', value: 9 },
+            {
+              operator: 'any',
+              children: [
+                { operator: 'not', children: [{ operator: 'eq', attributeId: 'attr-strength', value: 17 }] },
+                { operator: 'eq', attributeId: 'attr-enabled', value: true },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect(stringifyJson(result)).not.toContain('"key"');
   });
 });

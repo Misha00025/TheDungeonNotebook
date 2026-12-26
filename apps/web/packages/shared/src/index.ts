@@ -163,6 +163,8 @@ export { default as EditableField } from './ui/Document/EditableField';
 export type { EditableFieldProps, EditableFieldState } from './ui/Document/EditableField';
 export { default as NamedParameters } from './ui/Document/NamedParameters';
 export type { NamedParametersProps, NamedParameterCellModel, NamedParameterField, NamedParameterRecord } from './ui/Document/NamedParameters';
+export { default as HierarchicalParameters } from './ui/Document/HierarchicalParameters';
+export type { HierarchicalParametersProps, HierarchicalParameterNode } from './ui/Document/HierarchicalParameters';
 export { useRecordMove } from './ui/Document/useRecordMove';
 export type { RecordMoveModel, RecordMoveTarget, RecordMove, RecordMoveHandleProps, RecordMoveTargetProps } from './ui/Document/useRecordMove';
 export { default as ParameterHeader } from './ui/Document/ParameterHeader';

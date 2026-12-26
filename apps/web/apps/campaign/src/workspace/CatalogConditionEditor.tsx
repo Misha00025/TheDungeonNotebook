@@ -1,16 +1,39 @@
-import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ActionRow, Button, DataTable, DataTableActions, DataTableCell, DataTableNote, IconButton, Select } from '@tdn/shared';
-import { useDirtyDraft } from './Workspace';
-import type { JsonValue } from './types';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { HierarchicalParameters } from '@tdn/shared';
+import type { HierarchicalParameterNode, NamedParameterCellModel, NamedParameterField, NamedParameterRecord, RecordMoveModel } from '@tdn/shared';
 import type { CatalogAttributeDefinition, CatalogGroupCondition } from './catalogTypes';
-import { catalogAttributeField, catalogValueLabel, createConditionLeaf, defaultTypedValue } from './catalogModel';
+import type { JsonValue } from './types';
+import { catalogAttributeField, catalogValueLabel, createConditionLeaf } from './catalogModel';
 import { stringifyJson } from './json';
-import { ValueInput, validateFieldValue } from './ValueInput';
-import { CampaignModalPage } from './CampaignModalPage';
-import type { CampaignPageExitReason, CampaignPageExitResult, ResultCampaignPage } from './CampaignPage';
+import { validateFieldValue } from './ValueInput';
+import { usePreparedParameterValueEditors } from './useCatalogParameterValueEditors';
+import { fromCondition, toCondition, findConditionDraftNode, findConditionDraftParent, replaceConditionDraftNode, appendConditionDraftChild, removeConditionDraftChild, moveConditionBranch, canMoveConditionBranch } from './catalogConditionDraft';
+import type { ConditionDraftNode } from './catalogConditionDraft';
+import { TypedValueChoiceDialog } from './TypedValueChoiceDialog';
+import { useDirtyDraft } from './Workspace';
 
-type ConditionOperator = CatalogGroupCondition['operator'];
-type LeafOperator = Extract<ConditionOperator, 'exists' | 'eq' | 'contains' | 'gt' | 'gte' | 'lt' | 'lte'>;
+type Operator = CatalogGroupCondition['operator'];
+type LeafOperator = Extract<Operator, 'exists' | 'eq' | 'contains' | 'gt' | 'gte' | 'lt' | 'lte'>;
+const labels: Record<Operator | 'none', string> = {
+  none: 'Без условия', all: 'Все условия', any: 'Любое условие', not: 'Не соответствует условию',
+  exists: 'Атрибут существует', eq: 'Равно', contains: 'Содержит', gt: 'Больше', gte: 'Больше или равно', lt: 'Меньше', lte: 'Меньше или равно',
+};
+const leafOperators: LeafOperator[] = ['exists', 'eq', 'contains', 'gt', 'gte', 'lt', 'lte'];
+const numericOperators = new Set<Operator>(['gt', 'gte', 'lt', 'lte']);
+const compound = (operator: Operator) => operator === 'all' || operator === 'any' || operator === 'not';
+const same = (left: CatalogGroupCondition | null, right: CatalogGroupCondition | null) => stringifyJson(left) === stringifyJson(right);
+const makeNode = (operator: Operator, definition?: CatalogAttributeDefinition): CatalogGroupCondition =>
+  compound(operator) ? { operator, children: [createConditionLeaf('eq')] } : createConditionLeaf(operator as LeafOperator, definition);
+const keysFor = (node: ConditionDraftNode | null): Set<string> => {
+  const keys = new Set<string>();
+  const visit = (item?: ConditionDraftNode) => {
+    if (!item) return;
+    keys.add(item.key);
+    item.children?.forEach(visit);
+  };
+  visit(node ?? undefined);
+  return keys;
+};
 
 export type CatalogConditionEditorProps = {
   definitions: CatalogAttributeDefinition[];
@@ -21,502 +44,284 @@ export type CatalogConditionEditorProps = {
   onInteraction?: () => void;
 };
 
-const operatorLabels: Record<ConditionOperator | 'none', string> = {
-  none: 'Без условия',
-  all: 'Все условия',
-  any: 'Любое условие',
-  not: 'Не соответствует условию',
-  exists: 'Атрибут существует',
-  eq: 'Равно',
-  contains: 'Содержит',
-  gt: 'Больше',
-  gte: 'Больше или равно',
-  lt: 'Меньше',
-  lte: 'Меньше или равно',
-};
+type Choice = { key: string; openingKey: string; value: JsonValue; initial: JsonValue; attributeId: string; operator: Operator; typeKey: string; options: CatalogAttributeDefinition['options']; title: string };
 
-const leafOperators: LeafOperator[] = ['exists', 'eq', 'contains', 'gt', 'gte', 'lt', 'lte'];
-const conditionOperators: ConditionOperator[] = [...leafOperators, 'all', 'any', 'not'];
-const numericOperators = new Set<ConditionOperator>(['gt', 'gte', 'lt', 'lte']);
-
-function getAtPath(root: CatalogGroupCondition | null | undefined, path: number[]): CatalogGroupCondition | undefined {
-  let current: CatalogGroupCondition | null | undefined = root;
-  for (const index of path) current = current?.children?.[index];
-  return current ?? undefined;
-}
-
-function sameCondition(left?: CatalogGroupCondition, right?: CatalogGroupCondition): boolean {
-  if (!left || !right) return left === right;
-  return stringifyJson(left) === stringifyJson(right);
-}
-
-function isCompound(operator: ConditionOperator): operator is 'all' | 'any' | 'not' {
-  return operator === 'all' || operator === 'any' || operator === 'not';
-}
-
-function makeCondition(operator: ConditionOperator, definition?: CatalogAttributeDefinition): CatalogGroupCondition {
-  if (operator === 'all' || operator === 'any' || operator === 'not') {
-    return { operator, children: [createConditionLeaf('eq')] };
-  }
-  return createConditionLeaf(operator, definition);
-}
-
-type NodeProps = {
-  node: CatalogGroupCondition;
-  baseline?: CatalogGroupCondition;
-  path: number[];
-  definitions: CatalogAttributeDefinition[];
-  definitionById: Map<string, CatalogAttributeDefinition>;
-  disabled: boolean;
-  isRoot?: boolean;
-  idPrefix: string;
-  onInteraction: () => void;
-  onChange: (node: CatalogGroupCondition) => void;
-  onRootOperatorChange?: (operator: string) => void;
-  onRemove?: () => void;
-  canRemove: boolean;
-  onValidityChange: (key: string, invalid: boolean) => void;
-};
-
-const ConditionNodeEditor: React.FC<NodeProps> = ({
-  node,
-  baseline,
-  path,
-  definitions,
-  definitionById,
-  disabled,
-  isRoot = false,
-  idPrefix,
-  onInteraction,
-  onChange,
-  onRootOperatorChange,
-  onRemove,
-  canRemove,
-  onValidityChange,
-}) => {
-  const key = path.join('.') || 'root';
-  const unchanged = sameCondition(node, baseline);
-  const [childValidity, setChildValidity] = useState<Record<string, boolean>>({});
-  const [inputInvalid, setInputInvalid] = useState(false);
-  const [choiceDraft, setChoiceDraft] = useState<{ openingKey: string; targetNode: CatalogGroupCondition; value: JsonValue; initialValue: JsonValue; attributeId: string; typeKey: string; options: CatalogAttributeDefinition['options']; operator: ConditionOperator }>();
-  const choiceDraftRef = useRef(choiceDraft);
-  const nodeRef = useRef(node);
-  const definitionByIdRef = useRef(definitionById);
+export function useConditionEditorViewModel({
+  definitions, condition, onChange, disabled = false, onValidityChange, onInteraction,
+}: CatalogConditionEditorProps) {
+  const [draft, setDraft] = useState<ConditionDraftNode | null>(() => condition ? fromCondition(condition, () => crypto.randomUUID()) : null);
+  const [expanded, setExpanded] = useState<Set<string>>(() => keysFor(draft));
+  const [choice, setChoice] = useState<Choice>();
+  const draftRef = useRef(draft);
   const disabledRef = useRef(disabled);
-  choiceDraftRef.current = choiceDraft;
-  nodeRef.current = node;
-  definitionByIdRef.current = definitionById;
-  disabledRef.current = disabled;
-  const numericInputTouched = useRef(false);
-  const validityCallback = useRef(onValidityChange);
-  validityCallback.current = onValidityChange;
-  const definition = node.attributeId ? definitionById.get(node.attributeId) : undefined;
-  const currentField = node.operator === 'contains'
-    ? definition?.typeKey === 'string'
-      ? catalogAttributeField(definition)
-      : definition?.typeKey === 'multiChoice'
-        ? { valueType: 'SingleChoice' as const, options: definition.options }
-        : undefined
-    : catalogAttributeField(definition);
-  const currentValueValid = node.operator === 'exists'
-    ? Boolean(definition)
-    : Boolean(currentField && node.value !== undefined && validateFieldValue(currentField, node.value) === undefined);
-  const stale = !isCompound(node.operator) && (!definition
-    || (node.operator !== 'exists' && !currentValueValid)
-    || (numericOperators.has(node.operator) && definition?.typeKey !== 'integer' && definition?.typeKey !== 'number'));
-  const children = isCompound(node.operator) ? node.children ?? [] : [];
-  const childKeys = children.map((_, index) => [...path, index].join('.') || 'root');
-  const relevantChildValidity = Object.entries(childValidity)
-    .filter(([childKey]) => childKeys.includes(childKey));
-  const ownInvalid = useMemo(() => {
-    if (isCompound(node.operator)) {
-      if (node.operator === 'not' && children.length !== 1) return true;
-      if ((node.operator === 'all' || node.operator === 'any') && children.length < 1) return true;
-      return false;
-    }
-    if (unchanged && stale) return false;
-    if (!node.attributeId || !definition) return true;
-    if (node.operator === 'exists') return false;
-    if (!currentValueValid) return true;
-    if (numericOperators.has(node.operator) && definition.typeKey !== 'integer' && definition.typeKey !== 'number') return true;
-    return false;
-  }, [unchanged, stale, node, children.length, definition, currentValueValid]);
-  const invalid = ownInvalid || inputInvalid || relevantChildValidity.some(([, childInvalid]) => childInvalid);
-  const choiceDraftDirty = Boolean(choiceDraft && stringifyJson(choiceDraft.value) !== stringifyJson(choiceDraft.initialValue));
-  useDirtyDraft(`catalog-condition-choice-${idPrefix}-${key}`, choiceDraftDirty);
-
-  useEffect(() => {
-    numericInputTouched.current = false;
-    setInputInvalid(false);
-  }, [node.operator, node.attributeId]);
-
-  useEffect(() => {
-    validityCallback.current(key, invalid);
-  }, [key, invalid, node]);
-
-  const updateAttribute = (attributeId: string) => {
-    const selected = definitionById.get(attributeId);
-    if (!selected) {
-      onChange({ operator: node.operator });
-      return;
-    }
-    const next = createConditionLeaf(node.operator as LeafOperator, selected);
-    onChange(next);
-  };
-
-  const refresh = () => {
-    if (!definition || disabled) return;
-    if (node.operator === 'exists') {
-      onChange({ operator: 'exists', attributeId: definition.id });
-      return;
-    }
-    onChange(createConditionLeaf(node.operator as LeafOperator, definition));
-  };
-
-  const updateChild = (index: number, child: CatalogGroupCondition) => {
-    const nextChildren = [...children];
-    nextChildren[index] = child;
-    onChange({ operator: node.operator, children: nextChildren });
-  };
-
-  const changeNodeOperator = (operator: ConditionOperator) => {
-    const selectedDefinition = node.attributeId ? definitionById.get(node.attributeId) : undefined;
-    validityCallback.current(key, false);
-    onChange(makeCondition(operator, selectedDefinition));
-  };
-
-  const addChild = () => {
-    if (disabled || (node.operator === 'not' && children.length > 0)) return;
-    onChange({ operator: node.operator, children: [...children, createConditionLeaf('eq')] });
-  };
-
-  const removeChild = (index: number) => {
-    if (disabled || (node.operator === 'not' && children.length <= 1)) return;
-    onChange({ operator: node.operator, children: children.filter((_, childIndex) => childIndex !== index) });
-  };
-
-  const eligibleDefinitions = node.operator === 'contains'
-    ? definitions.filter(item => item.typeKey === 'string' || item.typeKey === 'multiChoice' || item.id === node.attributeId)
-    : definitions;
-  const rawValue = node.value;
-  const defaultValue = definition
-    ? node.operator === 'contains'
-      ? createConditionLeaf(node.operator, definition).value
-      : defaultTypedValue(definition.typeKey, definition.options)
-    : undefined;
-  const choiceSnapshotMatches = Boolean(choiceDraft && choiceDraft.attributeId === node.attributeId
-    && choiceDraft.operator === node.operator
-    && stringifyJson(choiceDraft.initialValue) === stringifyJson(node.value)
-    && choiceDraft.typeKey === definition?.typeKey
-    && stringifyJson(choiceDraft.options) === stringifyJson(definition?.options));
-  const choiceError = currentField && choiceDraft ? validateFieldValue(currentField, choiceDraft.value) : 'Схема атрибута недоступна.';
-  const canApplyChoice = Boolean(choiceDraft && !disabled && !stale
-    && node.operator !== 'exists' && node.operator !== 'contains' && definition?.typeKey === 'multiChoice' && choiceSnapshotMatches && !choiceError);
-  const isMultiChoice = node.operator !== 'exists' && node.operator !== 'contains' && definition?.typeKey === 'multiChoice';
-  const formatConditionValue = (value: JsonValue, valueDefinition?: CatalogAttributeDefinition, operator: ConditionOperator = node.operator) =>
-    operator === 'contains' && valueDefinition?.typeKey === 'multiChoice' && typeof value === 'string'
-      ? valueDefinition.options.find(option => option.optionKey === value)?.title ?? 'Неизвестный вариант'
-      : catalogValueLabel(value, valueDefinition);
-  const fieldValue = node.operator !== 'exists' && definition && !stale && currentField && rawValue !== undefined;
-  const leafValue = fieldValue
-    ? isMultiChoice
-      ? <DataTableActions wrap>
-        <span>{formatConditionValue(rawValue!, definition!) || 'Не выбрано'}</span>
-        <Button type="button" size="small" variant="secondary" disabled={disabled} onClick={() => {
-          const nextDraft = {
-            openingKey: crypto.randomUUID(),
-            targetNode: node,
-            value: rawValue!,
-            initialValue: rawValue!,
-            attributeId: definition!.id,
-            typeKey: definition!.typeKey,
-            options: definition!.options,
-            operator: node.operator,
-          };
-          choiceDraftRef.current = nextDraft;
-          setChoiceDraft(nextDraft);
-        }}>Выбрать значения</Button>
-      </DataTableActions>
-      : node.operator === 'contains' && definition?.typeKey === 'multiChoice' && typeof rawValue === 'string'
-        ? disabled
-          ? <output aria-label={`Значение: ${definition.title}`}>{formatConditionValue(rawValue, definition)}</output>
-          : <ValueInput
-            variant="embedded"
-            field={currentField!}
-            value={rawValue}
-            label={`Значение: ${definition.title}`}
-            onChange={(value: JsonValue) => onChange({ operator: node.operator, attributeId: definition.id, value })}
-          />
-        : <>
-        <ValueInput
-          variant="embedded"
-          field={currentField!}
-          value={rawValue!}
-          label={`Значение: ${definition!.title}`}
-          compact
-          disabled={disabled}
-          onChange={(value: JsonValue) => onChange({
-            operator: node.operator,
-            attributeId: definition!.id,
-            value,
-          })}
-          onRawChange={() => {
-            numericInputTouched.current = true;
-            onInteraction();
-          }}
-          onValidityChange={error => {
-            if (numericInputTouched.current) setInputInvalid(Boolean(error));
-          }}
-        />
-        {definition!.typeKey === 'boolean' && <span>{rawValue === true ? 'Да' : 'Нет'}</span>}
-      </>
-    : node.operator !== 'exists' && node.value !== undefined
-      ? formatConditionValue(node.value, definition)
-      : '—';
-  const nodeStatus = stale
-    ? 'Условие использует устаревшую или недоступную схему и сохранено без преобразования.'
-    : isCompound(node.operator) && ownInvalid
-      ? 'Добавьте хотя бы одно условие.'
-      : ownInvalid
-        ? 'Выберите атрибут и корректное значение условия.'
-        : node.operator !== 'exists' && definition && defaultValue === undefined
-          ? 'Для этого типа атрибута нельзя создать типизированное условие.'
-          : undefined;
-  const nodeOperators: ConditionOperator[] = isRoot ? [...leafOperators, 'all', 'any', 'not'] : conditionOperators;
-
-  return <>
-    <tr key={key}>
-      <DataTableCell sizing="editor" indent={path.length}>
-        <Select variant="embedded" aria-label={isRoot ? 'Условие включения' : 'Тип условия'} value={node.operator} disabled={disabled} onChange={event => {
-          if (isRoot) onRootOperatorChange?.(event.target.value);
-          else changeNodeOperator(event.target.value as ConditionOperator);
-        }}>
-          {isRoot && <option value="none">{operatorLabels.none}</option>}
-          {nodeOperators.map(operator => <option key={operator} value={operator}>{operatorLabels[operator]}</option>)}
-        </Select>
-      </DataTableCell>
-      <DataTableCell sizing="editor">{isCompound(node.operator)
-        ? '—'
-        : <Select variant="embedded" aria-label="Атрибут" value={node.attributeId ?? ''} disabled={disabled} onChange={event => updateAttribute(event.target.value)}>
-          <option value="">Выберите атрибут</option>
-          {eligibleDefinitions.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
-        </Select>}
-      </DataTableCell>
-      <DataTableCell sizing="editor">{isCompound(node.operator) || node.operator === 'exists'
-        ? <>—{nodeStatus && <DataTableNote role={ownInvalid ? 'alert' : 'status'} tone={ownInvalid ? 'error' : 'muted'}>{nodeStatus}</DataTableNote>}</>
-        : <>{leafValue}{nodeStatus && <DataTableNote role={ownInvalid ? 'alert' : 'status'} tone={ownInvalid ? 'error' : 'muted'}>{nodeStatus}</DataTableNote>}</>}</DataTableCell>
-      <DataTableCell sizing="control"><DataTableActions wrap>
-        {isCompound(node.operator) && (node.operator !== 'not' || children.length === 0) && <Button type="button" size="small" disabled={disabled} onClick={addChild}>Добавить условие</Button>}
-        {!isCompound(node.operator) && stale && definition && <Button type="button" size="small" disabled={disabled} onClick={refresh}>Обновить условие по текущей схеме</Button>}
-        {canRemove && onRemove && <IconButton icon="delete" size="small" variant="danger" title="Удалить условие" ariaLabel="Удалить условие" disabled={disabled} onClick={onRemove} />}
-      </DataTableActions></DataTableCell>
-    </tr>
-    {isCompound(node.operator) && children.map((child, index) => <ConditionNodeEditor
-      key={`${key}.${index}`}
-      node={child}
-      baseline={getAtPath(baseline, [index])}
-      path={[...path, index]}
-      definitions={definitions}
-      definitionById={definitionById}
-      disabled={disabled}
-      isRoot={false}
-      idPrefix={idPrefix}
-      onInteraction={onInteraction}
-      onChange={next => updateChild(index, next)}
-      onRemove={() => removeChild(index)}
-      canRemove={node.operator !== 'not' || children.length > 1}
-      onValidityChange={validityCallback.current}
-    />)}
-    {choiceDraft && (() => {
-      type ChoiceResult = {
-        readonly targetKey: string;
-        readonly openingKey: string;
-        readonly nodePath: string;
-        readonly attributeId: string;
-        readonly operator: ConditionOperator;
-        readonly value: JsonValue;
-      };
-      const openingKey = choiceDraft.openingKey;
-      const targetKey = JSON.stringify([idPrefix, key]);
-      const isOpeningCurrent = () => choiceDraftRef.current?.openingKey === openingKey;
-      const isTargetApplicable = () => {
-        const latestDraft = choiceDraftRef.current;
-        const latestNode = nodeRef.current;
-        return Boolean(latestDraft?.openingKey === openingKey
-          && latestNode === latestDraft.targetNode
-          && latestDraft.attributeId === latestNode.attributeId
-          && latestDraft.operator === latestNode.operator
-          && stringifyJson(latestDraft.initialValue) === stringifyJson(latestNode.value));
-      };
-      const isResultValid = (result: ChoiceResult) => {
-        const latestDraft = choiceDraftRef.current;
-        const latestNode = nodeRef.current;
-        const latestDefinition = latestNode.attributeId ? definitionByIdRef.current.get(latestNode.attributeId) : undefined;
-        const latestField = catalogAttributeField(latestDefinition);
-        const latestChoiceError = latestField && latestDraft
-          ? validateFieldValue(latestField, latestDraft.value)
-          : 'Схема атрибута недоступна.';
-        const latestSnapshotMatches = Boolean(latestDraft
-          && latestDraft.attributeId === latestNode.attributeId
-          && latestDraft.operator === latestNode.operator
-          && stringifyJson(latestDraft.initialValue) === stringifyJson(latestNode.value)
-          && latestDraft.typeKey === latestDefinition?.typeKey
-          && stringifyJson(latestDraft.options) === stringifyJson(latestDefinition?.options));
-        return Boolean(result.targetKey === targetKey
-          && result.openingKey === openingKey
-          && result.nodePath === key
-          && latestDraft?.targetNode === latestNode
-          && result.attributeId === latestNode.attributeId
-          && result.operator === latestNode.operator
-          && isTargetApplicable()
-          && !disabledRef.current
-          && latestNode.operator !== 'exists'
-          && latestNode.operator !== 'contains'
-          && latestDefinition?.typeKey === 'multiChoice'
-          && latestSnapshotMatches
-          && !latestChoiceError
-          && latestDraft
-          && stringifyJson(result.value) === stringifyJson(latestDraft.value));
-      };
-      const requestExit = async (_reason: CampaignPageExitReason): Promise<CampaignPageExitResult> => {
-        if (!isOpeningCurrent()) return 'stayed';
-        choiceDraftRef.current = undefined;
-        setChoiceDraft(undefined);
-        return 'left';
-      };
-      const state = { node, path, choice: choiceDraft, disabled, stale, definition, currentField, choiceSnapshotMatches, canApplyChoice, choiceError };
-      const commands = {
-        onChange: (value: JsonValue) => setChoiceDraft(current => current ? { ...current, value } : current),
-        onApply: (report: (result: ChoiceResult) => boolean) => {
-          if (!state.canApplyChoice || !state.definition) return;
-          report({ targetKey, openingKey, nodePath: key, attributeId: state.definition.id, operator: state.node.operator, value: state.choice.value });
-        },
-      };
-      const page = {
-        descriptor: { key: `catalog-condition-choice:${targetKey}`, title: `Значения: ${definition?.title ?? 'атрибут'}` },
-        state,
-        commands,
-        requestExit,
-        isCurrent: isOpeningCurrent,
-        isResultValid,
-        resultless: false as const,
-        bindBody: ({ descriptor, state, commands, requestExit: exit, reportResult }) => <>
-          {!state.choiceSnapshotMatches || state.disabled || state.stale
-            ? <p role="status">Условие изменилось или редактирование больше недоступно. Закройте диалог и перечитайте данные.</p>
-            : state.currentField && <ValueInput variant="single-line" field={state.currentField} value={state.choice.value} label={descriptor.title} onChange={commands.onChange} />}
-          <ActionRow style={{ gap: '0.5rem' }}>
-            <Button type="button" disabled={!state.canApplyChoice || !state.definition} onClick={() => commands.onApply(reportResult)}>Применить</Button>
-            <Button type="button" variant="secondary" onClick={() => { void exit('cancel'); }}>Отмена</Button>
-          </ActionRow>
-        </>,
-        continuation: (result: ChoiceResult) => {
-          if (!isResultValid(result) || !definition) return;
-          onChange({ operator: node.operator, attributeId: definition.id, value: result.value });
-          choiceDraftRef.current = undefined;
-          setChoiceDraft(undefined);
-        },
-      } satisfies Omit<ResultCampaignPage<typeof state, typeof commands, ChoiceResult>, 'instance'>;
-      return <CampaignModalPage page={page} isOpen openingKey={`${targetKey}:${openingKey}`} title={`Значения: ${definition?.title ?? 'атрибут'}`} />;
-    })()}
-  </>;
-};
-
-export const CatalogConditionEditor: React.FC<CatalogConditionEditorProps> = ({
-  definitions,
-  condition,
-  onChange,
-  disabled = false,
-  onValidityChange,
-  onInteraction,
-}) => {
-  const idPrefix = useId();
-  const [nodeValidity, setNodeValidity] = useState<Record<string, boolean>>({});
-  const baselineCondition = useRef(condition);
-  const previousCondition = useRef(condition);
-  const lastEmittedCondition = useRef<CatalogGroupCondition | null | undefined>(undefined);
+  const choiceRef = useRef(choice);
+  const emitted = useRef<string | undefined>(undefined);
   const validityCallback = useRef(onValidityChange);
   const interactionCallback = useRef(onInteraction);
+  draftRef.current = draft;
+  disabledRef.current = disabled;
+  choiceRef.current = choice;
   validityCallback.current = onValidityChange;
   interactionCallback.current = onInteraction;
-  if (!sameCondition(condition ?? undefined, previousCondition.current ?? undefined)) {
-    if (!sameCondition(condition ?? undefined, lastEmittedCondition.current ?? undefined)) {
-      baselineCondition.current = condition;
-    }
-    previousCondition.current = condition;
-    lastEmittedCondition.current = undefined;
+  const incoming = condition;
+  const incomingSnapshot = stringifyJson(incoming);
+  if (emitted.current !== undefined && emitted.current === incomingSnapshot) {
+    emitted.current = undefined;
+  } else if (draft && !same(toCondition(draft), incoming)) {
+    const next = incoming ? fromCondition(incoming, () => crypto.randomUUID()) : null;
+    draftRef.current = next;
+    setDraft(next);
+    setExpanded(keysFor(next));
+    setChoice(undefined);
+  } else if (!draft && incoming) {
+    const next = fromCondition(incoming, () => crypto.randomUUID());
+    draftRef.current = next;
+    setDraft(next);
+    setExpanded(keysFor(next));
   }
   const definitionById = useMemo(() => new Map(definitions.map(item => [item.id, item])), [definitions]);
-  const activeNodeKeys: string[] = [];
-  const collectKeys = (node: CatalogGroupCondition, path: number[] = []) => {
-    activeNodeKeys.push(path.join('.') || 'root');
-    node.children?.forEach((child, index) => collectKeys(child, [...path, index]));
+  const report = (next: ConditionDraftNode | null) => {
+    if (disabledRef.current) return;
+    interactionCallback.current?.();
+    draftRef.current = next;
+    setDraft(next);
+    const result = next ? toCondition(next) : null;
+    emitted.current = stringifyJson(result);
+    onChange(result);
   };
-  if (condition) collectKeys(condition);
-  const invalid = condition !== null && Object.entries(nodeValidity).some(([key, value]) => value && activeNodeKeys.includes(key));
-
-  useEffect(() => {
-    validityCallback.current?.(invalid);
-  }, [invalid]);
-
-  const reportNodeValidity = (key: string, value: boolean) => {
-    setNodeValidity(current => {
-      if (current[key] === value) return current;
-      return { ...current, [key]: value };
-    });
+  const update = (key: string, value: CatalogGroupCondition) => {
+    const current = draftRef.current;
+    if (!current || disabledRef.current || !findConditionDraftNode(current, key)) return;
+    if (compound(value.operator)) setExpanded(keys => new Set([...keys, key]));
+    report(replaceConditionDraftNode(current, key, value, () => crypto.randomUUID()));
   };
-
-  const changeOperator = (value: string) => {
-    if (disabled) return;
-    if (value === 'none') {
-      interactionCallback.current?.();
-      lastEmittedCondition.current = null;
-      onChange(null);
-      baselineCondition.current = null;
-      setNodeValidity({});
-      return;
+  const invalidFor = (node: ConditionDraftNode): boolean => {
+    const value = node.condition;
+    if (compound(value.operator)) {
+      const count = node.children?.length ?? 0;
+      return (value.operator === 'not' ? count !== 1 : count < 1) || (node.children ?? []).some(invalidFor);
     }
-    interactionCallback.current?.();
-    setNodeValidity({});
-    reportNodeValidity('root', false);
-    const definition = condition?.attributeId ? definitionById.get(condition.attributeId) : undefined;
-    const next = makeCondition(value as ConditionOperator, definition);
-    lastEmittedCondition.current = next;
-    onChange(next);
+    const definition = value.attributeId ? definitionById.get(value.attributeId) : undefined;
+    const field = value.operator === 'contains' && definition?.typeKey === 'multiChoice'
+      ? { valueType: 'SingleChoice' as const, options: definition.options }
+      : catalogAttributeField(definition);
+    const stale = !definition || (value.operator !== 'exists' && (!field || value.value === undefined || validateFieldValue(field, value.value) !== undefined))
+      || (numericOperators.has(value.operator) && definition?.typeKey !== 'integer' && definition?.typeKey !== 'number');
+    if (node.baseline && stringifyJson(value) === stringifyJson(node.baseline) && stale) return false;
+    if (!definition) return true;
+    if (value.operator === 'exists') return false;
+    return !field || value.value === undefined || validateFieldValue(field, value.value) !== undefined
+      || (numericOperators.has(value.operator) && definition.typeKey !== 'integer' && definition.typeKey !== 'number');
   };
+  let invalid = Boolean(draft && invalidFor(draft));
 
-  const updateRoot = (next: CatalogGroupCondition) => {
-    interactionCallback.current?.();
-    lastEmittedCondition.current = next;
-    onChange(next);
+  const all: ConditionDraftNode[] = [];
+  const collect = (node?: ConditionDraftNode) => {
+    if (!node) return;
+    all.push(node);
+    node.children?.forEach(collect);
   };
+  collect(draft ?? undefined);
+  const records = new Map<string, NamedParameterRecord>();
+  const prepared = usePreparedParameterValueEditors(all.flatMap(node => {
+    const value = node.condition;
+    const definition = value.attributeId ? definitionById.get(value.attributeId) : undefined;
+    if (compound(value.operator) || value.operator === 'exists' || !definition) return [];
+    const field = value.operator === 'contains' && definition.typeKey === 'multiChoice'
+      ? { valueType: 'SingleChoice' as const, options: definition.options }
+      : catalogAttributeField(definition);
+    if (!field || value.value === undefined || validateFieldValue(field, value.value) !== undefined) return [];
+    const displayedValue = value.value ?? '';
+    const binding = stringifyJson([node.key, value.operator, value.attributeId, definition.typeKey, definition.options]);
+    const multi = value.operator !== 'contains' && definition.typeKey === 'multiChoice';
+    return [{
+      key: node.key, field, value: displayedValue, binding, label: `Значение: ${definition.title}`, disabled,
+      text: catalogValueLabel(displayedValue, definition),
+      onChange: (next: JsonValue) => {
+        const latest = draftRef.current && findConditionDraftNode(draftRef.current, node.key);
+        const latestDefinition = latest?.condition.attributeId ? definitionById.get(latest.condition.attributeId) : undefined;
+        if (!latest || disabledRef.current || latest.condition.operator !== value.operator || latest.condition.attributeId !== value.attributeId
+          || stringifyJson(latest.condition.value) !== stringifyJson(displayedValue)
+          || latestDefinition?.typeKey !== definition.typeKey || stringifyJson(latestDefinition?.options) !== stringifyJson(definition.options)) return;
+        update(node.key, { operator: value.operator, attributeId: definition.id, value: next });
+      },
+      ...(multi ? { onMultiChoice: () => {
+        const latest = draftRef.current && findConditionDraftNode(draftRef.current, node.key);
+        if (!latest || disabledRef.current || latest.condition.operator !== value.operator || latest.condition.attributeId !== value.attributeId) return;
+        const currentValue = latest.condition.value ?? [];
+         const next: Choice = { key: node.key, openingKey: crypto.randomUUID(), value: currentValue, initial: currentValue, attributeId: definition.id, operator: value.operator, typeKey: definition.typeKey, options: definition.options, title: definition.title };
+        choiceRef.current = next;
+        setChoice(next);
+      }, onInteraction: () => interactionCallback.current?.(), multiChoiceLabel: 'Выбрать значения' } : { onInteraction: () => interactionCallback.current?.() }),
+    }];
+  }));
+  invalid ||= prepared.hasInvalidInput;
+  useEffect(() => { validityCallback.current?.(invalid); }, [invalid]);
+  for (const node of all) {
+    const value = node.condition;
+    const definition = value.attributeId ? definitionById.get(value.attributeId) : undefined;
+    const isGroup = compound(value.operator);
+    const attributeChoices = value.operator === 'contains'
+      ? definitions.filter(item => item.typeKey === 'string' || item.typeKey === 'multiChoice' || item.id === value.attributeId)
+      : definitions;
+    const eligible = attributeChoices.filter(item => !numericOperators.has(value.operator) || item.typeKey === 'integer' || item.typeKey === 'number' || item.id === value.attributeId);
+    const ownInvalid = invalidFor(node);
+    const conditionField = definition && (value.operator === 'contains' && definition.typeKey === 'multiChoice'
+      ? { valueType: 'SingleChoice' as const, options: definition.options }
+      : catalogAttributeField(definition));
+    const stale = !isGroup && (!definition || (value.operator !== 'exists' && (!conditionField || value.value === undefined || validateFieldValue(conditionField, value.value) !== undefined))
+      || (numericOperators.has(value.operator) && definition?.typeKey !== 'integer' && definition?.typeKey !== 'number'));
+    const operator: NamedParameterCellModel = {
+      mode: 'field', kind: 'choice',
+      state: { mode: 'edit', label: node.key === draft?.key ? 'Условие включения' : 'Тип условия', raw: value.operator, disabled, change: next => {
+        if (node.key === draft?.key && next === 'none') report(null);
+        else update(node.key, makeNode(next as Operator, definition));
+      } },
+      options: [...(node.key === draft?.key ? [{ key: 'none', label: labels.none }] : []), ...leafOperators.map(op => ({ key: op, label: labels[op] })), ...(['all', 'any', 'not'] as Operator[]).map(op => ({ key: op, label: labels[op] }))],
+    };
+    const attribute: NamedParameterCellModel = isGroup ? { text: '—' } : {
+      mode: 'field', kind: 'choice',
+      state: { mode: 'edit', label: 'Атрибут', raw: value.attributeId ?? '', disabled, change: id => {
+        const current = draftRef.current && findConditionDraftNode(draftRef.current, node.key);
+        if (!current || disabledRef.current || current.condition.operator !== value.operator) return;
+        if (!id) {
+          update(node.key, { operator: value.operator });
+          return;
+        }
+        const selected = definitionById.get(id);
+        if (!selected || (value.operator === 'contains' && !['string', 'multiChoice'].includes(selected.typeKey)) || (numericOperators.has(value.operator) && !['integer', 'number'].includes(selected.typeKey))) return;
+        update(node.key, createConditionLeaf(value.operator as LeafOperator, selected));
+      } },
+      options: [{ key: '', label: 'Выберите атрибут' }, ...eligible.map(item => ({ key: item.id, label: item.title }))],
+    };
+    const fieldKey = node.key;
+    let cell: NamedParameterCellModel = isGroup ? { text: ownInvalid ? 'Добавьте условия.' : '—', ...(ownInvalid ? { notes: ['Добавьте условие.'] } : {}) } : value.operator === 'exists' ? { text: ownInvalid ? 'Выберите атрибут.' : '—', ...(ownInvalid ? { notes: ['Выберите атрибут.'] } : {}) } : prepared.values.get(fieldKey) ?? { text: value.value === undefined ? '—' : catalogValueLabel(value.value, definition), ...(ownInvalid ? { notes: ['Выберите атрибут и корректное значение условия.'] } : {}) };
+    if (stale && node.baseline && stringifyJson(value) === stringifyJson(node.baseline)) {
+      cell = { text: value.operator === 'exists' ? '—' : catalogValueLabel(value.value ?? '', definition), notes: ['Условие использует устаревшую или недоступную схему и сохранено без преобразования.'] };
+    }
+    const tools = [];
+    if (isGroup && (value.operator !== 'not' || !(node.children?.length))) tools.push({ id: 'add', icon: 'add' as const, label: 'Добавить условие', disabled, onClick: () => {
+      const latest = draftRef.current && findConditionDraftNode(draftRef.current, node.key);
+      if (latest && !disabledRef.current && compound(latest.condition.operator) && (latest.condition.operator !== 'not' || !(latest.children?.length))) {
+        setExpanded(keys => new Set([...keys, node.key]));
+        report(appendConditionDraftChild(draftRef.current!, node.key, createConditionLeaf('eq'), () => crypto.randomUUID()));
+      }
+    } });
+    if (node !== draft && findConditionDraftParent(draft!, node.key)) tools.push({ id: 'remove', icon: 'delete' as const, label: 'Удалить условие', variant: 'danger' as const, disabled: disabled || (findConditionDraftParent(draft!, node.key)?.condition.operator === 'not' && (findConditionDraftParent(draft!, node.key)?.children?.length ?? 0) <= 1), onClick: () => {
+      const current = draftRef.current;
+      if (current && !disabledRef.current && findConditionDraftParent(current, node.key)) report(removeConditionDraftChild(current, node.key));
+    } });
+    if (stale && definition && !disabled) tools.push({ id: 'refresh', icon: 'undo' as const, label: 'Обновить условие по текущей схеме', onClick: () => {
+      const current = draftRef.current && findConditionDraftNode(draftRef.current, node.key);
+      const latestDefinition = current?.condition.attributeId ? definitions.find(item => item.id === current.condition.attributeId) : undefined;
+      if (current && latestDefinition && !disabledRef.current && current.condition.operator === value.operator && current.condition.attributeId === definition.id) update(node.key, createConditionLeaf(value.operator as LeafOperator, latestDefinition));
+    } });
+    records.set(node.key, { key: node.key, values: { operator, attribute, value: cell }, tools: tools.length ? tools : undefined });
+  }
 
-  return <DataTable aria-label="Условия группы">
-      <thead><tr><DataTableCell as="th" scope="col" sizing="editor">Условие</DataTableCell><DataTableCell as="th" scope="col" sizing="editor">Атрибут</DataTableCell><DataTableCell as="th" scope="col" sizing="editor">Значение</DataTableCell><DataTableCell as="th" scope="col" sizing="control">Действия</DataTableCell></tr></thead>
-    <tbody>{condition
-      ? <ConditionNodeEditor
-        node={condition}
-        baseline={baselineCondition.current ?? undefined}
-        path={[]}
-        definitions={definitions}
-        definitionById={definitionById}
-        disabled={disabled}
-        isRoot
-        idPrefix={idPrefix}
-        onInteraction={() => interactionCallback.current?.()}
-        onChange={updateRoot}
-        onRootOperatorChange={changeOperator}
-        canRemove={false}
-        onValidityChange={reportNodeValidity}
-      />
-      : <tr>
-        <DataTableCell sizing="editor"><Select variant="embedded" aria-label="Условие включения" value="none" disabled={disabled} onChange={event => changeOperator(event.target.value)}>
-          <option value="none">{operatorLabels.none}</option>
-          {([...leafOperators, 'all', 'any', 'not'] as const).map(operator => <option key={operator} value={operator}>{operatorLabels[operator]}</option>)}
-        </Select></DataTableCell>
-        <DataTableCell sizing="editor">—</DataTableCell><DataTableCell>—</DataTableCell><DataTableCell sizing="control">—</DataTableCell>
-      </tr>}
-    </tbody>
-  </DataTable>;
+  const hierarchy = (node: ConditionDraftNode): HierarchicalParameterNode => ({
+    record: records.get(node.key)!,
+    children: node.children?.map(hierarchy),
+    expansionLabel: 'группу',
+  });
+  const moveRows = all.flatMap(source => {
+    const targets = all.filter(target => canMoveConditionBranch(draft!, source.key, target.key)).map(target => ({ key: target.key, label: `${labels[target.condition.operator]}: ${target.condition.attributeId ? definitionById.get(target.condition.attributeId)?.title ?? 'атрибут' : ''}`.trim() }));
+    return targets.length ? [{ key: source.key, handleLabel: `Переместить ${labels[source.condition.operator]}`, targets }] : [];
+  });
+  const move: RecordMoveModel = { rows: moveRows, disabled, move: (sourceKey, targetKey) => {
+    const current = draftRef.current;
+    if (!current || disabledRef.current || !canMoveConditionBranch(current, sourceKey, targetKey)) return;
+    const next = moveConditionBranch(current, sourceKey, targetKey);
+    if (next === current) return;
+    const targetPath: string[] = [];
+    const pathTo = (node: ConditionDraftNode, key: string, path: string[]): boolean => {
+      if (node.key === key) { targetPath.push(...path); return true; }
+      for (const child of node.children ?? []) if (pathTo(child, key, [...path, node.key])) return true;
+      return false;
+    };
+    pathTo(next, targetKey, []);
+    setExpanded(currentKeys => new Set([...currentKeys, ...targetPath, targetKey]));
+    report(next);
+  } };
+  const toggle = (key: string) => setExpanded(current => {
+    const next = new Set(current);
+    next.has(key) ? next.delete(key) : next.add(key);
+    return next;
+  });
+  const choiceCanApply = (openingKey: string) => {
+    const opening = choiceRef.current;
+    const current = opening && draftRef.current && findConditionDraftNode(draftRef.current, opening.key);
+    const liveDefinition = current?.condition.attributeId ? definitionById.get(current.condition.attributeId) : undefined;
+    return Boolean(opening?.openingKey === openingKey && !disabledRef.current && current
+      && current.condition.operator === opening.operator && current.condition.attributeId === opening.attributeId
+      && stringifyJson(current.condition.value) === stringifyJson(opening.initial)
+      && liveDefinition?.typeKey === opening.typeKey && stringifyJson(liveDefinition.options) === stringifyJson(opening.options));
+  };
+  const choiceField = choice ? { valueType: 'MultiChoice' as const, options: choice.options } : undefined;
+  const canApplyChoice = Boolean(choice && choiceField && choiceCanApply(choice.openingKey) && !validateFieldValue(choiceField, choice.value));
+  useDirtyDraft(`catalog-condition-choice-${choice?.openingKey ?? 'closed'}`, Boolean(choice && stringifyJson(choice.value) !== stringifyJson(choice.initial)));
+  const choiceDialog = choice ? <TypedValueChoiceDialog
+    targetKey={`condition:${choice.key}`}
+    openingKey={choice.openingKey}
+    title={`Значения: ${choice.title}`}
+    status={choiceCanApply(choice.openingKey) ? undefined : 'Схема атрибута изменилась или редактирование больше недоступно. Закройте диалог.'}
+    choices={choice.options.map(option => ({ key: option.optionKey, label: option.title, selected: Array.isArray(choice.value) && choice.value.includes(option.optionKey), disabled: !choiceCanApply(choice.openingKey) }))}
+    selectedKeys={Array.isArray(choice.value) ? choice.value.filter((key): key is string => typeof key === 'string') : []}
+    canApply={canApplyChoice}
+    isCurrent={() => choiceRef.current?.openingKey === choice.openingKey}
+    isResultValid={keys => Boolean(choiceCanApply(choice.openingKey) && choiceField && !validateFieldValue(choiceField, keys as unknown as JsonValue))}
+    onChange={(key, checked) => {
+      if (!choiceCanApply(choice.openingKey)) return;
+      setChoice(current => current?.openingKey === choice.openingKey ? { ...current, value: checked
+      ? [...new Set([...(Array.isArray(current.value) ? current.value : []), key])]
+      : (Array.isArray(current.value) ? current.value.filter(item => item !== key) : []) } : current);
+    }}
+    onApply={keys => {
+      const current = draftRef.current && findConditionDraftNode(draftRef.current, choice.key);
+      if (choiceCanApply(choice.openingKey) && choiceField && !validateFieldValue(choiceField, keys as unknown as JsonValue) && current) {
+        update(choice.key, { operator: choice.operator, attributeId: choice.attributeId, value: [...keys] });
+      }
+      choiceRef.current = undefined;
+      setChoice(undefined);
+    }}
+    onCancel={() => { choiceRef.current = undefined; setChoice(undefined); }}
+  /> : null;
+  return {
+    invalid,
+    view: draft ? <HierarchicalParameters
+      ariaLabel="Условия группы"
+      fields={[
+        { key: 'operator', label: 'Условие', sizing: 'editor' },
+        { key: 'attribute', label: 'Атрибут', sizing: 'editor' },
+        { key: 'value', label: 'Значение', sizing: 'editor' },
+      ] satisfies NamedParameterField[]}
+      nodes={[hierarchy(draft)]}
+      expandedKeys={expanded}
+      onToggle={toggle}
+      move={move}
+    /> : <HierarchicalParameters
+      ariaLabel="Условия группы"
+      fields={[
+        { key: 'operator', label: 'Условие', sizing: 'editor' },
+        { key: 'attribute', label: 'Атрибут', sizing: 'editor' },
+        { key: 'value', label: 'Значение', sizing: 'editor' },
+      ]}
+      nodes={[{ record: { key: 'empty', values: {
+        operator: { mode: 'field', kind: 'choice', state: { mode: 'edit', label: 'Условие включения', raw: 'none', disabled, change: value => {
+          if (value !== 'none') report(fromCondition(makeNode(value as Operator), () => crypto.randomUUID(), false));
+        } }, options: [{ key: 'none', label: labels.none }, ...leafOperators.map(op => ({ key: op, label: labels[op] })), ...(['all', 'any', 'not'] as Operator[]).map(op => ({ key: op, label: labels[op] }))] },
+        attribute: { text: '—' }, value: { text: '—' },
+      } } }]}
+      expandedKeys={expanded}
+      onToggle={toggle}
+    />,
+    choiceDialog,
+  };
+}
+
+export const CatalogConditionEditor: React.FC<CatalogConditionEditorProps> = props => {
+  const model = useConditionEditorViewModel(props);
+  return <>{model.view}{model.choiceDialog}</>;
 };
 
 export default CatalogConditionEditor;

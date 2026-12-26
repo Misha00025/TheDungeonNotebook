@@ -1,15 +1,11 @@
 import React from 'react';
 import type { Ref } from 'react';
 import type { CollectionCardTool } from '../List/CollectionCardTools';
-import CollectionCardTools from '../List/CollectionCardTools';
-import DataTable from '../DataTable/DataTable';
 import type { DataTableProps } from '../DataTable/DataTable';
-import FieldSet from '../Form/FieldSet';
-import ParameterHeader from './ParameterHeader';
 import ParameterRecord from './ParameterRecord';
+import ParameterTableFrame from './ParameterTableFrame';
 import type { RecordMoveModel } from './useRecordMove';
 import { useRecordMove } from './useRecordMove';
-import styles from './NamedParameters.module.css';
 
 export type NamedParameterCellModel =
   | Extract<import('../List/ParameterValue').ParameterValueModel, { mode: 'multiple' }>
@@ -75,12 +71,9 @@ export default function NamedParameters({ heading, ariaLabel, fields, records, t
   const recordMove = useRecordMove(move ?? { rows: [], move: () => undefined, disabled: true });
   const hasRowTools = records.some(record => record.tools !== undefined);
   const moveRows = move?.rows;
-  return <FieldSet legend={heading}>
-    {tools && <CollectionCardTools tools={tools} />}
-    {recordMove.instruction && <span className={styles.visuallyHidden} aria-live="polite">{recordMove.instruction}</span>}
-    <DataTable {...tableProps} aria-label={ariaLabel ?? heading}>
-      <thead><ParameterHeader fields={fields} tools={hasRowTools} move={move !== undefined} /></thead>
-      <tbody>{records.map(record => {
+  return <ParameterTableFrame heading={heading} ariaLabel={ariaLabel} fields={fields} tools={tools} tableProps={tableProps}
+    hasRowTools={hasRowTools} moving={move !== undefined} recordMove={recordMove}>
+    {records.map(record => {
         const source = moveRows?.find(row => row.key === record.key);
         const targets = recordMove.choosingSourceKey === record.key
           ? source?.targets.flatMap(target => records.some(item => item.key === target.key) ? [{
@@ -107,7 +100,6 @@ export default function NamedParameters({ heading, ariaLabel, fields, records, t
             targets,
           } : undefined}
         />;
-      })}</tbody>
-    </DataTable>
-  </FieldSet>;
+      })}
+  </ParameterTableFrame>;
 }

@@ -6,7 +6,7 @@ import { Checkbox as BaseCheckbox, FieldFeedback, FieldSet, Input as BaseInput, 
 import type { FormControlVariant } from '@tdn/shared';
 import styles from './ValueInput.module.css';
 
-type Field = { valueType: ValueType; options: ChoiceOption[] };
+export type ValueInputField = { valueType: ValueType; options: ChoiceOption[] };
 const intPattern = /^-?(?:0|[1-9]\d*)$/;
 const numberPattern = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/;
 const rawNumber = (value: JsonValue) => typeof value === 'number' || isLosslessNumber(value) ? String(value) : '';
@@ -17,7 +17,7 @@ const toExactInteger = (token: string): bigint | undefined => {
   const digits = token.replace(/^-/, '').replace(/^0+(?=\d)/, '');
   return BigInt(`${negative ? '-' : ''}${digits}`);
 };
-export function parseFieldValue(field: Field, raw: string): JsonValue {
+export function parseFieldValue(field: ValueInputField, raw: string): JsonValue {
   if (field.valueType === 'String') return raw;
   if (field.valueType === 'Boolean') return raw === 'true';
   if (field.valueType === 'SingleChoice') return raw;
@@ -25,7 +25,7 @@ export function parseFieldValue(field: Field, raw: string): JsonValue {
   if (field.valueType === 'Integer' || field.valueType === 'Number') return new LosslessNumber(raw);
   return null;
 }
-export function validateFieldValue(field: Field, value: JsonValue, raw?: string): string | undefined {
+export function validateFieldValue(field: ValueInputField, value: JsonValue, raw?: string): string | undefined {
   switch (field.valueType) {
     case 'Integer': {
       const token = raw ?? rawNumber(value);
@@ -46,7 +46,7 @@ export function validateFieldValue(field: Field, value: JsonValue, raw?: string)
   }
 }
 
-export const ValueInput: React.FC<{ field: Field; value: JsonValue; onChange: (value: JsonValue) => void; onValidityChange?: (error: string | undefined) => void; disabled?: boolean; label?: string; compact?: boolean; inline?: boolean; controlledNumericDraft?: string; onRawChange?: (raw: string) => void; variant?: FormControlVariant; inlineNumeric?: boolean; numericPrefix?: string; onInlineNumericBlur?: () => void; inlineString?: boolean; onInlineStringBlur?: () => void; textMode?: 'single-line' | 'multiline'; validationPresentation?: 'default' | 'accessible'; validationMessage?: string; focusClassName?: string }> = ({ field, value, onChange, onValidityChange, disabled = false, label, compact = false, inline = false, controlledNumericDraft, onRawChange, variant, inlineNumeric = false, numericPrefix = '', onInlineNumericBlur, inlineString = false, onInlineStringBlur, textMode, validationPresentation = 'default', validationMessage, focusClassName }) => {
+export const ValueInput: React.FC<{ field: ValueInputField; value: JsonValue; onChange: (value: JsonValue) => void; onValidityChange?: (error: string | undefined) => void; disabled?: boolean; label?: string; compact?: boolean; inline?: boolean; controlledNumericDraft?: string; onRawChange?: (raw: string) => void; variant?: FormControlVariant; inlineNumeric?: boolean; numericPrefix?: string; onInlineNumericBlur?: () => void; inlineString?: boolean; onInlineStringBlur?: () => void; textMode?: 'single-line' | 'multiline'; validationPresentation?: 'default' | 'accessible'; validationMessage?: string; focusClassName?: string }> = ({ field, value, onChange, onValidityChange, disabled = false, label, compact = false, inline = false, controlledNumericDraft, onRawChange, variant, inlineNumeric = false, numericPrefix = '', onInlineNumericBlur, inlineString = false, onInlineStringBlur, textMode, validationPresentation = 'default', validationMessage, focusClassName }) => {
   const numeric = field.valueType === 'Integer' || field.valueType === 'Number';
   const Input = focusClassName ? SheetInput : BaseInput;
   const Select = focusClassName ? SheetSelect : BaseSelect;

@@ -1,6 +1,0 @@
-.groupDiagnostic,
-.hierarchyWarning {
-  flex: 0 0 auto;
-  color: var(--text-secondary);
-  white-space: nowrap;
-}

@@ -2,6 +2,7 @@ import React from 'react';
 import type { Ref } from 'react';
 import Button from '../Buttons/Button';
 import DragHandle from '../Buttons/DragHandle';
+import IconButton from '../Buttons/IconButton/IconButton';
 import type { CollectionCardTool } from '../List/CollectionCardTools';
 import CollectionCardTools from '../List/CollectionCardTools';
 import { DataTableCell, DataTableRow } from '../DataTable/DataTable';
@@ -31,12 +32,14 @@ export type ParameterRecordProps = {
   readonly textControlClassName?: string;
   readonly checkboxClassName?: string;
   readonly move?: ParameterRecordMovePresentation;
+  readonly targetProps?: RecordMoveTargetProps;
+  readonly hierarchy?: { readonly depth: number; readonly expanded: boolean; readonly hasChildren: boolean; readonly label: string; readonly toggle: () => void };
 };
 
-export default function ParameterRecord({ fields, record, getInputRef, showTools = false, textControlClassName, checkboxClassName, move }: ParameterRecordProps) {
+export default function ParameterRecord({ fields, record, getInputRef, showTools = false, textControlClassName, checkboxClassName, move, targetProps, hierarchy }: ParameterRecordProps) {
   const { ref, ...handleProps } = move?.handle ?? { ref: undefined };
   return <DataTableRow
-    {...move?.targetProps}
+    {...(targetProps ?? move?.targetProps)}
     dragging={move?.dragging}
     dropPosition={move?.dropTarget ? 'before' : undefined}
   >
@@ -45,10 +48,20 @@ export default function ParameterRecord({ fields, record, getInputRef, showTools
       {move.positionLabel && <span>{move.positionLabel}</span>}
       {move.targets.map(target => <Button key={target.key} size="small" variant="outline" onClick={target.choose}>{target.label}</Button>)}
     </DataTableCell>}
-    {fields.map(field => {
-      const value = record.values[field.key];
-      return <DataTableCell key={field.key} as={field.rowHeader ? 'th' : 'td'} scope={field.rowHeader ? 'row' : undefined} sizing={field.sizing} preserveWhitespace={field.preserveWhitespace}>
-        {value && <ParameterValue
+      {fields.map((field, index) => {
+        const value = record.values[field.key];
+        return <DataTableCell key={field.key} as={field.rowHeader ? 'th' : 'td'} scope={field.rowHeader ? 'row' : undefined} sizing={field.sizing} preserveWhitespace={field.preserveWhitespace} indent={hierarchy && index === 0 ? hierarchy.depth : 0}>
+          {hierarchy && index === 0 && <span style={{ display: 'inline-flex', alignItems: 'center' }}>
+            {hierarchy.hasChildren ? <IconButton
+              icon={hierarchy.expanded ? 'chevron-down' : 'chevron-right'}
+              title={hierarchy.expanded ? `Свернуть: ${hierarchy.label}` : `Раскрыть: ${hierarchy.label}`}
+              ariaLabel={hierarchy.expanded ? `Свернуть: ${hierarchy.label}` : `Раскрыть: ${hierarchy.label}`}
+              aria-expanded={hierarchy.expanded}
+              size="small"
+              onClick={hierarchy.toggle}
+            /> : <span aria-hidden="true" style={{ width: '1.75rem' }} />}
+          </span>}
+          {value && <ParameterValue
           value={'mode' in value
             ? value
             : { mode: 'read', text: value.text, notes: value.notes, disclosure: value.disclosure }}

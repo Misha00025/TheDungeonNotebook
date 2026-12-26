@@ -1,13 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActionRow, Button, DataTable, DataTableActions, DataTableCell, FieldFeedback, IconButton, Input, Notification, StatePanel } from '@tdn/shared';
+import { Button, CancelTool, DeleteTool, HierarchicalParameters, Notification, SaveTool, StatePanel } from '@tdn/shared';
+import type { CollectionCardTool, HierarchicalParameterNode, RecordMoveModel } from '@tdn/shared';
 import { useDirtyDraft, useWorkspace } from './Workspace';
 import { CampaignApiError } from './api';
 import { ApiError } from './Feedback';
 import CatalogGroupConditionDialog from './CatalogGroupConditionDialog';
-import CatalogGroupMembersDialog from './CatalogGroupMembersDialog';
-import CatalogGroupMoveDialog from './CatalogGroupMoveDialog';
 import { useConfirmation } from './useConfirmation';
-import styles from './CatalogGroupsDialog.module.css';
 import type { CatalogAttributeDefinition, CatalogGroupCondition, CatalogGroupConfigurationEnvelope, CatalogKind, CatalogMetadata } from './catalogTypes';
 import { assignConfirmedIds, createGroupDraftRow, groupDraftHierarchyError, groupDraftIsDirty, planGroupSaveStage, rowsFromAcceptedGroups, rowsFromConfiguration } from './catalogGroupDraft';
 import type { CatalogGroupDraftRow } from './catalogGroupDraft';
@@ -21,7 +19,7 @@ type RecoverySnapshot = {
   definitions: CatalogAttributeDefinition[];
 };
 
-type ActiveEditor = { kind: 'members' | 'condition' | 'move'; clientKey: string; openingKey: string; row: CatalogGroupDraftRow };
+type ActiveEditor = { kind: 'condition'; clientKey: string; openingKey: string; row: CatalogGroupDraftRow };
 
 type Props = {
   campaignId: number;
@@ -46,6 +44,80 @@ const diagnosticLabels: Record<string, string> = {
 function initialExpandedKeys(rows: CatalogGroupDraftRow[]) {
   const parentKeys = new Set(rows.flatMap(row => row.parentKey ? [row.parentKey] : []));
   return new Set(rows.filter(row => row.parentKey === null || !parentKeys.has(row.clientKey)).map(row => row.clientKey));
+}
+
+const rootTargetKey = '\u0000catalog-group-root';
+
+function projectGroupHierarchy(rows: CatalogGroupDraftRow[], diagnostics: CatalogGroupConfigurationEnvelope['diagnostics'], disabled: boolean, updateRow: (key: string, updater: (row: CatalogGroupDraftRow) => CatalogGroupDraftRow) => void, openCondition: (row: CatalogGroupDraftRow) => void, addGroup: (parentKey: string | null) => void, removeGroup: (row: CatalogGroupDraftRow) => void, hasChildren: (row: CatalogGroupDraftRow) => boolean, diagnosticMessage: (diagnostic: CatalogGroupConfigurationEnvelope['diagnostics'][number]) => string): HierarchicalParameterNode[] {
+  const childrenByParent = new Map<string | null, CatalogGroupDraftRow[]>();
+  for (const row of rows) {
+    const children = childrenByParent.get(row.parentKey) ?? [];
+    children.push(row);
+    childrenByParent.set(row.parentKey, children);
+  }
+  const visited = new Set<string>();
+  const project = (row: CatalogGroupDraftRow, detached = false): HierarchicalParameterNode | undefined => {
+    if (visited.has(row.clientKey)) return undefined;
+    visited.add(row.clientKey);
+    const rowDiagnostics = row.id ? diagnostics.filter(item => item.groupId === row.id) : [];
+    const warnings = [
+      ...(detached ? ['Некорректная связь родителя группы.'] : []),
+      ...rowDiagnostics.map(diagnosticMessage),
+    ];
+    const label = row.title || 'Новая группа';
+    const childRows = (childrenByParent.get(row.clientKey) ?? []).flatMap(child => {
+      const node = project(child);
+      return node ? [node] : [];
+    });
+    const tools: CollectionCardTool[] = [
+      { id: `add-child:${row.clientKey}`, icon: 'add', label: `Добавить дочернюю группу: ${label}`, disabled, onClick: () => addGroup(row.clientKey) },
+      DeleteTool(() => removeGroup(row), {
+        id: `delete:${row.clientKey}`,
+        label: `Удалить группу ${label}`,
+        disabled: disabled || hasChildren(row),
+      }),
+    ];
+    return {
+      record: {
+        key: row.clientKey,
+        values: {
+          group: {
+            mode: 'field',
+            kind: 'text',
+            state: {
+              mode: 'edit',
+              label: 'Название группы',
+              raw: row.title,
+              disabled,
+              validation: !row.title.trim() ? 'Введите название.' : undefined,
+              change: (title: string) => updateRow(row.clientKey, current => ({ ...current, title })),
+            },
+            notes: warnings,
+          },
+          condition: {
+            mode: 'command',
+            label: `Условие группы ${label}: ${row.condition ? 'задано' : 'не задано'}`,
+            text: row.condition ? 'Изменить' : 'Добавить',
+            disabled,
+            run: () => openCondition(row),
+          },
+        },
+        tools,
+      },
+      children: childRows,
+      expansionLabel: `группу ${label}`,
+    };
+  };
+  const result = (childrenByParent.get(null) ?? []).flatMap(row => {
+    const node = project(row);
+    return node ? [node] : [];
+  });
+  for (const row of rows) {
+    if (visited.has(row.clientKey)) continue;
+    const node = project(row, true);
+    if (node) result.push(node);
+  }
+  return result;
 }
 
 const isRecoverable = (error: unknown) => error instanceof CampaignApiError
@@ -79,10 +151,14 @@ const CatalogGroupsDialogBody: React.FC<Props> = ({
   const [expandedKeys, setExpandedKeys] = useState<Set<string>>(() => new Set());
   const [focusGroupKey, setFocusGroupKey] = useState<string>();
   const titleInputRefs = useRef(new Map<string, HTMLInputElement>());
+  const rowsRef = useRef(rows);
   const [catalogEntries, setCatalogEntries] = useState<CatalogMetadata[]>([]);
   const [definitions, setDefinitions] = useState<CatalogAttributeDefinition[]>([]);
   const [diagnostics, setDiagnostics] = useState<CatalogGroupConfigurationEnvelope['diagnostics']>([]);
   const [activeEditor, setActiveEditor] = useState<ActiveEditor>();
+  const activeEditorRef = useRef(activeEditor);
+  rowsRef.current = rows;
+  activeEditorRef.current = activeEditor;
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<unknown>();
   const [failure, setFailure] = useState<unknown>();
@@ -337,7 +413,7 @@ const CatalogGroupsDialogBody: React.FC<Props> = ({
   };
 
   const reread = async (reportResult: (result: GroupSaveResult) => boolean) => {
-    if (busyRef.current || recoveryBusyRef.current) return;
+    if (busyRef.current || recoveryBusyRef.current || !canWriteRef.current) return;
     const operationKey = `reread:${crypto.randomUUID()}`;
     recoveryBusyRef.current = true;
     setRecovering(true);
@@ -365,9 +441,11 @@ const CatalogGroupsDialogBody: React.FC<Props> = ({
   };
 
   const resolveRecovery = (action: 'accept' | 'keep', reportResult: (result: GroupSaveResult) => boolean) => {
-    if (!recovery || !blocked) return;
+    const currentRecovery = recoveryRef.current;
+    if (!mountedRef.current || !currentRecovery || !blockedRef.current || busyRef.current
+      || recoveryBusyRef.current || !canWriteRef.current) return;
     if (action === 'accept') {
-      const target = recovery;
+      const target = currentRecovery;
       const operationKey = `accept:${campaignId}:${kind}:${crypto.randomUUID()}`;
       confirmation.confirm({
         title: 'Принять серверную конфигурацию групп?',
@@ -391,10 +469,10 @@ const CatalogGroupsDialogBody: React.FC<Props> = ({
       return;
     }
     if (acceptOnly) return;
-    setBaseline(recovery.configuration);
-    setCatalogEntries(recovery.entries);
-    setDefinitions(recovery.definitions);
-    setDiagnostics(recovery.configuration.diagnostics);
+    setBaseline(currentRecovery.configuration);
+    setCatalogEntries(currentRecovery.entries);
+    setDefinitions(currentRecovery.definitions);
+    setDiagnostics(currentRecovery.configuration.diagnostics);
     setRecovery(undefined);
     setBlocked(false);
     setFailure(undefined);
@@ -405,7 +483,6 @@ const CatalogGroupsDialogBody: React.FC<Props> = ({
   const controlsDisabled = busy || recovering || permissionsPending || revoked || !canManage || blocked;
   const tableDisabled = controlsDisabled || Boolean(activeEditor);
   const entryById = useMemo(() => new Map(catalogEntries.map(entry => [entry.id, entry])), [catalogEntries]);
-  const diagnosticRows = (groupId: string) => diagnostics.filter(item => item.groupId === groupId);
   const diagnosticMessage = (diagnostic: CatalogGroupConfigurationEnvelope['diagnostics'][number]) => {
     const message = diagnosticLabels[diagnostic.code] ?? 'Сервер обнаружил проблему в настройке группы.';
     const entryName = diagnostic.entryId ? entryById.get(diagnostic.entryId)?.name : undefined;
@@ -424,17 +501,6 @@ const CatalogGroupsDialogBody: React.FC<Props> = ({
       && !recoveryBusyRef.current
       && !blockedRef.current
       && !recovering;
-  const moveResultIsValid = (clientKey: string, parentKey: string | null) =>
-    childTargetCanApply('move', clientKey)
-      && rows.some(row => row.clientKey === clientKey)
-      && (parentKey === null || rows.some(row => row.clientKey === parentKey)
-        && parentKey !== clientKey && !isDescendant(parentKey, clientKey));
-  const applyMembers = (clientKey: string, entryIds: string[]) => {
-    if (!childTargetCanApply('members', clientKey)) return;
-    if (!rows.some(row => row.clientKey === clientKey)) return;
-    updateRow(clientKey, row => ({ ...row, entryIds: [...new Set(entryIds)] }));
-    setActiveEditor(undefined);
-  };
   const applyCondition = (clientKey: string, condition: CatalogGroupCondition | null) => {
     if (!childTargetCanApply('condition', clientKey)) return;
     if (!rows.some(row => row.clientKey === clientKey)) return;
@@ -442,10 +508,16 @@ const CatalogGroupsDialogBody: React.FC<Props> = ({
     setActiveEditor(undefined);
   };
   const applyMove = (clientKey: string, parentKey: string | null) => {
-    if (!childTargetCanApply('move', clientKey)) return;
-    if (!rows.some(row => row.clientKey === clientKey)) return;
-    if (parentKey !== null && (!rows.some(row => row.clientKey === parentKey)
-      || parentKey === clientKey || isDescendant(parentKey, clientKey))) return;
+    const currentRows = rowsRef.current;
+    const source = currentRows.find(row => row.clientKey === clientKey);
+    if (
+      !mountedRef.current || !source || activeEditorRef.current || busyRef.current || recoveryBusyRef.current
+      || blockedRef.current || !canWriteRef.current || !canManage || permissionsPending || revoked || recovering
+      || (parentKey !== null && !currentRows.some(row => row.clientKey === parentKey))
+      || parentKey === clientKey
+      || (parentKey !== null && isDescendant(parentKey, clientKey))
+      || source.parentKey === parentKey
+    ) return;
     updateRow(clientKey, row => ({ ...row, parentKey }));
     setExpandedKeys(current => {
       const next = new Set(current);
@@ -461,83 +533,50 @@ const CatalogGroupsDialogBody: React.FC<Props> = ({
     });
     setActiveEditor(undefined);
   };
-  const renderGroupRows = () => {
-    const rendered = new Set<string>();
-    const renderGroup = (row: CatalogGroupDraftRow, depth: number, detached = false): React.ReactNode[] => {
-      if (rendered.has(row.clientKey)) return [];
-      rendered.add(row.clientKey);
-      const children = rows.filter(candidate => candidate.parentKey === row.clientKey);
-      const expanded = expandedKeys.has(row.clientKey);
-      const safeDiagnostics = row.id ? diagnosticRows(row.id) : [];
-      const groupLabel = row.title || 'Новая группа';
-      const diagnosticTitle = safeDiagnostics.map(diagnosticMessage).join(' ');
-      const result: React.ReactNode[] = [<tr key={row.clientKey}>
-        <DataTableCell sizing="editor" indent={depth}><DataTableActions fullWidth>
-          <Button
-            type="button"
-            variant="ghost"
-            size="small"
-            aria-label={`${expanded ? 'Свернуть' : 'Развернуть'} группу ${groupLabel}`}
-            aria-expanded={expanded}
-            disabled={tableDisabled}
-            onClick={() => toggleExpanded(row.clientKey)}
-          ><span aria-hidden="true">{expanded ? '▾' : '▸'}</span></Button>
-          <FieldFeedback getError={() => !row.title.trim() ? 'Введите название.' : undefined}>{feedback => <Input
-            variant="embedded"
-            ref={element => {
-              if (element) titleInputRefs.current.set(row.clientKey, element);
-              else titleInputRefs.current.delete(row.clientKey);
-              feedback.ref(element);
-            }}
-            aria-label="Название группы"
-            value={row.title}
-            disabled={tableDisabled}
-            aria-describedby={feedback['aria-describedby']}
-            aria-invalid={feedback['aria-invalid']}
-            onChange={event => updateRow(row.clientKey, current => ({ ...current, title: event.target.value }))}
-          />}</FieldFeedback>
-          {detached && <small className={styles.hierarchyWarning} aria-hidden="true" title={hierarchyError}>!</small>}
-          {safeDiagnostics.length > 0 && <small className={styles.groupDiagnostic} role="status" aria-label={`Проблемы: ${safeDiagnostics.length}. ${diagnosticTitle}`} title={diagnosticTitle}>!</small>}
-        </DataTableActions></DataTableCell>
-        <DataTableCell sizing="control"><Button type="button" size="small" variant="ghost" aria-label={`Состав группы ${groupLabel}: ${row.entryIds.length}`} disabled={tableDisabled} onClick={() => setActiveEditor({ kind: 'members', clientKey: row.clientKey, openingKey: crypto.randomUUID(), row })}>Состав ({row.entryIds.length})</Button></DataTableCell>
-        <DataTableCell sizing="control"><Button type="button" size="small" variant="ghost" aria-label={`Условие группы ${groupLabel}: ${row.condition ? 'задано' : 'не задано'}`} disabled={tableDisabled} onClick={() => setActiveEditor({ kind: 'condition', clientKey: row.clientKey, openingKey: crypto.randomUUID(), row })}>{row.condition ? 'Изменить' : 'Добавить'}</Button></DataTableCell>
-        <DataTableCell sizing="control"><DataTableActions>
-          <Button type="button" size="small" variant="secondary" disabled={tableDisabled} onClick={() => setActiveEditor({ kind: 'move', clientKey: row.clientKey, openingKey: crypto.randomUUID(), row })}>Переместить</Button>
-          <IconButton icon="delete" size="small" variant="danger" title={children.length > 0 ? 'Сначала перенесите дочерние группы' : `Удалить группу ${groupLabel}`} ariaLabel={`Удалить группу ${groupLabel}`} disabled={tableDisabled || children.length > 0} onClick={() => removeGroup(row)} />
-        </DataTableActions></DataTableCell>
-      </tr>];
-      if (expanded) {
-        for (const child of children) result.push(...renderGroup(child, depth + 1));
-        result.push(<tr key={`add-child-${row.clientKey}`}>
-          <DataTableCell colSpan={4} indent={depth + 1}><Button size="small" type="button" variant="ghost" aria-label={`Добавить дочернюю группу: ${groupLabel}`} disabled={tableDisabled} onClick={() => addGroup(row.clientKey)}>+ Добавить дочернюю группу</Button></DataTableCell>
-        </tr>);
+  const hierarchy = projectGroupHierarchy(
+    rows,
+    diagnostics,
+    tableDisabled,
+    updateRow,
+    row => setActiveEditor({ kind: 'condition', clientKey: row.clientKey, openingKey: crypto.randomUUID(), row }),
+    addGroup,
+    removeGroup,
+    hasChildren,
+    diagnosticMessage,
+  );
+  const move: RecordMoveModel = {
+    disabled: tableDisabled,
+    rows: rows.map(source => ({
+      key: source.clientKey,
+      handleLabel: `Переместить группу ${source.title || 'Новая группа'}`,
+      targets: [
+        ...(source.parentKey === null ? [] : [{ key: rootTargetKey, label: 'Переместить в корень' }]),
+        ...rows
+          .filter(target => target.clientKey !== source.clientKey
+            && target.clientKey !== source.parentKey
+            && !isDescendant(target.clientKey, source.clientKey))
+          .map(target => ({ key: target.clientKey, label: `Переместить в группу ${target.title || 'Новая группа'}` })),
+      ],
+    })),
+    move: (sourceKey, targetKey) => {
+      const currentRows = rowsRef.current;
+      const source = currentRows.find(row => row.clientKey === sourceKey);
+      if (!source || activeEditorRef.current || busyRef.current || recoveryBusyRef.current
+        || blockedRef.current || !canWriteRef.current || !mountedRef.current) return;
+      if (targetKey === rootTargetKey) {
+        if (source.parentKey !== null) applyMove(sourceKey, null);
+        return;
       }
-      return result;
-    };
-
-    const reachable = new Set<string>();
-    const pending = rows.filter(row => row.parentKey === null).map(row => row.clientKey);
-    while (pending.length > 0) {
-      const clientKey = pending.pop()!;
-      if (reachable.has(clientKey)) continue;
-      reachable.add(clientKey);
-      rows.filter(row => row.parentKey === clientKey).forEach(row => pending.push(row.clientKey));
-    }
-
-    const treeRows: React.ReactNode[] = [];
-    for (const root of rows.filter(row => row.parentKey === null)) treeRows.push(...renderGroup(root, 0));
-    for (const row of rows) {
-      if (!reachable.has(row.clientKey)) treeRows.push(...renderGroup(row, 0, true));
-    }
-    treeRows.push(<tr key="add-root-group">
-      <DataTableCell colSpan={4}><Button size="small" type="button" variant="ghost" aria-label="Добавить группу" disabled={tableDisabled} onClick={() => addGroup(null)}>+ Добавить группу</Button></DataTableCell>
-    </tr>);
-    return treeRows;
+      const target = currentRows.find(row => row.clientKey === targetKey);
+      if (!target || target.clientKey === source.clientKey || target.clientKey === source.parentKey
+        || isDescendant(target.clientKey, source.clientKey)) return;
+      applyMove(sourceKey, target.clientKey);
+    },
   };
 
   const state = {
     loading, loadError, baseline, permissionsPending, revoked, validationEvent, hierarchyError, draftError,
-    controlsDisabled, dirty, busy, recovering, rows, activeEditor, catalogEntries, definitions,
+    controlsDisabled, dirty, busy, recovering, blocked, rows, activeEditor, definitions, recovery, acceptOnly,
     failure, status, statusEvent, confirmationDialog: confirmation.dialog,
   };
   const requestExit = (reason: CampaignPageExitReason) => reason === 'close' && confirmation.pending
@@ -558,8 +597,35 @@ const CatalogGroupsDialogBody: React.FC<Props> = ({
     isResultValid: (result: GroupSaveResult) => Boolean(result.operationKey && result.configuration.campaignId === campaignId),
     resultless: false as const,
     bindBody: ({ state, commands, requestExit, reportResult }) => {
-      const { loading, loadError, baseline, permissionsPending, revoked, validationEvent, hierarchyError, draftError, controlsDisabled, dirty, busy, recovering, rows, activeEditor, catalogEntries, definitions, failure, status, statusEvent, confirmationDialog } = state;
-      const { loadConfiguration, save } = commands;
+      const { loading, loadError, baseline, permissionsPending, revoked, validationEvent, hierarchyError, draftError, controlsDisabled, dirty, busy, recovering, blocked, rows, activeEditor, definitions, recovery, acceptOnly, failure, status, statusEvent, confirmationDialog } = state;
+      const { loadConfiguration, save, reread, resolveRecovery } = commands;
+      const topTools: CollectionCardTool[] = [
+        { id: 'add-root', icon: 'add', label: 'Добавить группу', disabled: controlsDisabled, onClick: () => addGroup(null) },
+        SaveTool(() => { void save(reportResult); }, { label: busy ? 'Сохранение…' : 'Сохранить группы', disabled: controlsDisabled || Boolean(activeEditor) || !dirty, busy }),
+        CancelTool(() => { void requestExit('cancel'); }, { label: 'Отмена', disabled: busy || recovering }),
+        ...(blocked ? [{
+          id: 'reread-recovery',
+          icon: 'view' as const,
+          label: 'Перечитать группы и состав',
+          disabled: busy || recovering || permissionsPending || revoked || !canManage,
+          busy: recovering,
+          onClick: () => { void reread(reportResult); },
+        }] : []),
+        ...(blocked && recovery ? [{
+          id: 'accept-recovery',
+          icon: 'check' as const,
+          label: 'Принять серверную конфигурацию',
+          disabled: busy || recovering || permissionsPending || revoked || !canManage,
+          onClick: () => resolveRecovery('accept', reportResult),
+        }] : []),
+        ...(blocked && recovery && !acceptOnly ? [{
+          id: 'keep-recovery',
+          icon: 'edit' as const,
+          label: 'Оставить черновик с новой ревизией',
+          disabled: busy || recovering || permissionsPending || revoked || !canManage,
+          onClick: () => resolveRecovery('keep', reportResult),
+        }] : []),
+      ];
       return <>
     {loading && <StatePanel kind="loading">Загрузка групп, состава каталога и схемы условий…</StatePanel>}
     {!loading && Boolean(loadError) && <>
@@ -570,28 +636,24 @@ const CatalogGroupsDialogBody: React.FC<Props> = ({
       {permissionsPending && <p role="status">Проверка прав. Запись до её завершения отключена.</p>}
       {revoked && <p role="alert">Управление группами заблокировано после отказа сервера.</p>}
       {validationEvent > 0 && (hierarchyError || draftError) && <Notification kind="error" eventKey={`catalog-groups-validation:${campaignId}:${kind}:${validationEvent}`}>{hierarchyError ?? draftError}</Notification>}
-      <ActionRow><Button type="button" disabled={controlsDisabled || Boolean(activeEditor) || !dirty} onClick={() => void save(reportResult)}>{busy ? 'Сохранение…' : 'Сохранить группы'}</Button><Button type="button" variant="secondary" disabled={busy || recovering} onClick={() => { void requestExit('cancel'); }}>Отмена</Button></ActionRow>
-      <DataTable aria-label="Группы каталога">
-        <thead><tr><DataTableCell as="th" scope="col" sizing="editor">Группа</DataTableCell><DataTableCell as="th" scope="col" sizing="control">Состав</DataTableCell><DataTableCell as="th" scope="col" sizing="control">Условие</DataTableCell><DataTableCell as="th" scope="col" sizing="control">Действия</DataTableCell></tr></thead>
-      <tbody>{renderGroupRows()}</tbody>
-      </DataTable>
-      {activeEditor?.kind === 'members' && (() => {
-        const row = rows.find(candidate => candidate.clientKey === activeEditor.clientKey) ?? activeEditor.row;
-        const targetExists = rows.some(candidate => candidate.clientKey === activeEditor.clientKey);
-        return <CatalogGroupMembersDialog
-          key={row.clientKey}
-          groupLabel={row.title || 'Новая группа'}
-          targetKey={JSON.stringify([sessionKey, campaignId, kind, row.clientKey])}
-          openingKey={activeEditor.openingKey}
-          initialEntryIds={row.entryIds}
-          catalogEntries={catalogEntries}
-          disabled={controlsDisabled || !targetExists}
-          isCurrent={() => childOpeningCurrent('members', row.clientKey, activeEditor.openingKey)}
-          canApplyResult={() => childTargetCanApply('members', row.clientKey)}
-          onApply={entryIds => applyMembers(row.clientKey, entryIds)}
-          onClose={() => { if (childOpeningCurrent('members', row.clientKey, activeEditor.openingKey)) setActiveEditor(undefined); }}
-        />;
-      })()}
+      <HierarchicalParameters
+        heading="Группы каталога"
+        ariaLabel="Группы каталога"
+        fields={[
+          { key: 'group', label: 'Группа', sizing: 'editor' },
+          { key: 'condition', label: 'Условие', sizing: 'control' },
+        ]}
+        nodes={hierarchy}
+        tools={topTools}
+        expandedKeys={expandedKeys}
+        onToggle={toggleExpanded}
+        rootTarget={{ key: rootTargetKey, label: 'Корень групп' }}
+        move={move}
+        getInputRef={(recordKey, fieldKey) => fieldKey === 'group' ? element => {
+          if (element) titleInputRefs.current.set(recordKey, element);
+          else titleInputRefs.current.delete(recordKey);
+        } : undefined}
+      />
       {activeEditor?.kind === 'condition' && (() => {
         const row = rows.find(candidate => candidate.clientKey === activeEditor.clientKey) ?? activeEditor.row;
         const targetExists = rows.some(candidate => candidate.clientKey === activeEditor.clientKey);
@@ -607,27 +669,6 @@ const CatalogGroupsDialogBody: React.FC<Props> = ({
           canApplyResult={() => childTargetCanApply('condition', row.clientKey)}
           onApply={condition => applyCondition(row.clientKey, condition)}
           onClose={() => { if (childOpeningCurrent('condition', row.clientKey, activeEditor.openingKey)) setActiveEditor(undefined); }}
-        />;
-      })()}
-      {activeEditor?.kind === 'move' && (() => {
-        const row = rows.find(candidate => candidate.clientKey === activeEditor.clientKey) ?? activeEditor.row;
-        const targetExists = rows.some(candidate => candidate.clientKey === activeEditor.clientKey);
-        const choices = row
-          ? rows.filter(candidate => candidate.clientKey !== row.clientKey && !isDescendant(candidate.clientKey, row.clientKey))
-            .map(candidate => ({ key: candidate.clientKey, title: candidate.title || 'Новая группа' }))
-          : [];
-        return <CatalogGroupMoveDialog
-          key={row.clientKey}
-          groupLabel={row.title || 'Новая группа'}
-          targetKey={JSON.stringify([sessionKey, campaignId, kind, row.clientKey])}
-          openingKey={activeEditor.openingKey}
-          initialParentKey={row.parentKey}
-          choices={choices}
-          disabled={controlsDisabled || !targetExists}
-          isCurrent={() => childOpeningCurrent('move', row.clientKey, activeEditor.openingKey)}
-          canApplyResult={parentKey => moveResultIsValid(row.clientKey, parentKey)}
-          onApply={parentKey => applyMove(row.clientKey, parentKey)}
-          onClose={() => { if (childOpeningCurrent('move', row.clientKey, activeEditor.openingKey)) setActiveEditor(undefined); }}
         />;
       })()}
       {Boolean(failure) && !status && <ApiError error={failure} context="edit-write" />}

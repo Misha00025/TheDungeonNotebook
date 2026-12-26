@@ -711,7 +711,7 @@ describe('catalog definition recovery and group editing', () => {
     });
   });
 
-  it('keeps membership and condition edits local until one full group save', async () => {
+  it('preserves existing membership and keeps condition edits local until one full group save', async () => {
     const hiddenEntry = { ...metadata, id: 'entry-hidden', name: 'Hidden tonic', isHidden: true };
     const secondEntry = { ...metadata, id: 'entry-second', name: 'Second tonic' };
     const firstGroup = {
@@ -749,24 +749,7 @@ describe('catalog definition recovery and group editing', () => {
     renderGroupsDialog();
     const dialog = await screen.findByRole('dialog', { name: 'Группы каталога' });
 
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Состав: First group' }));
-    const cancelledMembers = await screen.findByRole('dialog', { name: 'Состав: First group' });
-    fireEvent.click(within(cancelledMembers).getByRole('checkbox', { name: 'Включить Second tonic в группу' }));
-    fireEvent.click(within(cancelledMembers).getByRole('checkbox', { name: 'Убрать недоступную запись 1 из группы' }));
-    fireEvent.click(within(cancelledMembers).getByRole('button', { name: 'Отмена' }));
-    expect(state.api.putCatalogGroups).not.toHaveBeenCalled();
-
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Состав: First group' }));
-    const members = await screen.findByRole('dialog', { name: 'Состав: First group' });
-    expect(within(members).getByRole('checkbox', { name: 'Включить Hidden tonic в группу' })).toBeChecked();
-    expect(within(members).getByRole('checkbox', { name: 'Убрать недоступную запись 1 из группы' })).toBeChecked();
-    expect(within(members).getByRole('checkbox', { name: 'Включить Second tonic в группу' })).not.toBeChecked();
-    fireEvent.change(within(members).getByRole('textbox', { name: 'Поиск предметов и навыков' }), { target: { value: 'Second' } });
-    fireEvent.click(within(members).getByRole('checkbox', { name: 'Включить Second tonic в группу' }));
-    fireEvent.click(within(members).getByRole('button', { name: 'Применить' }));
-    expect(state.api.putCatalogGroups).not.toHaveBeenCalled();
-
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Условие: First group' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Условие группы First group: не задано' }));
     const cancelledCondition = await screen.findByRole('dialog', { name: 'Условие: First group' });
     fireEvent.change(within(cancelledCondition).getByRole('combobox', { name: 'Условие включения' }), { target: { value: 'eq' } });
     fireEvent.change(within(cancelledCondition).getByRole('combobox', { name: 'Атрибут' }), { target: { value: 'attribute-power' } });
@@ -775,7 +758,7 @@ describe('catalog definition recovery and group editing', () => {
     fireEvent.click(within(cancelledCondition).getByRole('button', { name: 'Отмена' }));
     expect(state.api.putCatalogGroups).not.toHaveBeenCalled();
 
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Условие: First group' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Условие группы First group: не задано' }));
     const condition = await screen.findByRole('dialog', { name: 'Условие: First group' });
     expect(within(condition).getByRole('combobox', { name: 'Условие включения' })).toHaveValue('none');
     fireEvent.change(within(condition).getByRole('combobox', { name: 'Условие включения' }), { target: { value: 'eq' } });
@@ -794,7 +777,7 @@ describe('catalog definition recovery and group editing', () => {
         id: firstGroup.id,
         title: firstGroup.title,
         parentId: null,
-        entryIds: [hiddenEntry.id, 'unavailable-entry', secondEntry.id],
+        entryIds: [hiddenEntry.id, 'unavailable-entry'],
       },
       {
         id: secondGroup.id,
@@ -835,9 +818,7 @@ describe('catalog definition recovery and group editing', () => {
     expect(state.api.putCatalogGroups).not.toHaveBeenCalled();
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Переместить группу Child' }));
-    const moveDialog = await screen.findByRole('dialog', { name: 'Переместить группу: Child' });
-    fireEvent.change(within(moveDialog).getByRole('combobox', { name: 'Родительская группа' }), { target: { value: '' } });
-    fireEvent.click(within(moveDialog).getByRole('button', { name: 'Применить' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Выбрать: Корень групп' }));
     expect(state.api.putCatalogGroups).not.toHaveBeenCalled();
     expect(within(dialog).getByRole('button', { name: 'Удалить группу Parent' })).toBeEnabled();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Удалить группу Parent' }));
@@ -890,15 +871,12 @@ describe('catalog definition recovery and group editing', () => {
     changeFocusedGroupTitle('Grandchild');
     expect(state.api.putCatalogGroups).not.toHaveBeenCalled();
 
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Свернуть группу Renamed root' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Свернуть: группу Renamed root' }));
     expect(within(dialog).queryByRole('button', { name: 'Состав: Child' })).not.toBeInTheDocument();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Развернуть группу Renamed root' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Раскрыть: группу Renamed root' }));
     expect(screen.getAllByRole('textbox', { name: 'Название группы' }).some(input => (input as HTMLInputElement).value === 'Child')).toBe(true);
     expect(screen.getAllByRole('textbox', { name: 'Название группы' }).some(input => (input as HTMLInputElement).value === 'Grandchild')).toBe(true);
 
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Состав: Renamed root' }));
-    fireEvent.click(await within(await screen.findByRole('dialog', { name: 'Состав: Renamed root' })).findByRole('button', { name: 'Отмена' }));
-    expect(state.api.putCatalogGroups).not.toHaveBeenCalled();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Сохранить группы' }));
     await waitFor(() => expect(state.api.putCatalogGroups).toHaveBeenCalledTimes(2));
 
@@ -958,13 +936,8 @@ describe('catalog definition recovery and group editing', () => {
     await waitFor(() => expect(screen.getAllByRole('textbox', { name: 'Название группы' }).some(input => input === document.activeElement)).toBe(true));
     changeFocusedGroupTitle('Grandchild');
 
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Свернуть группу Root' }));
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Развернуть группу Root' }));
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Состав: Root' }));
-    const members = await screen.findByRole('dialog', { name: 'Состав: Root' });
-    fireEvent.click(within(members).getByRole('button', { name: 'Отмена' }));
-    expect(state.api.putCatalogGroups).not.toHaveBeenCalled();
-
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Свернуть: группу Root' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Раскрыть: группу Root' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Сохранить группы' }));
     await waitFor(() => expect(state.api.putCatalogGroups).toHaveBeenCalledTimes(2));
     expect(confirmedGroups.map(group => group.id)).toEqual([root.id, 'server-child']);
@@ -983,16 +956,17 @@ describe('catalog definition recovery and group editing', () => {
         { title: 'Grandchild', parentId: 'server-child', entryIds: [], condition: null },
       ],
     });
-    expect(await screen.findByRole('heading', { name: 'Восстановление конфигурации' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Оставить черновик с новой ревизией' })).not.toBeInTheDocument();
     expect(screen.getAllByRole('textbox', { name: 'Название группы' }).some(input => (input as HTMLInputElement).value === 'Grandchild')).toBe(true);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Перечитать группы и состав' }));
+    const reread = await screen.findByRole('button', { name: 'Перечитать группы и состав' });
+    expect(reread).toBeEnabled();
+    fireEvent.click(reread);
     expect(await screen.findByRole('button', { name: 'Принять серверную конфигурацию' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Оставить черновик с новой ревизией' })).not.toBeInTheDocument();
     expect(state.api.putCatalogGroups).toHaveBeenCalledTimes(2);
-    const confirmation = vi.spyOn(window, 'confirm').mockReturnValue(true);
     fireEvent.click(screen.getByRole('button', { name: 'Принять серверную конфигурацию' }));
-    confirmation.mockRestore();
+    const confirmation = await screen.findByRole('dialog', { name: 'Принять серверную конфигурацию групп?' });
+    fireEvent.click(within(confirmation).getByRole('button', { name: 'Принять конфигурацию' }));
     expect(state.api.putCatalogGroups).toHaveBeenCalledTimes(2);
     expect(screen.getAllByRole('textbox', { name: 'Название группы' }).some(input => (input as HTMLInputElement).value === 'Grandchild')).toBe(false);
     expect(state.api.createCatalogEntry).not.toHaveBeenCalled();
