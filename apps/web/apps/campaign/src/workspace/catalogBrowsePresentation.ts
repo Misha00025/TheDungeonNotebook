@@ -165,6 +165,9 @@ export function catalogEntryCollectionEntry({
   contentLoading,
   retryContent,
   attributeSchemaLoading,
+  addDefinition,
+  addDefinitionDisabled,
+  addDefinitionBusy,
 }: {
   entry: CatalogMetadata;
   projection: CatalogEntryProjection;
@@ -175,6 +178,9 @@ export function catalogEntryCollectionEntry({
   contentLoading: boolean;
   retryContent: () => void;
   attributeSchemaLoading: boolean;
+  addDefinition?: () => void;
+  addDefinitionDisabled?: boolean;
+  addDefinitionBusy?: boolean;
 }): CollectionEntry {
   const feedbackMessages = [
     ...(contentError ? [contentError instanceof CampaignApiError && contentError.status === 403
@@ -194,13 +200,23 @@ export function catalogEntryCollectionEntry({
           ? { mode: 'read', text: projection.summaryStatus }
           : undefined,
       tags: { mode: 'read', items: projection.tags },
-      tools: select ? [{
-        id: 'select',
-        icon: 'check',
-        label: `Выбрать ${entry.name}`,
-        disabled: selectionDisabled,
-        onClick: select,
-      }] : [],
+      tools: [
+        ...(addDefinition ? [{
+          id: 'add-to-character',
+          icon: 'add' as const,
+          label: `Добавить ${entry.name} персонажу`,
+          disabled: addDefinitionDisabled,
+          busy: addDefinitionBusy,
+          onClick: addDefinition,
+        }] : []),
+        ...(select ? [{
+          id: 'select',
+          icon: 'check' as const,
+          label: `Выбрать ${entry.name}`,
+          disabled: selectionDisabled,
+          onClick: select,
+        }] : []),
+      ],
     },
     open: { kind: 'command', run: open },
     ariaBusy: contentLoading || attributeSchemaLoading || undefined,
@@ -266,6 +282,9 @@ export function catalogSectionCollectionView(
     selectionDisabled?: boolean;
     retryContent: (entry: CatalogMetadata) => void;
     retryMembership: (section: CatalogBrowseSection) => void;
+    addDefinition?: (entry: CatalogMetadata) => void;
+    addDefinitionDisabled?: boolean;
+    addDefinitionBusyId?: string;
   },
 ): CollectionViewModel {
   const entries = section.ownEntries.map(entry => {
@@ -290,6 +309,9 @@ export function catalogSectionCollectionView(
       contentLoading: !current || current.loading,
       retryContent: () => options.retryContent(entry),
       attributeSchemaLoading: options.attributeSchemaLoading,
+      addDefinition: options.addDefinition ? () => options.addDefinition?.(entry) : undefined,
+      addDefinitionDisabled: options.addDefinitionDisabled,
+      addDefinitionBusy: options.addDefinitionBusyId === entry.id,
     });
   });
   return {

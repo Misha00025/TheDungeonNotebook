@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ActionRow, Button, Field, Input, Notification, StatePanel } from './CampaignSheetUI';
-import { useAuth } from '@tdn/shared';
+import { ActionRow, Button, DocumentView, Field, Input, Notification, StatePanel } from './CampaignSheetUI';
+import { DeleteTool, EditTool, SaveTool, CancelTool, useAuth } from '@tdn/shared';
+import type { CollectionCardTool, DocumentModel, DocumentServiceField } from '@tdn/shared';
 import { compareNumber } from 'lossless-json';
 import type { JsonNumber } from './types';
 import type { CatalogAttributeDefinition, CatalogAttributeOccurrence, CatalogKind, CharacterCatalogEntryEnvelope } from './catalogTypes';
@@ -16,10 +17,15 @@ import { useConfirmation } from './useConfirmation';
 import { stringifyJson } from './json';
 import { characterQuantityToRaw, supportsCharacterAttributes, validateCharacterQuantity } from './characterCatalogModel';
 import { CatalogAttributeReadout } from './CatalogAttributeReadout';
+import { catalogAttributeTags } from './catalogAttributeTags';
+import { catalogAttributeNamedGroup } from './catalogDefinitionDocument';
+import { quantityDisplay } from './CharacterCatalogQuantityViewModel';
 import { useBestiaryDirectory } from './BestiaryDirectory';
 import styles from './CharacterCatalogDialog.module.css';
 import { CampaignModalPage } from './CampaignModalPage';
-import type { CampaignPageExitReason, CampaignPageExitResult, ResultCampaignPage } from './CampaignPage';
+import type { CampaignPageExitReason, CampaignPageExitResult, CampaignPageInstance, ResultCampaignPage } from './CampaignPage';
+import { CampaignPageBinding } from './CampaignPageBinding';
+import type { MaterialDetailHost } from './MaterialDetailPage';
 import { requestGuardedPageExit } from './CampaignPageExit';
 
 type QuantityBaseline = { value: JsonNumber | null; revision: CharacterCatalogEntryEnvelope['record']['metadataRevision'] };
@@ -39,6 +45,14 @@ export type CharacterCatalogEntryDialogProps = {
   onDefinitionForbidden?: () => void;
   onCompleted?: (entry: CharacterCatalogEntryEnvelope) => void;
   onClose: () => void;
+  linkedHost?: {
+    instance: CampaignPageInstance;
+    isCurrent: () => boolean;
+    requestExit: (reason: CampaignPageExitReason, canLeave?: () => boolean) => Promise<CampaignPageExitResult>;
+    renderMaterialHost: MaterialDetailHost;
+    openDefinition: (entry: CharacterCatalogEntryEnvelope) => void;
+    definitionRefreshKey?: string;
+  };
 };
 
 const noop = () => {};
@@ -54,7 +68,42 @@ function sameQuantity(left: JsonNumber | null, right: JsonNumber | null): boolea
 
 const chanceToRaw = (chance: number | null | undefined) => chance == null ? '' : String(chance * 100);
 
-const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = ({ entryId, readOnly = false, preview = false, characterName, audience = 'player', canAdminDefinition = false, definitionPermissionsPending = false, onDefinitionForbidden = noop, onCompleted, onClose }) => {
+function characterOccurrenceDocument(
+  entry: CharacterCatalogEntryEnvelope,
+  definitions: CatalogAttributeDefinition[],
+  editing: boolean,
+  supportsLocalAttributes: boolean,
+  tools: CollectionCardTool[],
+): DocumentModel {
+  const serviceFields: DocumentServiceField[] = [];
+  if (!editing && entry.definition.kind === 'Item') {
+    serviceFields.push({
+      key: 'quantity',
+      kind: 'read',
+      label: 'Количество',
+      text: entry.definition.quantityUnit === 'Single' ? '1' : quantityDisplay(entry) || '—',
+    });
+  }
+  if (typeof entry.isActive === 'boolean') {
+    serviceFields.push({ key: 'isActive', kind: 'read', label: 'Активен', text: entry.isActive ? 'Да' : 'Нет' });
+  }
+  const tags = catalogAttributeTags(definitions, entry.effectiveAttributes);
+  return {
+    summary: {
+      title: { mode: 'read', value: entry.definition.name },
+      description: { mode: 'read', value: entry.definitionDescription || 'Описание отсутствует.' },
+      tags: { mode: 'read', items: tags.map(tag => ({ key: tag.attributeId, label: `${tag.title}: ${tag.values.join('; ')}` })) },
+      tools,
+    },
+    parameterGroups: [
+      ...(serviceFields.length ? [{ key: 'character-entry-details', kind: 'service' as const, fields: serviceFields }] : []),
+      ...(!editing || !supportsLocalAttributes ? [catalogAttributeNamedGroup(definitions, entry.effectiveAttributes)] : []),
+    ],
+    documents: [],
+  };
+}
+
+const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = ({ entryId, readOnly = false, preview = false, characterName, audience = 'player', canAdminDefinition = false, definitionPermissionsPending = false, onDefinitionForbidden = noop, onCompleted, onClose, linkedHost }) => {
   const confirmation = useConfirmation();
   const bestiary = useBestiaryDirectory();
   const { api, sessionKey } = useWorkspace();
@@ -68,6 +117,7 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
   const saveRef = useRef<() => Promise<boolean>>(async () => false);
   const initialReadBusyRef = useRef(false);
   const initialLoadStartedRef = useRef(false);
+  const lastDefinitionRefreshKeyRef = useRef<string | undefined>(undefined);
   const generationRef = useRef(0);
   const canWriteRef = useRef(catalog.canWrite);
   const liveTarget = useRef(`${sessionKey}:${catalog.campaignId}:${catalog.resourceKind}:${catalog.characterId}:${catalog.kind}:${entryId}`);
@@ -77,7 +127,7 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
   const onCompletedRef = useRef(onCompleted);
   onCloseRef.current = onClose;
   onCompletedRef.current = onCompleted;
-  canWriteRef.current = catalog.canWrite;
+  canWriteRef.current = catalog.canWrite && (!linkedHost || linkedHost.isCurrent());
 
   const [entry, setEntry] = useState<CharacterCatalogEntryEnvelope>();
   const entryRef = useRef<CharacterCatalogEntryEnvelope | undefined>(undefined);
@@ -176,6 +226,13 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
     if (busyRef.current || recoveryBusyRef.current || chanceBusyRef.current) return;
     idleWaiters.current.splice(0).forEach(resolve => resolve());
   };
+  const closeAfterIdle = async () => {
+    if (busyRef.current || recoveryBusyRef.current || chanceBusyRef.current) {
+      await new Promise<void>(resolve => idleWaiters.current.push(resolve));
+    }
+    if (mountedRef.current) onCloseRef.current();
+  };
+  const closeOccurrence = () => linkedHost ? void closeAfterIdle() : onCloseRef.current();
   const deleteScope = `${sessionKey}:${catalog.campaignId}:${catalog.kind}:${catalog.characterId}:${entryId}`;
   useEffect(() => { confirmation.invalidate(); }, [targetKey]);
   useDirtyDraft(owner, dirty || invalid || writeBlocked || missingDraft);
@@ -286,6 +343,12 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
     initialLoadStartedRef.current = true;
     void loadInitial();
   }, [loadInitial, catalog.permissionsPending, notFound]);
+  useEffect(() => {
+    const refreshKey = linkedHost?.definitionRefreshKey;
+    if (!refreshKey || refreshKey === lastDefinitionRefreshKeyRef.current) return;
+    lastDefinitionRefreshKeyRef.current = refreshKey;
+    void loadInitial();
+  }, [linkedHost?.definitionRefreshKey, loadInitial]);
 
   const acceptEntrySnapshot = (snapshot: EntrySnapshot) => {
     entryRef.current = snapshot.entry;
@@ -616,7 +679,7 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
         if (result.source === 'entry' && (result.error as { status?: number })?.status === 404) {
           catalog.remove(entryId);
           entryRef.current = undefined;
-          onCloseRef.current();
+          closeOccurrence();
         }
         else {
           if ((result.error as { status?: number })?.status === 403
@@ -687,7 +750,7 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
       if (!mountedRef.current) return;
       catalog.remove(entryId);
       entryRef.current = undefined;
-      onCloseRef.current();
+      closeOccurrence();
     } catch (error) {
       if (!mountedRef.current) return;
       const statusCode = (error as { status?: number })?.status;
@@ -705,6 +768,7 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
     } finally {
       busyRef.current = false;
       if (mountedRef.current) setDeleting(false);
+      if (linkedHost) notifyIdle();
     }
   };
 
@@ -763,8 +827,10 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
   const userId = Number(auth.userId);
   const isDefinitionOwner = Boolean(definition && definition.creatorUserId !== null && definition.creatorUserId === userId);
   const canEditDefinition = !definitionPermissionsPending && (canAdminDefinition || isDefinitionOwner);
-  const canOpenDefinition = Boolean(!preview && catalog.canRead && !loading && !readError && !notFound && entry && !editing && canEditDefinition && !dirty && !invalid && !busy && !recovering && !deleting
-    && blockedDomains.size === 0 && !deleteBlocked && !missingDraft);
+  const canOpenDefinition = catalog.resourceKind === 'character'
+    ? Boolean(catalog.canRead && !loading && !readError && !notFound && entry && !editing)
+    : Boolean(!preview && catalog.canRead && !loading && !readError && !notFound && entry && !editing && canEditDefinition && !dirty && !invalid && !busy && !recovering && !deleting
+      && blockedDomains.size === 0 && !deleteBlocked && !missingDraft);
   const subtitle = definition
     ? `${definition.kind === 'Item' ? 'Предмет' : 'Навык'}${characterName ? ` · У персонажа «${characterName}»` : ''}`
     : undefined;
@@ -806,36 +872,87 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
     setAttributesInvalid, cancelEditing, openDeleteConfirmation, setEditing,
     recoverDelete, resolveRecovery, confirmDeleteEntry, setDefinitionDialogOpen,
   };
-  const footer = (reportResult: (entry: CharacterCatalogEntryEnvelope) => boolean, exit: (reason: CampaignPageExitReason) => Promise<CampaignPageExitResult>) => <div className={styles.footer}>
-    <div className={styles.footerLeft}>
-      {!loading && !readError && !notFound && entry && !editing && catalog.canWrite && !readOnly && <Button type="button" variant="secondary" disabled={controlsDisabled || dirty || invalid || blockedDomains.size > 0 || deleteBlocked} onClick={openDeleteConfirmation}>Убрать у персонажа</Button>}
-      {canOpenDefinition && <Button type="button" variant="secondary" onClick={() => { definitionChangedRef.current = false; setDefinitionDialogOpen(true); }}>{audience === 'gm' ? `Изменить ${definition?.kind === 'Skill' ? 'навык' : 'предмет'} в каталоге` : `Изменить мой ${definition?.kind === 'Skill' ? 'навык' : 'предмет'}`}</Button>}
+  const footer = (reportResult: (entry: CharacterCatalogEntryEnvelope) => boolean, exit: (reason: CampaignPageExitReason) => Promise<CampaignPageExitResult>) => catalog.resourceKind === 'character'
+    ? !editing && <div className={styles.footer}>
+      <ActionRow className={styles.footerActions} justify="end">
+        <Button type="button" variant="secondary" disabled={busy || recovering || deleting} onClick={() => { void exit('close'); }}>Закрыть</Button>
+      </ActionRow>
     </div>
-    <ActionRow className={styles.footerActions} justify="end">
-      {!loading && !readError && !notFound && entry && editing
-        ? <>
-          <Button type="button" variant="secondary" disabled={busy || recovering || deleting || writeBlocked} onClick={cancelEditing}>Отменить изменения</Button>
-          {catalog.canWrite && !readOnly && <Button type="button" disabled={controlsDisabled || !dirty} onClick={() => void save(entry => reportResult(entry))}>{busy ? 'Сохранение…' : 'Сохранить изменения'}</Button>}
-        </>
-        : <>
-          <Button type="button" variant="secondary" disabled={busy || recovering || deleting} onClick={() => { void exit('close'); }}>Закрыть</Button>
-          {!loading && !readError && !notFound && entry && catalog.canWrite && !catalog.permissionsPending && !readOnly && <Button type="button" onClick={() => setEditing(true)}>Изменить</Button>}
-        </>}
-    </ActionRow>
-  </div>;
+    : <div className={styles.footer}>
+      <div className={styles.footerLeft}>
+        {!loading && !readError && !notFound && entry && !editing && catalog.canWrite && !readOnly && <Button type="button" variant="secondary" disabled={controlsDisabled || dirty || invalid || blockedDomains.size > 0 || deleteBlocked} onClick={openDeleteConfirmation}>Убрать у персонажа</Button>}
+        {canOpenDefinition && <Button type="button" variant="secondary" onClick={() => { definitionChangedRef.current = false; setDefinitionDialogOpen(true); }}>{audience === 'gm' ? `Изменить ${definition?.kind === 'Skill' ? 'навык' : 'предмет'} в каталоге` : `Изменить мой ${definition?.kind === 'Skill' ? 'навык' : 'предмет'}`}</Button>}
+      </div>
+      <ActionRow className={styles.footerActions} justify="end">
+        {!loading && !readError && !notFound && entry && editing
+          ? <>
+            <Button type="button" variant="secondary" disabled={busy || recovering || deleting || writeBlocked} onClick={cancelEditing}>Отменить изменения</Button>
+            {catalog.canWrite && !readOnly && <Button type="button" disabled={controlsDisabled || !dirty} onClick={() => void save(entry => reportResult(entry))}>{busy ? 'Сохранение…' : 'Сохранить изменения'}</Button>}
+          </>
+          : <>
+            <Button type="button" variant="secondary" disabled={busy || recovering || deleting} onClick={() => { void exit('close'); }}>Закрыть</Button>
+            {!loading && !readError && !notFound && entry && catalog.canWrite && !catalog.permissionsPending && !readOnly && <Button type="button" onClick={() => setEditing(true)}>Изменить</Button>}
+          </>}
+      </ActionRow>
+    </div>;
   const page = {
     descriptor: { key: targetKey, title: entry?.definition.name ?? 'Личная запись' },
     state,
     commands,
-    requestExit,
-    isCurrent: () => mountedRef.current && liveTarget.current === targetKey,
+    requestExit: linkedHost
+      ? (reason: CampaignPageExitReason) => linkedHost.requestExit(reason, () =>
+        !busyRef.current && !recoveryBusyRef.current && !chanceBusyRef.current
+        && !definitionDialogOpenRef.current && !pendingDelete && !confirmation.pending)
+      : requestExit,
+    isCurrent: () => mountedRef.current && liveTarget.current === targetKey && (!linkedHost || linkedHost.isCurrent()),
     resultless: false as const,
     continuation: (result: CharacterCatalogEntryEnvelope) => onCompletedRef.current?.(result),
     isResultValid: (result: CharacterCatalogEntryEnvelope) => result.record.id === entryId
       && result.record.campaignId === catalog.campaignId && result.record.characterId === catalog.characterId
       && result.definition.kind === catalog.kind,
     completionKey: (result: CharacterCatalogEntryEnvelope) => `${result.record.id}:${result.record.metadataRevision}:${result.localContentRevision}`,
-    bindBody: ({ state: { entry, definitions, quantityRaw, chanceRaw, chanceBusy, attributesDraft, attributesInvalid, loading, readError, notFound, missingDraft, busy, recovering, deleting, failure, failureDomain, status, statusEvent, blockedDomains, recoverySnapshots, deleteBlocked, pendingDelete, editing, definitionDialogOpen, dirty, invalid, writeBlocked, quantityEditable, quantityDirty, chanceDirty, chanceValid, controlsDisabled, supportsLocalAttributes, lockedOccurrenceIds, visible, canOpenDefinition }, commands: { loadInitial, setChanceRaw, saveChance, setQuantityRaw, setAttributesDraft, setAttributesInvalid, cancelEditing, openDeleteConfirmation, setEditing, recoverDelete, resolveRecovery, confirmDeleteEntry, setDefinitionDialogOpen } }) => <>
+    bindBody: ({ state: { entry, definitions, quantityRaw, chanceRaw, chanceBusy, attributesDraft, attributesInvalid, loading, readError, notFound, missingDraft, busy, recovering, deleting, failure, failureDomain, status, statusEvent, blockedDomains, recoverySnapshots, deleteBlocked, pendingDelete, editing, definitionDialogOpen, dirty, invalid, writeBlocked, quantityEditable, quantityDirty, chanceDirty, chanceValid, controlsDisabled, supportsLocalAttributes, lockedOccurrenceIds, visible, canOpenDefinition }, commands: { loadInitial, setChanceRaw, saveChance, setQuantityRaw, setAttributesDraft, setAttributesInvalid, cancelEditing, openDeleteConfirmation, setEditing, recoverDelete, resolveRecovery, confirmDeleteEntry, setDefinitionDialogOpen }, reportResult }) => {
+    const openDefinition = () => {
+      if (linkedHost) {
+        if (entry && linkedHost.isCurrent()) linkedHost.openDefinition(entry);
+        return;
+      }
+      definitionChangedRef.current = false;
+      setDefinitionDialogOpen(true);
+    };
+    const characterTools: CollectionCardTool[] = [];
+    if (catalog.resourceKind === 'character') {
+      if (canOpenDefinition) characterTools.push({
+        id: 'open-catalog-definition',
+        icon: 'view',
+        label: 'Открыть определение',
+        onClick: openDefinition,
+      });
+      if (!editing && entry && catalog.canWrite && !catalog.permissionsPending && !readOnly) {
+        characterTools.push(EditTool(() => setEditing(true)));
+        characterTools.push(DeleteTool(openDeleteConfirmation, {
+          label: 'Убрать у персонажа',
+          disabled: controlsDisabled || dirty || invalid || blockedDomains.size > 0 || deleteBlocked,
+        }));
+      }
+      if (editing) {
+        if (catalog.canWrite && !readOnly) {
+          characterTools.push(SaveTool(() => void save(updated => reportResult(updated)), {
+            label: 'Сохранить изменения',
+            disabled: controlsDisabled || !dirty,
+            busy,
+          }));
+        }
+        characterTools.push(CancelTool(cancelEditing, {
+          label: 'Отменить изменения',
+          disabled: busy || recovering || deleting || writeBlocked,
+        }));
+      }
+    }
+    const characterDocument = catalog.resourceKind === 'character' && entry
+      ? characterOccurrenceDocument(entry, definitions, editing, supportsLocalAttributes, characterTools)
+      : undefined;
+    return <>
     {loading && <StatePanel kind="loading">Загрузка личной записи…</StatePanel>}
     {!loading && Boolean(readError) && <>
       <ApiError error={readError} />
@@ -846,43 +963,74 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
       {missingDraft && <p role="alert">Черновик относится к отсутствующей записи и не может быть сохранён.</p>}
     </>}
     {!loading && !readError && !notFound && entry && visible ? <>
-       <div ref={contentRef} className={styles.content}>
-        <p className={styles.description}>{entry.definitionDescription || 'Описание отсутствует.'}</p>
-        {catalog.resourceKind === 'bestiary' && <section className={styles.section}>
-          <Field label="Вероятность включения (%)" htmlFor={`${entryId}-chance`} getError={() => chanceDirty && !chanceValid ? 'Укажите процент от 0 до 100.' : undefined}>
-            {props => <Input ref={chanceInputRef} variant="single-line" id={`${entryId}-chance`} type="number" min="0" max="100" step="any" value={chanceRaw} aria-describedby={props['aria-describedby']} aria-invalid={props['aria-invalid']} disabled={!editing || readOnly || !catalog.canWrite || chanceBusy || busy} onChange={event => setChanceRaw(event.target.value)} />}
-          </Field>
-          <p>Пустое значение означает гарантированное включение.</p>
-          {editing && <Button type="button" disabled={!chanceDirty || controlsDisabled || chanceBusy || busy} busy={chanceBusy} onClick={() => void saveChance()}>Сохранить шанс</Button>}
-        </section>}
-        {entry.definition.kind === 'Item' && <section className={styles.section}>
-          <CharacterQuantityInput
-            metadata={entry.definition}
-            raw={quantityRaw}
-            onRawChange={setQuantityRaw}
-            required
-            readOnly={!editing || !quantityEditable || readOnly || !catalog.canWrite}
-            disabled={editing && controlsDisabled}
-            serverError={failureDomain === 'quantity' ? failure : undefined}
-          />
-        </section>}
-        <section className={styles.section}>
-          <h3>Характеристики</h3>
-          {supportsLocalAttributes ? <CharacterCatalogAttributes
-            key={attributesEditorGeneration}
-            definitions={definitions}
-            sourceValues={entry.effectiveAttributes}
-            values={editing ? attributesDraft : entry.explicitAttributes}
-            savedValues={editing ? attributesBaseline?.values ?? [] : entry.explicitAttributes}
-            effectiveValues={entry.effectiveAttributes}
-            lockedOccurrenceIds={lockedOccurrenceIds}
-            readOnly={!editing || readOnly || !catalog.canWrite}
-            disabled={editing && controlsDisabled}
-            onChange={setAttributesDraft}
-            onValidityChange={setAttributesInvalid}
-          /> : <CatalogAttributeReadout definitions={definitions} values={entry.effectiveAttributes} />}
-        </section>
-      </div>
+       {catalog.resourceKind === 'character'
+         ? <div ref={contentRef} className={styles.content}>
+           {characterDocument && <DocumentView document={characterDocument} readTitle="host" />}
+           {editing && entry.definition.kind === 'Item' && <section className={styles.section}>
+             <CharacterQuantityInput
+               metadata={entry.definition}
+               raw={quantityRaw}
+               onRawChange={setQuantityRaw}
+               required
+               readOnly={!quantityEditable || readOnly || !catalog.canWrite}
+               disabled={controlsDisabled}
+               serverError={failureDomain === 'quantity' ? failure : undefined}
+             />
+           </section>}
+           {editing && supportsLocalAttributes && <section className={styles.section}>
+             <h3>Характеристики</h3>
+             <CharacterCatalogAttributes
+               key={attributesEditorGeneration}
+               definitions={definitions}
+               sourceValues={entry.effectiveAttributes}
+               values={attributesDraft}
+               savedValues={attributesBaseline?.values ?? []}
+               effectiveValues={entry.effectiveAttributes}
+               lockedOccurrenceIds={lockedOccurrenceIds}
+               readOnly={readOnly || !catalog.canWrite}
+               disabled={controlsDisabled}
+               onChange={setAttributesDraft}
+               onValidityChange={setAttributesInvalid}
+             />
+           </section>}
+         </div>
+         : <div ref={contentRef} className={styles.content}>
+           <p className={styles.description}>{entry.definitionDescription || 'Описание отсутствует.'}</p>
+           {catalog.resourceKind === 'bestiary' && <section className={styles.section}>
+             <Field label="Вероятность включения (%)" htmlFor={`${entryId}-chance`} getError={() => chanceDirty && !chanceValid ? 'Укажите процент от 0 до 100.' : undefined}>
+               {props => <Input ref={chanceInputRef} variant="single-line" id={`${entryId}-chance`} type="number" min="0" max="100" step="any" value={chanceRaw} aria-describedby={props['aria-describedby']} aria-invalid={props['aria-invalid']} disabled={!editing || readOnly || !catalog.canWrite || chanceBusy || busy} onChange={event => setChanceRaw(event.target.value)} />}
+             </Field>
+             <p>Пустое значение означает гарантированное включение.</p>
+             {editing && <Button type="button" disabled={!chanceDirty || controlsDisabled || chanceBusy || busy} busy={chanceBusy} onClick={() => void saveChance()}>Сохранить шанс</Button>}
+           </section>}
+           {entry.definition.kind === 'Item' && <section className={styles.section}>
+             <CharacterQuantityInput
+               metadata={entry.definition}
+               raw={quantityRaw}
+               onRawChange={setQuantityRaw}
+               required
+               readOnly={!editing || !quantityEditable || readOnly || !catalog.canWrite}
+               disabled={editing && controlsDisabled}
+               serverError={failureDomain === 'quantity' ? failure : undefined}
+             />
+           </section>}
+           <section className={styles.section}>
+             <h3>Характеристики</h3>
+             {supportsLocalAttributes ? <CharacterCatalogAttributes
+               key={attributesEditorGeneration}
+               definitions={definitions}
+               sourceValues={entry.effectiveAttributes}
+               values={editing ? attributesDraft : entry.explicitAttributes}
+               savedValues={editing ? attributesBaseline?.values ?? [] : entry.explicitAttributes}
+               effectiveValues={entry.effectiveAttributes}
+               lockedOccurrenceIds={lockedOccurrenceIds}
+               readOnly={!editing || readOnly || !catalog.canWrite}
+               disabled={editing && controlsDisabled}
+               onChange={setAttributesDraft}
+               onValidityChange={setAttributesInvalid}
+             /> : <CatalogAttributeReadout definitions={definitions} values={entry.effectiveAttributes} />}
+           </section>
+         </div>}
 
       {failure instanceof CampaignApiError && failure.status === 400 && failure.problem.code === 'stack_state_not_supported'
         ? <Notification kind="error" eventKey={failure}>Личные характеристики доступны только для навыков и предметов с количеством «Единичный».</Notification>
@@ -901,13 +1049,15 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
     {definitionDialogOpen && definition && <CatalogDefinitionDialog
       campaignId={catalog.campaignId}
       entryId={definition.id}
-      initialMode="edit"
+      initialMode={catalog.resourceKind === 'character' ? 'view' : 'edit'}
       initialKind={definition.kind}
       sheetFocusStyle
       canAdmin={canAdminDefinition}
       audience={audience}
       permissionsPending={definitionPermissionsPending}
-      onSaved={() => { definitionChangedRef.current = true; }}
+      onSaved={(_metadata, _content, operationKey) => {
+        if (catalog.resourceKind !== 'character' || !operationKey?.startsWith('recovery:')) definitionChangedRef.current = true;
+      }}
       onForbidden={onDefinitionForbidden}
       onClose={() => {
         setDefinitionDialogOpen(false);
@@ -929,8 +1079,21 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
       {pendingDelete?.warning ?? ''}
     </ConfirmationDialog>
     {confirmation.dialog}
-  </>,
+    </>;
+  },
   } satisfies Omit<ResultCampaignPage<typeof state, typeof commands, CharacterCatalogEntryEnvelope>, 'instance'>;
+  if (linkedHost) {
+    const linkedPage = { ...page, instance: linkedHost.instance };
+    return <CampaignPageBinding
+      page={linkedPage}
+      compose={body => linkedHost.renderMaterialHost({
+        title: header,
+        typeLabel: subtitle,
+        children: body,
+        closeDisabled: busy || recovering || deleting || definitionDialogOpen || Boolean(pendingDelete) || confirmation.pending,
+      })}
+    />;
+  }
   return <CampaignModalPage page={page} isOpen openingKey={targetKey} title={header} subtitle={subtitle} size="wide" dismissDisabled={busy || recovering || deleting || definitionDialogOpen || Boolean(pendingDelete) || confirmation.pending} footer={footer} />;
 };
 

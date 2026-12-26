@@ -16,7 +16,12 @@ export type CollectionCardOpen =
 
 export type CollectionCardProps = {
   id: string;
-  summary: Omit<ObjectSummaryProps, 'mode' | 'titleContent' | 'descriptionFallback'>;
+  summary: {
+    title: string;
+    description?: { mode: 'read'; text: string };
+    tags?: Extract<import('./Tags').TagSet, { mode: 'read' }>;
+    tools: ObjectSummaryProps['summary']['tools'];
+  };
   open?: CollectionCardOpen;
   selected?: boolean;
   ariaBusy?: boolean;
@@ -28,7 +33,7 @@ export type CollectionCardProps = {
 
 type CollectionCardFrameProps = HTMLAttributes<HTMLElement> & {
   id?: string;
-  summary: ObjectSummaryProps;
+  summary: ObjectSummaryProps['summary'];
   mode: 'compact' | 'full';
   selected?: boolean;
   ariaBusy?: boolean;
@@ -49,7 +54,7 @@ export const CollectionCardFrame = forwardRef<HTMLElement, CollectionCardFramePr
   return <article {...props} ref={ref} className={[styles.card, selected && styles.selected, className].filter(Boolean).join(' ')} data-entry-id={id} aria-busy={ariaBusy ?? props['aria-busy']}>
     <div className={styles.content}>
       <div className={styles.mainRow}>
-        <ObjectSummaryInternal {...summary} mode={mode} titleContent={titleContent} descriptionFallback={descriptionFallback}
+        <ObjectSummaryInternal summary={summary} mode={mode} titleContent={titleContent} descriptionFallback={descriptionFallback}
           descriptionId={descriptionId} tagsId={tagsId} descriptionMaxLength={descriptionMaxLength} />
         {value && <div className={styles.value}><ParameterValue value={value} /></div>}
         {sideActions && <div className={styles.sideActions}>{sideActions}</div>}
@@ -74,7 +79,7 @@ export default function CollectionCard({
     : summary.tools;
   return <CollectionCardFrame id={id} mode={mode} selected={selected} ariaBusy={ariaBusy} value={value}
     descriptionFallback={descriptionFallback}
-    summary={{ ...summary, tools }}
+    summary={{ title: { mode: 'read', value: summary.title }, description: summary.description ? { mode: 'read', value: summary.description.text } : undefined, tags: summary.tags, tools }}
     titleContent={title}>
     {feedback && <p className={styles.feedback} role={feedback.tone === 'error' ? 'alert' : 'status'}>{feedback.message}</p>}
   </CollectionCardFrame>;

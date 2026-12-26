@@ -104,7 +104,7 @@ const CatalogDefinitionDialog: React.FC<CatalogDefinitionDialogProps> = props =>
         content,
       })}
     />,
-    continuation: (result: CatalogDefinitionResult) => props.onSaved(result.metadata, result.content),
+    continuation: (result: CatalogDefinitionResult) => props.onSaved(result.metadata, result.content, result.operationKey),
     completionKey: (result: CatalogDefinitionResult) => result.operationKey,
   } satisfies Omit<ResultCampaignPage<typeof state, typeof commands, CatalogDefinitionResult>, 'instance'>;
 

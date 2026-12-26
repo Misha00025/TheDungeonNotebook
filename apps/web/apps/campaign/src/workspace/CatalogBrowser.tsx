@@ -32,6 +32,12 @@ export type CatalogBrowserProps = {
   permissionsPending?: boolean;
   onForbidden: () => void;
   onOpenDefinition?: (metadata: CatalogMetadata) => void;
+  onAddDefinition?: (metadata: CatalogMetadata) => void;
+  addDefinitionDisabled?: boolean;
+  addDefinitionBusyId?: string;
+  onCreateDefinition?: () => void;
+  createDefinitionDisabled?: boolean;
+  createDefinitionBusy?: boolean;
   onSelectEntry?: (metadata: CatalogMetadata) => void;
   selectionDisabled?: boolean;
   sheetFocusStyle?: boolean;
@@ -50,6 +56,12 @@ const CatalogBrowser: React.FC<CatalogBrowserProps> = ({
   permissionsPending = false,
   onForbidden,
   onOpenDefinition,
+  onAddDefinition,
+  addDefinitionDisabled = false,
+  addDefinitionBusyId,
+  onCreateDefinition,
+  createDefinitionDisabled = false,
+  createDefinitionBusy = false,
   onSelectEntry,
   selectionDisabled = false,
   sheetFocusStyle = false,
@@ -137,6 +149,9 @@ const CatalogBrowser: React.FC<CatalogBrowserProps> = ({
     attributeSchemaLoading,
     showVisibility: audience === 'gm',
     openDefinition: entry => onOpenDefinition?.(entry),
+    addDefinition: onAddDefinition,
+    addDefinitionDisabled,
+    addDefinitionBusyId,
     selectEntry: onSelectEntry,
     selectionDisabled,
     retryContent: entry => browseContent.retry({ entry, key: contentKey(entry) }),
@@ -218,6 +233,15 @@ const CatalogBrowser: React.FC<CatalogBrowserProps> = ({
       variant: 'primary' as const,
       onClick: () => createDialog.setDialog({ initialKind: kind }),
     }] : []),
+    ...(!onSelectEntry && onCreateDefinition ? [{
+      id: 'create-and-add-definition',
+      icon: 'add' as const,
+      label: kind === 'Item' ? 'Создать предмет и добавить' : 'Создать навык и добавить',
+      variant: 'primary' as const,
+      disabled: createDefinitionDisabled,
+      busy: createDefinitionBusy,
+      onClick: onCreateDefinition,
+    }] : []),
   ];
   const selectionToolbar = onSelectEntry
     ? <CampaignSearchToolbar
@@ -234,7 +258,7 @@ const CatalogBrowser: React.FC<CatalogBrowserProps> = ({
         id: `catalog-reference:${directoryScope}`,
         title: kind === 'Item' ? 'Предметы' : 'Навыки',
         search: referenceSearch,
-        tools: [],
+         tools: managementTools,
         state: referenceState,
         feedback: referenceFeedback,
         entries: [],

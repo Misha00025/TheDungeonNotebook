@@ -1,8 +1,6 @@
-import React from 'react';
+import { DocumentView } from './CampaignSheetUI';
 import type { CatalogAttributeDefinition, CatalogContentEnvelope, CatalogMetadata } from './catalogTypes';
-import { CatalogDefinitionSettingsReadout } from './CatalogDefinitionFields';
-import CatalogEntryDetails from './CatalogEntryDetails';
-import styles from './MaterialDetailPage.module.css';
+import { catalogDefinitionDocument, catalogDefinitionDraftFromServer } from './catalogDefinitionDocument';
 
 export type CatalogDefinitionReadViewProps = {
   metadata: CatalogMetadata;
@@ -13,9 +11,15 @@ export type CatalogDefinitionReadViewProps = {
   showEditRules?: boolean;
 };
 
-const CatalogDefinitionReadView: React.FC<CatalogDefinitionReadViewProps> = ({ metadata, content, definitions, showSettings, showVisibility, showEditRules = false }) => <div className={styles.nestedSections}>
-  <CatalogEntryDetails description={content.data.description} definitions={definitions} values={content.data.attributes} showEditRules={showEditRules} />
-  {showSettings && <CatalogDefinitionSettingsReadout kind={metadata.kind} isHidden={metadata.isHidden} quantityUnit={metadata.quantityUnit} allowNegative={metadata.allowNegative} showVisibility={showVisibility} />}
-</div>;
-
-export default CatalogDefinitionReadView;
+export default function CatalogDefinitionReadView({ metadata, content, definitions, showSettings, showVisibility, showEditRules = false }: CatalogDefinitionReadViewProps) {
+  const document = catalogDefinitionDocument({
+    mode: 'read',
+    draft: catalogDefinitionDraftFromServer(metadata, content),
+    definitions,
+    canEdit: false,
+    showSettings,
+    showVisibility,
+    showEditRules,
+  });
+  return <DocumentView document={document} readTitle="host" />;
+}

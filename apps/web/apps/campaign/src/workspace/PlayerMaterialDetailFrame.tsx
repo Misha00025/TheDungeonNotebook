@@ -56,7 +56,7 @@ export function PlayerMaterialDetailFrame({
   const actions = createPortal(editAction, actionTarget);
 
   return <>
-    {mobile
+    {active && (mobile
       ? <CampaignModalChrome
         isOpen
         requestExit={closeDetail}
@@ -75,7 +75,7 @@ export function PlayerMaterialDetailFrame({
           <div ref={attachTarget} className={styles.hostAttachment} />
         </section>
       </CampaignModalChrome>
-    : <section ref={desktopFrameRef} className={styles.desktopFrame} aria-label={title}>
+      : <section ref={desktopFrameRef} className={styles.desktopFrame} aria-label={title}>
         <MaterialDetailHeading
           title={title}
           typeLabel={typeLabel}
@@ -83,7 +83,7 @@ export function PlayerMaterialDetailFrame({
           actions={<ActionRow justify="end"><div ref={attachActionTarget} className={styles.hostAttachment} /><IconButton buttonRef={desktopCloseRef} icon="close" title="Закрыть" ariaLabel="Закрыть" variant="ghost" disabled={closeDisabled} onClick={() => { void closeDetail(); }} /></ActionRow>}
         />
         <div ref={attachTarget} className={styles.hostAttachment} />
-      </section>}
+      </section>)}
     {content}
     {actions}
   </>;

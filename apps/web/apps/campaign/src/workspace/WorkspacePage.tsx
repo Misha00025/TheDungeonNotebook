@@ -58,6 +58,7 @@ export type WorkspacePageProps = {
   hidePageBack?: boolean;
   renderMaterialHost?: MaterialDetailHost;
   playerMainSheet?: boolean;
+  onDefinitionSaved?: (operationKey?: string) => void;
 };
 
 export function WorkspacePage({
@@ -76,6 +77,7 @@ export function WorkspacePage({
   hidePageBack = false,
   renderMaterialHost,
   playerMainSheet = false,
+  onDefinitionSaved,
 }: WorkspacePageProps) {
   const { sessionKey } = useWorkspace();
   const campaign = useCampaignWorkspace();
@@ -87,10 +89,10 @@ export function WorkspacePage({
   if (!isWorkspacePageRequestAllowed(request, mode)) return null;
 
   const pageState = { campaignId, mode, request, sessionKey, canWrite, permissionsLoading: Boolean(campaign.permissionsLoading), playerMainSheet, hidePageBack, disableMountAutoSelection, renderMaterialHost };
-  const pageCommands = { openPage, leaveCampaign, onTitleResolved, onEditIntentConsumed, reloadPermissions: campaign.reloadPermissions };
+  const pageCommands = { openPage, leaveCampaign, onTitleResolved, onEditIntentConsumed, reloadPermissions: campaign.reloadPermissions, onDefinitionSaved };
   const renderPage = ({ state, commands, requestExit }: { state: typeof pageState; commands: typeof pageCommands; requestExit: NonNullable<WorkspacePageProps['requestExit']> }) => {
     const { campaignId, mode, request, sessionKey, canWrite, permissionsLoading, playerMainSheet, hidePageBack, disableMountAutoSelection, renderMaterialHost } = state;
-    const { openPage, leaveCampaign, onTitleResolved, onEditIntentConsumed, reloadPermissions } = commands;
+    const { openPage, leaveCampaign, onTitleResolved, onEditIntentConsumed, reloadPermissions, onDefinitionSaved } = commands;
     const resourceLink = resourceLinkForRequest(request);
     const shareAction = resourceLink ? <CopyResourceLinkAction campaignId={campaignId} resource={resourceLink} /> : undefined;
     const consumeEditIntent = (target: WorkspacePageRequest) =>
@@ -183,6 +185,7 @@ export function WorkspacePage({
           onEditIntentConsumed={consumeEditIntent(request)}
           onClose={() => { void requestExit('back'); }}
           onTitleResolved={onTitleResolved}
+          onDefinitionSaved={onDefinitionSaved}
         />;
       case 'templates':
         return <TemplatesPage campaignId={campaignId} />;

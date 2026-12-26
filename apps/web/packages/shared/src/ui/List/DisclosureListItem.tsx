@@ -39,10 +39,12 @@ const DisclosureListItem = forwardRef<HTMLElement, DisclosureListItemProps>(func
     {titleAside != null && <span className={styles.titleAside}>{titleAside}</span>}
   </span>;
   const summary: ObjectSummaryProps = {
-    title,
-    description: { mode: 'read', text: description === undefined ? summaryStatus ?? '' : description.length > 0 ? description : 'Описание отсутствует.' },
-    tags: { mode: 'read', items: tags },
-    tools: [],
+    summary: {
+      title: { mode: 'read', value: title },
+      description: { mode: 'read', value: description === undefined ? summaryStatus ?? '' : description.length > 0 ? description : 'Описание отсутствует.' },
+      tags: { mode: 'read', items: tags },
+      tools: [],
+    },
     mode: isExpanded ? 'full' : 'compact',
   };
   const body = expandable ? <div id={bodyId} className={styles.body} hidden={!isExpanded}>
@@ -57,7 +59,7 @@ const DisclosureListItem = forwardRef<HTMLElement, DisclosureListItemProps>(func
         aria-controls={`${descriptionId}${tags.length > 0 ? ` ${tagAreaId}` : ''} ${bodyId}`}
         onClick={() => onExpandedChange(!expanded)}
       >{titleContent}</button> : titleContent;
-  return <CollectionCardFrame {...props} ref={forwardedRef} summary={summary} titleContent={primaryTitle} mode={summary.mode ?? 'compact'}
+  return <CollectionCardFrame {...props} ref={forwardedRef} summary={summary.summary} titleContent={primaryTitle} mode={summary.mode ?? 'compact'}
     className={className} style={style} descriptionId={descriptionId} tagsId={tags.length > 0 ? tagAreaId : undefined}
     descriptionMaxLength={previewLength} sideActions={actions}>
       {body}

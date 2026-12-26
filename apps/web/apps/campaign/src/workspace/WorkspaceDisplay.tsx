@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { PropsWithChildren } from 'react';
 import { createPortal } from 'react-dom';
-import { IconButton, NavigationIcon, OpenMaterialsList, PageHeader } from '@tdn/shared';
+import { IconButton, NavigationIcon, OpenMaterialsList, PageHeader, StatePanel } from '@tdn/shared';
 import type { DockPlacement } from '@tdn/shared';
 import { WorkTabs } from './WorkTabs';
 import type { WorkTabsCommand, WorkTabsState } from './WorkTabs';
@@ -21,6 +21,12 @@ import { createCampaignPageInstance } from './CampaignPage';
 import type { CampaignPageExitReason, CampaignPageInstance } from './CampaignPage';
 import { isLiveCampaignPageInstance } from './CampaignPageBinding';
 import { CampaignModalChrome } from './CampaignModalPage';
+import CharacterCatalogEntryDialog from './CharacterCatalogEntryDialog';
+import { useOptionalCharacterCatalog } from './CharacterCatalogContext';
+import type { CharacterCatalogContextValue } from './CharacterCatalogContext';
+import type { CharacterCatalogEntryEnvelope } from './catalogTypes';
+import type { PlayerDetailRequest } from './PlayerOwnedOccurrenceRequest';
+import { playerDetailKey, playerDetailTitle } from './PlayerOwnedOccurrenceRequest';
 import { useWorldMaterialDeletion } from './WorldMaterialDeletion';
 import { useCatalogDeletion } from './CatalogDeletion';
 import { useCharacterDeletion } from './CharacterDeletion';
@@ -35,7 +41,7 @@ import styles from './WorkspaceDisplay.module.css';
 type DisplayState = WorkTabsState<WorkspacePageRequest>;
 type PlayerDetail = {
   key: string;
-  request: WorkspacePageRequest;
+  request: PlayerDetailRequest;
   instance: CampaignPageInstance;
   returnFocus?: HTMLElement | null;
   contentReturnFocus?: HTMLElement | null;
@@ -44,15 +50,19 @@ type PlayerDetail = {
   contentReturnSurface?: HTMLElement | null;
   contentReturnScroll?: LinkedScrollSnapshot;
 };
+type OwnedOccurrenceOrigin = {
+  request: Extract<PlayerDetailRequest, { type: 'owned-catalog-entry' }>;
+  instance: CampaignPageInstance;
+};
 type LinkedScrollSnapshot = { element: HTMLElement; top: number; left: number };
 type FocusRestore = { target: HTMLElement | null; fallback?: HTMLElement | null; scroll?: LinkedScrollSnapshot };
 type PlayerLinkedDetailsValue = {
-  show: (request: WorkspacePageRequest) => void;
-  requestExit: (request: WorkspacePageRequest, instance: CampaignPageInstance, reason: CampaignPageExitReason, canLeave?: () => boolean) => Promise<'stayed' | 'left'>;
-  isCurrent: (request: WorkspacePageRequest, instance: CampaignPageInstance) => boolean;
+  show: (request: PlayerDetailRequest, origin?: OwnedOccurrenceOrigin) => void;
+  requestExit: (request: PlayerDetailRequest, instance: CampaignPageInstance, reason: CampaignPageExitReason, canLeave?: () => boolean) => Promise<'stayed' | 'left'>;
+  isCurrent: (request: PlayerDetailRequest, instance: CampaignPageInstance) => boolean;
   setReturnSurface: (element: HTMLElement | null) => void;
   resolveTitle: (key: string, title: string) => void;
-  current: WorkspacePageRequest | null;
+  current: PlayerDetailRequest | null;
   details: PlayerDetail[];
   hasDetail: boolean;
   section: string;
@@ -382,12 +392,19 @@ const WorkspaceDisplayController: React.FC<WorkspaceDisplayProviderProps & { res
     onShowWork?.();
   }, [apply, campaignId, mode, onShowWork]);
 
-  const showPlayerDetail = useCallback((request: WorkspacePageRequest) => {
-    if (mode !== 'player' || (request.type !== 'material' && request.type !== 'catalog-entry' && request.type !== 'character' && request.type !== 'journal')
-      || !isWorkspacePageRequestAllowed(request, mode)) return;
-    const key = workspacePageKey(campaignId, request);
+  const showPlayerDetail = useCallback((request: PlayerDetailRequest, origin?: OwnedOccurrenceOrigin) => {
+    if (mode !== 'player') return;
+    if (request.type !== 'owned-catalog-entry'
+      && ((request.type !== 'material' && request.type !== 'catalog-entry' && request.type !== 'character' && request.type !== 'journal')
+        || !isWorkspacePageRequestAllowed(request, mode))) return;
     const stack = playerDetailsRef.current;
     const current = stack[stack.length - 1];
+    if (origin) {
+      if (request.type !== 'catalog-entry' || !current || current.request.type !== 'owned-catalog-entry'
+        || current.instance !== origin.instance
+        || playerDetailKey(campaignId, current.request) !== playerDetailKey(campaignId, origin.request)) return;
+    }
+    const key = playerDetailKey(campaignId, request);
     if (current?.key === key) {
       const opensJournalRecord = current.request.type === 'journal' && !current.request.recordId
         && request.type === 'journal' && Boolean(request.recordId);
@@ -433,6 +450,7 @@ const WorkspaceDisplayController: React.FC<WorkspaceDisplayProviderProps & { res
       returnScroll: captureLinkedScroll(activeElement),
     };
     const next = request.type === 'journal' && request.characterId && current?.request.type === 'character'
+      || origin !== undefined && request.type === 'catalog-entry' && current?.request.type === 'owned-catalog-entry'
       ? [...stack, nextDetail]
       : [nextDetail];
     playerDetailsRef.current = next;
@@ -454,19 +472,19 @@ const WorkspaceDisplayController: React.FC<WorkspaceDisplayProviderProps & { res
       setPlayerMainRequest(landing);
     }
   }, [playerSection]);
-  const isPlayerDetailCurrent = useCallback((request: WorkspacePageRequest, instance: CampaignPageInstance) => {
+  const isPlayerDetailCurrent = useCallback((request: PlayerDetailRequest, instance: CampaignPageInstance) => {
     const top = playerDetailsRef.current[playerDetailsRef.current.length - 1];
     return hostLive.current && Boolean(top && top.instance === instance
       && samePlayerDetailTarget(campaignId, top.request, request));
   }, [campaignId]);
   const requestPlayerDetailExit = useCallback((
-    request: WorkspacePageRequest,
+    request: PlayerDetailRequest,
     instance: CampaignPageInstance,
     _reason: CampaignPageExitReason,
     canLeave?: () => boolean,
   ) => requestGuardedPageExit(confirmation, {
     isCurrent: () => isPlayerDetailCurrent(request, instance),
-    isDirty: () => isDirtyRef.current(workspacePageKey(campaignId, request)),
+    isDirty: () => isDirtyRef.current(playerDetailKey(campaignId, request)),
     canLeave,
     leave: () => {
       if (!isPlayerDetailCurrent(request, instance)) return false;
@@ -584,7 +602,7 @@ const WorkspaceDisplayController: React.FC<WorkspaceDisplayProviderProps & { res
     const current = stateRef.current.tabs.find(tab => tab.key === key);
     const stack = playerDetailsRef.current;
     const detail = stack[stack.length - 1];
-    if (detail?.key === key && hasWorkspaceEditIntent(detail.request)
+    if (detail?.key === key && detail.request.type !== 'owned-catalog-entry' && hasWorkspaceEditIntent(detail.request)
       && detail.request.type === consumed.type
       && detail.request.editIntent?.token === consumed.editIntent.token) {
       const { editIntent: _consumedIntent, ...remainingRequest } = detail.request;
@@ -832,6 +850,8 @@ export function WorkspacePlayerSurface({ selectedSection }: { selectedSection: s
 export function WorkspacePlayerLinkedDetail({ isMobile }: { isMobile: boolean }) {
   const display = useContext(WorkspaceDisplayContext);
   const linked = usePlayerLinkedDetails();
+  const catalog = useOptionalCharacterCatalog();
+  const [definitionRefresh, setDefinitionRefresh] = useState<{ key: string; operationKey: string }>();
   const contentRef = useRef<HTMLDivElement>(null);
   const { target: portalTarget, attach: attachTarget } = useCampaignPortalTarget(styles.playerDetailHost, true, contentRef);
   const desktopCloseRef = useRef<HTMLButtonElement>(null);
@@ -839,7 +859,7 @@ export function WorkspacePlayerLinkedDetail({ isMobile }: { isMobile: boolean })
   const mobileHostRef = useRef<HTMLDivElement>(null);
   const getContent = useCallback(() => contentRef.current, []);
   const topRequest = linked.details[linked.details.length - 1]?.request;
-  const isMaterialDetail = topRequest?.type === 'material' || topRequest?.type === 'catalog-entry';
+  const isMaterialDetail = topRequest?.type === 'material' || topRequest?.type === 'catalog-entry' || topRequest?.type === 'owned-catalog-entry';
   useCampaignHostFocus({
     active: !isMaterialDetail,
     mobile: isMobile,
@@ -855,9 +875,23 @@ export function WorkspacePlayerLinkedDetail({ isMobile }: { isMobile: boolean })
     linked.requestExit(detail.request, detail.instance, reason, canLeave);
   const closeDetail = () => { void requestDetailExit('close'); };
   const pages = linked.details.map((item, index) => {
+    const request = item.request;
     const active = index === linked.details.length - 1;
-    const itemKey = workspacePageKey(display.campaignId, item.request);
-    const renderMaterialHost: MaterialDetailHost | undefined = item.request.type === 'material' || item.request.type === 'catalog-entry'
+    const itemKey = playerDetailKey(display.campaignId, item.request);
+    const nearestOwnedRequest = request.type === 'owned-catalog-entry'
+      ? request
+      : request.type === 'catalog-entry'
+        ? linked.details.slice(0, index).reverse().find(detail => detail.request.type === 'owned-catalog-entry')?.request
+        : undefined;
+    const owningOccurrence = nearestOwnedRequest?.type === 'owned-catalog-entry' ? nearestOwnedRequest : undefined;
+    const ownedAccess = owningOccurrence
+      ? ownedOccurrenceAccess(display.campaignId, owningOccurrence, catalog)
+      : undefined;
+    const protectedState = ownedAccess && request.type === 'catalog-entry' && ownedAccess.state === 'ready'
+      && request.entryId !== ownedAccess.entry.definition.id
+      ? 'denied'
+      : ownedAccess?.state;
+    const renderMaterialHost: MaterialDetailHost | undefined = request.type === 'material' || request.type === 'catalog-entry' || request.type === 'owned-catalog-entry'
       ? parts => <PlayerMaterialDetailFrame
           title={parts.title}
           typeLabel={parts.typeLabel}
@@ -877,37 +911,93 @@ export function WorkspacePlayerLinkedDetail({ isMobile }: { isMobile: boolean })
       tabIndex={-1}
     >
       <DirtyScopeProvider scope={tabDirtyScope(display.sessionKey, display.campaignId, display.mode, itemKey)}>
-        <WorkspacePage
-          campaignId={display.campaignId}
-          mode="player"
-          request={item.request}
-          instance={item.instance}
-          requestExit={reason => linked.requestExit(item.request, item.instance, reason)}
-          isCurrent={() => linked.isCurrent(item.request, item.instance)}
-          openPage={linked.show}
-          leaveCampaign={display.leaveCampaign}
-          onTitleResolved={title => linked.resolveTitle(itemKey, title)}
-          onEditIntentConsumed={display.consumeWorkspaceEditIntent}
-          hidePageBack
-          renderMaterialHost={renderMaterialHost}
-        />
+        {protectedState && protectedState !== 'ready'
+          ? <PlayerMaterialDetailFrame
+              title="Личная запись"
+              mobile={isMobile}
+              requestExit={(reason, canLeave) => linked.requestExit(request, item.instance, reason, canLeave)}
+              active={active}
+            >
+              <StatePanel kind={protectedState === 'pending' ? 'loading' : 'error'}>
+                {protectedState === 'pending' ? 'Загрузка личной записи…' : 'Личная запись недоступна.'}
+              </StatePanel>
+            </PlayerMaterialDetailFrame>
+          : request.type === 'owned-catalog-entry'
+          ? <LinkedOwnedOccurrence
+              campaignId={display.campaignId}
+              request={request}
+              instance={item.instance}
+              isCurrent={() => linked.isCurrent(request, item.instance)}
+              requestExit={(reason, canLeave) => linked.requestExit(request, item.instance, reason, canLeave)}
+              renderMaterialHost={renderMaterialHost!}
+              openDefinition={entry => {
+                const access = ownedOccurrenceAccess(display.campaignId, request, catalog);
+                if (!linked.isCurrent(request, item.instance) || !catalog || !catalog.canRead || catalog.permissionsPending
+                  || access.state !== 'ready'
+                  || entry.record.campaignId !== display.campaignId
+                  || entry.record.characterId !== request.characterId
+                  || entry.record.id !== request.recordId
+                  || entry.record.catalogEntryId !== access.entry.record.catalogEntryId
+                  || entry.definition.kind !== request.kind
+                  || entry.definition.id !== access.entry.definition.id) return;
+                linked.show({
+                  type: 'catalog-entry',
+                  kind: access.entry.definition.kind,
+                  entryId: access.entry.definition.id,
+                  title: access.entry.definition.name,
+                }, { request, instance: item.instance });
+              }}
+              refreshKey={definitionRefresh?.key === item.key ? definitionRefresh.operationKey : undefined}
+              onClose={() => {
+                if (!linked.isCurrent(request, item.instance)) return;
+                void linked.requestExit(request, item.instance, 'close');
+              }}
+            />
+          : <WorkspacePage
+              campaignId={display.campaignId}
+              mode="player"
+              request={request}
+              instance={item.instance}
+              requestExit={reason => linked.requestExit(request, item.instance, reason)}
+              isCurrent={() => linked.isCurrent(request, item.instance)}
+              openPage={linked.show}
+              leaveCampaign={display.leaveCampaign}
+              onTitleResolved={title => linked.resolveTitle(itemKey, title)}
+              onEditIntentConsumed={display.consumeWorkspaceEditIntent}
+              onDefinitionSaved={operationKey => {
+                const parent = linked.details[linked.details.length - 2];
+                const parentRequest = parent?.request;
+                if (!parent || parentRequest?.type !== 'owned-catalog-entry' || request.type !== 'catalog-entry'
+                  || !linked.isCurrent(request, item.instance)) return;
+                const parentEntry = catalog?.entries?.find(entry => entry.record.id === parentRequest.recordId
+                  && entry.record.characterId === parentRequest.characterId
+                  && entry.definition.kind === parentRequest.kind && entry.definition.id === request.entryId);
+                if (catalog?.characterId === parentRequest.characterId && catalog.kind === parentRequest.kind
+                  && catalog.canRead && parentEntry && !operationKey?.startsWith('recovery:')) {
+                  catalog.reload();
+                  setDefinitionRefresh({ key: parent.key, operationKey: operationKey ?? `${parent.key}:confirmed` });
+                }
+              }}
+              hidePageBack
+              renderMaterialHost={renderMaterialHost}
+            />}
       </DirtyScopeProvider>
     </div>;
   });
   if (isMaterialDetail) return <aside className={styles.playerDetail}>{pages}</aside>;
   const content = createPortal(
-    <div ref={contentRef} tabIndex={-1} data-player-linked-scroll className={styles.playerDetailContent} aria-label={workspacePageTitle(detail.request)}>{pages}</div>,
+    <div ref={contentRef} tabIndex={-1} data-player-linked-scroll className={styles.playerDetailContent} aria-label={playerDetailTitle(detail.request)}>{pages}</div>,
     portalTarget,
   );
   const attachment = <div ref={attachTarget} className={styles.playerDetailAttachment} />;
   const host = isMobile
-    ? <CampaignModalChrome isOpen requestExit={requestDetailExit} title={workspacePageTitle(detail.request)}
+    ? <CampaignModalChrome isOpen requestExit={requestDetailExit} title={playerDetailTitle(detail.request)}
         showTitle={detail.request.type === 'journal'} mobilePresentation="fullscreen">
         <div ref={mobileHostRef} className={styles.playerDetailAttachment}>{attachment}</div>
       </CampaignModalChrome>
     : <aside ref={desktopHostRef} className={styles.playerDetail}>
         {detail.request.type === 'journal'
-          ? <PageHeader title={workspacePageTitle(detail.request)} headingLevel={2} inset="none"
+          ? <PageHeader title={playerDetailTitle(detail.request)} headingLevel={2} inset="none"
               actions={<IconButton buttonRef={desktopCloseRef} icon="close" title="Закрыть" ariaLabel="Закрыть" onClick={closeDetail} />}
           />
           : <header><IconButton buttonRef={desktopCloseRef} icon="close" title="Закрыть" ariaLabel="Закрыть" onClick={closeDetail} /></header>}
@@ -916,14 +1006,88 @@ export function WorkspacePlayerLinkedDetail({ isMobile }: { isMobile: boolean })
   return <>{host}{content}</>;
 }
 
-function samePlayerDetailTarget(campaignId: number, current: WorkspacePageRequest, requested: WorkspacePageRequest) {
+function samePlayerDetailTarget(campaignId: number, current: PlayerDetailRequest, requested: PlayerDetailRequest) {
   if (current.type !== requested.type) return false;
+  if (current.type === 'owned-catalog-entry' && requested.type === 'owned-catalog-entry') {
+    return playerDetailKey(campaignId, current) === playerDetailKey(campaignId, requested);
+  }
+  if (current.type === 'owned-catalog-entry' || requested.type === 'owned-catalog-entry') return false;
   if (current.type === 'journal' && requested.type === 'journal') {
     return workspacePageKey(campaignId, current) === workspacePageKey(campaignId, requested)
       && current.recordId === requested.recordId
       && current.returnToCalendar === requested.returnToCalendar;
   }
   return workspacePageKey(campaignId, current) === workspacePageKey(campaignId, requested);
+}
+
+type OwnedOccurrenceAccess =
+  | { state: 'ready'; entry: CharacterCatalogEntryEnvelope }
+  | { state: 'pending' | 'denied' | 'unavailable' };
+
+function ownedOccurrenceAccess(
+  campaignId: number,
+  request: Extract<PlayerDetailRequest, { type: 'owned-catalog-entry' }>,
+  catalog: CharacterCatalogContextValue | undefined,
+): OwnedOccurrenceAccess {
+  if (!catalog) return { state: 'pending' };
+  if (catalog.resourceKind !== 'character' || catalog.campaignId !== campaignId
+    || catalog.characterId !== request.characterId || catalog.kind !== request.kind) return { state: 'denied' };
+  if (catalog.permissionsPending) return { state: 'pending' };
+  if (!catalog.canRead) return { state: 'denied' };
+  const entry = catalog.entries?.find(candidate => candidate.record.id === request.recordId
+    && candidate.record.campaignId === campaignId
+    && candidate.record.characterId === request.characterId
+    && candidate.record.catalogEntryId === candidate.definition.id
+    && candidate.definition.kind === request.kind);
+  if (entry) return { state: 'ready', entry };
+  if (catalog.entriesLoading || !catalog.requested) return { state: 'pending' };
+  if (catalog.entriesError) return { state: 'unavailable' };
+  return { state: 'denied' };
+}
+
+function LinkedOwnedOccurrence({
+  campaignId,
+  request,
+  instance,
+  isCurrent,
+  requestExit,
+  renderMaterialHost,
+  openDefinition,
+  refreshKey,
+  onClose,
+}: {
+  campaignId: number;
+  request: Extract<PlayerDetailRequest, { type: 'owned-catalog-entry' }>;
+  instance: CampaignPageInstance;
+  isCurrent: () => boolean;
+  requestExit: (reason: CampaignPageExitReason, canLeave?: () => boolean) => Promise<'stayed' | 'left'>;
+  renderMaterialHost: MaterialDetailHost;
+  openDefinition: (entry: CharacterCatalogEntryEnvelope) => void;
+  refreshKey?: string;
+  onClose: () => void;
+}) {
+  const catalog = useOptionalCharacterCatalog();
+  const access = ownedOccurrenceAccess(campaignId, request, catalog);
+  React.useEffect(() => {
+    if (access.state === 'denied' && isCurrent()) void requestExit('close');
+  }, [access.state, isCurrent, requestExit]);
+  if (access.state !== 'ready') return <StatePanel kind={access.state === 'pending' ? 'loading' : 'error'}>
+    {access.state === 'pending' ? 'Загрузка личной записи…' : 'Личная запись недоступна.'}
+  </StatePanel>;
+  return <CharacterCatalogEntryDialog
+    entryId={request.recordId}
+    characterName={undefined}
+    audience="player"
+    onClose={onClose}
+    linkedHost={{
+      instance,
+      isCurrent,
+      requestExit,
+      renderMaterialHost,
+      openDefinition,
+      definitionRefreshKey: refreshKey,
+    }}
+  />;
 }
 
 function captureLinkedScroll(from: HTMLElement | null): LinkedScrollSnapshot | undefined {

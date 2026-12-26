@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ActionRow, Button, IconButton, Notification, StatePanel } from './CampaignSheetUI';
+import { ActionRow, Button, DocumentView, FieldSet, Notification, StatePanel } from './CampaignSheetUI';
 import { useAuth } from '@tdn/shared';
 import type { CatalogAttributeSchemaEnvelope, CatalogContentEnvelope, CatalogCreateRequest, CatalogCreateResult, CatalogKind, CatalogMetadata } from './catalogTypes';
 import type { Revision } from './types';
@@ -10,10 +10,10 @@ import { useDirtyDraft, useWorkspace } from './Workspace';
 import { ApiError } from './Feedback';
 import { stringifyJson } from './json';
 import { catalogAttributeIssue } from './catalogModel';
-import { CatalogDefinitionFields, createCatalogDefinitionDraft } from './CatalogDefinitionFields';
+import { CatalogDefinitionActivation, createCatalogDefinitionDraft } from './CatalogDefinitionFields';
 import type { CatalogDefinitionDraft } from './CatalogDefinitionFields';
-import OwnCatalogDefinitionFields from './OwnCatalogDefinitionFields';
-import CatalogDefinitionReadView from './CatalogDefinitionReadView';
+import { CatalogAttributeValuesEditor } from './CatalogAttributeValuesEditor';
+import { catalogDefinitionDocument, catalogDefinitionDraftFromServer } from './catalogDefinitionDocument';
 import { useConfirmation } from './useConfirmation';
 import type { WorkspaceEditIntent } from './WorkspacePageRequest';
 import { MaterialDetailPage } from './MaterialDetailPage';
@@ -50,19 +50,6 @@ export type CatalogDefinitionEditorProps = {
   renderMaterialHost?: MaterialDetailHost;
   sheetFocusStyle?: boolean;
 };
-
-function draftFromServer(metadata: CatalogMetadata, content: CatalogContentEnvelope): CatalogDefinitionDraft {
-  return {
-    name: metadata.name,
-    kind: metadata.kind,
-    isHidden: metadata.isHidden,
-    quantityUnit: metadata.quantityUnit,
-    allowNegative: metadata.allowNegative,
-    description: content.data.description,
-    attributes: content.data.attributes,
-    skillActivation: content.data.skillActivation ?? { isSwitchable: false, modifiers: [] },
-  };
-}
 
 function isDuplicatePublication(error: unknown): boolean {
   return error instanceof CampaignApiError
@@ -161,6 +148,8 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
   const [busy, setBusy] = useState(false);
   const [recovering, setRecovering] = useState(false);
   const [invalid, setInvalid] = useState(false);
+  const [attributesInvalid, setAttributesInvalid] = useState(false);
+  const [activationInvalid, setActivationInvalid] = useState(false);
   const fieldsRef = useRef<HTMLDivElement>(null);
   const [fieldsGeneration, setFieldsGeneration] = useState(0);
   const [failure, setFailure] = useState<unknown>();
@@ -189,6 +178,12 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
   const isOwner = Boolean(metadataBaseline && metadataBaseline.creatorUserId !== null && metadataBaseline.creatorUserId === userId);
   const canEdit = !permissionsPending && !revoked && (canAdmin || isOwner);
   const canPublish = !permissionsPending && !revoked && canAdmin;
+  const fieldReadOnly = !canEdit || loading || Boolean(loadingError);
+  const fieldDisabled = busy || recovering || permissionsPending || revoked || creationBlocked;
+  useEffect(() => {
+    const activeEditor = !entryId || editing;
+    setInvalid(activeEditor && !fieldReadOnly && (!draft.name.trim() || attributesInvalid || draft.kind === 'Skill' && draft.skillActivation.isSwitchable && activationInvalid));
+  }, [activationInvalid, attributesInvalid, draft.kind, draft.name, draft.skillActivation.isSwitchable, editing, entryId, fieldReadOnly]);
   const writeAllowedRef = useRef(canEdit);
   const publishAllowedRef = useRef(canPublish);
   writeAllowedRef.current = canEdit;
@@ -254,7 +249,7 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
         setMetadataBaseline(metadata);
         setContentBaseline(content);
         setSchema(attributeSchema);
-        setDraft(draftFromServer(metadata, content));
+        setDraft(catalogDefinitionDraftFromServer(metadata, content));
       } else {
         const attributeSchema = await api.getCatalogAttributes(campaignId, initialKind);
         if (!mountedRef.current || generation !== readGeneration.current) return;
@@ -677,11 +672,9 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
   useLayoutEffect(() => {
     onModalChromeStateChange?.({ title, closeDisabled: busy || recovering || confirmation.pending });
   }, [busy, confirmation.pending, onModalChromeStateChange, recovering, title]);
-  const fieldReadOnly = !canEdit || loading || Boolean(loadingError);
-  const fieldDisabled = busy || recovering || permissionsPending || revoked || creationBlocked;
   const finishCancelEditing = () => {
     if (busyRef.current || recoveryBusyRef.current || recovering || blockedDomains.size > 0 || creationBlocked) return;
-    if (metadataBaseline && contentBaseline) setDraft(draftFromServer(metadataBaseline, contentBaseline));
+    if (metadataBaseline && contentBaseline) setDraft(catalogDefinitionDraftFromServer(metadataBaseline, contentBaseline));
     else setDraft(createCatalogDefinitionDraft(initialKind));
     setInvalid(false);
     setFieldsGeneration(value => value + 1);
@@ -710,26 +703,12 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
   const backAction = canShowPageBack
     ? <Button type="button" variant="secondary" disabled={busy || recovering} onClick={() => { void requestClose(); }}>К списку</Button>
     : null;
-  const editAction = canStartEdit
-    ? <IconButton icon="edit" title="Редактировать" ariaLabel="Редактировать" size="small" variant="ghost" onClick={startEditing} />
-    : null;
   const canShare = Boolean(entryId && shareAction && !loading && !loadingError && !permissionsPending && !revoked
     && metadataBaseline && contentBaseline && schema);
-  const headerActions = backAction || editAction || canShare
-    ? <ActionRow justify="end">{backAction}{editAction}{canShare ? shareAction : null}</ActionRow>
+  const headerActions = backAction || canShare
+    ? <ActionRow justify="end">{backAction}{canShare ? shareAction : null}</ActionRow>
     : undefined;
   const canShowForm = !loading && !loadingError && schema && (!entryId || Boolean(metadataBaseline && contentBaseline));
-  const footer = !canShowForm ? null : entryId
-    ? initialEditResolved && editing
-      ? <ActionRow justify="end">
-          <Button type="button" variant="secondary" disabled={busy || recovering || blockedDomains.size > 0 || creationBlocked} onClick={cancelEditing}>Отменить изменения</Button>
-          {canEdit && <Button type="button" disabled={busy || recovering || !metadataDirty && !contentDirty || blockedDomains.size > 0} onClick={save}>{busy ? 'Сохранение…' : 'Сохранить'}</Button>}
-        </ActionRow>
-      : null
-    : <ActionRow justify="end">
-        <Button type="button" variant="secondary" disabled={busy || recovering} onClick={() => { void requestClose(); }}>Отмена</Button>
-        {canPublish && <Button type="button" disabled={busy || recovering || creationBlocked} onClick={save}>{busy ? 'Создание…' : `Создать ${kindName}`}</Button>}
-      </ActionRow>;
 
   const body = <>
     {loading && <StatePanel kind="loading">Загрузка {kindGenitive}…</StatePanel>}
@@ -745,17 +724,73 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
     {!loading && !loadingError && schema && (!entryId || Boolean(metadataBaseline && contentBaseline)) ? <>
       {permissionsPending && <p role="status">Проверка прав. До её завершения доступно только чтение.</p>}
       {revoked && <p role="alert">Запись заблокирована после отказа сервера. Проверьте права кампании.</p>}
-      {entryId && !editing && initialEditResolved && metadataBaseline && contentBaseline && <>
-         <CatalogDefinitionReadView metadata={metadataBaseline} content={contentBaseline} definitions={schema.data.definitions} showSettings={audience === 'gm'} showVisibility={audience === 'gm'} showEditRules={audience === 'gm'} />
-      </>}
-      {(!entryId || editing) && <>
-        {entryId && isOwner && !canAdmin && <p>Изменения затрагивают {entryKind === 'Item' ? 'предмет' : 'навык'} в каталоге, а не только запись у персонажа.</p>}
-        <div ref={fieldsRef}>
-          {entryId && isOwner && !canAdmin
-            ? <OwnCatalogDefinitionFields key={fieldsGeneration} campaignId={campaignId} draft={draft} onChange={setDraft} definitions={schema.data.definitions} savedAttributes={contentBaseline?.data.attributes ?? []} readOnly={fieldReadOnly} disabled={fieldDisabled} onValidityChange={setInvalid} autoFocusName={autoFocusName} sheetFocusStyle={sheetFocusStyle} />
-            : <CatalogDefinitionFields key={fieldsGeneration} campaignId={campaignId} draft={draft} onChange={setDraft} definitions={schema.data.definitions} canPublish={canPublish} savedAttributes={contentBaseline?.data.attributes ?? []} readOnly={fieldReadOnly} disabled={fieldDisabled} onValidityChange={setInvalid} autoFocusName={autoFocusName} sheetFocusStyle={sheetFocusStyle} />}
-        </div>
-      </>}
+      {canShowForm && (() => {
+        const mode = entryId ? editing ? 'edit' : 'read' : 'create';
+        const document = catalogDefinitionDocument(mode === 'read'
+          ? {
+            mode,
+            draft: metadataBaseline && contentBaseline ? catalogDefinitionDraftFromServer(metadataBaseline, contentBaseline) : draft,
+            definitions: schema.data.definitions,
+            canEdit: canStartEdit,
+            showSettings: audience === 'gm',
+            showVisibility: audience === 'gm',
+            showEditRules: audience === 'gm',
+            onEdit: startEditing,
+          }
+          : {
+            mode,
+            draft,
+            definitions: schema.data.definitions,
+            canEdit,
+            canPublish,
+            readOnly: fieldReadOnly,
+            disabled: fieldDisabled,
+            busy,
+            recovering,
+            dirty,
+            blocked: blockedDomains.size > 0 || creationBlocked || invalid,
+            onChange: {
+              name: name => setDraft(current => ({ ...current, name })),
+              description: description => setDraft(current => ({ ...current, description })),
+              isHidden: isHidden => setDraft(current => ({ ...current, isHidden })),
+              quantityUnit: quantityUnit => setDraft(current => ({ ...current, quantityUnit })),
+              allowNegative: allowNegative => setDraft(current => ({ ...current, allowNegative })),
+            },
+            onSave: save,
+            onCreate: save,
+            onCancel: entryId ? cancelEditing : () => { void requestClose(); },
+          });
+        return <>
+          {entryId && editing && isOwner && !canAdmin && <p>Изменения затрагивают {entryKind === 'Item' ? 'предмет' : 'навык'} в каталоге, а не только запись у персонажа.</p>}
+          <div ref={fieldsRef}>
+            <DocumentView document={document} readTitle="host" autoFocusTitle={autoFocusName} sheetFocusStyle={sheetFocusStyle} />
+            {mode !== 'read' && <>
+              <FieldSet legend="Характеристики">
+                <CatalogAttributeValuesEditor
+                  key={fieldsGeneration}
+                  definitions={schema.data.definitions}
+                  values={draft.attributes}
+                  savedValues={contentBaseline?.data.attributes ?? []}
+                  onChange={attributes => setDraft(current => ({ ...current, attributes }))}
+                  onValidityChange={setAttributesInvalid}
+                  disabled={fieldDisabled}
+                  readOnly={fieldReadOnly}
+                  sheetFocusStyle={sheetFocusStyle}
+                />
+              </FieldSet>
+              {draft.kind === 'Skill' && <CatalogDefinitionActivation
+                key={fieldsGeneration}
+                draft={draft}
+                onChange={setDraft}
+                campaignId={campaignId}
+                disabled={fieldDisabled}
+                readOnly={fieldReadOnly}
+                onValidityChange={setActivationInvalid}
+              />}
+            </>}
+          </div>
+        </>;
+      })()}
       {Boolean(failure) && <>
         {!status && <ApiError error={failure} context="edit-write" />}
       </>}
@@ -784,7 +819,6 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
     title={title}
     typeLabel={subtitle}
     actions={headerActions}
-    footer={footer}
     onDismiss={presentation === 'modal' ? close : undefined}
     closeDisabled={busy || recovering || confirmation.pending}
     renderHost={renderMaterialHost}

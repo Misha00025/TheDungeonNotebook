@@ -1,15 +1,15 @@
-import React, { useContext, useEffect, useId, useRef, useState } from 'react';
-import { ActionRow, Badge, Button, Checkbox, Field, FieldFeedback, IconButton, Input, Notification, Panel, StatePanel, SummaryText, Tags, FormattedText, Textarea, Toolbar } from '@tdn/shared';
+import React, { useContext, useEffect, useRef, useState } from 'react';
+import { ActionRow, Badge, Button, DocumentView, Notification, Panel, StatePanel } from '@tdn/shared';
+import type { CollectionCardTool, DocumentModel } from '@tdn/shared';
 import { useDirtyDraft, useWorkspace } from './Workspace';
 import { CampaignMobileNavigatorContext, CampaignNavigatorContext, useCampaignWorkspace } from './Shell';
 import { useResource } from './hooks';
 import { CampaignApiError } from './api';
-import type { MaterialKind, WorldMaterial, WorldMaterialBody, WorldMaterialCreateRequest, WorldMaterialCreateResult } from './types';
+import type { MaterialKind, WorldMaterial, WorldMaterialBody, WorldMaterialCreateRequest, WorldMaterialCreateResult, WorldMaterialSecret } from './types';
 import type { WorldMaterialRef } from './WorldMaterialRef';
 import { materialLabels } from './materialLabels';
 import { WorldErrorPanel } from './WorldErrorPanel';
 import { ApiError } from './Feedback';
-import WorldMaterialSecrets from './WorldMaterialSecrets';
 import { useConfirmation } from './useConfirmation';
 import { isRecoverableWorldMaterialWrite, isWorldMaterialNotFound, useWorldMaterialDeletion } from './WorldMaterialDeletion';
 import { useMaterialMetadataChanges } from './MaterialMetadataChanges';
@@ -21,6 +21,17 @@ import styles from './World.module.css';
 export { WorldErrorPanel };
 
 type WorldMetadataDraft = { title: string; description: string; tags: string[]; isPublished: boolean };
+type PrivateMaterialFlow = {
+  identity: string;
+  baseline?: WorldMaterialSecret;
+  draft?: string;
+  failure?: unknown;
+  checkFailure?: unknown;
+  blocked?: boolean;
+  verified?: boolean;
+  saving?: boolean;
+  checking?: boolean;
+};
 const makeMetadataDraft = (material: WorldMaterial): WorldMetadataDraft => ({
   title: material.title,
   description: material.description,
@@ -34,28 +45,6 @@ const metadataDraftMatches = (draft: WorldMetadataDraft, material: WorldMaterial
   && sameTags(draft.tags, material.tags)
   && draft.isPublished === material.isPublished;
 
-const WorldTagsEditor: React.FC<{
-  tags: string[];
-  disabled: boolean;
-  onChange: (tags: string[]) => void;
-}> = ({ tags, disabled, onChange }) => <Tags label="Теги" value={{
-  mode: 'edit',
-  disabled,
-  rows: tags.map((value, index) => ({
-    key: String(index),
-    value,
-    label: `Тег ${index + 1}`,
-    validation: value.length === 0 ? 'Тег не может быть пустым. Введите значение или удалите поле.' : undefined,
-    change: next => onChange(tags.map((tag, itemIndex) => itemIndex === index ? next : tag)),
-    remove: () => onChange(tags.filter((_, itemIndex) => itemIndex !== index)),
-  })),
-  add: () => onChange([...tags, '']),
-}} />;
-
-const WorldTagsDisplay: React.FC<{ tags: string[] }> = ({ tags }) => <Tags label="Теги" value={{
-  mode: 'read',
-  items: tags.map((tag, index) => ({ key: `${index}:${tag}`, label: tag })),
-}} />;
 export const CreateWorldMaterialPage: React.FC<{
   campaignId: number;
   kind: MaterialKind;
@@ -71,12 +60,10 @@ export const CreateWorldMaterialPage: React.FC<{
   const retryRequestRef = useRef<WorldMaterialCreateRequest | undefined>(undefined);
   const busyRef = useRef(false);
   const mountedRef = useRef(true);
-  const titleId = useId();
-  const descriptionId = useId();
-  const bodyId = useId();
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [tags, setTags] = useState<string[]>([]);
+  const [tagKeys, setTagKeys] = useState<string[]>([]);
   const [body, setBody] = useState('');
   const [isPublished, setIsPublished] = useState(false);
   const [createdMaterial, setCreatedMaterial] = useState<WorldMaterial>();
@@ -294,21 +281,46 @@ export const CreateWorldMaterialPage: React.FC<{
     }
   };
 
+  const disabled = busy || blocked || Boolean(createdMaterial);
+  const document: DocumentModel = {
+    summary: {
+      title: { mode: 'edit', label: 'Название', raw: title, change: value => { setTitle(value); setTitleError(''); }, disabled, validation: titleError || undefined },
+      description: { mode: 'edit', label: 'Описание', raw: description, change: setDescription, disabled },
+      tags: {
+        mode: 'edit',
+        disabled,
+        rows: tags.map((value, index) => ({
+          key: tagKeys[index] ?? String(index),
+          value,
+          label: `Тег ${index + 1}`,
+          validation: value.length === 0 ? 'Тег не может быть пустым. Введите значение или удалите поле.' : undefined,
+          change: next => setTags(tags.map((tag, itemIndex) => itemIndex === index ? next : tag)),
+          remove: () => {
+            setTags(tags.filter((_, itemIndex) => itemIndex !== index));
+            setTagKeys(tagKeys.filter((_, itemIndex) => itemIndex !== index));
+          },
+        })),
+        add: () => {
+          setTags([...tags, '']);
+          setTagKeys([...tagKeys, crypto.randomUUID()]);
+        },
+      },
+      tools: [
+        { id: 'create', icon: 'add', label: 'Создать', variant: 'primary', disabled: !writeAllowed || busy || blocked || Boolean(createdMaterial) || hasEmptyTag, busy, onClick: () => void submit() },
+        { id: 'cancel', icon: 'close', label: blocked ? 'Отказаться от проверки' : 'Отмена', variant: 'secondary', disabled: busy, onClick: cancel },
+      ] satisfies readonly CollectionCardTool[],
+    },
+    parameterGroups: [{
+      key: 'publication',
+      kind: 'service',
+      fields: [{ key: 'isPublished', kind: 'checked', label: 'Открыть игрокам', value: { mode: 'edit', label: 'Открыть игрокам', raw: isPublished, change: setIsPublished, disabled } }],
+    }],
+    body: { mode: 'edit', text: body, change: setBody, disabled, label: `Текст: ${materialLabels[kind].createLabel}` },
+    documents: [],
+  };
   return <Panel className={styles.createPage} title={materialLabels[kind].createTitle}>
       <>
-          <div className={styles.createFields}>
-            <Field label="Название" htmlFor={titleId} getError={() => titleError || undefined}>
-              {({ id, 'aria-describedby': describedBy, 'aria-invalid': invalid }) => <Input variant="single-line" id={id} aria-describedby={describedBy} aria-invalid={invalid} value={title} disabled={busy || blocked || Boolean(createdMaterial)} onChange={event => { setTitle(event.target.value); setTitleError(''); }} />}
-            </Field>
-            <Field label="Описание" htmlFor={descriptionId}>
-              <Textarea variant="multiline" rows={6} id={descriptionId} value={description} disabled={busy || blocked || Boolean(createdMaterial)} onChange={event => setDescription(event.target.value)} />
-            </Field>
-          <WorldTagsEditor tags={tags} disabled={busy || blocked || Boolean(createdMaterial)} onChange={setTags} />
-          </div>
-          <Field label="Открыть игрокам" htmlFor={`${bodyId}-published`}>
-            <Checkbox id={`${bodyId}-published`} checked={isPublished} disabled={busy || blocked || Boolean(createdMaterial)} onChange={event => setIsPublished(event.target.checked)} />
-          </Field>
-          <FormattedText id={bodyId} height={400} preview="edit" state={{ mode: 'edit', text: body, change: setBody, disabled: busy || blocked || Boolean(createdMaterial), label: `Текст: ${materialLabels[kind].createLabel}` }} />
+          <DocumentView document={document} />
         {!writeAllowed && <StatePanel kind="info">{permissionsLoading ? 'Проверяются права записи. Команды временно заблокированы.' : 'Право записи недоступно. Черновик сохранён.'}</StatePanel>}
         {blocked && <StatePanel kind="info" actions={<ActionRow><Button type="button" size="small" disabled={!writeAllowed || busy} onClick={() => void checkCreation()}>Повторить проверку создания</Button></ActionRow>}>
           Результат создания не подтверждён. Повторная команда использует исходный запрос и идентификатор операции.
@@ -323,10 +335,6 @@ export const CreateWorldMaterialPage: React.FC<{
           Создание {materialLabels[kind].entityLabel} подтверждено, но публикация ещё не подтверждена. Содержимое сохранено; повторное создание не выполняется.
         </StatePanel>}
         {publicationFailure && <WorldErrorPanel error={publicationFailure} />}
-        <ActionRow justify="end">
-          {!blocked && !createdMaterial && <Button type="button" size="small" disabled={!writeAllowed || busy || hasEmptyTag} onClick={() => void submit()}>Создать</Button>}
-          <Button variant="secondary" size="small" type="button" disabled={busy} onClick={cancel}>{blocked ? 'Отказаться от проверки' : 'Отмена'}</Button>
-        </ActionRow>
       </>
   </Panel>;
 };
@@ -354,9 +362,10 @@ export const WorldMaterialDetail: React.FC<{
   const confirmation = useConfirmation();
   const deletion = useWorldMaterialDeletion();
   const { publishMetadataChanged } = useMaterialMetadataChanges();
-  const { api } = useWorkspace();
+  const { api, sessionKey } = useWorkspace();
   const { reloadPermissions } = useCampaignWorkspace();
   const metadata = useResource(`${scope}:material:${materialId}`, () => api.getMaterial(campaignId, kind, materialId));
+  const item = metadata.data;
   useEffect(() => { confirmation.cancel(); }, [scope, campaignId, kind, materialId]);
   useEffect(() => deletion.observe(material, metadata.setData), [campaignId, kind, materialId, metadata.setData, deletion.observe]);
   useEffect(() => () => deletion.cancel({ campaignId, kind, materialId }), [campaignId, kind, materialId, deletion.cancel]);
@@ -365,7 +374,19 @@ export const WorldMaterialDetail: React.FC<{
   const body = useResource(`${scope}:body:${materialId}`, () => api.getMaterialBody(campaignId, kind, materialId), bodyEnabled);
   const [editing, setEditing] = useState(false);
   const [editRequested, setEditRequested] = useState(initialEditRequested);
-  const [secretEditRequested, setSecretEditRequested] = useState(false);
+  const [forbidden, setForbidden] = useState(false);
+  const privateIdentity = `${scope}:${sessionKey}:${campaignId}:${kind}:${materialId}:${mode}`;
+  const privateReadEnabled = mode === 'gm' && canWrite && !permissionsLoading && !forbidden && Boolean(item);
+  const privateResource = useResource(
+    `${privateIdentity}:secret`,
+    () => api.getMaterialSecrets(campaignId, kind, materialId),
+    privateReadEnabled,
+  );
+  const [privateFlow, setPrivateFlow] = useState<PrivateMaterialFlow>();
+  const privateState = privateFlow?.identity === privateIdentity ? privateFlow : undefined;
+  const privateBaseline = privateState?.baseline ?? privateResource.data;
+  const privateDraft = privateState?.draft;
+  const [metadataTagKeys, setMetadataTagKeys] = useState<string[]>([]);
   const [metadataDraft, setMetadataDraft] = useState<WorldMetadataDraft>();
   const [bodyDraft, setBodyDraft] = useState<string>();
   const [metadataFailure, setMetadataFailure] = useState<unknown>();
@@ -380,33 +401,27 @@ export const WorldMaterialDetail: React.FC<{
   const [bodyChecking, setBodyChecking] = useState(false);
   const [metadataSaving, setMetadataSaving] = useState(false);
   const [bodySaving, setBodySaving] = useState(false);
-  const [secretDirty, setSecretDirty] = useState(false);
   const [materialSaving, setMaterialSaving] = useState(false);
   const materialSaveBusyRef = useRef(false);
   const [saveNotice, setSaveNotice] = useState<{ key: number; message: string }>();
   const saveNoticeSequence = useRef(0);
-  const secretActions = useRef<{ start: () => void; save: () => Promise<boolean>; cancel: () => void; isDirty: () => boolean } | undefined>(undefined);
-  const [forbidden, setForbidden] = useState(false);
   const [metadataTitleError, setMetadataTitleError] = useState('');
   const metadataFieldsRef = useRef<HTMLDivElement>(null);
   const metadataBusyRef = useRef(false);
   const bodyBusyRef = useRef(false);
+  const privateBusyRef = useRef(false);
   const writeRevokedRef = useRef(false);
   const consumedWorkspaceEditIntent = useRef<string | undefined>(undefined);
   const metadataCheckBusyRef = useRef(false);
   const bodyCheckBusyRef = useRef(false);
-  const titleId = useId();
-  const descriptionId = useId();
-  const publishedId = useId();
-  const bodyId = useId();
-  const item = metadata.data;
   useEffect(() => {
     if (!metadata.loading && !metadata.error && !forbidden && item) onTitleResolved?.(item.title);
   }, [forbidden, item, metadata.error, metadata.loading, onTitleResolved]);
   const bodyData = body.data;
   const metadataDirty = Boolean(item && metadataDraft && !metadataDraftMatches(metadataDraft, item));
   const bodyDirty = Boolean(bodyData && bodyDraft !== undefined && bodyDraft !== bodyData.body);
-  const secretHasDraft = secretDirty || Boolean(secretActions.current?.isDirty());
+  const secretDirty = Boolean(privateDraft !== undefined && privateBaseline && privateDraft !== (privateBaseline.body ?? ''));
+  const secretHasDraft = secretDirty || Boolean(privateState?.blocked);
   const hasEmptyMetadataTag = Boolean(metadataDraft?.tags.some(tag => tag.length === 0));
   const writeAllowed = mode === 'gm' && canWrite && !permissionsLoading && !forbidden;
   const unavailableToPlayer = mode === 'player' && item && !item.isPublished;
@@ -424,8 +439,15 @@ export const WorldMaterialDetail: React.FC<{
     blocked: deleteBlocked,
     saving: false,
   });
-  deleteGuardsRef.current = { item, writeAllowed, blocked: deleteBlocked, saving: materialSaving };
-  const clearDirty = useDirtyDraft(`campaign-material-${scope}-${kind}-${materialId}`, editing && (metadataDirty || bodyDirty || secretHasDraft || metadataBlocked || bodyBlocked || metadataSaving || bodySaving || materialSaving) || deleteBlocked || deleteBusy);
+  deleteGuardsRef.current = { item, writeAllowed, blocked: deleteBlocked, saving: materialSaving || Boolean(privateState?.saving || privateState?.checking) };
+  const privateIdentityRef = useRef(privateIdentity);
+  privateIdentityRef.current = privateIdentity;
+  const updatePrivateFlow = (update: Partial<PrivateMaterialFlow>) => setPrivateFlow(current => ({
+    ...(current?.identity === privateIdentity ? current : { identity: privateIdentity }),
+    ...update,
+    identity: privateIdentity,
+  }));
+  const clearDirty = useDirtyDraft(`campaign-material-${scope}-${kind}-${materialId}`, editing && (metadataDirty || bodyDirty || secretHasDraft || metadataBlocked || bodyBlocked || metadataSaving || bodySaving || privateState?.saving || privateState?.checking || materialSaving) || deleteBlocked || deleteBusy);
 
   useEffect(() => {
     if (initialMaterial && !metadata.data) metadata.setData(initialMaterial);
@@ -437,22 +459,51 @@ export const WorldMaterialDetail: React.FC<{
     if (!permissionsLoading && canWrite) { setForbidden(false); writeRevokedRef.current = false; }
   }, [canWrite, permissionsLoading]);
   useEffect(() => {
+    setForbidden(false);
+    writeRevokedRef.current = false;
+    setPrivateFlow(current => current?.identity === privateIdentity ? current : undefined);
+  }, [privateIdentity]);
+  useEffect(() => {
+    if (!editing || !privateReadEnabled || !privateResource.data || privateState?.draft !== undefined) return;
+    updatePrivateFlow({
+      baseline: privateState?.baseline ?? privateResource.data,
+      draft: privateResource.data.body ?? '',
+    });
+  }, [editing, privateIdentity, privateReadEnabled, privateResource.data, privateState?.baseline, privateState?.draft]);
+  useEffect(() => {
+    if (canWrite || permissionsLoading || privateFlow?.identity !== privateIdentity) return;
+    setPrivateFlow(undefined);
+  }, [canWrite, permissionsLoading, privateFlow?.identity, privateIdentity]);
+  useEffect(() => {
     if (metadata.error instanceof CampaignApiError && metadata.error.status === 403) {
+      writeRevokedRef.current = true;
       setForbidden(true);
+      setPrivateFlow(undefined);
       reloadPermissions();
     }
   }, [metadata.error, reloadPermissions]);
   useEffect(() => {
     if (body.error instanceof CampaignApiError && body.error.status === 403) {
+      writeRevokedRef.current = true;
       setForbidden(true);
+      setPrivateFlow(undefined);
       reloadPermissions();
     }
   }, [body.error, reloadPermissions]);
+  useEffect(() => {
+    if (privateResource.error instanceof CampaignApiError && privateResource.error.status === 403) {
+      writeRevokedRef.current = true;
+      setForbidden(true);
+      setPrivateFlow(undefined);
+      reloadPermissions();
+    }
+  }, [privateResource.error, reloadPermissions]);
 
   const handleForbidden = (error: unknown) => {
     if (error instanceof CampaignApiError && error.status === 403) {
       writeRevokedRef.current = true;
       setForbidden(true);
+      setPrivateFlow(undefined);
       reloadPermissions();
     }
   };
@@ -461,17 +512,30 @@ export const WorldMaterialDetail: React.FC<{
       deletionStatus?.failure instanceof CampaignApiError && deletionStatus.failure.status === 403
       || deletionStatus?.checkFailure instanceof CampaignApiError && deletionStatus.checkFailure.status === 403
     ) {
+      writeRevokedRef.current = true;
       setForbidden(true);
+      setPrivateFlow(undefined);
     }
   }, [deletionStatus?.checkFailure, deletionStatus?.failure]);
 
   const startEditing = () => {
-    if (!writeAllowed || !item || !bodyData) return;
+    if (privateIdentityRef.current !== privateIdentity || !writeAllowed || !item || !bodyData) return;
+    setMetadataTagKeys(item.tags.map(() => crypto.randomUUID()));
     setMetadataDraft(makeMetadataDraft(item));
     setBodyDraft(bodyData.body);
     setMetadataFailure(undefined);
     setBodyFailure(undefined);
     setMetadataTitleError('');
+    if (privateReadEnabled && privateResource.data) {
+      updatePrivateFlow({
+        baseline: privateResource.data,
+        draft: privateResource.data.body ?? '',
+        failure: undefined,
+        checkFailure: undefined,
+        blocked: false,
+        verified: false,
+      });
+    }
     setEditRequested(false);
     setEditing(true);
   };
@@ -538,10 +602,15 @@ export const WorldMaterialDetail: React.FC<{
   ]);
 
   const finishCancelEditing = () => {
-    if (metadataBusyRef.current || bodyBusyRef.current || materialSaveBusyRef.current) return;
-    secretActions.current?.cancel();
-    setSecretEditRequested(false);
-    setSecretDirty(false);
+    if (metadataBusyRef.current || bodyBusyRef.current || privateBusyRef.current || materialSaveBusyRef.current) return;
+    updatePrivateFlow({
+      baseline: privateBaseline,
+      draft: undefined,
+      failure: undefined,
+      checkFailure: undefined,
+      blocked: false,
+      verified: false,
+    });
     setMetadataDraft(undefined);
     setBodyDraft(undefined);
     setMetadataFailure(undefined);
@@ -556,7 +625,7 @@ export const WorldMaterialDetail: React.FC<{
     setEditing(false);
   };
   const cancelEditing = () => {
-    if (metadataBusyRef.current || bodyBusyRef.current || materialSaveBusyRef.current) return;
+    if (metadataBusyRef.current || bodyBusyRef.current || privateBusyRef.current || materialSaveBusyRef.current) return;
     if (!metadataDirty && !bodyDirty && !secretHasDraft && !metadataBlocked && !bodyBlocked) { finishCancelEditing(); return; }
     confirmation.confirm({
       title: `Отменить изменения ${materialLabels[kind].entityLabel}?`,
@@ -567,6 +636,8 @@ export const WorldMaterialDetail: React.FC<{
   };
 
   const saveMetadata = async (): Promise<boolean> => {
+    const identity = privateIdentity;
+    if (privateIdentityRef.current !== identity) return false;
     if (!metadataDirty) return true;
     if (!writeAllowed || writeRevokedRef.current || !item || !metadataDraft || metadataBlocked || metadataBusyRef.current) return false;
     if (hasEmptyMetadataTag) {
@@ -589,6 +660,7 @@ export const WorldMaterialDetail: React.FC<{
         isPublished: metadataDraft.isPublished,
         expectedRevision: item.metadataRevision,
       });
+      if (privateIdentityRef.current !== identity) return false;
       metadata.setData(saved);
       publishMetadataChanged({ entity: 'world', ref: material, previousRevision: item.metadataRevision, metadata: saved });
       setMetadataDraft(makeMetadataDraft(saved));
@@ -597,6 +669,7 @@ export const WorldMaterialDetail: React.FC<{
       setMetadataCheckFailure(undefined);
       return true;
     } catch (error) {
+      if (privateIdentityRef.current !== identity) return false;
       setMetadataFailure(error);
       if (isRecoverableWorldMaterialWrite(error)) {
         setMetadataBlocked(true);
@@ -611,6 +684,8 @@ export const WorldMaterialDetail: React.FC<{
   };
 
   const saveBody = async (): Promise<boolean> => {
+    const identity = privateIdentity;
+    if (privateIdentityRef.current !== identity) return false;
     if (!bodyDirty) return true;
     if (!writeAllowed || writeRevokedRef.current || !bodyData || bodyDraft === undefined || bodyBlocked || bodyBusyRef.current) return false;
     bodyBusyRef.current = true;
@@ -618,6 +693,7 @@ export const WorldMaterialDetail: React.FC<{
     setBodyFailure(undefined);
     try {
       const saved = await api.updateMaterialBody(campaignId, kind, materialId, { body: bodyDraft, expectedVersion: bodyData.bodyVersion });
+      if (privateIdentityRef.current !== identity) return false;
       body.setData(saved);
       setBodyDraft(saved.body);
       setBodyBlocked(false);
@@ -625,6 +701,7 @@ export const WorldMaterialDetail: React.FC<{
       setBodyCheckFailure(undefined);
       return true;
     } catch (error) {
+      if (privateIdentityRef.current !== identity) return false;
       setBodyFailure(error);
       if (isRecoverableWorldMaterialWrite(error)) {
         setBodyBlocked(true);
@@ -638,8 +715,84 @@ export const WorldMaterialDetail: React.FC<{
     }
   };
 
+  const savePrivateBody = async (): Promise<boolean> => {
+    if (!secretDirty) return true;
+    const baseline = privateBaseline;
+    const draft = privateDraft;
+    const identity = privateIdentity;
+    if (privateIdentityRef.current !== identity || !writeAllowed || !privateReadEnabled || !baseline || draft === undefined || privateState?.blocked || privateBusyRef.current) return false;
+    privateBusyRef.current = true;
+    updatePrivateFlow({ saving: true, failure: undefined, checkFailure: undefined });
+    try {
+      const saved = await api.updateMaterialSecrets(campaignId, kind, materialId, {
+        body: draft,
+        expectedVersion: baseline.bodyVersion,
+      });
+      if (privateIdentityRef.current !== identity) return false;
+      privateResource.setData(saved);
+      updatePrivateFlow({ baseline: saved, draft: undefined, blocked: false, verified: false });
+      return true;
+    } catch (error) {
+      if (privateIdentityRef.current !== identity) return false;
+      if (error instanceof CampaignApiError && error.status === 403) {
+        handleForbidden(error);
+      } else {
+        updatePrivateFlow({
+          failure: error,
+          blocked: isRecoverableWorldMaterialWrite(error),
+          verified: false,
+        });
+      }
+      return false;
+    } finally {
+      privateBusyRef.current = false;
+      if (privateIdentityRef.current === identity) updatePrivateFlow({ saving: false });
+    }
+  };
+
+  const checkPrivateBody = async () => {
+    if (privateIdentityRef.current !== privateIdentity || !privateReadEnabled || !privateState?.blocked || privateBusyRef.current) return;
+    const identity = privateIdentity;
+    privateBusyRef.current = true;
+    updatePrivateFlow({ checking: true, checkFailure: undefined, verified: false });
+    try {
+      const latest = await api.getMaterialSecrets(campaignId, kind, materialId);
+      if (privateIdentityRef.current !== identity) return;
+      privateResource.setData(latest);
+      const draft = privateDraft;
+      const confirmed = draft !== undefined && latest.body === draft;
+      updatePrivateFlow({
+        baseline: latest,
+        draft: confirmed ? undefined : draft,
+        blocked: draft !== undefined && !confirmed,
+        verified: draft !== undefined && !confirmed,
+        failure: confirmed ? undefined : privateState.failure,
+      });
+      if (confirmed && !metadataDirty && !bodyDirty) {
+        setEditing(false);
+        setMetadataDraft(undefined);
+        setBodyDraft(undefined);
+        setSaveNotice(undefined);
+      }
+    } catch (error) {
+      if (privateIdentityRef.current !== identity) return;
+      if (error instanceof CampaignApiError && error.status === 403) handleForbidden(error);
+      else updatePrivateFlow({ checkFailure: error });
+    } finally {
+      privateBusyRef.current = false;
+      if (privateIdentityRef.current === identity) updatePrivateFlow({ checking: false });
+    }
+  };
+
+  const continuePrivateBody = () => {
+    if (!privateState?.verified) return;
+    updatePrivateFlow({ blocked: false, verified: false, failure: undefined, checkFailure: undefined });
+  };
+
   const saveMaterial = async () => {
-    if (!writeAllowed || materialSaveBusyRef.current || metadataSaving || bodySaving || deleteBusy) return;
+    if (privateIdentityRef.current !== privateIdentity) return;
+    if (!writeAllowed || materialSaveBusyRef.current || metadataSaving || bodySaving || privateBusyRef.current || metadataBlocked || bodyBlocked || privateState?.blocked || deleteBusy) return;
+    const operationIdentity = privateIdentity;
     if (hasEmptyMetadataTag) {
       metadataFieldsRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
       return;
@@ -655,24 +808,32 @@ export const WorldMaterialDetail: React.FC<{
     setSaveNotice(undefined);
     let metadataOk = !metadataDirty;
     let bodyOk = !bodyDirty;
-    const secretChanged = secretDirty || Boolean(secretActions.current?.isDirty());
+    const secretChanged = secretDirty;
     let secretOk = !secretChanged;
     const hideFirst = Boolean(metadataDirty && item?.isPublished && metadataDraft && !metadataDraft.isPublished);
     const publishAfterBody = Boolean(metadataDirty && item && !item.isPublished && metadataDraft?.isPublished && bodyDirty);
     try {
       if (hideFirst) {
         metadataOk = await saveMetadata();
-        if (metadataOk && bodyDirty) bodyOk = await saveBody();
+        if (privateIdentityRef.current !== operationIdentity) return;
+        if (metadataOk && bodyDirty) {
+          bodyOk = await saveBody();
+          if (privateIdentityRef.current !== operationIdentity) return;
+        }
       } else if (publishAfterBody) {
         bodyOk = await saveBody();
+        if (privateIdentityRef.current !== operationIdentity) return;
         if (bodyOk) metadataOk = await saveMetadata();
+        if (privateIdentityRef.current !== operationIdentity) return;
       } else {
         if (metadataDirty) metadataOk = await saveMetadata();
-        if (bodyDirty) bodyOk = await saveBody();
+        if (privateIdentityRef.current !== operationIdentity) return;
+        if (metadataOk && bodyDirty) bodyOk = await saveBody();
+        if (privateIdentityRef.current !== operationIdentity) return;
       }
-      if (secretChanged) secretOk = !writeRevokedRef.current && (await secretActions.current?.save() ?? false);
+      if (metadataOk && bodyOk && secretChanged) secretOk = !writeRevokedRef.current && await savePrivateBody();
+      if (privateIdentityRef.current !== operationIdentity) return;
       if (metadataOk && bodyOk && secretOk) {
-        setSecretEditRequested(false);
         setEditing(false);
         setMetadataDraft(undefined);
         setBodyDraft(undefined);
@@ -687,8 +848,8 @@ export const WorldMaterialDetail: React.FC<{
       const savedAny = metadataDirty && metadataOk || bodyDirty && bodyOk || secretChanged && secretOk;
       const publicRemaining = !metadataOk && metadataDirty || !bodyOk && bodyDirty;
       saveNoticeSequence.current += 1;
-      setSaveNotice({ key: saveNoticeSequence.current, message: !publicRemaining && !secretOk
-        ? 'Материал сохранён. Не получилось записать секрет.'
+       setSaveNotice({ key: saveNoticeSequence.current, message: savedAny && !publicRemaining && !secretOk
+         ? 'Материал сохранён. Не получилось записать секрет.'
         : savedAny ? `Материал сохранён частично. Не получилось записать: ${remaining.join(', ')}.`
           : `Не получилось записать: ${remaining.join(', ')}.` });
     } finally {
@@ -756,10 +917,12 @@ export const WorldMaterialDetail: React.FC<{
     const revision = item.metadataRevision;
     const canDelete = () => {
       const current = deleteGuardsRef.current;
-      return current.writeAllowed
+      return privateIdentityRef.current === privateIdentity
+        && current.writeAllowed
         && !current.blocked
         && !current.saving
         && !materialSaveBusyRef.current
+        && !privateBusyRef.current
         && Boolean(current.item)
         && current.item!.id === materialId
         && String(current.item!.metadataRevision) === String(revision)
@@ -800,61 +963,121 @@ export const WorldMaterialDetail: React.FC<{
     return renderPage(materialLabels[kind].createLabel, <StatePanel kind="empty">{materialLabels[kind].createLabel} недоступно или не найдено</StatePanel>, undefined, backAction, metadataSaving || bodySaving);
   }
 
-  const readBody = <>
-    {!editing && item.tags.length > 0 && <WorldTagsDisplay tags={item.tags} />}
-    {metadata.error && <WorldErrorPanel error={metadata.error} onRetry={metadata.reload} />}
-    {body.loading && !bodyData && <StatePanel kind="loading">Загрузка текста…</StatePanel>}
-    {body.error && <WorldErrorPanel error={body.error} onRetry={body.reload} />}
-    {bodyData?.body.trim() && !editing && <FormattedText className={styles.markdown} state={{ mode: 'read', text: bodyData.body }} />}
-    {!editing && !metadata.error && !body.loading && !body.error && !item.description.trim() && !bodyData?.body.trim()
-      && <p>Описание отсутствует.</p>}
-  </>;
-  const detailActions = <Toolbar><ActionRow justify="end">
-    {canShare ? shareAction : null}
-    {editing && <Button type="button" size="small" disabled={!writeAllowed || materialSaving || metadataSaving || bodySaving || (!metadataDirty && !bodyDirty && !secretHasDraft)} busy={materialSaving} onClick={() => void saveMaterial()}>Сохранить</Button>}
-    {editing && <Button type="button" size="small" variant="secondary" disabled={materialSaving || metadataSaving || bodySaving} onClick={cancelEditing}>Отмена</Button>}
-    {backAction}
-  </ActionRow></Toolbar>;
   const titleAside = mode === 'gm' ? <ActionRow><Badge>{item.isPublished ? 'Открыт игрокам' : 'Закрыт'}</Badge></ActionRow> : undefined;
-  const headerActions = editing ? detailActions : <ActionRow justify="end">
+  const headerActions = <ActionRow justify="end">
     {canShare ? shareAction : null}
-    {mode === 'gm' && <>
-      <IconButton icon="edit" title={`Изменить ${materialLabels[kind].entityLabel}`} ariaLabel={`Изменить ${materialLabels[kind].entityLabel}`} size="small" variant="ghost" disabled={!writeAllowed || body.loading || !bodyData} onClick={startEditing} />
-      <IconButton icon="delete" title={`Удалить ${materialLabels[kind].entityLabel}`} ariaLabel={`Удалить ${materialLabels[kind].entityLabel}`} size="small" variant="danger" disabled={!writeAllowed || deleteBusy || deleteBlocked || materialSaving} onClick={openDeleteConfirmation} />
-    </>}
     {backAction}
   </ActionRow>;
+  const documentTools: CollectionCardTool[] = editing
+    ? [
+      { id: 'save', icon: 'check', label: 'Сохранить', variant: 'primary', busy: materialSaving, disabled: !writeAllowed || materialSaving || metadataSaving || bodySaving || privateBusyRef.current || (!metadataDirty && !bodyDirty && !secretHasDraft) || metadataBlocked || bodyBlocked || privateState?.blocked, onClick: () => void saveMaterial() },
+      { id: 'cancel', icon: 'close', label: 'Отмена', variant: 'secondary', disabled: materialSaving || metadataSaving || bodySaving || privateBusyRef.current, onClick: cancelEditing },
+    ]
+    : mode === 'gm'
+      ? [
+        { id: 'edit', icon: 'edit', label: `Изменить ${materialLabels[kind].entityLabel}`, disabled: !writeAllowed || body.loading || !bodyData, onClick: startEditing },
+        { id: 'delete', icon: 'delete', label: `Удалить ${materialLabels[kind].entityLabel}`, variant: 'danger', disabled: !writeAllowed || deleteBusy || deleteBlocked || materialSaving || privateBusyRef.current, onClick: openDeleteConfirmation },
+      ]
+      : [];
+  const document: DocumentModel = {
+    summary: {
+      title: editing && metadataDraft
+        ? { mode: 'edit', label: 'Название', raw: metadataDraft.title, disabled: materialSaving || metadataSaving || !writeAllowed, validation: metadataTitleError || undefined, change: title => { setMetadataDraft(current => current ? { ...current, title } : current); setMetadataTitleError(''); } }
+        : { mode: 'read', value: item.title },
+      description: editing && metadataDraft
+        ? { mode: 'edit', label: 'Описание', raw: metadataDraft.description, disabled: materialSaving || metadataSaving || !writeAllowed, change: description => setMetadataDraft(current => current ? { ...current, description } : current) }
+        : { mode: 'read', value: item.description || (bodyData && !bodyData.body.trim() ? 'Описание отсутствует.' : '') },
+      tags: editing && metadataDraft
+        ? {
+          mode: 'edit',
+          disabled: materialSaving || metadataSaving || !writeAllowed,
+          rows: metadataDraft.tags.map((value, index) => ({
+            key: metadataTagKeys[index] ?? String(index),
+            value,
+            label: `Тег ${index + 1}`,
+            validation: value.length === 0 ? 'Тег не может быть пустым. Введите значение или удалите поле.' : undefined,
+            change: next => setMetadataDraft(current => current ? { ...current, tags: current.tags.map((tag, itemIndex) => itemIndex === index ? next : tag) } : current),
+            remove: () => {
+              setMetadataDraft(current => current ? { ...current, tags: current.tags.filter((_, itemIndex) => itemIndex !== index) } : current);
+              setMetadataTagKeys(current => current.filter((_, itemIndex) => itemIndex !== index));
+            },
+          })),
+          add: () => {
+            setMetadataDraft(current => current ? { ...current, tags: [...current.tags, ''] } : current);
+            setMetadataTagKeys(current => [...current, crypto.randomUUID()]);
+          },
+        }
+        : { mode: 'read', items: item.tags.map((tag, index) => ({ key: `${index}:${tag}`, label: tag })) },
+      tools: documentTools,
+    },
+    parameterGroups: editing && metadataDraft ? [{
+      key: 'publication',
+      kind: 'service',
+      fields: [{ key: 'isPublished', kind: 'checked', label: 'Открыть игрокам', value: { mode: 'edit', label: 'Открыть игрокам', raw: metadataDraft.isPublished, disabled: materialSaving || metadataSaving || !writeAllowed, change: isPublished => setMetadataDraft(current => current ? { ...current, isPublished } : current) } }],
+    }] : [],
+    body: editing && bodyDraft !== undefined
+      ? { mode: 'edit', text: bodyDraft, label: `Текст: ${materialLabels[kind].createLabel}`, disabled: materialSaving || bodySaving || !writeAllowed, change: setBodyDraft }
+      : bodyData?.body.trim() ? { mode: 'read', text: bodyData.body } : undefined,
+    documents: privateReadEnabled && privateResource.data ? [{
+      key: 'private-text',
+      document: {
+        summary: {
+          title: { mode: 'read', value: 'Только для ГМ' },
+          tools: [],
+        },
+        parameterGroups: [],
+        body: editing && privateDraft !== undefined
+          ? { mode: 'edit', text: privateDraft, label: 'Секрет для ГМ', disabled: materialSaving || Boolean(privateState?.saving) || Boolean(privateState?.blocked) || !writeAllowed, change: draft => updatePrivateFlow({ draft }) }
+          : privateResource.data.body !== null
+            ? { mode: 'read', text: privateResource.data.body }
+            : undefined,
+        documents: [],
+      },
+    }] : [],
+  };
   const detail = <>
-    {!editing && item.description.trim() && <section><SummaryText text={item.description} /></section>}
       {mode === 'gm' && permissionsLoading && <StatePanel kind="info">Проверяются права записи. Команды управления временно заблокированы.</StatePanel>}
       {mode === 'gm' && !permissionsLoading && !writeAllowed && <StatePanel kind="info">Право записи недоступно. Черновик сохранён; команды управления заблокированы.</StatePanel>}
-      <section>{readBody}</section>
-      {editing && metadataDraft && bodyDraft !== undefined && <>
-        {saveNotice && <Notification kind="warning" eventKey={`${scope}:material-save:${saveNotice.key}`}>{saveNotice.message}</Notification>}
-        <Panel>
-          <>
-            <div ref={metadataFieldsRef} className={styles.metadataFields}>
-              <Field label="Название" htmlFor={titleId} getError={() => metadataTitleError || undefined}>
-                {({ id, 'aria-describedby': describedBy, 'aria-invalid': invalid }) => <Input variant="single-line" id={id} aria-describedby={describedBy} aria-invalid={invalid} value={metadataDraft.title} disabled={materialSaving || metadataSaving} onChange={event => { setMetadataDraft(current => current ? { ...current, title: event.target.value } : current); setMetadataTitleError(''); }} />}
-              </Field>
-              <Field label="Описание" htmlFor={descriptionId}>
-                <Textarea variant="multiline" rows={6} id={descriptionId} value={metadataDraft.description} disabled={materialSaving || metadataSaving} onChange={event => setMetadataDraft(current => current ? { ...current, description: event.target.value } : current)} />
-              </Field>
-              <WorldTagsEditor tags={metadataDraft.tags} disabled={materialSaving || metadataSaving} onChange={tags => setMetadataDraft(current => current ? { ...current, tags } : current)} />
-              <Field label="Открыть игрокам" htmlFor={publishedId}>
-                <Checkbox id={publishedId} checked={metadataDraft.isPublished} disabled={materialSaving || metadataSaving} onChange={event => setMetadataDraft(current => current ? { ...current, isPublished: event.target.checked } : current)} />
-              </Field>
-            </div>
-            {metadataFailure && !saveNotice && <ApiError error={metadataFailure} context="edit-write" />}
-          </>
-        </Panel>
-        <Panel>
-          <>
-            <FormattedText id={bodyId} height={500} preview="edit" state={{ mode: 'edit', text: bodyDraft, change: setBodyDraft, disabled: materialSaving || bodySaving, label: `Текст: ${materialLabels[kind].createLabel}` }} />
-            {bodyFailure && !saveNotice && <ApiError error={bodyFailure} context="edit-write" />}
-          </>
-        </Panel>
-      </>}
+      {metadata.error && <WorldErrorPanel error={metadata.error} onRetry={metadata.reload} />}
+      {body.loading && !bodyData && <StatePanel kind="loading">Загрузка текста…</StatePanel>}
+      {body.error && <WorldErrorPanel error={body.error} onRetry={body.reload} />}
+      {privateReadEnabled && privateResource.loading && !privateResource.data && <StatePanel kind="loading">Загрузка секрета…</StatePanel>}
+      {privateReadEnabled && privateResource.error && <WorldErrorPanel error={privateResource.error} onRetry={privateResource.reload} />}
+      {editing && saveNotice && <Notification kind="warning" eventKey={`${scope}:material-save:${saveNotice.key}`}>{saveNotice.message}</Notification>}
+      {editing && metadataFailure && !saveNotice && <ApiError error={metadataFailure} context="edit-write" />}
+      {editing && bodyFailure && !saveNotice && <ApiError error={bodyFailure} context="edit-write" />}
+      {editing && privateState?.failure && !saveNotice && <ApiError error={privateState.failure} context="edit-write" />}
+      {editing && metadataBlocked && <StatePanel kind="info" actions={<ActionRow>
+        <Button type="button" size="small" disabled={metadataChecking} onClick={() => void checkMetadata()}>{metadataChecking ? 'Проверка…' : 'Проверить данные'}</Button>
+        {metadataVerified && <Button type="button" size="small" variant="secondary" onClick={continueMetadata}>Продолжить с моим черновиком</Button>}
+      </ActionRow>}>
+        <>
+          Результат записи свойств материала не подтверждён. Черновик сохранён; дальнейшая запись заблокирована до проверки.
+          {metadataCheckFailure && <WorldErrorPanel error={metadataCheckFailure} />}
+        </>
+      </StatePanel>}
+      {editing && bodyBlocked && <StatePanel kind="info" actions={<ActionRow>
+        <Button type="button" size="small" disabled={bodyChecking} onClick={() => void checkBody()}>{bodyChecking ? 'Проверка…' : 'Проверить данные'}</Button>
+        {bodyVerified && <Button type="button" size="small" variant="secondary" onClick={continueBody}>Продолжить с моим черновиком</Button>}
+      </ActionRow>}>
+        <>
+          Результат записи текста не подтверждён. Черновик сохранён; дальнейшая запись заблокирована до проверки.
+          {bodyCheckFailure && <WorldErrorPanel error={bodyCheckFailure} />}
+        </>
+      </StatePanel>}
+      {editing && privateState?.blocked && <StatePanel kind="info" actions={<ActionRow>
+        <Button type="button" size="small" disabled={Boolean(privateState.checking)} onClick={() => void checkPrivateBody()}>{privateState.checking ? 'Проверка…' : 'Проверить данные'}</Button>
+        {privateState.verified && <Button type="button" size="small" variant="secondary" onClick={continuePrivateBody}>Продолжить с моим черновиком</Button>}
+      </ActionRow>}>
+        <>
+          Результат записи секрета не подтверждён. Черновик сохранён; дальнейшая запись заблокирована до проверки.
+          {privateState.checkFailure && <WorldErrorPanel error={privateState.checkFailure} />}
+        </>
+      </StatePanel>}
+      {editing && privateState?.checkFailure && !privateState.blocked && <WorldErrorPanel error={privateState.checkFailure} />}
+      <div ref={metadataFieldsRef} className={styles.metadataFields}>
+        <DocumentView document={document} readTitle={editing ? 'show' : 'host'} bodyHeight={editing ? 500 : 400} bodyClassName={styles.markdown} />
+      </div>
       {deleteBlocked && <StatePanel kind="info" actions={<ActionRow><Button type="button" size="small" disabled={deleteChecking} onClick={() => deletion.check(material)}>Проверить данные</Button></ActionRow>}>
         <>
           Результат удаления не подтверждён. {materialLabels[kind].createLabel} не считается удалённым; повторное удаление заблокировано до проверки.
@@ -864,24 +1087,7 @@ export const WorldMaterialDetail: React.FC<{
       </StatePanel>}
       {deleteVerified && <Notification kind="info" eventKey={`${scope}:${String(item.metadataRevision)}:delete-checked`}>Карточка перечитана. Проверьте её перед отдельным запросом на удаление.</Notification>}
       {deleteFailure && !isWorldMaterialNotFound(deleteFailure) && <WorldErrorPanel error={deleteFailure} />}
-    {mode === 'gm' && <WorldMaterialSecrets
-      key={`${scope}:secrets:${materialId}`}
-      campaignId={campaignId}
-      kind={kind}
-      materialId={materialId}
-      scope={scope}
-      canWrite={canWrite}
-      permissionsLoading={permissionsLoading}
-      coordinated
-      editingRequested={secretEditRequested}
-      onDirtyChange={setSecretDirty}
-      onRequestEdit={() => {
-        if (editing) secretActions.current?.start();
-        else { setSecretEditRequested(true); setEditRequested(true); }
-      }}
-      onActions={actions => { secretActions.current = actions; }}
-    />}
     {confirmation.dialog}
   </>;
-  return renderPage(item.title, detail, titleAside, headerActions, materialSaving || metadataSaving || bodySaving || deleteBusy);
+  return renderPage(item.title, detail, titleAside, headerActions, materialSaving || metadataSaving || bodySaving || privateBusyRef.current || deleteBusy);
 };

@@ -863,8 +863,12 @@ remove the child and prevent further protected writes.
 
 Save validates the draft and submits changed scopes in order: metadata
 (`updateMaterial`, including description), public body (`updateMaterialBody`),
-then private body (`updateMaterialSecrets`). Compare to the respective
-baseline, not truthiness. A cleared string is sent as `""`; never call
+then private body (`updateMaterialSecrets`). The only exception is publishing
+a previously unpublished material while also changing its public body: save
+the public body first, publish through the metadata update only after that
+write is confirmed, then save any private body change. This prevents
+publication of the previous body if the new body cannot be saved. Compare
+to the respective baseline, not truthiness. A cleared string is sent as `""`; never call
 `deleteMaterialSecrets` or any field DELETE. Use each scope's own revision.
 Advance each confirmed baseline immediately. Stop on failure, retain
 unconfirmed edits and report which changes remain. Cancel discards only

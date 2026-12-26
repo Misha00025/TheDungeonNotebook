@@ -1,19 +1,28 @@
 import React from 'react';
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 import SummaryText from './SummaryText';
 import Tags from './Tags';
 import CollectionCardTools from './CollectionCardTools';
 import type { CollectionCardTool } from './CollectionCardTools';
 import type { TagSet } from './Tags';
 import styles from './CollectionCard.module.css';
+import EditableField from '../Document/EditableField';
+import type { EditableFieldState } from '../Document/EditableField';
 
 export type ObjectSummaryProps = {
-  title: string;
-  description?: { mode: 'read'; text: string };
-  tags?: Extract<TagSet, { mode: 'read' }>;
-  tools: readonly CollectionCardTool[];
+  summary: {
+    title: EditableFieldState<string>;
+    description?: EditableFieldState<string>;
+    tags?: TagSet;
+    tools: readonly CollectionCardTool[];
+  };
   mode?: 'compact' | 'full';
   descriptionFallback?: string;
+  readTitle?: 'show' | 'host';
+  titleAutoFocus?: boolean;
+  titleInputRef?: Ref<HTMLInputElement>;
+  textControlClassName?: string;
+  checkboxClassName?: string;
 };
 
 type ObjectSummaryInternalProps = ObjectSummaryProps & {
@@ -24,18 +33,23 @@ type ObjectSummaryInternalProps = ObjectSummaryProps & {
 };
 
 export function ObjectSummaryInternal({
-  title, description, tags, tools, mode = 'full', titleContent, descriptionFallback, descriptionId, tagsId, descriptionMaxLength,
+  summary, mode = 'full', titleContent, descriptionFallback, readTitle = 'show', titleAutoFocus = false, titleInputRef, textControlClassName, checkboxClassName, descriptionId, tagsId, descriptionMaxLength,
 }: ObjectSummaryInternalProps) {
+  const { title, description, tags, tools } = summary;
   return <div className={styles.summary}>
     <div className={styles.summaryText}>
-      {titleContent ?? <SummaryText as="span" mode="full" text={title} className={styles.title} />}
-      {(description || descriptionFallback || descriptionId) && <SummaryText
-        text={description?.text ?? descriptionFallback ?? ''}
+      {titleContent ?? (title.mode === 'read'
+        ? readTitle === 'host' ? null : <SummaryText as="span" mode="full" text={title.value} className={styles.title} />
+        : <EditableField kind="text" autoFocus={titleAutoFocus} inputRef={titleInputRef} className={textControlClassName} state={title} />)}
+      {(description || descriptionFallback || descriptionId) && (description?.mode === 'edit'
+        ? <EditableField kind="multiline" rows={6} className={textControlClassName} state={description} />
+        : <SummaryText
+        text={description?.mode === 'read' ? description.value : descriptionFallback ?? ''}
         mode={mode}
         maxLength={descriptionMaxLength}
         className={styles.description}
         id={descriptionId}
-      />}
+      />)}
       {tags && <Tags value={tags} compact={mode === 'compact'} id={tagsId} />}
     </div>
     {tools.length > 0 && <div className={styles.tools}><CollectionCardTools tools={tools} /></div>}

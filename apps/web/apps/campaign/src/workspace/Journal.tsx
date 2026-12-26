@@ -1,7 +1,8 @@
 import type { PropsWithChildren } from 'react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ActionRow, Button, DropdownMenu, Field, FormattedText, IconButton, Input, List, ListItem, Notification, SearchableCardList, Select, StatePanel, Toolbar } from './CampaignSheetUI';
-import type { CollectionEntry, CollectionViewModel, FeedbackModel } from '@tdn/shared';
+import { ActionRow, Button, DocumentView, Field, IconButton, Input, List, ListItem, Notification, SearchableCardList, Select, StatePanel } from './CampaignSheetUI';
+import type { CollectionEntry, CollectionViewModel, CollectionCardTool, DocumentModel, DocumentServiceField, FeedbackModel } from '@tdn/shared';
+import { DeleteTool, EditTool, SaveTool, CancelTool } from '@tdn/shared';
 import { ApiError } from './Feedback';
 import { CampaignApiError } from './api';
 import { CharacterDirectoryProvider, useCharacterDirectory } from './CharacterDirectory';
@@ -277,6 +278,7 @@ function JournalRecordPageContent({
   const accessLost = useRef(false);
   const scope = `${sessionKey}:${campaignId}:${mode}:${inspected ? 'inspected' : 'active'}:${characterId ?? 'campaign'}:journal-record:${recordId}`;
   const resource = useResource<JournalRecord>(scope, () => api.getJournalRecord(campaignId, recordId, mode === 'player' ? { characterId } : undefined));
+  const lifecycle = useRecordLifecycle({ campaignId, mode, characterId, inspected, record: resource.data, reload: resource.reload, onDeleted: onClose });
   useEffect(() => { if (resource.data?.title) onTitleResolved?.(resource.data.title); }, [onTitleResolved, resource.data?.title]);
   useEffect(() => {
     if (!accessLost.current && ((!permissionsLoading && mode === 'gm' && !permissions.canRead && !permissions.canWrite) || isDenied(resource.error))) {
@@ -292,12 +294,12 @@ function JournalRecordPageContent({
     window.addEventListener(journalChangedEvent, changed);
     return () => window.removeEventListener(journalChangedEvent, changed);
   }, [campaignId, resource.reload, sessionKey]);
+  const readOnly = inspected || (mode === 'gm' && (!permissions.canWrite || permissionsLoading));
+  const canManage = Boolean(!readOnly && resource.data?.canManage);
   if (resource.error && isDenied(resource.error)) return denial();
   if (resource.error && !resource.data) return <ApiError error={resource.error} onRetry={resource.reload} />;
   if (resource.loading && !resource.data) return <StatePanel kind="loading">Загрузка записи…</StatePanel>;
   if (!resource.data) return <StatePanel kind="empty">Запись недоступна.</StatePanel>;
-  const readOnly = inspected || (mode === 'gm' && (!permissions.canWrite || permissionsLoading));
-  const canManage = !readOnly && resource.data.canManage;
   if (editing && canManage) {
     return <JournalEditor key={`${sessionKey}:${campaignId}:${mode}:${characterId ?? 'campaign'}:${resource.data.id}`}
       campaignId={campaignId} mode={mode} characterId={characterId}
@@ -305,39 +307,55 @@ function JournalRecordPageContent({
       onAccessLost={() => { setEditing(false); onClose?.(); }}
       onSaved={updated => { setEditing(false); if (updated) resource.setData(updated); else onClose?.(); }} />;
   }
+  const readTools: CollectionCardTool[] = [
+    ...(canManage ? [EditTool(() => setEditing(true))] : []),
+    ...lifecycle.tools,
+    ...(resource.error ? [{
+      id: 'journal-record-retry',
+      icon: 'undo' as const,
+      label: 'Перечитать запись',
+      disabled: resource.loading,
+      onClick: resource.reload,
+    }] : []),
+  ];
+  const firstLabel = resource.data.kind === 'quest' ? 'Кто просит' : 'Кто обещает';
+  const secondLabel = resource.data.kind === 'quest' ? 'Исполнители' : 'Кому обещают';
+  const document: DocumentModel = {
+    summary: { title: { mode: 'read', value: resource.data.title }, tools: readTools },
+    parameterGroups: [
+      {
+        key: 'record-details',
+        kind: 'service',
+        fields: [
+          { key: 'kind', kind: 'read', label: 'Вид', text: kindLabel[resource.data.kind] },
+          { key: 'closed', kind: 'read', label: 'Состояние', text: resource.data.closed ? 'Закрыта' : 'Открыта' },
+          { key: 'status', kind: 'read', label: 'Статус', text: resource.data.status?.name ?? 'Без статуса' },
+          { key: 'deadline', kind: 'read', label: 'Срок', text: deadlineText(resource.data.deadline) },
+        ],
+      },
+      {
+        key: 'participants',
+        kind: 'named',
+        fields: [{ key: 'role', label: 'Сторона' }, { key: 'value', label: 'Участники' }],
+        rows: [
+          { key: 'first', values: { role: { text: firstLabel }, value: { text: resource.data.parties.first.map(person => person.name).join(', ') } } },
+          { key: 'second', values: { role: { text: secondLabel }, value: { text: resource.data.parties.second.map(person => person.name).join(', ') } } },
+        ],
+      },
+    ],
+    body: resource.data.description.trim() ? { mode: 'read', text: resource.data.description } : undefined,
+    documents: [],
+  };
   return <article aria-label={`Запись ${resource.data.title}`}>
-    <>
-      {resource.error && <Notification kind="warning" eventKey={resource.error}>Не удалось обновить запись. Показаны последние загруженные данные.</Notification>}
     <MaterialSearchLayout>
-      <Toolbar density="compact">
-        <>
-          <span>{kindLabel[resource.data.kind]} · {resource.data.closed ? 'Закрыто' : 'Открыто'}</span>
-          {canManage && <ActionRow justify="end">
-            <Button type="button" size="small" onClick={() => setEditing(true)}>Изменить</Button>
-            <RecordLifecycle campaignId={campaignId} mode={mode} characterId={characterId} record={resource.data}
-              reload={resource.reload} onDeleted={onClose} />
-          </ActionRow>}
-          {resource.error && <Button type="button" size="small" variant="secondary" onClick={resource.reload}>Перечитать</Button>}
-        </>
-      </Toolbar>
-      <ActionRow>
-        <span>Статус: {resource.data.status?.name ?? 'Без статуса'}</span>
-        <span>Срок: {deadlineText(resource.data.deadline)}</span>
-      </ActionRow>
-      <PartyDetails record={resource.data} />
-      {resource.data.description.trim() && <FormattedText state={{ mode: 'read', text: resource.data.description }} />}
+      <>
+      {resource.error && <Notification kind="warning" eventKey={resource.error}>Не удалось обновить запись. Показаны последние загруженные данные.</Notification>}
+      {lifecycle.error && <Notification kind="error" eventKey={lifecycle.error}>{lifecycle.error}</Notification>}
+      <DocumentView document={document} readTitle="host" />
+      {lifecycle.confirmation}
+      </>
     </MaterialSearchLayout>
-    </>
   </article>;
-}
-
-function PartyDetails({ record }: { record: JournalRecord }) {
-  const first = record.kind === 'quest' ? 'Кто просит' : 'Кто обещает';
-  const second = record.kind === 'quest' ? 'Исполнители' : 'Кому обещают';
-  return <List aria-label="Участники записи" groups={[
-    { id: 'first', heading: first, children: record.parties.first.map(person => person.name).join(', ') },
-    { id: 'second', heading: second, children: record.parties.second.map(person => person.name).join(', ') },
-  ]} />;
 }
 
 type DraftEntry = { key: string; originalIndex?: number; participant: JournalParticipant; displayName?: string };
@@ -642,50 +660,88 @@ function JournalEditor({
         ? deadlineText(record.deadline)
         : `Дата в черновике: ${stagedDate.day}.${stagedDate.month}.${stagedDate.year}`
       : record?.deadline ? deadlineText(record.deadline) : 'Без срока';
+  const cancel = () => {
+    if (busy) return;
+    if (!dirty) { onCancel(); return; }
+    confirmation.confirm({ title: 'Отменить изменения?', message: 'Несохранённые изменения будут отброшены.', confirmLabel: 'Отменить изменения', confirmVariant: 'danger', onConfirm: onCancel });
+  };
+  const tools: CollectionCardTool[] = [
+    SaveTool(() => void save(), { disabled: busy || reconcile || createUncertain || deadlinePickerOpen, busy }),
+    CancelTool(cancel, { label: 'Отмена', disabled: busy }),
+    ...(calendar.error ? [{
+      id: 'journal-calendar-retry',
+      icon: 'undo' as const,
+      label: 'Перечитать календарь',
+      disabled: busy || deadlinePickerOpen,
+      onClick: calendar.reload,
+    }] : []),
+    ...(reconcile && !record ? [{
+      id: 'journal-list-retry',
+      icon: 'undo' as const,
+      label: 'Перечитать список',
+      disabled: busy || deadlinePickerOpen,
+      onClick: () => void reread(),
+    }] : []),
+  ];
+  const serviceFields: DocumentServiceField[] = [];
+  if (!record) {
+    serviceFields.push(fixedKind
+      ? { key: 'kind', kind: 'read', label: 'Вид', text: kindLabel[kind] }
+      : {
+        key: 'kind',
+        kind: 'choice',
+        label: 'Вид записи',
+        value: { mode: 'edit', label: 'Вид записи', raw: kind, disabled: busy, change: value => setKind(value as JournalKind) },
+        options: [{ key: 'quest', label: 'Задание' }, { key: 'promise', label: 'Обещание' }],
+      });
+  } else {
+    serviceFields.push({ key: 'kind', kind: 'read', label: 'Вид', text: kindLabel[kind] });
+    serviceFields.push({ key: 'closed', kind: 'read', label: 'Состояние', text: record.closed ? 'Закрыта' : 'Открыта' });
+    serviceFields.push(canAssignStatus
+      ? {
+        key: 'status',
+        kind: 'choice',
+        label: 'Статус',
+        value: { mode: 'edit', label: 'Статус', raw: statusId, disabled: busy, change: setStatusId },
+        options: [
+          { key: '', label: 'Без статуса' },
+          ...(record.status && !statuses.data?.some(status => status.id === record.status?.id)
+            ? [{ key: record.status.id, label: record.status.name }]
+            : []),
+          ...(statuses.data ?? []).map(status => ({ key: status.id, label: status.name })),
+        ],
+      }
+      : { key: 'status', kind: 'read', label: 'Статус', text: record.status?.name ?? 'Без статуса' });
+  }
+  serviceFields.push({ key: 'deadline', kind: 'read', label: 'Срок', text: deadlineSummary });
+  const document: DocumentModel = {
+    summary: {
+      title: {
+        mode: 'edit',
+        label: 'Название',
+        raw: title,
+        disabled: busy,
+        validation: fieldError && !title.trim() ? fieldError : undefined,
+        change: setTitle,
+      },
+      tools,
+    },
+    parameterGroups: [{ key: 'record-details', kind: 'service', fields: serviceFields }],
+    body: { mode: 'edit', text: description, change: setDescription, label: 'Описание', disabled: busy },
+    documents: [],
+  };
   if (inspected) return null;
   return <section aria-label={record ? 'Редактирование записи' : 'Создание записи'}>
     <MaterialSearchLayout>
       <>
-      <Toolbar density="compact">
-        <ActionRow>
-          <>
-          <Button type="button" size="small" busy={busy} disabled={busy || reconcile || createUncertain || deadlinePickerOpen} onClick={save}>Сохранить</Button>
-          <Button type="button" size="small" variant="secondary" disabled={busy} onClick={() => {
-            if (!dirty) { onCancel(); return; }
-            confirmation.confirm({ title: 'Отменить изменения?', message: 'Несохранённые изменения будут отброшены.', confirmLabel: 'Отменить изменения', confirmVariant: 'danger', onConfirm: onCancel });
-          }}>Отмена</Button>
-          {calendar.error && <Button type="button" size="small" variant="secondary" disabled={busy || deadlinePickerOpen} onClick={calendar.reload}>Перечитать календарь</Button>}
-          {reconcile && !record && <Button type="button" size="small" variant="secondary" disabled={busy || deadlinePickerOpen} onClick={reread}>Перечитать список</Button>}
-          </>
-        </ActionRow>
-      </Toolbar>
       {fieldError && <Notification kind="error" eventKey={`${identity}:field:${fieldErrorEvent}`}>{fieldError}</Notification>}
       {errorText && <Notification kind="error" eventKey={`${identity}:operation:${errorEvent}`}>{errorText}</Notification>}
       {record && statuses.error && <Notification kind="warning" eventKey={statuses.error}>Список статусов недоступен. Остальные изменения записи можно сохранить.</Notification>}
       {calendar.error && <Notification kind="warning" eventKey={calendar.error}>
         Не удалось прочитать календарь. Срок не изменён; остальные данные записи можно сохранить.
       </Notification>}
-      <Field label="Название" htmlFor={`journal-title-${identity}`}
-        getError={() => fieldError && !title.trim() ? fieldError : undefined}>
-        {props => <Input ref={titleInputRef} id={props.id} aria-describedby={props['aria-describedby']} aria-invalid={props['aria-invalid']}
-          value={title} onChange={event => setTitle(event.target.value)} disabled={busy} />}
-      </Field>
+      <DocumentView document={document} readTitle="host" titleInputRef={titleInputRef} />
       <ActionRow>
-        {!record && !fixedKind && <Field label="Вид записи" htmlFor={`journal-kind-${identity}`}>
-          <Select id={`journal-kind-${identity}`} value={kind} onChange={event => setKind(event.target.value as JournalKind)}>
-            <option value="quest">Задание</option><option value="promise">Обещание</option>
-          </Select>
-        </Field>}
-        {record && canAssignStatus && <Field label="Статус" htmlFor={`journal-status-assignment-${identity}`}>
-          <Select id={`journal-status-assignment-${identity}`} value={statusId}
-            onChange={event => setStatusId(event.target.value)}>
-            <option value="">Без статуса</option>
-            {record.status && !statuses.data?.some(status => status.id === record.status?.id)
-              && <option value={record.status.id}>{record.status.name}</option>}
-            {(statuses.data ?? []).map(status => <option key={status.id} value={status.id}>{status.name}</option>)}
-          </Select>
-        </Field>}
-        <span>Срок: {deadlineSummary}</span>
         {!calendar.loading && !calendar.error && calendar.data?.calendar === null
           && <span>Календарь не настроен. Запись можно сохранить без срока.</span>}
         {calendar.data?.calendar && <Button ref={deadlineActionRef} type="button" size="small" variant="secondary"
@@ -731,9 +787,6 @@ function JournalEditor({
           <Button type="button" size="small" disabled={busy || !canApplyDeadline} onClick={applyDeadline}>Применить срок</Button>
         </ActionRow>
       </section>}
-      <Field label="Описание" htmlFor={`journal-description-${identity}`}>
-        <FormattedText id={`journal-description-${identity}`} state={{ mode: 'edit', text: description, change: setDescription, label: 'Описание' }} />
-      </Field>
       <PartyEditor side="first" label={firstLabel} entries={parties.first} characters={available} disabled={busy} addButtonRef={firstPartyAddRef} update={updateEntry} append={append} remove={remove} />
       <PartyEditor side="second" label={secondLabel} entries={parties.second} characters={available} disabled={busy} addButtonRef={secondPartyAddRef} update={updateEntry} append={append} remove={remove} />
       {confirmation.dialog}
@@ -903,10 +956,10 @@ function PartyEditor({
   </section>;
 }
 
-function RecordLifecycle({
-  campaignId, mode, characterId, record, reload, onDeleted,
+function useRecordLifecycle({
+  campaignId, mode, characterId, inspected, record, reload, onDeleted,
 }: {
-  campaignId: number; mode: 'gm' | 'player'; characterId?: string; record: JournalRecord; reload: () => void; onDeleted?: () => void;
+  campaignId: number; mode: 'gm' | 'player'; characterId?: string; inspected: boolean; record?: JournalRecord; reload: () => void; onDeleted?: () => void;
 }) {
   const { api, sessionKey } = useWorkspace();
   const [busy, setBusy] = useState(false);
@@ -914,9 +967,9 @@ function RecordLifecycle({
   const [needsReread, setNeedsReread] = useState(false);
   const confirmation = useConfirmation();
   const { permissions, permissionsLoading } = useCampaignWorkspace();
-  const allowed = record.canManage && (mode !== 'gm' || permissions.canWrite && !permissionsLoading);
+  const allowed = Boolean(record?.canManage && !inspected && (mode !== 'gm' || permissions.canWrite && !permissionsLoading));
   const act = async (action: 'close' | 'reopen' | 'delete') => {
-    if (!allowed || busy) return;
+    if (!record || !allowed || busy) return;
     setBusy(true); setError('');
     try {
       if (action === 'delete') {
@@ -925,7 +978,7 @@ function RecordLifecycle({
         onDeleted?.();
         return;
       }
-    const updated = await api.changeJournalRecord(campaignId, record.id, { expectedRevision: record.revision, closed: action === 'close' }, mode === 'player' ? { characterId } : undefined);
+      const updated = await api.changeJournalRecord(campaignId, record.id, { expectedRevision: record.revision, closed: action === 'close' }, mode === 'player' ? { characterId } : undefined);
       publishJournalChanged(sessionKey, campaignId);
       if (updated) reload(); else onDeleted?.();
     } catch (failure) {
@@ -939,22 +992,30 @@ function RecordLifecycle({
         ? 'Не получилось записать изменения.'
         : apiError?.status === 409 || apiError?.unknownOutcome || apiError?.status === 0
           ? 'Результат операции требует перечитывания. Действие не повторялось.'
-        : apiError?.status === 403 || apiError?.status === 404 ? 'Нет доступа к записи.'
           : 'Не удалось изменить запись.');
       if (action === 'delete' && (apiError?.status === 409 || apiError?.unknownOutcome || apiError?.status === 0)) setNeedsReread(true);
     } finally { setBusy(false); }
   };
-  if (!allowed) return null;
-  return <>
-    <Button type="button" size="small" variant="secondary" busy={busy} disabled={busy}
-      aria-label={`${record.closed ? 'Открыть' : 'Закрыть'} запись «${record.title}»`}
-      onClick={() => void act(record.closed ? 'reopen' : 'close')}>{record.closed ? 'Открыть' : 'Закрыть'}</Button>
-    <DropdownMenu buttonTitle={`Другие действия записи «${record.title}»`} disabled={busy}
-      items={[{ label: 'Удалить запись', onClick: () => confirmation.confirm({
-        title: 'Удалить запись?', message: 'Запись будет удалена и исчезнет из журнала.', confirmLabel: 'Удалить', confirmVariant: 'danger', onConfirm: () => { void act('delete'); },
-      }) }]} />
-    {error && <Notification kind="error" eventKey={error}>{error}</Notification>}
-    {needsReread && <Button type="button" size="small" variant="secondary" disabled={busy} onClick={() => { reload(); setNeedsReread(false); }}>Перечитать запись</Button>}
-    {confirmation.dialog}
-  </>;
+  const tools: CollectionCardTool[] = !allowed || !record ? [] : [
+    {
+      id: 'journal-record-close',
+      icon: record.closed ? 'undo' : 'check',
+      label: record.closed ? 'Открыть запись' : 'Закрыть запись',
+      disabled: busy,
+      busy,
+      onClick: () => void act(record.closed ? 'reopen' : 'close'),
+    },
+    DeleteTool(() => confirmation.confirm({
+      title: 'Удалить запись?', message: 'Запись будет удалена и исчезнет из журнала.', confirmLabel: 'Удалить', confirmVariant: 'danger',
+      onConfirm: () => { void act('delete'); },
+    }), { disabled: busy }),
+    ...(needsReread ? [{
+      id: 'journal-record-delete-retry',
+      icon: 'undo' as const,
+      label: 'Перечитать запись',
+      disabled: busy,
+      onClick: () => { reload(); setNeedsReread(false); },
+    }] : []),
+  ];
+  return { tools, error, confirmation: confirmation.dialog };
 }

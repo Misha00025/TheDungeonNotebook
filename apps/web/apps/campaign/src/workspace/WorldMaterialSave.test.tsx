@@ -104,8 +104,8 @@ describe('WorldMaterialDetail coordinated save', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Изменить материал' }));
     fireEvent.change(await screen.findByLabelText('Название'), { target: { value: 'New title' } });
     fireEvent.change(screen.getByLabelText('Текст: Лор'), { target: { value: 'Updated public text' } });
-    fireEvent.click(await screen.findByRole('button', { name: 'Изменить' }));
-    fireEvent.change(await screen.findByLabelText('Секрет для ГМ'), { target: { value: 'Corrected private secret' } });
+    const secretField = await screen.findByLabelText('Секрет для ГМ');
+    fireEvent.change(secretField, { target: { value: 'Corrected private secret' } });
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
 
     await waitFor(() => expect(state.api.updateMaterialSecrets).toHaveBeenCalledTimes(1));
@@ -115,7 +115,7 @@ describe('WorldMaterialDetail coordinated save', () => {
     expect(storedBody.body).toBe('Updated public text');
     expect(screen.getByLabelText('Секрет для ГМ')).toHaveValue('Corrected private secret');
 
-    fireEvent.change(screen.getByLabelText('Секрет для ГМ'), { target: { value: 'Corrected private secret!' } });
+    fireEvent.change(secretField, { target: { value: 'Corrected private secret!' } });
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }));
     await waitFor(() => expect(state.api.updateMaterialSecrets).toHaveBeenCalledTimes(2));
     expect(state.api.updateMaterial).toHaveBeenCalledTimes(1);

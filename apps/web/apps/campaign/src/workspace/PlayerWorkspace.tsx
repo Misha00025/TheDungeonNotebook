@@ -5,7 +5,7 @@ import type { CampaignSection, CampaignSectionId } from './CampaignNavigator';
 import styles from './PlayerWorkspace.module.css';
 import PlayerReference from './PlayerReference';
 import PlayerWorld from './PlayerDiary';
-import PlayerCharacterCatalog from './PlayerCharacterCatalog';
+import { BoundPlayerCharacterCatalog, PlayerCharacterCatalogScope } from './PlayerCharacterCatalog';
 import { PlayerJournal } from './Journal';
 import { useCampaignWorkspace } from './Shell';
 import { useWorkspace } from './Workspace';
@@ -41,7 +41,7 @@ const PlayerSectionPage: React.FC<{
         case 'reference': return <section data-player-linked-surface className={styles.reference}><PlayerReference initialTab={state.initialTab === 'items' || state.initialTab === 'skills' ? state.initialTab : 'rules'} /></section>;
         case 'world': return <section data-player-linked-surface className={styles.mainContent}><PlayerWorld initialTab={state.initialTab === 'characters' || state.initialTab === 'locations' || state.initialTab === 'organizations' ? state.initialTab : 'lore'} /></section>;
         case 'inventory':
-        case 'skills': return <section className={styles.reference}><div className={styles.characterCatalog}><PlayerCharacterCatalog kind={state.kind!} /></div></section>;
+         case 'skills': return <section className={styles.reference}><div className={styles.characterCatalog}><BoundPlayerCharacterCatalog /></div></section>;
         case 'journal': return <section data-player-linked-surface className={styles.mainContent}><PlayerJournal campaignId={state.campaignId} openPage={commands.show!} /></section>;
       }
     },
@@ -83,14 +83,17 @@ export default function PlayerWorkspace({
           </section>}
           {selectedSection === 'reference' && <PlayerSectionPage key={`${playerScope}:reference`} scope={playerScope} section="reference" state={{ section: 'reference', campaignId: campaign.id, initialTab: resourceTab }} />}
           {selectedSection === 'world' && <PlayerSectionPage key={`${playerScope}:world`} scope={playerScope} section="world" state={{ section: 'world', campaignId: campaign.id, initialTab: resourceTab }} />}
-          {(selectedSection === 'inventory' || selectedSection === 'skills') && <PlayerSectionPage key={`${playerScope}:${selectedSection}`} scope={playerScope} section={selectedSection} state={{ section: selectedSection, campaignId: campaign.id, kind: selectedSection === 'inventory' ? 'Item' : 'Skill' }} />}
+          {(selectedSection === 'inventory' || selectedSection === 'skills') && <PlayerCharacterCatalogScope kind={selectedSection === 'inventory' ? 'Item' : 'Skill'}>
+            <PlayerSectionPage key={`${playerScope}:${selectedSection}`} scope={playerScope} section={selectedSection} state={{ section: selectedSection, campaignId: campaign.id, kind: selectedSection === 'inventory' ? 'Item' : 'Skill' }} />
+            {detailOpen && <WorkspacePlayerLinkedDetail isMobile={isMobile} />}
+          </PlayerCharacterCatalogScope>}
           {selectedSection === 'journal' && <PlayerSectionPage key={`${playerScope}:journal`} scope={playerScope} section="journal" state={{ section: 'journal', campaignId: campaign.id }} show={show} />}
           {selectedSection !== 'characters' && selectedSection !== 'calendar' && selectedSection !== 'world' && selectedSection !== 'reference' && selectedSection !== 'inventory' && selectedSection !== 'skills' && selectedSection !== 'journal' && (
             <StatePanel kind="empty">
               Раздел «{sections.find(section => section.id === selectedSection)?.label}» пока не реализован.
             </StatePanel>
           )}
-          {detailOpen && <WorkspacePlayerLinkedDetail isMobile={isMobile} />}
+          {detailOpen && selectedSection !== 'inventory' && selectedSection !== 'skills' && <WorkspacePlayerLinkedDetail isMobile={isMobile} />}
         </main>
       </div>
   );

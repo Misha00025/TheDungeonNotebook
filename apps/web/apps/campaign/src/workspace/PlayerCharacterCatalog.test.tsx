@@ -35,7 +35,7 @@ vi.mock('./Shell', () => ({
 }));
 
 vi.mock('./WorkspaceDisplay', () => ({
-  usePlayerLinkedDetails: () => ({ show: vi.fn() }),
+  usePlayerLinkedDetails: () => ({ show: vi.fn(), details: [] }),
 }));
 
 const chosenId = 'abcdef01-2345-6789-abcd-ef0123456789';
@@ -162,19 +162,14 @@ describe('player character catalog', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Добавить предмет' }));
     const dialog = await screen.findByRole('dialog', { name: 'Добавить предмет' });
-    const expandAll = await within(dialog).findByRole('button', { name: 'Развернуть всё' });
-    await waitFor(() => expect(expandAll).toBeEnabled());
-    fireEvent.click(expandAll);
-    fireEvent.click(await within(dialog).findByRole('button', { name: 'Выбрать Полевой набор' }));
-    const quantity = await within(dialog).findByLabelText('Количество');
-    fireEvent.change(quantity, { target: { value: '4' } });
-    fireEvent.click(await within(dialog).findByRole('button', { name: 'Добавить персонажу' }));
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Добавить Полевой набор персонажу' }));
 
     await waitFor(() => expect(api.addCharacterEntry).toHaveBeenCalledTimes(1));
     const [campaignId, kind, characterId, request] = api.addCharacterEntry.mock.calls[0];
     expect([campaignId, kind, characterId]).toEqual([12, 'Item', chosenId]);
     expect(request.catalogEntryId).toBe('catalog-item');
-    expect(String(request.quantity)).toBe('4');
+    expect(String(request.quantity)).toBe('1');
+    expect(request.attributes).toEqual([]);
     expect(api.addCharacterEntry).not.toHaveBeenCalledWith(
       12,
       'Item',

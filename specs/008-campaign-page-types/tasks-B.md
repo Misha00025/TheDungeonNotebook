@@ -152,7 +152,9 @@ journal filters), follow the specification.
   Remove `WorldMaterialSecrets`' standalone presentation, private edit entry,
   delete action/confirmation and dedicated delete recovery. Keep existing
   protected read authorization. Parent Save writes changed metadata, public
-  body, then private body with each scope's revision. Send `""` when cleared;
+  body, then private body with each scope's revision. Only when publishing a
+  previously unpublished material with a changed public body, confirm the
+  public write before publishing through the metadata update. Send `""` when cleared;
   untouched private text does not write. Stop on failure, advance confirmed
   baselines, keep unconfirmed drafts, and preserve whole-material deletion.
 - [ ] Bind definition read, edit, create and previews, owned occurrence
