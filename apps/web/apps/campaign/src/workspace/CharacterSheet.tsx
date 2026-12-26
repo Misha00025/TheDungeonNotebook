@@ -1137,6 +1137,11 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
     onDefinitionForbidden={() => campaignWorkspace?.reloadPermissions()}
   >{content}</PresentationCatalogProvider>;
 
+  const descriptionFormDirty = Boolean(descriptionDraft !== undefined && sheet && descriptionDraft !== sheet.description);
+  const characterEditorDirty = metadataDirty || descriptionFormDirty;
+  const characterEditorDirtyRef = useRef(characterEditorDirty);
+  characterEditorDirtyRef.current = characterEditorDirty;
+
   if (variant === 'card') {
     const cardFrame = metadata ? <PresentationSurfaceFrame
       surface="card"
@@ -1167,10 +1172,6 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
       {(playerScreenResource.error || metadataResource.error || sheetResource.error) ? <ApiError error={playerScreenResource.error ?? metadataResource.error ?? sheetResource.error} onRetry={retryInitialLoad} /> : <StatePanel kind="loading">Загрузка листа персонажа…</StatePanel>}
     </section>;
   }
-  const descriptionFormDirty = Boolean(descriptionDraft !== undefined && sheet && descriptionDraft !== sheet.description);
-  const characterEditorDirty = metadataDirty || descriptionFormDirty;
-  const characterEditorDirtyRef = useRef(characterEditorDirty);
-  characterEditorDirtyRef.current = characterEditorDirty;
   const editorBusy = characterEditorBusy || metadataMutation.busy || contentBusy || contentChecking || computedReadBusy || snapshotBusy || metadataResource.loading || permissionResource.loading || Boolean(characterDeletion?.busyFor(characterDeletionRef)) || processorBusyRef.current || pendingFieldWritesRef.current.size > 0;
   const editorWriteDisabled = !editorCanWrite || permissionPending || !metadataConfirmed || !editorSheetReady || editorBusy || metadataBlocked || sheetBlocked || snapshotError !== undefined || !metadataDraft || descriptionDraft === undefined;
   const requestCharacterEditorExit = (_reason: CampaignPageExitReason): Promise<CampaignPageExitResult> => {

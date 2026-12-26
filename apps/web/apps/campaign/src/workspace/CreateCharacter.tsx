@@ -1,8 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import { ActionRow, Button, Field, Input, List, Select } from './CampaignSheetUI';
 import { useWorkspace, useDirtyDraft } from './Workspace';
 import { useCampaignWorkspace } from './Shell';
-import { useMutation } from './hooks';
 import { CampaignApiError } from './api';
 import type { Importance } from './types';
 import { ApiError } from './Feedback';
@@ -22,10 +21,9 @@ const CreateCharacter: React.FC<{ campaignId: number; onClose: () => void; onCre
   currentTarget.current = targetKey;
   const bestiary = useBestiaryDirectory();
   const confirmation = useConfirmation();
-  useEffect(() => { confirmation.invalidate(); }, [sessionKey, campaignId]);
   const { permissions, lastKnownPermissions, permissionsLoading, mode } = useCampaignWorkspace();
-  const exitState = useRef({ mode, canWrite: lastKnownPermissions.canWrite, uncertain: false });
   const writable = permissions.canWrite && !permissionsLoading;
+  const liveState = useRef({ mode, canWrite: lastKnownPermissions.canWrite, writable, uncertain: false });
   const [requestId] = useState(() => crypto.randomUUID());
   const [name, setName] = useState('');
   const [nameSubmitted, setNameSubmitted] = useState(false);
@@ -37,47 +35,34 @@ const CreateCharacter: React.FC<{ campaignId: number; onClose: () => void; onCre
   const [createError, setCreateError] = useState<unknown>();
   const [retryPayload, setRetryPayload] = useState<CreatePayload>();
   const [uncertain, setUncertain] = useState(false);
-  exitState.current = { mode, canWrite: lastKnownPermissions.canWrite, uncertain };
+  const [busy, setBusy] = useState(false);
+  const operation = useRef<object | undefined>(undefined);
+  liveState.current = { mode, canWrite: lastKnownPermissions.canWrite, writable, uncertain };
   const nameId = React.useId();
   const importanceId = React.useId();
   const active = useRef(true);
-  useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
+  const visible = mode === 'gm' && lastKnownPermissions.canWrite;
+  useLayoutEffect(() => {
+    active.current = true;
+    setBusy(false);
+    confirmation.invalidate();
+    return () => {
+      active.current = false;
+      operation.current = undefined;
+    };
+  }, [targetKey, visible, confirmation.invalidate]);
   const clearDirty = useDirtyDraft(`character-create-${campaignId}-${requestId}`, Boolean(name || importance || creatureId));
-  const creation = useMutation((payload: CreatePayload) => 'command' in payload
-    ? api.createCharacterFromCreature(campaignId, payload)
-    : api.createCharacter(campaignId, payload));
-  const busyRef = useRef(creation.busy);
-  busyRef.current = creation.busy;
-  const finish = (characterId: string, reportResult: (result: { characterId: string; title: string }) => void) => {
-    if (!active.current || currentTarget.current !== targetKey) return;
+  const isLive = (token: object, selectedCreatureId: string) => operation.current === token
+    && active.current
+    && currentTarget.current === targetKey
+    && liveState.current.mode === 'gm'
+    && liveState.current.canWrite
+    && creatureIdRef.current === selectedCreatureId;
+  const canWriteNow = (token: object, selectedCreatureId: string) => isLive(token, selectedCreatureId)
+    && liveState.current.writable;
+  const finish = (characterId: string, title: string, reportResult: (result: { characterId: string; title: string }) => void) => {
     clearDirty();
-    reportResult({ characterId, title: name.trim() });
-  };
-  const performCreate = async (payload: CreatePayload, reportResult: (result: { characterId: string; title: string }) => void) => {
-    setCreateError(undefined);
-    try {
-      const result = await creation.run(payload);
-      if (result) finish(result.id, reportResult);
-    } catch (error) {
-      if (active.current) {
-        setCreateError(error);
-        const nowUncertain = isUncertain(error);
-        if (nowUncertain) setRetryPayload(payload);
-        setUncertain(nowUncertain);
-      }
-    }
-  };
-  const submitNew = async (payload: CreatePayload, reportResult: (result: { characterId: string; title: string }) => void) => {
-    if ('command' in payload) {
-      try {
-        const source = await api.getBestiaryCreature(campaignId, payload.creatureId);
-        if (source.id !== creatureIdRef.current) return;
-      } catch (error) {
-        setCreateError(error);
-        return;
-      }
-    }
-    await performCreate(payload, reportResult);
+    reportResult({ characterId, title });
   };
   const submit = async (event: React.FormEvent, reportResult: (result: { characterId: string; title: string }) => void) => {
     event.preventDefault();
@@ -86,44 +71,110 @@ const CreateCharacter: React.FC<{ campaignId: number; onClose: () => void; onCre
       nameInputRef.current?.focus();
       return;
     }
-    if (mode !== 'gm' || !writable || creation.busy) return;
+    if (mode !== 'gm' || !writable || operation.current) return;
     const payload: CreatePayload = uncertain && retryPayload
       ? retryPayload
       : creatureId
         ? { command: 'CreateCharacterFromCreature', creatureId, requestId, name: name.trim(), ...(importance ? { importance } : {}) }
         : { requestId, name: name.trim(), ...(importance ? { importance } : {}) };
-    if (uncertain) { await performCreate(payload, reportResult); return; }
-    if (!creatureId) { await submitNew(payload, reportResult); return; }
-    const editor = bestiary?.getEditor(creatureId);
-    if (editor && await editor.waitForIdle() === false) { editor.focusProblem(); return; }
-    if (!editor?.hasDraft()) { await submitNew(payload, reportResult); return; }
-    confirmation.confirm({
-      title: 'Сохранить изменения существа?',
-      message: 'Перед созданием персонажа нужно сохранить несохранённые изменения существа.',
-      confirmLabel: 'Сохранить и продолжить',
-      onConfirm: async () => {
-        if (await editor.waitForIdle() === false) { editor.focusProblem(); return; }
-        if (creatureIdRef.current !== creatureId) return;
-        if (!editor.hasDraft()) { await submitNew(payload, reportResult); return; }
-        if (!await editor.save() || creatureIdRef.current !== creatureId || editor.hasDraft()) {
-          editor.focusProblem();
+    const token = {};
+    const selectedCreatureId = creatureId;
+    const title = name.trim();
+    operation.current = token;
+    setBusy(true);
+    setCreateError(undefined);
+    const current = () => isLive(token, selectedCreatureId);
+    try {
+      const confirmSave = () => new Promise<boolean>(resolve => {
+        const accepted = confirmation.confirm({
+          title: 'Сохранить изменения существа?',
+          message: 'Перед созданием персонажа нужно сохранить несохранённые изменения существа.',
+          confirmLabel: 'Сохранить и продолжить',
+          isCurrent: current,
+          onConfirm: () => resolve(true),
+          onCancel: () => resolve(false),
+          onInvalidate: () => resolve(false),
+        });
+        if (!accepted) resolve(false);
+      });
+
+      const editor = !uncertain && selectedCreatureId ? bestiary?.getEditor(selectedCreatureId) : undefined;
+      if (editor) {
+        if (await editor.waitForIdle() === false) {
+          if (current()) editor.focusProblem();
           return;
         }
-        await submitNew(payload, reportResult);
-      },
-    });
+        if (!canWriteNow(token, selectedCreatureId)) return;
+        if (editor.hasDraft()) {
+          if (!await confirmSave() || !canWriteNow(token, selectedCreatureId)) return;
+          if (await editor.waitForIdle() === false) {
+            if (current()) editor.focusProblem();
+            return;
+          }
+          if (!canWriteNow(token, selectedCreatureId)) return;
+          if (editor.hasDraft()) {
+            if (!canWriteNow(token, selectedCreatureId)) return;
+            if (!await editor.save()) {
+              if (current()) editor.focusProblem();
+              return;
+            }
+            if (!canWriteNow(token, selectedCreatureId)) return;
+            if (editor.hasDraft()) {
+              editor.focusProblem();
+              return;
+            }
+          }
+        }
+      }
+
+      if (!canWriteNow(token, selectedCreatureId)) return;
+      if (!uncertain && 'command' in payload) {
+        try {
+          const source = await api.getBestiaryCreature(campaignId, payload.creatureId);
+          if (!canWriteNow(token, selectedCreatureId)) return;
+          if (source.id !== payload.creatureId || source.campaignId !== campaignId) {
+            setCreateError(new Error('Исходное существо недоступно.'));
+            return;
+          }
+        } catch (error) {
+          if (current()) setCreateError(error);
+          return;
+        }
+      }
+      if (!canWriteNow(token, selectedCreatureId)) return;
+      try {
+        const result = 'command' in payload
+          ? await api.createCharacterFromCreature(campaignId, payload)
+          : await api.createCharacter(campaignId, payload);
+        if (current()) finish(result.id, title, reportResult);
+      } catch (error) {
+        if (current()) {
+          setCreateError(error);
+          const nowUncertain = isUncertain(error);
+          if (nowUncertain) setRetryPayload(payload);
+          setUncertain(nowUncertain);
+        }
+      }
+    } catch (error) {
+      if (current()) setCreateError(error);
+    } finally {
+      if (operation.current === token) {
+        operation.current = undefined;
+        setBusy(false);
+      }
+    }
   };
   const close = () => { clearDirty(); onClose(); };
   const requestExit = (_reason: CampaignPageExitReason): Promise<CampaignPageExitResult> => {
-    const promptUncertain = uncertain;
+    const promptUncertain = liveState.current.uncertain;
     const current = () => active.current && currentTarget.current === targetKey
-      && exitState.current.mode === 'gm' && exitState.current.canWrite && exitState.current.uncertain === promptUncertain;
+      && liveState.current.mode === 'gm' && liveState.current.canWrite && liveState.current.uncertain === promptUncertain;
     return requestGuardedPageExit(confirmation, {
       isCurrent: current,
       isDirty: () => uncertain || Boolean(name || importance || creatureId),
-      canLeave: () => !busyRef.current,
+      canLeave: () => !operation.current,
       leave: () => {
-        if (!current() || busyRef.current) return false;
+        if (!current() || operation.current) return false;
         close();
         return true;
       },
@@ -139,7 +190,7 @@ const CreateCharacter: React.FC<{ campaignId: number; onClose: () => void; onCre
     });
   };
   if (mode !== 'gm' || !lastKnownPermissions.canWrite) return null;
-  const state = { initialCreatureId, writable, permissionsLoading, busy: creation.busy, uncertain, name, nameSubmitted, importance, creatureId, bestiary, createError, confirmationPending: confirmation.pending, confirmationDialog: confirmation.dialog };
+  const state = { initialCreatureId, writable, permissionsLoading, busy, uncertain, name, nameSubmitted, importance, creatureId, bestiary, createError, confirmationPending: confirmation.pending, confirmationDialog: confirmation.dialog };
   const commands = { submit, setCreatureId, setName, setImportance };
   const page = {
     descriptor: { key: targetKey, title: 'Создать персонажа' },
@@ -174,7 +225,7 @@ const CreateCharacter: React.FC<{ campaignId: number; onClose: () => void; onCre
       <ActionRow>
        {uncertain
            ? <Button type="submit" busy={busy} disabled={busy}>Повторить отправку</Button>
-            : <Button type="submit" busy={busy} disabled={!writable}>{busy ? 'Создание…' : 'Создать'}</Button>}
+            : <Button type="submit" busy={busy} disabled={!writable || busy}>{busy ? 'Создание…' : 'Создать'}</Button>}
            <Button variant="secondary" type="button" disabled={busy} onClick={() => { void requestExit('cancel'); }}>{uncertain ? 'Отказаться от операции' : 'Отмена'}</Button>
         </ActionRow>
           {confirmationDialog}
@@ -186,7 +237,7 @@ const CreateCharacter: React.FC<{ campaignId: number; onClose: () => void; onCre
       onClose();
     },
    } satisfies Omit<ResultCampaignPage<typeof state, typeof commands, { characterId: string; title: string }>, 'instance'>;
-   return <CampaignModalPage page={page} isOpen title="Создать персонажа" dismissDisabled={creation.busy || confirmation.pending} />;
+    return <CampaignModalPage page={page} isOpen title="Создать персонажа" dismissDisabled={busy || confirmation.pending} />;
 };
 
 export default CreateCharacter;
