@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button, Notification } from './CampaignSheetUI';
 import { CalendarPage } from './Calendar';
-import type { CalendarDayContentContext, CalendarMonthContext } from './Calendar';
+import type { CalendarMonthContext, CalendarJournalModel } from './Calendar';
 import { CampaignApiError } from './api';
 import { useWorkspace } from './Workspace';
 import { useResource } from './hooks';
@@ -38,7 +38,9 @@ function JournalCalendarComposition({
   const [blockers, setBlockers] = useState<CalendarDeadlineBlocker[]>([]);
   const [dueInvalid, setDueInvalid] = useState(false);
   const scope = mode === 'gm' ? 'gm' : characterId ?? 'no-playable-character';
-  const queryKey = JSON.stringify([sessionKey, campaignId, scope, month?.year, month?.month, month?.revision === undefined ? undefined : String(month.revision)]);
+  const queryKey = JSON.stringify([sessionKey, campaignId, mode, scope, month?.year, month?.month, month?.revision === undefined ? undefined : String(month.revision)]);
+  const liveScope = useRef({ queryKey, month });
+  liveScope.current = { queryKey, month };
   const due = useResource<CalendarDueResponse>(
     queryKey,
     () => api.listJournalDue(campaignId, month!.year, month!.month, month!.revision, mode === 'player' ? { characterId: characterId! } : undefined),
@@ -59,20 +61,34 @@ function JournalCalendarComposition({
     if (due.data && !due.loading && !due.error) setDueInvalid(false);
   }, [due.data, due.error, due.loading]);
 
-  const renderDayContent = (context: CalendarDayContentContext) => {
-    const response = due.data;
-    if (dueInvalid || due.error || !response || response.year !== context.year || response.month !== context.month
-      || String(response.calendarRevision) !== String(context.revision)) return null;
-    return response.entries.filter(entry => entry.day === context.day).map(entry => <div key={entry.id}>
-      <Button type="button" size="small" variant="ghost" aria-label={`${entry.title}${entry.closed ? ', закрыто' : ''}`} onClick={() => {
-        if (mode === 'gm') openPage({ type: 'journal-record', recordId: entry.id, title: entry.title });
-        else if (characterId) openPage({
-          type: 'journal', characterId, characterName, recordId: entry.id, title: entry.title, returnToCalendar: true,
-        });
-      }}>{entry.title}</Button>
-      {entry.closed && <span>Закрыто</span>}
-    </div>);
-  };
+  const response = due.data;
+  const journal: CalendarJournalModel | undefined = !dueInvalid && !due.error && month && response
+    && response.year === month.year && response.month === month.month
+    && String(response.calendarRevision) === String(month.revision)
+    ? {
+      year: month.year, month: month.month, revision: month.revision,
+      entries: response.entries.map(entry => {
+        const openingScope = queryKey;
+        const openingMonth = month;
+        return {
+          id: entry.id,
+          day: entry.day,
+          text: entry.title,
+          accessibleLabel: `${entry.title}${entry.closed ? ', закрыто' : ''}`,
+          supportingText: entry.closed ? 'Закрыто' : undefined,
+          onOpen: () => {
+            const current = liveScope.current;
+            if (current.queryKey !== openingScope || !current.month || current.month.year !== openingMonth.year
+              || current.month.month !== openingMonth.month || String(current.month.revision) !== String(openingMonth.revision)) return;
+            if (mode === 'gm') openPage({ type: 'journal-record', recordId: entry.id, title: entry.title });
+            else if (characterId) openPage({
+              type: 'journal', characterId, characterName, recordId: entry.id, title: entry.title, returnToCalendar: true,
+            });
+          },
+        };
+      }),
+    }
+    : undefined;
   const handleWriteError = (error: unknown) => {
     if (!(error instanceof CampaignApiError) || error.problem.code !== 'journal_deadline_conflict') return false;
     setBlockers(error.problem.blockers ?? []);
@@ -103,7 +119,7 @@ function JournalCalendarComposition({
       permissionsLoading={permissionsLoading}
       onForbidden={onForbidden}
       onMonthContext={setMonth}
-      renderDayContent={renderDayContent}
+      journal={journal}
       onWriteError={handleWriteError}
       onWriteSuccess={() => setBlockers([])}
       deleteWarning={<p>Живые сроки записей сохранятся как исторический текст и больше не будут отображаться в календаре.</p>}

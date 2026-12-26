@@ -1,6 +1,6 @@
-import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { ActionRow, Button, Checkbox, Field, FieldFeedback, IconButton, NamedParameters, Notification, NumberInput, Select, StatePanel, UiIcon } from '@tdn/shared';
+import { ActionRow, Button, DocumentView, EditableField, IconButton, Notification, NumberInput, Select, StatePanel, UiIcon, SaveTool, CancelTool } from '@tdn/shared';
 import type { RecordMoveModel } from '@tdn/shared';
 import ConfirmationDialog from './ConfirmationDialog';
 import { CampaignApiError } from './api';
@@ -8,19 +8,27 @@ import { useDirtyDraft, useWorkspace } from './Workspace';
 import { useConfirmation } from './useConfirmation';
 import { CampaignModalPage } from './CampaignModalPage';
 import type { CampaignPageExitReason, CampaignPageExitResult, ResultCampaignPage } from './CampaignPage';
-import { CalendarDatePicker, dateDraft, positiveInt, toDate } from './CalendarDateFields';
-import type { DateDraft } from './CalendarDateFields';
+import { CalendarDatePicker, calendarDateSelectionKey, dateDraft, positiveInt, prepareCalendarDateFields, toDate } from './CalendarDateFields';
+import type { CalendarDateSelection, DateDraft } from './CalendarDateFields';
 import type { CalendarDate, CalendarMonthView, CalendarRules, CalendarState } from './types';
 import type { WorkspaceMode } from './WorkspacePageRequest';
 import styles from './Calendar.module.css';
 import { requestGuardedPageExit } from './CampaignPageExit';
 
 export type CalendarMonthContext = { year: number; month: number; revision: CalendarState['revision'] };
-export type CalendarDayContentContext = CalendarMonthContext & { day: number; monthName: string };
+export type CalendarJournalEvent = {
+  id: string;
+  day: number;
+  text: string;
+  accessibleLabel: string;
+  supportingText?: string;
+  onOpen: () => void;
+};
+export type CalendarJournalModel = CalendarMonthContext & { entries: CalendarJournalEvent[] };
 type Props = {
   campaignId: number; mode: WorkspaceMode; canWrite: boolean; permissionsLoading: boolean; onForbidden: () => void;
   onMonthContext?: (context: CalendarMonthContext | null) => void;
-  renderDayContent?: (context: CalendarDayContentContext) => ReactNode;
+  journal?: CalendarJournalModel;
   deleteWarning?: ReactNode;
   onWriteError?: (error: unknown) => boolean;
   onWriteSuccess?: () => void;
@@ -96,7 +104,7 @@ const emptyRules = (): CalendarRules => ({
 });
 
 export function CalendarPage({
-  campaignId, mode, canWrite, permissionsLoading, onForbidden, onMonthContext, renderDayContent,
+  campaignId, mode, canWrite, permissionsLoading, onForbidden, onMonthContext, journal,
   deleteWarning, onWriteError, onWriteSuccess,
 }: Props) {
   const { api, sessionKey } = useWorkspace();
@@ -115,9 +123,7 @@ export function CalendarPage({
   const [exactOpen, setExactOpen] = useState(false);
   const [exactSubmitted, setExactSubmitted] = useState(false);
   const [editorSubmitted, setEditorSubmitted] = useState(false);
-  const [exactMonthsReady, setExactMonthsReady] = useState(false);
-  const [exactMonthValid, setExactMonthValid] = useState(false);
-  const [exactChoicesRevision, setExactChoicesRevision] = useState<string | undefined>(undefined);
+  const [exactSelection, setExactSelection] = useState<CalendarDateSelection>();
   const [shiftOpen, setShiftOpen] = useState(false);
   const [shiftStart, setShiftStart] = useState<CalendarState | undefined>(undefined);
   const [shiftDays, setShiftDays] = useState('');
@@ -238,6 +244,10 @@ export function CalendarPage({
     && view.year === viewed.year && view.month === viewed.month
     ? { year: view.year, month: view.month, revision: state.revision }
     : null;
+  const liveMonthContext = useRef(monthContext);
+  liveMonthContext.current = monthContext;
+  const validJournal = journal && monthContext && journal.year === monthContext.year && journal.month === monthContext.month
+    && String(journal.revision) === String(monthContext.revision) ? journal : undefined;
   useLayoutEffect(() => {
     onMonthContext?.(monthContext);
   }, [onMonthContext, monthContext?.year, monthContext?.month, monthContext?.revision]);
@@ -329,16 +339,25 @@ export function CalendarPage({
     finally { setBusy(false); }
   };
   type CalendarDateSaveResult = { campaignId: number; openingKey: string; revision: CalendarState['revision']; saved: CalendarState };
-  const setToday = async (reportResult: (result: CalendarDateSaveResult) => void) => {
+  const setToday = async (openingKey: string, selection: CalendarDateSelection | undefined, reportResult: (result: CalendarDateSaveResult) => void) => {
     setExactSubmitted(true);
     const currentDate = exact && toDate(exact);
-    if (!state || !currentDate || !exactMonthsReady || !exactMonthValid || exactChoicesRevision !== String(state.revision) || !editable || busy) {
+    const selectionDate = selection && toDate(selection.date);
+    const currentKey = state && exact ? calendarDateSelectionKey(exact, state.revision, currentDate) : undefined;
+    if (!state || !currentDate || !selection || !selectionDate || JSON.stringify(selection.date) !== JSON.stringify(exact)
+      || JSON.stringify(selectionDate) !== JSON.stringify(currentDate)
+      || selection.choicesRevision !== String(state.revision) || selection.choicesKey !== currentKey
+      || !editable || busy || reconcile || !exactBaseline.current.open || exactBaseline.current.scope !== scopeKey
+      || !exactBaseline.current.mounted || openingKey !== exactOpeningKey) {
       return;
     }
     setBusy(true);
     try {
       const saved = await api.putCalendarDate(campaignId, { expectedRevision: state.revision, currentDate });
-      if (active.current && campaignRef.current === campaignId) reportResult({ campaignId, openingKey: exactOpeningKey, revision: state.revision, saved });
+      if (active.current && campaignRef.current === campaignId && exactBaseline.current.open
+        && exactBaseline.current.scope === scopeKey && openingKey === exactOpeningKey) {
+        reportResult({ campaignId, openingKey, revision: state.revision, saved });
+      }
     } catch (reason) { if (active.current && campaignRef.current === campaignId) writeError(reason, false); }
     finally { setBusy(false); }
   };
@@ -456,6 +475,38 @@ export function CalendarPage({
     setDraft(rules); setInitial(date); setEditorSubmitted(false); draftBaseline.current = JSON.stringify({ draft: rules, initial: date }); setEditor(true);
   }}>Настроить календарь</Button>}</section>;
   const validView = view && sameRevision(state, view) && view.year === viewed?.year && view.month === viewed?.month;
+  const headings = state.rules.weekdays.map((label, index) => ({ key: `${index}:${label}`, label }));
+  const eventsByDay = new Map<number, CalendarJournalEvent[]>();
+  for (const event of validJournal?.entries ?? []) {
+    const dayEvents = eventsByDay.get(event.day) ?? [];
+    dayEvents.push({
+      ...event,
+      onOpen: () => {
+        const current = liveMonthContext.current;
+        if (current && current.year === journal?.year && current.month === journal?.month
+          && String(current.revision) === String(journal?.revision)) event.onOpen();
+      },
+    });
+    eventsByDay.set(event.day, dayEvents);
+  }
+  const activeView = validView ? view : undefined;
+  const gridCells: CalendarCellModel[] = activeView ? [
+    ...Array.from({ length: activeView.firstWeekday - 1 }, (_, index): CalendarCellModel => ({ day: undefined, key: `padding:${index}`, isToday: false, past: false, events: [] })),
+    ...Array.from({ length: activeView.dayCount }, (_, index): CalendarCellModel => {
+      const day = index + 1;
+      const isToday = day === state.currentDate.day && activeView.month === state.currentDate.month && activeView.year === state.currentDate.year;
+      const past = activeView.year < state.currentDate.year || activeView.year === state.currentDate.year
+        && (activeView.month < state.currentDate.month || activeView.month === state.currentDate.month && day < state.currentDate.day);
+      return {
+        key: `day:${day}`, day, isToday, past,
+        ariaLabel: `${day} ${activeView.months[activeView.month - 1]} ${activeView.year}${isToday ? ', Сегодня' : ''}`,
+        events: eventsByDay.get(day) ?? [],
+      };
+    }),
+  ] : [];
+  if (activeView) while (gridCells.length % headings.length) {
+    gridCells.push({ day: undefined, key: `padding:${gridCells.length}`, isToday: false, past: false, events: [] });
+  }
   const choose = (coordinate: { year: number; month: number } | null) => {
     if (coordinate) setViewed(coordinate);
   };
@@ -463,12 +514,76 @@ export function CalendarPage({
   const move = (coordinate: { year: number; month: number } | null) => choose(coordinate);
   const displayMonth = viewed?.month ?? 1;
   const weekday = state.rules.weekdays[state.currentWeekday - 1] ?? '';
-  const exactPageState = { campaignId, revision: state.revision, currentDate: state.currentDate, busy, reconcile, editable, exact, exactSubmitted, exactMonthsReady, exactMonthValid, exactChoicesRevision };
+  const openSettings = () => {
+    const rules = toRulesDraft(state.rules);
+    const date = { year: '1', month: '1', day: '1' };
+    setDraft(rules); setInitial(date); setEditorSubmitted(false); draftBaseline.current = JSON.stringify({ draft: rules, initial: date }); setEditor(true);
+  };
+  const calendarViewProps: CalendarViewProps = {
+    summary: `${reconcile && reconcileKind === 'unknown' ? 'Последняя подтверждённая дата:' : 'Сегодня:'} ${dateText(state.currentDate)} · ${weekday}`,
+    navigation: {
+      months: (validView ? view?.months ?? [] : state.rules.months.map(m => m.name)).map((label, index) => ({ key: `${index}:${label}`, label })),
+      month: displayMonth,
+      year: viewed?.year ?? state.currentDate.year,
+      enabled: Boolean(validView),
+      busy,
+      previousEnabled: Boolean(validView && view?.previous),
+      nextEnabled: Boolean(validView && view?.next),
+      onChooseMonth: month => choose({ year: viewed?.year ?? state.currentDate.year, month }),
+      onYearInput: value => { const year = positiveInt(value); if (year) changeYear(year); },
+      onPrevious: () => move(view?.previous ?? null),
+      onNext: () => move(view?.next ?? null),
+      onToday: () => setViewed({ year: state.currentDate.year, month: state.currentDate.month }),
+    },
+    timeControls: editable ? {
+      disabled: busy || reconcile,
+      busy,
+      shiftOpen,
+      shiftDays,
+      shiftStartText: dateText(shiftStart?.currentDate ?? state.currentDate),
+      shiftInvalid: shiftSubmitted && signedInt32(shiftDays) === undefined,
+      shiftSubmitDisabled: signedInt32(shiftDays) === undefined,
+      labels: {
+        shiftOne: '+1 день',
+        startShift: 'Сдвинуть на…',
+        shiftInput: 'Сдвиг в днях',
+        invalidShift: 'Введите целое число от −2 147 483 648 до 2 147 483 647.',
+        submitShift: 'Применить сдвиг',
+        submittingShift: 'Сдвигаем…',
+        cancelShift: 'Отмена',
+        exactDate: 'Установить дату…',
+        settings: 'Настройки календаря',
+      },
+      onShiftOne: () => void submitShift('1'),
+      onStartShift: () => {
+        setShiftDays(''); shiftBaseline.current = ''; setShiftSubmitted(false); setShiftStart(state); setShiftOpen(true);
+      },
+      onChangeShift: setShiftDays,
+      onSubmitShift: () => void submitShift(shiftDays),
+      onCancelShift: cancelShift,
+      onExactDate: openExactDate,
+      onSettings: openSettings,
+    } : undefined,
+    reread: reconcile ? {
+      busy,
+      label: busy ? 'Перечитывание…' : 'Перечитать календарь',
+      onClick: () => void readFresh(),
+    } : undefined,
+    month: {
+      loading: !validView && !error,
+      errorTitle: !validView && error
+        ? error instanceof CampaignApiError && error.status === 403 ? 'Нет доступа к календарю.' : 'Не удалось загрузить месяц календаря.'
+        : undefined,
+      onRetry: () => setMonthAttempt(attempt => attempt + 1),
+      headings,
+      cells: gridCells,
+      onTodayCell: node => { todayCellRef.current = node; },
+    },
+  };
+  const exactPageState = { campaignId, revision: state.revision, currentDate: state.currentDate, busy, reconcile, editable, exact, exactSubmitted, exactSelection };
   const exactPageCommands = {
     setExact,
-    setExactMonthsReady,
-    setExactMonthValid,
-    setExactChoicesRevision,
+    setExactSelection,
     onForbidden,
     onRevisionMismatch: () => void load(campaignId, true),
     setToday,
@@ -488,12 +603,11 @@ export function CalendarPage({
     resultless: false as const,
     bindBody: ({ state: boundState, commands: boundCommands }) => {
       const { campaignId: boundCampaignId, revision, currentDate, busy: boundBusy, reconcile: isReconciling, editable: canEdit, exact: date, exactSubmitted: submitted } = boundState;
-      const { setExact: changeDate, setExactMonthValid: setValid, setExactMonthsReady: setReady, setExactChoicesRevision: setChoicesRevision, onForbidden: forbidden, onRevisionMismatch: mismatch } = boundCommands;
+      const { setExact: changeDate, setExactSelection: changeSelection, onForbidden: forbidden, onRevisionMismatch: mismatch } = boundCommands;
       return <CalendarDatePicker value={date ?? dateDraft(currentDate)} onChange={nextDate => {
-        if (date && (positiveInt(date.year) !== positiveInt(nextDate.year) || positiveInt(date.month) !== positiveInt(nextDate.month))) setValid(false);
         changeDate(nextDate);
       }} campaignId={boundCampaignId} revision={revision} choices showErrors={submitted} disabled={!canEdit || boundBusy || isReconciling}
-        onChoicesReady={(ready, valid, choicesRevision) => { setReady(ready); setValid(valid); setChoicesRevision(choicesRevision); }}
+        onSelection={changeSelection}
         onRevisionMismatch={mismatch} onForbidden={forbidden} />;
     },
     continuation: (result: CalendarDateSaveResult) => {
@@ -503,57 +617,17 @@ export function CalendarPage({
     },
   } satisfies Omit<ResultCampaignPage<typeof exactPageState, typeof exactPageCommands, CalendarDateSaveResult>, 'instance'>;
   return <section className={styles.page} aria-label="Календарь" aria-busy={busy || loading || undefined}>
-    <div className={styles.toolbar}>
-      <div className={styles.overviewGroup}>
-        <p className={styles.todaySummary}>{reconcile && reconcileKind === 'unknown' ? 'Последняя подтверждённая дата:' : 'Сегодня:'} {dateText(state.currentDate)} · {weekday}</p>
-        {editable && <div className={styles.commands}>
-          <Button type="button" size="small" variant="secondary" leadingIcon={<UiIcon icon="calendar-shift" />} disabled={busy || reconcile} busy={busy} onClick={() => void submitShift('1')}>+1 день</Button>
-          {!shiftOpen
-            ? <Button type="button" size="small" variant="secondary" leadingIcon={<UiIcon icon="calendar-shift" />} disabled={busy || reconcile} onClick={() => {
-          setShiftDays(''); shiftBaseline.current = ''; setShiftSubmitted(false); setShiftStart(state); setShiftOpen(true);
-          }}>Сдвинуть на…</Button>
-            : <div className={styles.shiftDraft}>
-              <p>Начальная дата: {dateText(shiftStart?.currentDate ?? state.currentDate)}</p>
-              <Field label="Сдвиг в днях" htmlFor="calendar-shift-days" error={shiftSubmitted && signedInt32(shiftDays) === undefined ? 'Введите целое число от −2 147 483 648 до 2 147 483 647.' : undefined}>
-                {field => <NumberInput {...field} id="calendar-shift-days" value={shiftDays} disabled={busy || reconcile} onValueChange={value => {
-                  setShiftDays(value);
-                }} />}
-              </Field>
-              <Button type="button" size="small" leadingIcon={<UiIcon icon="calendar-shift" />} disabled={busy || reconcile || signedInt32(shiftDays) === undefined} busy={busy} onClick={() => void submitShift(shiftDays)}>{busy ? 'Сдвигаем…' : 'Применить сдвиг'}</Button>
-              <Button type="button" size="small" variant="secondary" disabled={busy} onClick={cancelShift}>Отмена</Button>
-            </div>}
-          <Button type="button" size="small" leadingIcon={<UiIcon icon="calendar-date" />} disabled={busy || reconcile} onClick={openExactDate}>Установить дату…</Button>
-          <IconButton icon="settings" title="Настройки календаря" ariaLabel="Настройки календаря" size="small" disabled={!editable || busy || reconcile} onClick={() => {
-            const rules = toRulesDraft(state.rules);
-            const date = { year: '1', month: '1', day: '1' };
-            setDraft(rules); setInitial(date); setEditorSubmitted(false); draftBaseline.current = JSON.stringify({ draft: rules, initial: date }); setEditor(true);
-          }} />
-        </div>}
-      </div>
-      <div className={styles.navigation}>
-        <IconButton icon="chevron-left" title="Предыдущий месяц" ariaLabel="Предыдущий месяц" size="small" disabled={!view?.previous || busy} onClick={() => move(view?.previous ?? null)} />
-        <div className={styles.monthSelect}><Select aria-label="Месяц просмотра" value={String(displayMonth)} disabled={!validView || busy} onChange={event => choose({ year: viewed?.year ?? state.currentDate.year, month: Number(event.target.value) })}>
-          {(validView ? view?.months ?? [] : state.rules.months.map(m => m.name)).map((name, i) => <option key={`${i}:${name}`} value={i + 1}>{name}</option>)}
-        </Select></div>
-        <div className={styles.yearInput}><NumberInput aria-label="Год просмотра" min={1} max={2_147_483_647} step={1} value={String(viewed?.year ?? state.currentDate.year)} onValueChange={value => { const year = positiveInt(value); if (year) changeYear(year); }} /></div>
-        <IconButton icon="chevron-right" title="Следующий месяц" ariaLabel="Следующий месяц" size="small" disabled={!view?.next || busy} onClick={() => move(view?.next ?? null)} />
-        <IconButton icon="calendar-date" title="К текущей дате" ariaLabel="К текущей дате" size="small" disabled={busy} onClick={() => setViewed({ year: state.currentDate.year, month: state.currentDate.month })} />
-      </div>
-      {reconcile && <ActionRow><Button type="button" variant="secondary" disabled={busy} busy={busy} onClick={() => void readFresh()}>{busy ? 'Перечитывание…' : 'Перечитать календарь'}</Button></ActionRow>}
-    </div>
+    <CalendarView part="toolbar" {...calendarViewProps} />
     {writeErrorNotification}
     {noticeNotification}
     {reconcileNotification}
     <CampaignModalPage isOpen={exactOpen} openingKey={exactOpeningKey} page={exactPage} footer={(reportResult: (result: CalendarDateSaveResult) => boolean, requestExit: (reason: CampaignPageExitReason) => Promise<CampaignPageExitResult>) => <ActionRow>
-      <Button type="button" disabled={!editable || busy || reconcile || exactChoicesRevision !== String(state.revision)} busy={busy} onClick={() => void exactPage.commands.setToday(result => { reportResult(result); })}>{busy ? 'Сохранение…' : 'Применить'}</Button>
+      <Button type="button" disabled={!editable || busy || reconcile || !exactSelection} busy={busy} onClick={() => void exactPage.commands.setToday(exactOpeningKey, exactSelection, result => { reportResult(result); })}>{busy ? 'Сохранение…' : 'Применить'}</Button>
       {reconcile && <Button type="button" variant="secondary" disabled={busy} busy={busy} onClick={() => exactPage.commands.readFresh()}>{busy ? 'Перечитывание…' : 'Перечитать календарь'}</Button>}
       <Button type="button" variant="secondary" disabled={busy} onClick={() => { void requestExit('cancel'); }}>Отмена</Button>
     </ActionRow>}
       title="Установить точную дату" size="compact" dismissDisabled={busy} />
-    {!validView ? error
-      ? <StatePanel kind="error" title={error instanceof CampaignApiError && error.status === 403 ? 'Нет доступа к календарю.' : 'Не удалось загрузить месяц календаря.'}><Button type="button" onClick={() => setMonthAttempt(attempt => attempt + 1)}>Повторить</Button></StatePanel>
-      : <StatePanel kind="loading">Загрузка месяца…</StatePanel>
-      : <CalendarGrid state={state} view={view!} onTodayCell={node => { todayCellRef.current = node; }} renderDayContent={renderDayContent} />}
+    <CalendarView part="month" {...calendarViewProps} />
     <ConfirmationDialog isOpen={pendingDelete} title="Удалить календарь?" confirmLabel="Удалить календарь" disabled={busy} onConfirm={() => void deleteCalendar()} onCancel={() => setPendingDelete(false)}>
       Будут удалены правила календаря и текущая дата.
       {deleteWarning}
@@ -562,35 +636,101 @@ export function CalendarPage({
   </section>;
 }
 
-function CalendarGrid({ state, view, onTodayCell, renderDayContent }: {
-  state: CalendarState; view: CalendarMonthView; onTodayCell: (node: HTMLDivElement | null) => void;
-  renderDayContent?: (context: CalendarDayContentContext) => ReactNode;
-}) {
-  const columns = state.rules.weekdays.length;
-  const monthCells: Array<number | null> = Array(view.firstWeekday - 1).fill(null);
-  for (let day = 1; day <= view.dayCount; day++) monthCells.push(day);
-  const cells = monthCells.concat(Array.from({ length: (columns - monthCells.length % columns) % columns }, () => null));
-  const today = state.currentDate;
+type CalendarHeading = { key: string; label: string };
+type CalendarCellModel = { key: string; day?: number; isToday: boolean; past: boolean; ariaLabel?: string; events: CalendarJournalEvent[] };
+type CalendarNavigationModel = {
+  months: CalendarHeading[]; month: number; year: number; enabled: boolean; busy: boolean;
+  previousEnabled: boolean; nextEnabled: boolean;
+  onChooseMonth: (month: number) => void; onYearInput: (value: string) => void;
+  onPrevious: () => void; onNext: () => void; onToday: () => void;
+};
+type CalendarTimeControls = {
+  disabled: boolean; busy: boolean; shiftOpen: boolean; shiftDays: string;
+  shiftStartText: string; shiftInvalid: boolean; shiftSubmitDisabled: boolean;
+  labels: { shiftOne: string; startShift: string; shiftInput: string; invalidShift: string; submitShift: string; submittingShift: string; cancelShift: string; exactDate: string; settings: string };
+  onShiftOne: () => void; onStartShift: () => void; onChangeShift: (value: string) => void;
+  onSubmitShift: () => void; onCancelShift: () => void; onExactDate: () => void; onSettings: () => void;
+};
+type CalendarViewProps = {
+  summary: string; navigation: CalendarNavigationModel; timeControls?: CalendarTimeControls;
+  reread?: { busy: boolean; label: string; onClick: () => void };
+  month: {
+    loading: boolean; errorTitle?: string; onRetry: () => void;
+    headings: CalendarHeading[]; cells: CalendarCellModel[]; onTodayCell: (node: HTMLDivElement | null) => void;
+  };
+};
+function CalendarView({ part, summary, navigation, timeControls, reread, month }: CalendarViewProps & { part: 'toolbar' | 'month' }) {
+  if (part === 'toolbar') return <div className={styles.toolbar}>
+    <div className={styles.overviewGroup}>
+      <p className={styles.todaySummary}>{summary}</p>
+      {timeControls && <div className={styles.commands}>
+        <Button type="button" size="small" variant="secondary" leadingIcon={<UiIcon icon="calendar-shift" />} disabled={timeControls.disabled} busy={timeControls.busy} onClick={timeControls.onShiftOne}>{timeControls.labels.shiftOne}</Button>
+        {!timeControls.shiftOpen
+          ? <Button type="button" size="small" variant="secondary" leadingIcon={<UiIcon icon="calendar-shift" />} disabled={timeControls.disabled} onClick={timeControls.onStartShift}>{timeControls.labels.startShift}</Button>
+          : <div className={styles.shiftDraft}>
+            <p>Начальная дата: {timeControls.shiftStartText}</p>
+            <EditableField kind="number" inputMode="numeric" state={{
+              mode: 'edit',
+              label: timeControls.labels.shiftInput,
+              raw: timeControls.shiftDays,
+              disabled: timeControls.disabled,
+              validation: timeControls.shiftInvalid ? timeControls.labels.invalidShift : undefined,
+              change: timeControls.onChangeShift,
+            }} />
+            <Button type="button" size="small" leadingIcon={<UiIcon icon="calendar-shift" />} disabled={timeControls.disabled || timeControls.shiftSubmitDisabled} busy={timeControls.busy} onClick={timeControls.onSubmitShift}>{timeControls.busy ? timeControls.labels.submittingShift : timeControls.labels.submitShift}</Button>
+            <Button type="button" size="small" variant="secondary" disabled={timeControls.busy} onClick={timeControls.onCancelShift}>{timeControls.labels.cancelShift}</Button>
+          </div>}
+        <Button type="button" size="small" leadingIcon={<UiIcon icon="calendar-date" />} disabled={timeControls.disabled} onClick={timeControls.onExactDate}>{timeControls.labels.exactDate}</Button>
+        <IconButton icon="settings" title={timeControls.labels.settings} ariaLabel={timeControls.labels.settings} size="small" disabled={timeControls.disabled} onClick={timeControls.onSettings} />
+      </div>}
+    </div>
+    <CalendarNavigation {...navigation} />
+    {reread && <ActionRow><Button type="button" variant="secondary" disabled={reread.busy} busy={reread.busy} onClick={reread.onClick}>{reread.label}</Button></ActionRow>}
+  </div>;
+  return month.errorTitle
+    ? <StatePanel kind="error" title={month.errorTitle}><Button type="button" onClick={month.onRetry}>Повторить</Button></StatePanel>
+    : month.loading
+      ? <StatePanel kind="loading">Загрузка месяца…</StatePanel>
+      : <CalendarGrid headings={month.headings} cells={month.cells} onTodayCell={month.onTodayCell} />;
+}
+
+function CalendarGrid({ headings, cells, onTodayCell }: { headings: CalendarHeading[]; cells: CalendarCellModel[]; onTodayCell: (node: HTMLDivElement | null) => void }) {
+  const columns = headings.length;
   return <div className={styles.scroll}>
     <div className={styles.grid} style={{ gridTemplateColumns: `repeat(${columns}, minmax(5rem, 1fr))` }}>
-      {state.rules.weekdays.map((name, i) => <div className={styles.heading} key={`${i}:${name}`}>{name}</div>)}
-      {cells.map((day, index) => {
-        const isToday = day === today.day && view.year === today.year && view.month === today.month;
-        const past = view.year < today.year || view.year === today.year && (view.month < today.month || view.month === today.month && (day ?? Infinity) < today.day);
-        return <CalendarDay key={index} day={day} monthName={view.months[view.month - 1]} year={view.year} isToday={isToday} past={past} todayRef={isToday ? onTodayCell : undefined}
-          content={day === null ? undefined : renderDayContent?.({ day, monthName: view.months[view.month - 1], year: view.year, month: view.month, revision: state.revision })} />;
-      })}
+      {headings.map(heading => <div className={styles.heading} key={heading.key}>{heading.label}</div>)}
+      {cells.map(cell => <CalendarDay key={cell.key} model={cell} onTodayCell={cell.isToday ? onTodayCell : undefined} />)}
     </div>
   </div>;
 }
 
-function CalendarDay({ day, monthName, year, isToday, past, todayRef, content }: {
-  day: number | null; monthName: string; year: number; isToday: boolean; past: boolean;
-  todayRef?: (node: HTMLDivElement | null) => void; content?: ReactNode;
+function CalendarDay({ model, onTodayCell }: { model: CalendarCellModel; onTodayCell?: (node: HTMLDivElement | null) => void }) {
+  return <div ref={onTodayCell} role={model.day ? 'group' : undefined} aria-label={model.ariaLabel} className={`${styles.day} ${model.past ? styles.past : ''} ${model.isToday ? styles.today : ''}`}>
+    {model.day}{model.isToday && <span>Сегодня</span>}{model.events.map(event => <CalendarEvent key={event.id} event={event} />)}
+  </div>;
+}
+
+function CalendarEvent({ event }: { event: CalendarJournalEvent }) {
+  return <div>
+    <Button type="button" size="small" variant="ghost" aria-label={event.accessibleLabel} onClick={event.onOpen}>{event.text}</Button>
+    {event.supportingText && <span>{event.supportingText}</span>}
+  </div>;
+}
+
+function CalendarNavigation({ months, month, year, enabled, busy, previousEnabled, nextEnabled, onChooseMonth, onYearInput, onPrevious, onNext, onToday }: {
+  months: CalendarHeading[]; month: number; year: number; enabled: boolean; busy: boolean;
+  previousEnabled: boolean; nextEnabled: boolean;
+  onChooseMonth: (month: number) => void; onYearInput: (value: string) => void;
+  onPrevious: () => void; onNext: () => void; onToday: () => void;
 }) {
-  const label = day ? `${day} ${monthName} ${year}${isToday ? ', Сегодня' : ''}` : undefined;
-  return <div ref={todayRef} role={day ? 'group' : undefined} aria-label={label} className={`${styles.day} ${past ? styles.past : ''} ${isToday ? styles.today : ''}`}>
-     {day}{isToday && <span>Сегодня</span>}{content}
+  return <div className={styles.navigation}>
+    <IconButton icon="chevron-left" title="Предыдущий месяц" ariaLabel="Предыдущий месяц" size="small" disabled={!previousEnabled || busy} onClick={onPrevious} />
+    <div className={styles.monthSelect}><Select aria-label="Месяц просмотра" value={String(month)} disabled={!enabled || busy} onChange={event => onChooseMonth(Number(event.target.value))}>
+      {months.map((item, index) => <option key={item.key} value={index + 1}>{item.label}</option>)}
+    </Select></div>
+    <div className={styles.yearInput}><NumberInput aria-label="Год просмотра" min={1} max={2_147_483_647} step={1} value={String(year)} onValueChange={onYearInput} /></div>
+    <IconButton icon="chevron-right" title="Следующий месяц" ariaLabel="Следующий месяц" size="small" disabled={!nextEnabled || busy} onClick={onNext} />
+    <IconButton icon="calendar-date" title="К текущей дате" ariaLabel="К текущей дате" size="small" disabled={busy} onClick={onToday} />
   </div>;
 }
 
@@ -600,7 +740,6 @@ function CalendarEditor({ initial, state, value, disabled, busy, onChange, onIni
   showErrors: boolean;
   reconcile: boolean; onReadFresh: () => void;
 }) {
-  const id = useId();
   const editorRef = useRef<HTMLElement>(null);
   const nextRowKey = useRef(0);
   const [weekdayKeys, setWeekdayKeys] = useState(() => value.weekdays.map(() => `weekday:${nextRowKey.current++}`));
@@ -698,103 +837,143 @@ function CalendarEditor({ initial, state, value, disabled, busy, onChange, onIni
     if (!showErrors) return;
     editorRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
   }, [showErrors]);
+  const dateFields = (date: DateDraft, onDateChange: (date: DateDraft) => void) =>
+    prepareCalendarDateFields(date, onDateChange, { disabled, showErrors });
+  const document = {
+    summary: {
+      title: { mode: 'read' as const, value: state ? 'Настройки календаря' : 'Настройка календаря' },
+      tools: [
+        SaveTool(onSave, { disabled: disabled || busy, busy }),
+        CancelTool(onCancel, { disabled: busy }),
+        ...(reconcile ? [{ id: 'read-fresh', icon: 'view' as const, label: busy ? 'Перечитывание…' : 'Перечитать календарь', onClick: onReadFresh, disabled: busy, busy }] : []),
+      ],
+    },
+    parameterGroups: [
+      {
+        key: 'weekdays', kind: 'named' as const, heading: 'Дни недели',
+        fields: [{ key: 'name', label: 'День недели', sizing: 'editor' as const }],
+        tableProps: { appearance: 'embedded' as const, density: 'compact' as const, minWidth: '34rem' },
+        tools: [{ id: 'add-weekday', icon: 'add' as const, label: 'Добавить день недели', disabled, onClick: addWeekday }],
+        move: weekdayMove,
+        rows: value.weekdays.map((name, i) => {
+          const key = weekdayKeys[i];
+          return {
+            key,
+            values: { name: { mode: 'field' as const, kind: 'text' as const, state: {
+              mode: 'edit' as const, label: `День недели ${i + 1}`, raw: name, disabled,
+              validation: showErrors && !name.trim() ? 'Введите название дня недели.' : undefined,
+              change: (next: string) => updateWeekday(key, next),
+            } } },
+            tools: [
+              { id: 'up', icon: 'arrow-up' as const, label: `Переместить день недели ${i + 1} выше`, disabled: disabled || i === 0, onClick: () => weekdayMove.move(key, weekdayKeysRef.current[i - 1] ?? key) },
+              { id: 'down', icon: 'arrow-down' as const, label: `Переместить день недели ${i + 1} ниже`, disabled: disabled || i === value.weekdays.length - 1, onClick: () => weekdayMove.move(key, weekdayKeysRef.current[i + 1] ?? key) },
+              { id: 'delete', icon: 'delete' as const, label: `Удалить день недели ${i + 1}`, variant: 'danger' as const, disabled: disabled || value.weekdays.length < 2, onClick: () => removeWeekday(key) },
+            ],
+          };
+        }),
+      },
+      {
+        key: 'months', kind: 'named' as const, heading: 'Месяцы',
+        fields: [
+          { key: 'name', label: 'Название', sizing: 'editor' as const },
+          { key: 'leapOnly', label: 'Только в високосном году' },
+          { key: 'ordinaryDays', label: 'Обычных дней', sizing: 'editor' as const },
+          { key: 'leapDays', label: 'Дней в високосном году', sizing: 'editor' as const },
+        ],
+        tableProps: { appearance: 'embedded' as const, density: 'compact' as const, minWidth: '68rem' },
+        tools: [{ id: 'add-month', icon: 'add' as const, label: 'Добавить месяц', disabled, onClick: addMonth }],
+        move: monthMove,
+        rows: value.months.map((month, i) => {
+          const key = monthKeys[i];
+          const monthLabel = month.name || `месяц ${i + 1}`;
+          return {
+            key,
+            values: {
+              name: { mode: 'field' as const, kind: 'text' as const, state: {
+                mode: 'edit' as const, label: `Название месяца ${i + 1}`, raw: month.name, disabled,
+                validation: showErrors && !month.name.trim() ? 'Введите название месяца.' : undefined,
+                change: (next: string) => updateMonth(key, current => ({ ...current, name: next })),
+              } },
+              leapOnly: { mode: 'field' as const, kind: 'checked' as const, state: {
+                mode: 'edit' as const, label: `Только в високосном году: ${monthLabel}`, raw: month.leapOnly, disabled: disabled || !value.cycleEnabled,
+                change: (checked: boolean) => updateMonth(key, current => ({ ...current, leapOnly: checked })),
+              } },
+              ordinaryDays: !month.leapOnly ? { mode: 'field' as const, kind: 'number' as const, inputMode: 'numeric' as const, state: {
+                mode: 'edit' as const, label: `Обычных дней: ${monthLabel}`, raw: month.ordinaryDays, disabled,
+                validation: numberError(month.ordinaryDays, 'положительное количество обычных дней'),
+                change: (raw: string) => updateMonth(key, current => ({ ...current, ordinaryDays: raw })),
+              } } : undefined,
+              leapDays: { mode: 'field' as const, kind: 'number' as const, inputMode: 'numeric' as const, state: {
+                mode: 'edit' as const, label: `Дней в високосном году: ${monthLabel}`, raw: month.leapDays, disabled,
+                validation: month.leapOnly && showErrors && !positiveInt(month.leapDays)
+                  ? 'Для месяца, существующего только в високосном году, укажите положительную длину.'
+                  : month.leapDays !== '' ? numberError(month.leapDays, 'положительную длину високосного месяца') : undefined,
+                change: (raw: string) => updateMonth(key, current => ({ ...current, leapDays: raw })),
+              } },
+            },
+            tools: [
+              { id: 'up', icon: 'arrow-up' as const, label: `Переместить месяц ${i + 1} выше`, disabled: disabled || i === 0, onClick: () => monthMove.move(key, monthKeysRef.current[i - 1] ?? key) },
+              { id: 'down', icon: 'arrow-down' as const, label: `Переместить месяц ${i + 1} ниже`, disabled: disabled || i === value.months.length - 1, onClick: () => monthMove.move(key, monthKeysRef.current[i + 1] ?? key) },
+              { id: 'delete', icon: 'delete' as const, label: `Удалить месяц ${i + 1}`, variant: 'danger' as const, disabled: disabled || value.months.length < 2, onClick: () => removeMonth(key) },
+            ],
+          };
+        }),
+      },
+      {
+        key: 'leap-cycle', kind: 'service' as const, heading: 'Високосный цикл',
+        fields: [
+          {
+            key: 'enabled', kind: 'checked' as const, label: 'Использовать цикл',
+            value: { mode: 'edit' as const, label: 'Использовать цикл', raw: value.cycleEnabled, disabled,
+              validation: showErrors && !value.cycleEnabled && value.months.some(month => month.leapOnly || month.leapDays !== '')
+                ? 'Указаны длины или месяцы для високосного года. Включите цикл или исправьте черновик.'
+                : undefined,
+              change: (checked: boolean) => onChange({ ...value, cycleEnabled: checked }) },
+          },
+          ...(value.cycleEnabled ? [
+            { key: 'first-year', kind: 'number' as const, label: 'Первый год', inputMode: 'numeric' as const,
+              value: { mode: 'edit' as const, label: 'Первый год', raw: value.leapCycle.firstYear, disabled,
+                validation: numberError(value.leapCycle.firstYear, 'первый год'),
+                change: (raw: string) => onChange({ ...value, leapCycle: { ...value.leapCycle, firstYear: raw } }) } },
+            { key: 'interval', kind: 'number' as const, label: 'Интервал', inputMode: 'numeric' as const,
+              value: { mode: 'edit' as const, label: 'Интервал', raw: value.leapCycle.interval, disabled,
+                validation: numberError(value.leapCycle.interval, 'положительный интервал'),
+                change: (raw: string) => onChange({ ...value, leapCycle: { ...value.leapCycle, interval: raw } }) } },
+          ] : []),
+        ],
+      },
+      {
+        key: 'anchor', kind: 'service' as const, heading: 'Точка отсчёта недели',
+        fields: [
+          { key: 'date-guidance', kind: 'read' as const, label: 'Дата', text: 'Укажите числовой номер месяца в выбранном году; в году без месяца номер не существует.' },
+          ...dateFields(value.anchor.date, date => onChange({ ...value, anchor: { ...value.anchor, date } })),
+          {
+            key: 'weekday', kind: 'choice' as const, label: 'День недели',
+            value: { mode: 'edit' as const, label: 'День недели', raw: value.anchor.weekday, disabled,
+              validation: showErrors && (!positiveInt(value.anchor.weekday) || Number(value.anchor.weekday) > value.weekdays.length)
+                ? 'Выберите существующий день недели.' : undefined,
+              change: (raw: string) => onChange({ ...value, anchor: { ...value.anchor, weekday: raw } }) },
+            options: [
+              ...((!positiveInt(value.anchor.weekday) || Number(value.anchor.weekday) > value.weekdays.length)
+                ? [{ key: value.anchor.weekday, label: `№ ${value.anchor.weekday} — отсутствует` }]
+                : []),
+              ...value.weekdays.map((day, index) => ({ key: String(index + 1), label: day || `День ${index + 1}` })),
+            ],
+          },
+        ],
+      },
+      ...(!state ? [{
+        key: 'initial-date', kind: 'service' as const, heading: 'Начальная дата',
+        fields: [
+          { key: 'date-guidance', kind: 'read' as const, label: 'Дата', text: 'Укажите числовой номер месяца в выбранном году.' },
+          ...dateFields(initial, onInitialChange),
+        ],
+      }] : []),
+    ],
+    documents: [],
+  };
   return <section ref={editorRef} className={styles.page} aria-label={state ? 'Настройки календаря' : 'Настройка календаря'} aria-busy={busy || undefined}>
-    <div className={styles.editorActions}><ActionRow>
-      <Button type="button" onClick={onSave} disabled={disabled} busy={busy}>Сохранить</Button>
-      <Button type="button" variant="secondary" onClick={onCancel} disabled={busy}>Отмена</Button>
-      {reconcile && <Button type="button" variant="secondary" onClick={onReadFresh} disabled={busy} busy={busy}>{busy ? 'Перечитывание…' : 'Перечитать календарь'}</Button>}
-    </ActionRow></div>
-    <div className={styles.editor}>
-      <section className={styles.editorSection} aria-labelledby={`${id}-weekdays`}>
-        <header className={styles.sectionHeader}>
-          <h2 id={`${id}-weekdays`}>Дни недели</h2>
-          <ActionRow><Button type="button" size="small" leadingIcon={<UiIcon icon="add" />} disabled={disabled} onClick={addWeekday}>Добавить день недели</Button></ActionRow>
-        </header>
-        <NamedParameters ariaLabel="Дни недели" tableProps={{ appearance: 'embedded', density: 'compact', minWidth: '34rem' }}
-          fields={[{ key: 'name', label: 'День недели', sizing: 'editor' }]}
-          records={value.weekdays.map((name, i) => {
-            const key = weekdayKeys[i];
-            return {
-              key,
-              values: { name: { mode: 'field' as const, kind: 'text' as const, state: {
-                mode: 'edit' as const, label: `День недели ${i + 1}`, raw: name, disabled,
-                validation: showErrors && !name.trim() ? 'Введите название дня недели.' : undefined,
-                change: (next: string) => updateWeekday(key, next),
-              } } },
-              tools: [
-                { id: 'up', icon: 'arrow-up' as const, label: `Переместить день недели ${i + 1} выше`, disabled: disabled || i === 0, onClick: () => weekdayMove.move(key, weekdayKeysRef.current[i - 1] ?? key) },
-                { id: 'down', icon: 'arrow-down' as const, label: `Переместить день недели ${i + 1} ниже`, disabled: disabled || i === value.weekdays.length - 1, onClick: () => weekdayMove.move(key, weekdayKeysRef.current[i + 1] ?? key) },
-                { id: 'delete', icon: 'delete' as const, label: `Удалить день недели ${i + 1}`, variant: 'danger' as const, disabled: disabled || value.weekdays.length < 2, onClick: () => removeWeekday(key) },
-              ],
-            };
-          })} move={weekdayMove} />
-      </section>
-      <section className={styles.editorSection} aria-labelledby={`${id}-months`}>
-        <header className={styles.sectionHeader}>
-          <h2 id={`${id}-months`}>Месяцы</h2>
-          <ActionRow><Button type="button" size="small" leadingIcon={<UiIcon icon="add" />} disabled={disabled} onClick={addMonth}>Добавить месяц</Button></ActionRow>
-        </header>
-        <NamedParameters ariaLabel="Месяцы" tableProps={{ appearance: 'embedded', density: 'compact', minWidth: '68rem' }}
-          fields={[
-            { key: 'name', label: 'Название', sizing: 'editor' },
-            { key: 'leapOnly', label: 'Только в високосном году' },
-            { key: 'ordinaryDays', label: 'Обычных дней', sizing: 'editor' },
-            { key: 'leapDays', label: 'Дней в високосном году', sizing: 'editor' },
-          ]}
-          records={value.months.map((month, i) => {
-            const key = monthKeys[i];
-            const monthLabel = month.name || `месяц ${i + 1}`;
-            return {
-              key,
-              values: {
-                name: { mode: 'field' as const, kind: 'text' as const, state: {
-                  mode: 'edit' as const, label: `Название месяца ${i + 1}`, raw: month.name, disabled,
-                  validation: showErrors && !month.name.trim() ? 'Введите название месяца.' : undefined,
-                  change: (next: string) => updateMonth(key, current => ({ ...current, name: next })),
-                } },
-                leapOnly: { mode: 'field' as const, kind: 'checked' as const, state: {
-                  mode: 'edit' as const, label: `Только в високосном году: ${monthLabel}`, raw: month.leapOnly, disabled: disabled || !value.cycleEnabled,
-                  change: (checked: boolean) => updateMonth(key, current => ({ ...current, leapOnly: checked })),
-                } },
-                ordinaryDays: !month.leapOnly ? { mode: 'field' as const, kind: 'number' as const, inputMode: 'numeric' as const, state: {
-                  mode: 'edit' as const, label: `Обычных дней: ${monthLabel}`, raw: month.ordinaryDays, disabled,
-                  validation: numberError(month.ordinaryDays, 'положительное количество обычных дней'),
-                  change: (raw: string) => updateMonth(key, current => ({ ...current, ordinaryDays: raw })),
-                } } : undefined,
-                leapDays: { mode: 'field' as const, kind: 'number' as const, inputMode: 'numeric' as const, state: {
-                  mode: 'edit' as const, label: `Дней в високосном году: ${monthLabel}`, raw: month.leapDays, disabled,
-                  validation: month.leapOnly && showErrors && !positiveInt(month.leapDays)
-                    ? 'Для месяца, существующего только в високосном году, укажите положительную длину.'
-                    : month.leapDays !== '' ? numberError(month.leapDays, 'положительную длину високосного месяца') : undefined,
-                  change: (raw: string) => updateMonth(key, current => ({ ...current, leapDays: raw })),
-                } },
-              },
-              tools: [
-                { id: 'up', icon: 'arrow-up' as const, label: `Переместить месяц ${i + 1} выше`, disabled: disabled || i === 0, onClick: () => monthMove.move(key, monthKeysRef.current[i - 1] ?? key) },
-                { id: 'down', icon: 'arrow-down' as const, label: `Переместить месяц ${i + 1} ниже`, disabled: disabled || i === value.months.length - 1, onClick: () => monthMove.move(key, monthKeysRef.current[i + 1] ?? key) },
-                { id: 'delete', icon: 'delete' as const, label: `Удалить месяц ${i + 1}`, variant: 'danger' as const, disabled: disabled || value.months.length < 2, onClick: () => removeMonth(key) },
-              ],
-            };
-          })} move={monthMove} />
-      </section>
-      <div className={styles.compactSections}>
-        <section className={styles.editorSection} aria-labelledby={`${id}-cycle`}><h2 id={`${id}-cycle`}>Високосный цикл</h2><FieldFeedback getError={() => showErrors && !value.cycleEnabled && value.months.some(month => month.leapOnly || month.leapDays !== '') ? 'Указаны длины или месяцы для високосного года. Включите цикл или исправьте черновик.' : undefined}>{feedback => <Checkbox ref={feedback.ref} label="Использовать цикл" checked={value.cycleEnabled} aria-describedby={feedback['aria-describedby']} aria-invalid={feedback['aria-invalid']} disabled={disabled} onChange={e => onChange({ ...value, cycleEnabled: e.target.checked })} />}</FieldFeedback>
-        {value.cycleEnabled && <div className={styles.row}>
-          <Field label="Первый год" htmlFor={`${id}-first-year`} error={numberError(value.leapCycle.firstYear, 'первый год')}>{field => <NumberInput {...field} value={value.leapCycle.firstYear} disabled={disabled} onValueChange={v => onChange({ ...value, leapCycle: { ...value.leapCycle!, firstYear: v } })} />}</Field>
-          <Field label="Интервал" htmlFor={`${id}-interval`} error={numberError(value.leapCycle.interval, 'положительный интервал')}>{field => <NumberInput {...field} value={value.leapCycle.interval} disabled={disabled} onValueChange={v => onChange({ ...value, leapCycle: { ...value.leapCycle!, interval: v } })} />}</Field>
-        </div>}
-      </section>
-      <section className={styles.editorSection} aria-labelledby={`${id}-anchor`}><h2 id={`${id}-anchor`}>Точка отсчёта недели</h2><p>Для даты укажите числовой номер месяца в выбранном году; в году без месяца номер не существует.</p><CalendarDatePicker value={value.anchor.date} showErrors={showErrors} disabled={disabled} onChange={date => onChange({ ...value, anchor: { ...value.anchor, date } })} />
-        <Field label="День недели" htmlFor={`${id}-anchor-weekday`} error={showErrors && (!positiveInt(value.anchor.weekday) || Number(value.anchor.weekday) > value.weekdays.length) ? 'Выберите существующий день недели.' : undefined}>
-          {field => <Select {...field} value={value.anchor.weekday} disabled={disabled} onChange={event => onChange({ ...value, anchor: { ...value.anchor, weekday: event.target.value } })}>
-            {(!positiveInt(value.anchor.weekday) || Number(value.anchor.weekday) > value.weekdays.length) && <option value={value.anchor.weekday}>№ {value.anchor.weekday} — отсутствует</option>}
-            {value.weekdays.map((day, index) => <option key={index} value={index + 1}>{day || `День ${index + 1}`}</option>)}
-          </Select>}
-        </Field>
-      </section>
-      {!state && <section className={styles.editorSection} aria-labelledby={`${id}-initial`}><h2 id={`${id}-initial`}>Начальная дата</h2><p>Для даты укажите числовой номер месяца в выбранном году.</p><CalendarDatePicker value={initial} showErrors={showErrors} disabled={disabled} onChange={onInitialChange} /></section>}
-      </div>
-    </div>
-    {state && <section className={styles.editorSection} aria-labelledby={`${id}-delete`}><h2 id={`${id}-delete`}>Удаление календаря</h2><p>Удаление удалит правила календаря и текущую дату.</p><ActionRow><Button type="button" variant="danger" disabled={busy || disabled} onClick={onDelete}>Удалить календарь</Button></ActionRow></section>}
+    <DocumentView document={document} readTitle="host" />
+    {state && <section className={styles.editorSection} aria-label="Удаление календаря"><h2>Удаление календаря</h2><p>Удаление удалит правила календаря и текущую дату.</p><ActionRow><Button type="button" variant="danger" disabled={busy || disabled} onClick={onDelete}>Удалить календарь</Button></ActionRow></section>}
   </section>;
 }

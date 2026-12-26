@@ -14,7 +14,7 @@ import { useResource } from './hooks';
 import { usePlayableCharacter } from './usePlayableCharacter';
 import { buildJournalParticipantChanges, journalParticipantInput } from './journalChanges';
 import type { JournalPartyDraftEntry } from './journalChanges';
-import { dateDraft, toDate } from './CalendarDateFields';
+import { calendarDateSelectionKey, dateDraft, toDate } from './CalendarDateFields';
 import type { DateDraft } from './CalendarDateFields';
 import { CampaignDateValueDialog } from './CampaignDateValueDialog';
 import { journalChangedEvent, publishJournalChanged } from './journalEvents';
@@ -509,6 +509,9 @@ function JournalEditor({
       return;
     }
     const changedDeadlineDate = deadlineDraft && toDate(deadlineDraft);
+    const deadlineChoicesKey = deadlineDraft && calendar.data?.calendar
+      ? calendarDateSelectionKey(deadlineDraft, calendar.data.calendar.revision, changedDeadlineDate || undefined)
+      : undefined;
     const oldLiveDate = record?.deadline && 'date' in record.deadline ? record.deadline.date : undefined;
     const deadlineChanged = record
       ? deadlineDraft === null ? Boolean(oldLiveDate)
@@ -520,12 +523,12 @@ function JournalEditor({
       return;
     }
     if (deadlineChanged && deadlineDraft && (calendarRevisionUnconfirmed || !calendar.data?.calendar
-      || appliedDeadlineChoicesKey !== `${deadlineDraft.year}:${deadlineDraft.month}:${String(calendar.data.calendar.revision)}`)) {
+      || appliedDeadlineChoicesKey !== deadlineChoicesKey)) {
       setErrorText(calendar.error
         ? 'Не удалось прочитать календарь. Срок не изменён; остальные данные записи можно сохранить.'
         : !calendar.data?.calendar
           ? 'Календарь недоступен. Перечитайте календарь перед сохранением срока.'
-        : calendar.data?.calendar && appliedDeadlineChoicesKey !== `${deadlineDraft.year}:${deadlineDraft.month}:${String(calendar.data.calendar.revision)}`
+        : calendar.data?.calendar && appliedDeadlineChoicesKey !== deadlineChoicesKey
           ? 'Календарь изменился. Откройте срок снова, чтобы проверить дату.'
         : 'Дождитесь проверки даты по текущим правилам календаря.');
       return;
@@ -654,7 +657,8 @@ function JournalEditor({
   }) => {
     const current = deadlineDialogRef.current;
     const liveCalendar = calendar.data?.calendar;
-    const expectedKey = `${result.date.year}:${result.date.month}:${String(liveCalendar?.revision)}`;
+    const parsedDate = toDate(result.date);
+    const expectedKey = liveCalendar ? calendarDateSelectionKey(result.date, liveCalendar.revision, parsedDate) : undefined;
     if (!current || current.openingKey !== result.openingKey || result.targetKey !== identity || !partyWritable
       || JSON.stringify(deadlineDraftRef.current) !== current.draftKey || !liveCalendar
       || calendarRevisionUnconfirmed || result.choicesRevision !== String(liveCalendar.revision)

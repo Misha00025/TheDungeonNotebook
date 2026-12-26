@@ -1,6 +1,7 @@
 import React from 'react';
 import type { Ref } from 'react';
 import type { CollectionCardTool } from '../List/CollectionCardTools';
+import type { DataTableProps } from '../DataTable/DataTable';
 import ObjectSummary from '../List/ObjectSummary';
 import FormattedText from '../Markdown/FormattedText';
 import type { EditableFieldState } from './EditableField';
@@ -33,6 +34,9 @@ export type DocumentParameterGroup =
     readonly kind: 'named';
     readonly fields: readonly NamedParameterField[];
     readonly rows: readonly NamedParameterRecord[];
+    readonly tools?: readonly CollectionCardTool[];
+    readonly tableProps?: Pick<DataTableProps, 'minWidth' | 'density' | 'appearance'>;
+    readonly move?: import('./useRecordMove').RecordMoveModel;
   };
 
 export type DocumentModel = {
@@ -58,7 +62,7 @@ export default function DocumentView({ document, readTitle = 'show', bodyHeight 
     <ObjectSummary summary={document.summary} readTitle={readTitle} titleAutoFocus={autoFocusTitle} titleInputRef={titleInputRef} textControlClassName={textControlClassName} checkboxClassName={checkboxClassName} />
     {document.parameterGroups.map(group => group.kind === 'service'
       ? <ServiceParameters key={group.key} heading={group.heading} fields={group.fields} textControlClassName={textControlClassName} checkboxClassName={checkboxClassName} />
-      : <NamedParameters key={group.key} heading={group.heading} fields={group.fields} records={group.rows} />)}
+      : <NamedParameters key={group.key} heading={group.heading} fields={group.fields} records={group.rows} tools={group.tools} tableProps={group.tableProps} move={group.move} />)}
     {document.body && <FormattedText height={bodyHeight} preview="edit" className={bodyClassName} state={document.body} />}
     {document.documents.map(child => <DocumentView key={child.key} document={child.document} bodyClassName={bodyClassName} />)}
   </>;

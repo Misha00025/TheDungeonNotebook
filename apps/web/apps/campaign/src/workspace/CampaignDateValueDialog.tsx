@@ -2,8 +2,8 @@ import React, { useState } from 'react';
 import { ActionRow, Button } from './CampaignSheetUI';
 import { CampaignModalPage } from './CampaignModalPage';
 import type { CampaignPageExitReason, CampaignPageExitResult, ResultCampaignPage } from './CampaignPage';
-import { CalendarDatePicker, toDate } from './CalendarDateFields';
-import type { DateDraft } from './CalendarDateFields';
+import { CalendarDatePicker, calendarDateSelectionKey, toDate } from './CalendarDateFields';
+import type { CalendarDateSelection, DateDraft } from './CalendarDateFields';
 import type { CalendarState } from './types';
 
 type DateValueResult = {
@@ -34,39 +34,27 @@ export function CampaignDateValueDialog({
   onCancel: () => void;
 }) {
   const [date, setDate] = useState(initialDate);
-  const [choicesReady, setChoicesReady] = useState(false);
-  const [monthValid, setMonthValid] = useState(false);
-  const [choicesRevision, setChoicesRevision] = useState<string>();
-  const [choicesKey, setChoicesKey] = useState<string>();
+  const [selection, setSelection] = useState<CalendarDateSelection>();
   const revisionKey = String(revision);
-  const selectedKey = `${date.year}:${date.month}:${revisionKey}`;
-  const canApply = Boolean(!disabled && toDate(date) && choicesReady && monthValid
-    && choicesRevision === revisionKey && choicesKey === selectedKey && canApplyResult());
-  const pageState = { date, choicesReady, monthValid, choicesRevision, choicesKey, disabled, canApply };
+  const parsedDate = toDate(date);
+  const selectedKey = calendarDateSelectionKey(date, revision, parsedDate);
+  const canApply = Boolean(!disabled && selection && JSON.stringify(selection.date) === JSON.stringify(date)
+    && selection.choicesRevision === revisionKey && selection.choicesKey === selectedKey && canApplyResult());
+  const pageState = { date, selection, disabled, canApply };
   const pageCommands = {
     changeDate: (next: DateDraft) => {
-      if (next.year !== date.year || next.month !== date.month) {
-        setChoicesReady(false);
-        setMonthValid(false);
-        setChoicesRevision(undefined);
-        setChoicesKey(undefined);
-      }
       setDate(next);
     },
-    choicesReady: (ready: boolean, valid: boolean, nextRevision?: string) => {
-      setChoicesReady(ready);
-      setMonthValid(valid);
-      setChoicesRevision(nextRevision);
-      setChoicesKey(ready && valid && nextRevision ? `${date.year}:${date.month}:${nextRevision}` : undefined);
-    },
+    selection: setSelection,
   };
   const isCurrentOpening = () => isCurrent();
   const isResultValid = (result: DateValueResult) => result.targetKey === targetKey
     && result.openingKey === openingKey && isCurrentOpening()
     && Boolean(toDate(result.date))
     && JSON.stringify(result.date) === JSON.stringify(date)
+    && JSON.stringify(result.date) === JSON.stringify(selection?.date)
     && result.choicesRevision === revisionKey && result.choicesKey === selectedKey
-    && result.choicesKey === choicesKey && choicesReady && monthValid && !disabled && canApplyResult();
+    && result.choicesKey === selection?.choicesKey && !disabled && canApplyResult();
   const page = {
     descriptor: { key: `campaign-date-value:${targetKey}`, title },
     state: pageState,
@@ -84,17 +72,17 @@ export function CampaignDateValueDialog({
     bindBody: ({ state, commands, reportResult, requestExit }) => <>
       <CalendarDatePicker value={state.date} onChange={commands.changeDate} campaignId={campaignId} revision={revision}
         choices showErrors disabled={state.disabled} onRevisionMismatch={onRevisionMismatch} onForbidden={onForbidden}
-        onChoicesReady={commands.choicesReady} />
+        onSelection={commands.selection} />
       <ActionRow justify="end">
         <Button type="button" variant="secondary" disabled={dismissDisabled} onClick={() => { void requestExit('cancel'); }}>Отмена</Button>
         <Button type="button" disabled={!state.canApply} onClick={() => {
-          if (state.canApply && state.choicesRevision && state.choicesKey) {
-            reportResult({ targetKey, openingKey, date: state.date, choicesRevision: state.choicesRevision, choicesKey: state.choicesKey });
+          if (state.canApply && state.selection) {
+            reportResult({ targetKey, openingKey, ...state.selection });
           }
         }}>Применить срок</Button>
       </ActionRow>
     </>,
   } satisfies Omit<ResultCampaignPage<typeof pageState, typeof pageCommands, DateValueResult>, 'instance'>;
 
-  return <CampaignModalPage page={page} isOpen openingKey={`${targetKey}:${openingKey}`} title={title} size="compact" dismissDisabled={disabled} />;
+  return <CampaignModalPage page={page} isOpen openingKey={`${targetKey}:${openingKey}`} title={title} size="compact" dismissDisabled={dismissDisabled} />;
 }
