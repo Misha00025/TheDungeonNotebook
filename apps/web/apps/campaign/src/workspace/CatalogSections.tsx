@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Badge, Button, CollectionCardTools, DisclosureListItem, List, StatePanel } from './CampaignSheetUI';
+import { Button, CollectionCard, CollectionCardTools, DisclosureListItem, List, StatePanel } from './CampaignSheetUI';
 import { CampaignApiError } from './api';
 import { ApiError } from './Feedback';
 import { useResource } from './hooks';
@@ -83,20 +83,37 @@ const EntryRow: React.FC<EntryRowProps> = ({ entry, sectionKey, props, expanded,
     }] : []),
   ];
 
+  if (props.presentationOnly) return <CollectionCard
+    id={itemKey}
+    summary={{
+      title: entry.name,
+      description: visibleContent?.data.description === undefined ? undefined : { mode: 'read', text: visibleContent.data.description },
+      tags: { mode: 'read', items: [
+        ...(props.showVisibility && entry.isHidden ? [{ key: 'visibility:hidden', label: 'Скрытая запись' }] : []),
+        ...tags,
+      ] },
+      tools: [],
+    }}
+    open={props.onSelectEntry ? {
+      kind: 'command',
+      disabled: props.selectionDisabled,
+      run: () => { if (!props.selectionDisabled) props.onSelectEntry?.(entry); },
+    } : undefined}
+    descriptionFallback={summaryStatus}
+    ariaBusy={content.loading || props.attributeSchemaLoading || undefined}
+  />;
+
   return <DisclosureListItem
     role="listitem"
     title={entry.name}
-    expandable={!props.presentationOnly || Boolean(props.onSelectEntry)}
-    titleAside={props.showVisibility && entry.isHidden ? <Badge>Скрытая запись</Badge> : undefined}
     description={visibleContent?.data.description}
-    tags={tags}
-    expanded={props.presentationOnly ? false : expanded}
-    onExpandedChange={props.presentationOnly
-      ? () => {
-        if (!props.selectionDisabled) props.onSelectEntry?.(entry);
-      }
-      : value => onExpandedChange(itemKey, value)}
-    actions={!props.presentationOnly && tools.length > 0 ? <CollectionCardTools tools={tools} /> : undefined}
+    tags={[
+      ...(props.showVisibility && entry.isHidden ? [{ key: 'visibility:hidden', label: 'Скрытая запись' }] : []),
+      ...tags,
+    ]}
+    expanded={expanded}
+    onExpandedChange={value => onExpandedChange(itemKey, value)}
+    actions={tools.length > 0 ? <CollectionCardTools tools={tools} /> : undefined}
     summaryStatus={summaryStatus}
     aria-busy={content.loading || props.attributeSchemaLoading || undefined}
   >

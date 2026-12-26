@@ -4,6 +4,7 @@ import styles from './SummaryText.module.css';
 export type SummaryTextProps = {
   text: string;
   mode?: 'compact' | 'full';
+  as?: 'div' | 'span';
   maxLength?: number;
   className?: string;
   id?: string;
@@ -19,9 +20,9 @@ function compactText(text: string, maxLength: number) {
   return `${prefix.join('').trimEnd()}…`;
 }
 
-export default function SummaryText({ text, mode = 'full', maxLength = 160, className, id }: SummaryTextProps) {
+export default function SummaryText({ text, mode = 'full', as: Element = 'div', maxLength = 160, className, id }: SummaryTextProps) {
   const content = mode === 'compact' ? compactText(text, maxLength) : text;
-  return <div id={id} className={[styles.text, mode === 'compact' && styles.compact, className].filter(Boolean).join(' ')}>
+  return <Element id={id} className={[styles.text, mode === 'compact' && styles.compact, className].filter(Boolean).join(' ')}>
     {content}
-  </div>;
+  </Element>;
 }

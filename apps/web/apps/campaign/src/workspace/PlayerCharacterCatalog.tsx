@@ -1,34 +1,83 @@
 import React, { useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { DisclosureListItem, IconButton, List, StatePanel } from './CampaignSheetUI';
+import { CollectionCard, IconButton, List, StatePanel } from './CampaignSheetUI';
 import { CharacterCatalogProvider, useCharacterCatalog } from './CharacterCatalogContext';
 import type { CatalogAttributeDefinition, CatalogKind, CharacterCatalogEntryEnvelope } from './catalogTypes';
 import { catalogAttributeTags } from './catalogAttributeTags';
-import CharacterCatalogQuantity from './CharacterCatalogQuantity';
 import CampaignSearchToolbar from './CampaignSearchToolbar';
 import CharacterCatalogAddDialog from './CharacterCatalogAddDialog';
 import { ApiError } from './Feedback';
 import { usePlayerLinkedDetails } from './WorkspaceDisplay';
 import { useCampaignWorkspace } from './Shell';
-import CharacterSkillActivation from './CharacterSkillActivation';
+import { useCharacterSkillActivationViewModel } from './CharacterSkillActivation';
 import { usePlayableCharacter } from './usePlayableCharacter';
+import { quantityDisplay, useCharacterCatalogQuantityViewModel } from './CharacterCatalogQuantityViewModel';
+import type { ParameterValueModel, ToggleTool } from '@tdn/shared';
 
 const noop = () => {};
+type EntryCardProps = { entry: CharacterCatalogEntryEnvelope; definitions: CatalogAttributeDefinition[] };
 
-const EntryCard: React.FC<{ entry: CharacterCatalogEntryEnvelope; definitions: CatalogAttributeDefinition[] }> = ({ entry, definitions }) => {
+const EntryCardSurface: React.FC<EntryCardProps & {
+  value?: ParameterValueModel;
+  tools?: readonly ToggleTool[];
+  feedback?: { tone: 'info' | 'warning' | 'error'; message: string };
+}> = ({ entry, definitions, value, tools = [], feedback }) => {
   const linked = usePlayerLinkedDetails();
   const tags = catalogAttributeTags(definitions, entry.effectiveAttributes);
-  return <DisclosureListItem
-    title={entry.definition.name}
-    actions={entry.definition.kind === 'Item'
-      ? <CharacterCatalogQuantity entry={entry} presentation="card" onStateChange={noop} />
-      : entry.definition.isHidden ? undefined : <CharacterSkillActivation entry={entry} audience="player" />}
-    description={entry.definitionDescription}
-    tags={tags.map(tag => ({ key: tag.attributeId, label: `${tag.title}: ${tag.values.join('; ')}` }))}
-    expanded={false}
-    onExpandedChange={() => linked.show({ type: 'catalog-entry', kind: entry.definition.kind, entryId: entry.definition.id })}
+  return <CollectionCard
+    id={entry.record.id}
+    summary={{
+      title: entry.definition.name,
+      description: { mode: 'read', text: entry.definitionDescription ?? '' },
+      tags: { mode: 'read', items: tags.map(tag => ({ key: tag.attributeId, label: `${tag.title}: ${tag.values.join('; ')}` })) },
+      tools,
+    }}
+    open={{ kind: 'command', run: () => linked.show({ type: 'catalog-entry', kind: entry.definition.kind, entryId: entry.definition.id }) }}
+    value={value}
+    feedback={feedback}
   />;
 };
+
+const ItemEntryCard: React.FC<EntryCardProps> = props => {
+  const quantity = useCharacterCatalogQuantityViewModel({ entry: props.entry, onStateChange: noop });
+  const stepper: ParameterValueModel = quantity.entryEditable || quantity.editing ? {
+    mode: 'stepper',
+    ...quantity.stepper,
+    feedback: quantity.validationMessage || quantity.operationMessage && !quantity.blocked
+      ? { tone: 'error', message: quantity.operationMessage ?? quantity.validationMessage ?? '' }
+      : undefined,
+    recovery: quantity.blocked ? {
+      message: quantity.recoveryEntry
+        ? `На сервере: ${quantityDisplay(quantity.recoveryEntry) || '—'}; черновик: ${quantity.raw || '—'}`
+        : quantity.unavailable ? 'Запись недоступна; черновик сохранён до отмены.'
+          : quantity.recoveryError ? 'Не удалось сверить запись.' : 'Требуется сверка с сервером.',
+      actions: [
+        ...(quantity.recoveryError ? [{ label: 'Повторить сверку', run: () => { void quantity.reconcile(); }, disabled: quantity.recoveryBusy, busy: quantity.recoveryBusy }] : []),
+        ...(!quantity.recoveryEntry && !quantity.recoveryError && !quantity.unavailable
+          ? [{ label: quantity.recoveryBusy ? 'Сверка…' : 'Сверить', run: () => { void quantity.reconcile(); }, disabled: quantity.recoveryBusy, busy: quantity.recoveryBusy }]
+          : []),
+        ...(quantity.recoveryEntry ? [
+          { label: 'Использовать актуальное', run: quantity.useLatest },
+          { label: 'Оставить черновик', run: quantity.keepDraft },
+        ] : []),
+        ...(quantity.unavailable ? [{ label: 'Отменить черновик', run: quantity.cancel }] : []),
+      ],
+    } : !quantity.newPolicyCanEdit && quantity.editing ? {
+      message: 'Формат количества изменился. Черновик нельзя сохранить.',
+      actions: [{ label: 'Отменить черновик', run: quantity.cancel, disabled: quantity.blocked || quantity.busy }],
+    } : undefined,
+  } : { mode: 'display', label: `Количество`, text: quantity.displayed };
+  return <EntryCardSurface {...props} value={stepper} />;
+};
+
+const SkillEntryCard: React.FC<EntryCardProps> = props => {
+  const activation = useCharacterSkillActivationViewModel({ entry: props.entry, audience: 'player' });
+  return <EntryCardSurface {...props} tools={activation.toggle ? [activation.toggle] : []} feedback={activation.safeFeedback} />;
+};
+
+const EntryCard: React.FC<EntryCardProps> = props => props.entry.definition.kind === 'Item'
+  ? <ItemEntryCard {...props} />
+  : <SkillEntryCard {...props} />;
 
 const CatalogEntries: React.FC<{ kind: CatalogKind; characterName: string }> = ({ kind, characterName }) => {
   const catalog = useCharacterCatalog();

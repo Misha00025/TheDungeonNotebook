@@ -5,6 +5,10 @@
   white-space: pre-wrap;
 }
 
+.text:is(span) {
+  color: inherit;
+}
+
 .compact {
   display: -webkit-box;
   overflow: hidden;

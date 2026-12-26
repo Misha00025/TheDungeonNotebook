@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { DisclosureListItem, List, StatePanel, TabBar } from './CampaignSheetUI';
+import { CollectionCard, List, StatePanel, TabBar } from './CampaignSheetUI';
 import { useParams } from 'react-router-dom';
 import { useWorkspace } from './Workspace';
 import { useCampaignWorkspace } from './Shell';
@@ -53,14 +53,12 @@ export default function PlayerReference({ initialTab = 'rules' }: { initialTab?:
           {rules.error && <ApiError error={rules.error} onRetry={rules.reload} />}
           {rules.data && rules.entries.length === 0 && <StatePanel kind="empty">{search ? 'Правила не найдены' : 'Правил пока нет.'}</StatePanel>}
           {rules.entries.length > 0 && <List aria-label="Правила" layout="vertical" gap="small" stretch>
-            {rules.entries.map(rule => <DisclosureListItem
-              key={rule.id}
-              title={rule.title}
-              description={rule.description}
-              tags={rule.tags.map((label, index) => ({ key: `${index}:${label}`, label }))}
-              expanded={false}
-              onExpandedChange={() => linked.show({ type: 'material', kind: 'rules', materialId: rule.id, seedMaterial: rule })}
-            />)}
+            {rules.entries.map(rule => <CollectionCard key={rule.id} id={`rules:${rule.id}`} summary={{
+              title: rule.title,
+              description: { mode: 'read', text: rule.description },
+              tags: { mode: 'read', items: rule.tags.map((label, index) => ({ key: `${index}:${label}`, label })) },
+              tools: [],
+            }} open={{ kind: 'command', run: () => linked.show({ type: 'material', kind: 'rules', materialId: rule.id, seedMaterial: rule }) }} />)}
           </List>}
         </> : <CatalogBrowser
           campaignId={campaign.id}

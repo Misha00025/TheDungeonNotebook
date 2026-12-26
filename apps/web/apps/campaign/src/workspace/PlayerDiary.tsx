@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Badge, DisclosureListItem, List, StatePanel, TabBar } from './CampaignSheetUI';
+import { CollectionCard, List, StatePanel, TabBar } from './CampaignSheetUI';
 import { useParams } from 'react-router-dom';
 import CampaignSearchToolbar from './CampaignSearchToolbar';
 import { CharacterDirectoryProvider, useCharacterDirectory } from './CharacterDirectory';
@@ -25,27 +25,26 @@ const PlayerWorldCharacter: React.FC<{ character: CharacterMetadata; campaignId:
   const { api } = useWorkspace();
   const linked = usePlayerLinkedDetails();
   const description = useResource(`${sessionKey}:${campaignId}:player-world-character:${character.id}`, async () => (await api.getSheet(campaignId, character.id)).description);
-  return <DisclosureListItem
-    title={character.name}
-    titleAside={<Badge>{importanceLabel[character.importance] ?? character.importance}</Badge>}
-    description={description.data === undefined
-      ? description.error ? 'Описание недоступно.' : description.loading ? 'Загрузка описания…' : undefined
-      : description.data.trim() || undefined}
-    expanded={false}
-    onExpandedChange={() => linked.show({ type: 'character', characterId: character.id })}
-    aria-busy={description.loading || undefined}
-  />;
+  return <CollectionCard id={`character:${character.id}`} summary={{
+    title: character.name,
+    description: description.data === undefined
+      ? undefined
+      : { mode: 'read', text: description.data.trim() },
+    tags: { mode: 'read', items: [{ key: 'importance', label: importanceLabel[character.importance] ?? character.importance }] },
+    tools: [],
+  }} open={{ kind: 'command', run: () => linked.show({ type: 'character', characterId: character.id }) }}
+  descriptionFallback={description.error ? 'Описание недоступно.' : description.loading ? 'Загрузка описания…' : undefined}
+  ariaBusy={description.loading || undefined} />;
 };
 
 const PlayerWorldMaterial: React.FC<{ material: WorldMaterial; kind: WorldKind }> = ({ material, kind }) => {
   const linked = usePlayerLinkedDetails();
-  return <DisclosureListItem
-  title={material.title}
-  description={material.description}
-  tags={material.tags.map((label, index) => ({ key: `${index}:${label}`, label }))}
-  expanded={false}
-  onExpandedChange={() => linked.show({ type: 'material', kind, materialId: material.id, seedMaterial: material })}
-  />;
+  return <CollectionCard id={`${kind}:${material.id}`} summary={{
+    title: material.title,
+    description: { mode: 'read', text: material.description },
+    tags: { mode: 'read', items: material.tags.map((label, index) => ({ key: `${index}:${label}`, label })) },
+    tools: [],
+  }} open={{ kind: 'command', run: () => linked.show({ type: 'material', kind, materialId: material.id, seedMaterial: material }) }} />;
 };
 
 export default function PlayerWorld({ initialTab = 'lore' }: { initialTab?: WorldTab }) {

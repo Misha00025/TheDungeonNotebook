@@ -6,7 +6,9 @@ import {
   DataTableCell as SdkDataTableCell, DataTableControl as SdkDataTableControl,
   DataTableNote as SdkDataTableNote, DataTableRow as SdkDataTableRow,
   DataTableRowAction as SdkDataTableRowAction, DataTableStack as SdkDataTableStack,
-  DisclosureListItem as SdkDisclosureListItem, Field as SdkField, FieldFeedback as SdkFieldFeedback,
+    DisclosureListItem as SdkDisclosureListItem, CollectionCard as SdkCollectionCard, ObjectSummary as SdkObjectSummary,
+    ParameterValue as SdkParameterValue,
+   Field as SdkField, FieldFeedback as SdkFieldFeedback,
   FieldSet as SdkFieldSet, IconButton as SdkIconButton, Input as SdkInput, List as SdkList,
   ListItem as SdkListItem, MarkdownEditor as SdkMarkdownEditor, MarkdownViewer as SdkMarkdownViewer,
   ModalPortal as SdkModalPortal, Notification as SdkNotification, PageHeader as SdkPageHeader,
@@ -50,6 +52,9 @@ export const DataTableStack = forwardRef<HTMLDivElement, React.ComponentPropsWit
   (props, ref) => <SdkDataTableStack {...props} ref={ref} />,
 );
 export const DisclosureListItem = (props: Props<typeof SdkDisclosureListItem>) => <SdkDisclosureListItem {...props} />;
+export const CollectionCard = (props: Props<typeof SdkCollectionCard>) => <SdkCollectionCard {...props} />;
+export const ParameterValue = (props: Props<typeof SdkParameterValue>) => <SdkParameterValue {...props} />;
+export const ObjectSummary = (props: Props<typeof SdkObjectSummary>) => <SdkObjectSummary {...props} />;
 export const CollectionCardTools = (props: Props<typeof SdkCollectionCardTools>) => <SdkCollectionCardTools {...props} />;
 export const SummaryText = (props: Props<typeof SdkSummaryText>) => <SdkSummaryText {...props} />;
 export const Field = (props: Props<typeof SdkField>) => <SdkField {...props} />;

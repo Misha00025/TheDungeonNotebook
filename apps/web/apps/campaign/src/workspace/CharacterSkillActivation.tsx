@@ -4,6 +4,7 @@ import { ApiError } from './Feedback';
 import { useCharacterCatalog } from './CharacterCatalogContext';
 import type { CharacterCatalogEntryEnvelope } from './catalogTypes';
 import { useWorkspace } from './Workspace';
+import type { ToggleTool } from '@tdn/shared';
 
 type Props = {
   entry: CharacterCatalogEntryEnvelope;
@@ -12,7 +13,7 @@ type Props = {
   preview?: boolean;
 };
 
-const CharacterSkillActivation: React.FC<Props> = ({ entry, audience, readOnly = false, preview = false }) => {
+export function useCharacterSkillActivationViewModel({ entry, audience, readOnly = false, preview = false }: Props) {
   const catalog = useCharacterCatalog();
   const { api } = useWorkspace();
   const [switchable, setSwitchable] = useState<boolean>();
@@ -32,7 +33,6 @@ const CharacterSkillActivation: React.FC<Props> = ({ entry, audience, readOnly =
     mountedRef.current = true;
     return () => { mountedRef.current = false; };
   }, []);
-
   useEffect(() => {
     let active = true;
     setSwitchable(undefined);
@@ -40,9 +40,8 @@ const CharacterSkillActivation: React.FC<Props> = ({ entry, audience, readOnly =
     setLoading(canReadCapability);
     if (!canReadCapability) return () => { active = false; };
     api.getCatalogContent(catalog.campaignId, 'Skill', entry.definition.id)
-      .then(content => {
-        if (active) setSwitchable(content.data.skillActivation?.isSwitchable === true);
-      }, error => { if (active) setReadError(error); })
+      .then(content => { if (active) setSwitchable(content.data.skillActivation?.isSwitchable === true); },
+        error => { if (active) setReadError(error); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [api, catalog.campaignId, canReadCapability, entry.definition.id]);
@@ -71,26 +70,44 @@ const CharacterSkillActivation: React.FC<Props> = ({ entry, audience, readOnly =
     }
   };
 
-  if (!canReadCapability || hiddenPlayerDefinition || preview || switchable === false) return null;
-  if (readError) return <ApiError error={readError} />;
-  if (loading) return <span role="status">Загрузка действия…</span>;
-  if (switchable !== true) return null;
-  if (typeof entry.isActive !== 'boolean') return <span role="status">Состояние навыка недоступно.</span>;
-
-  const active = entry.isActive;
-  const action = active ? 'Деактивировать' : 'Активировать';
-  return <>
-    <CollectionCardTools tools={[{
+  const toggle: ToggleTool | undefined = canReadCapability && !hiddenPlayerDefinition && !preview
+    && switchable === true && typeof entry.isActive === 'boolean'
+    ? {
       id: 'activation',
       icon: 'check',
-      label: `${action} навык ${entry.definition.name}`,
-      pressed: active,
-      variant: active ? 'primary' : 'ghost',
+      label: `${entry.isActive ? 'Деактивировать' : 'Активировать'} навык ${entry.definition.name}`,
+      pressed: entry.isActive,
+      variant: entry.isActive ? 'primary' : 'ghost',
       disabled: !catalog.canWrite || catalog.permissionsPending || readOnly,
       busy,
-      onClick: () => void activate(),
-    }]} />
-    {failure && <ApiError error={failure} />}
+      onClick: () => { void activate(); },
+    }
+    : undefined;
+  const safeFeedback = !canReadCapability || hiddenPlayerDefinition || preview || switchable === false
+    ? undefined
+    : readError
+      ? { tone: 'error' as const, message: 'Действие навыка недоступно.' }
+      : loading
+        ? { tone: 'info' as const, message: 'Загрузка действия…' }
+        : switchable === true && typeof entry.isActive !== 'boolean'
+          ? { tone: 'warning' as const, message: 'Состояние навыка недоступно.' }
+          : failure
+            ? { tone: 'error' as const, message: 'Не удалось изменить состояние навыка.' }
+            : undefined;
+  return { toggle, safeFeedback, loading, readError, failure, busy };
+}
+
+const CharacterSkillActivation: React.FC<Props> = props => {
+  const activation = useCharacterSkillActivationViewModel(props);
+  if (activation.readError) return <ApiError error={activation.readError} />;
+  if (activation.loading) return <span role="status">Загрузка действия…</span>;
+  if (!activation.toggle) {
+    if (activation.safeFeedback?.message === 'Состояние навыка недоступно.') return <span role="status">{activation.safeFeedback.message}</span>;
+    return null;
+  }
+  return <>
+    <CollectionCardTools tools={[activation.toggle]} />
+    {activation.failure && <ApiError error={activation.failure} />}
   </>;
 };
 

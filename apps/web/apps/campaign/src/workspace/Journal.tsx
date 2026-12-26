@@ -1,6 +1,6 @@
 import type { PropsWithChildren } from 'react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ActionRow, Badge, Button, DisclosureListItem, DropdownMenu, Field, FormattedText, IconButton, Input, List, ListItem, Notification, Select, StatePanel, TabBar, Toolbar } from './CampaignSheetUI';
+import { ActionRow, Button, CollectionCard, DropdownMenu, Field, FormattedText, IconButton, Input, List, ListItem, Notification, Select, StatePanel, TabBar, Toolbar } from './CampaignSheetUI';
 import { ApiError } from './Feedback';
 import { CampaignApiError } from './api';
 import { CharacterDirectoryProvider, useCharacterDirectory } from './CharacterDirectory';
@@ -189,12 +189,14 @@ function JournalList({
                     ? deadlineText(entry.deadline)
                     : `Срок: ${deadlineText(entry.deadline)}`,
               ].filter(Boolean).join(' · ');
-              return <DisclosureListItem key={entry.id} title={entry.title}
-                titleAside={<Badge>{mode === 'player' ? `${kindLabel[entry.kind]} · ${entry.closed ? 'Закрыто' : 'Открыто'}` : kindLabel[entry.kind]}</Badge>}
-                description={mode === 'player'
-                  ? playerSummary || undefined
-                  : `${first}: ${entry.parties.first.map(person => person.name).join(', ')} · ${second}: ${entry.parties.second.map(person => person.name).join(', ')} · Статус: ${entry.status?.name ?? 'Без статуса'} · ${deadlineText(entry.deadline)} · ${entry.closed ? 'Закрыто' : 'Открыто'}`}
-                expanded={false} onExpandedChange={() => openRecord(entry)} />;
+              return <CollectionCard key={entry.id} id={`journal:${entry.id}`} summary={{
+                title: entry.title,
+                description: { mode: 'read', text: mode === 'player'
+                  ? playerSummary
+                  : `${first}: ${entry.parties.first.map(person => person.name).join(', ')} · ${second}: ${entry.parties.second.map(person => person.name).join(', ')} · Статус: ${entry.status?.name ?? 'Без статуса'} · ${deadlineText(entry.deadline)} · ${entry.closed ? 'Закрыто' : 'Открыто'}` },
+                tags: { mode: 'read', items: [{ key: 'journal:kind-state', label: mode === 'player' ? `${kindLabel[entry.kind]} · ${entry.closed ? 'Закрыто' : 'Открыто'}` : kindLabel[entry.kind] }] },
+                tools: [],
+              }} open={{ kind: 'command', run: () => openRecord(entry) }} />;
             })}
           </List>}
         </>
