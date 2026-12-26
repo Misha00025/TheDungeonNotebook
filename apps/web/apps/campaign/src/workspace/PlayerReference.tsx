@@ -1,15 +1,14 @@
 import React, { useState } from 'react';
-import { CollectionCard, List, StatePanel, TabBar } from './CampaignSheetUI';
+import { SearchableCardList, TabBar } from './CampaignSheetUI';
 import { useParams } from 'react-router-dom';
 import { useWorkspace } from './Workspace';
 import { useCampaignWorkspace } from './Shell';
 import CatalogBrowser from './CatalogBrowser';
-import CampaignSearchToolbar from './CampaignSearchToolbar';
 import { useWorldMaterialList } from './World';
-import { ApiError } from './Feedback';
 import styles from './PlayerReference.module.css';
 import { usePlayerLinkedDetails } from './WorkspaceDisplay';
 import MaterialSearchLayout from './MaterialSearchLayout';
+import { worldMaterialEntry } from './WorldMaterialCollection';
 
 type ReferenceTab = 'rules' | 'items' | 'skills';
 const tabs = [
@@ -45,28 +44,43 @@ export default function PlayerReference({ initialTab = 'rules' }: { initialTab?:
           onSelect={id => setTab(id as ReferenceTab)}
         />
         {tab === 'rules' ? <>
-          <CampaignSearchToolbar
-            variant="presentation"
-            search={{ searchTerm: search, onSearchChange: setSearch, 'aria-label': 'Поиск по правилам', placeholder: 'Найти правило' }}
-          />
-          {rules.loading && !rules.data && <StatePanel kind="loading">Загрузка правил…</StatePanel>}
-          {rules.error && <ApiError error={rules.error} onRetry={rules.reload} />}
-          {rules.data && rules.entries.length === 0 && <StatePanel kind="empty">{search ? 'Правила не найдены' : 'Правил пока нет.'}</StatePanel>}
-          {rules.entries.length > 0 && <List aria-label="Правила" layout="vertical" gap="small" stretch>
-            {rules.entries.map(rule => <CollectionCard key={rule.id} id={`rules:${rule.id}`} summary={{
-              title: rule.title,
-              description: { mode: 'read', text: rule.description },
-              tags: { mode: 'read', items: rule.tags.map((label, index) => ({ key: `${index}:${label}`, label })) },
-              tools: [],
-            }} open={{ kind: 'command', run: () => linked.show({ type: 'material', kind: 'rules', materialId: rule.id, seedMaterial: rule }) }} />)}
-          </List>}
+          <SearchableCardList collection={{
+            id: 'rules',
+            title: 'Правила',
+            search: { label: 'Поиск по правилам', placeholder: 'Найти правило', query: search, change: setSearch },
+            tools: [],
+            state: rules.error && !rules.data
+              ? { kind: 'failed', failure: {
+                  id: 'rules-load-failure',
+                  tone: 'error',
+                  message: 'Не удалось загрузить правила. Попробуйте ещё раз.',
+                  retry: { id: 'retry-rules', icon: 'undo', label: 'Повторить загрузку', onClick: rules.reload },
+                } }
+              : rules.loading && !rules.data
+                ? { kind: 'loading', message: 'Загрузка правил…' }
+                : rules.data
+                  ? rules.entries.length === 0
+                    ? { kind: search ? 'noMatches' : 'empty', message: search ? 'Правила не найдены' : 'Правил пока нет.', refreshing: rules.loading }
+                    : { kind: 'ready', refreshing: rules.loading }
+                  : { kind: 'loading', message: 'Загрузка правил…' },
+            feedback: rules.error && rules.data ? [{
+              id: 'rules-refresh-failure',
+              tone: 'error',
+              message: 'Не удалось обновить правила. Показаны ранее загруженные данные.',
+              retry: { id: 'retry-rules', icon: 'undo', label: 'Повторить загрузку', onClick: rules.reload },
+            }] : [],
+            entries: rules.entries.map(rule => worldMaterialEntry(rule, 'rules', {
+              kind: 'command',
+              run: () => linked.show({ type: 'material', kind: 'rules', materialId: rule.id, seedMaterial: rule }),
+            })),
+            groups: [],
+          }} />
         </> : <CatalogBrowser
           campaignId={campaign.id}
           kind={tab === 'items' ? 'Item' : 'Skill'}
           searchLabel={tab === 'items' ? 'Найти предмет' : 'Найти навык'}
           audience="player"
-          presentationOnly
-          onSelectEntry={entry => linked.show({ type: 'catalog-entry', kind: tab === 'items' ? 'Item' : 'Skill', entryId: entry.id })}
+          onOpenDefinition={entry => linked.show({ type: 'catalog-entry', kind: tab === 'items' ? 'Item' : 'Skill', entryId: entry.id })}
           onForbidden={reloadPermissions}
         />}
       </MaterialSearchLayout>

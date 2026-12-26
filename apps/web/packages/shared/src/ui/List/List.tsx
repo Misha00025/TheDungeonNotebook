@@ -5,6 +5,7 @@ export interface ListGroup {
   id: string;
   heading: React.ReactNode;
   children: React.ReactNode;
+  tools?: React.ReactNode;
 }
 
 export interface ListProps extends React.HTMLAttributes<HTMLDivElement> {
@@ -55,9 +56,12 @@ const List: React.FC<ListProps> = ({
   if (groups) {
     return (
       <div {...containerProps} id={id} style={listStyle} className={`${styles.groups} ${className}`}>
-        {groups.map((group) => (
-          <section key={group.id} aria-labelledby={`${instanceId}-${group.id}-heading`} className={styles.group}>
-            <h3 id={`${instanceId}-${group.id}-heading`} className={styles.groupHeading}>{group.heading}</h3>
+          {groups.map((group) => (
+            <section key={group.id} aria-labelledby={`${instanceId}-${group.id}-heading`} className={styles.group}>
+            <div className={styles.groupHeader}>
+              <h3 id={`${instanceId}-${group.id}-heading`} className={styles.groupHeading}>{group.heading}</h3>
+              {group.tools}
+            </div>
             {renderList(group.children)}
           </section>
         ))}

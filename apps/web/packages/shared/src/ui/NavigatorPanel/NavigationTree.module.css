@@ -49,6 +49,12 @@
   text-align: start;
 }
 
+.link {
+  border: 0;
+  font: inherit;
+  text-decoration: none;
+}
+
 .mainAction > span {
   width: 100%;
   min-width: 0;

@@ -24,8 +24,9 @@ import { editableBaseFields } from './CharacterPresentation';
 import InlineValueEditor from './InlineValueEditor';
 import CharacterStatsTable from './CharacterStatsTable';
 import CharacterContent from './CharacterContent';
-import { CharacterCatalogScope } from './CharacterCatalogContext';
-import CharacterCatalogPanel from './CharacterCatalogPanel';
+import { CharacterCatalogScope, useCharacterCatalog } from './CharacterCatalogContext';
+import CharacterCatalogEntryDialog from './CharacterCatalogEntryDialog';
+import OwnedCharacterCatalogCollection from './OwnedCharacterCatalogCollection';
 import { PresentationCatalogProvider } from './PresentationCatalog';
 import { PlayerCharacterChooser } from './PlayerCharacterChooser';
 import type { WorkspacePageOpen } from './WorkspacePageRequest';
@@ -69,6 +70,38 @@ type CharacterSheetProps = {
   onTitleResolved?: (title: string) => void;
   playerMainSheet?: boolean;
   hidePageBack?: boolean;
+};
+
+const DedicatedGmCharacterCatalog: React.FC<{
+  characterName: string;
+  canPublishDefinition: boolean;
+  definitionPermissionsPending: boolean;
+  onDefinitionForbidden: () => void;
+}> = ({ characterName, canPublishDefinition, definitionPermissionsPending, onDefinitionForbidden }) => {
+  const catalog = useCharacterCatalog();
+  const [selectedEntryId, setSelectedEntryId] = useState<string>();
+  return <>
+    <OwnedCharacterCatalogCollection
+      audience="gm"
+      characterName={characterName}
+      sheetFocusStyle
+      canPublishDefinition={canPublishDefinition}
+      definitionPermissionsPending={definitionPermissionsPending}
+      onDefinitionForbidden={onDefinitionForbidden}
+      preventOpenWhileQuantityActive
+      onOpen={entry => setSelectedEntryId(entry.record.id)}
+    />
+    {selectedEntryId && <CharacterCatalogEntryDialog
+      entryId={selectedEntryId}
+      readOnly={!catalog.canWrite}
+      characterName={characterName}
+      audience="gm"
+      canAdminDefinition={canPublishDefinition}
+      definitionPermissionsPending={definitionPermissionsPending}
+      onDefinitionForbidden={onDefinitionForbidden}
+      onClose={() => setSelectedEntryId(undefined)}
+    />}
+  </>;
 };
 
 const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId, shareAction, mode = 'player', pageKey, onChoosePlayerCharacter, openPage, onClosePage, onOpenCharacter, variant = 'sheet', cardPresentation, presentationConfig, initialMetadata, onCardStateChange, initialEditIntent, onEditIntentConsumed, onTitleResolved, playerMainSheet = false, hidePageBack = false }) => {
@@ -1312,7 +1345,7 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
     onLoadServer={loadContentSnapshot}
   />;
   const activePageContent = <>
-    {gmCatalogPage && catalogCanRead && <CharacterCatalogScope kind={selectedTabId === 'inventory' ? 'Item' : 'Skill'}><CharacterCatalogPanel kind={selectedTabId === 'inventory' ? 'Item' : 'Skill'} sheetFocusStyle canPublishDefinition={canManageViews} audience="gm" characterName={metadata.name} definitionPermissionsPending={campaignWorkspace?.permissionsLoading ?? false} onDefinitionForbidden={() => campaignWorkspace?.reloadPermissions()} /></CharacterCatalogScope>}
+    {gmCatalogPage && catalogCanRead && <CharacterCatalogScope key={selectedTabId} kind={selectedTabId === 'inventory' ? 'Item' : 'Skill'}><DedicatedGmCharacterCatalog characterName={metadata.name} canPublishDefinition={canManageViews} definitionPermissionsPending={campaignWorkspace?.permissionsLoading ?? false} onDefinitionForbidden={() => campaignWorkspace?.reloadPermissions()} /></CharacterCatalogScope>}
     {gmCatalogPage && Boolean(sheetResource.error) && <ApiError error={sheetResource.error} onRetry={sheetResource.reload} />}
     {gmCatalogPage && !sheet && !sheetResource.error && <StatePanel kind="loading">Загрузка характеристик…</StatePanel>}
     {baseEntryWithDraft && pages.length > 0 && <div className={characterStyles.pageConflict}><Notification kind="info" eventKey={`${scope}:base-entry`}>Черновые значения сохранены. Сейчас показана первая доступная страница без смены адреса.</Notification><Button variant="secondary" type="button" onClick={() => goToPage(pages[0].key)}>Открыть страницу «{pages[0].title}»</Button></div>}

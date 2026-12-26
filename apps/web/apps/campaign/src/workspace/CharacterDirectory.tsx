@@ -32,6 +32,7 @@ export type CharacterDirectoryValue = {
 type PermissionResult = Exclude<CharacterDirectoryAccess, { status: 'checking' }>;
 type PermissionState = { scope: string; values: Record<string, PermissionResult> };
 const CharacterDirectoryContext = createContext<CharacterDirectoryValue | null>(null);
+const CharacterDirectoryActivationContext = createContext<(() => void) | null>(null);
 
 const CharacterPermissionProbe: React.FC<{
   character: CharacterMetadata;
@@ -61,7 +62,12 @@ export const CharacterDirectoryProvider: React.FC<{
   children: ReactNode;
 }> = ({ scope, campaignId, mode, enabled = true, children }) => {
   const { api } = useWorkspace();
-  const resource = useResource<CharacterMetadata[]>(scope, () => api.listCharacters(campaignId), enabled);
+  const [activation, setActivation] = useState({ scope, enabled });
+  const directoryEnabled = enabled || activation.scope === scope && activation.enabled;
+  const activate = useCallback(() => setActivation(current =>
+    current.scope === scope && current.enabled ? current : { scope, enabled: true },
+  ), [scope]);
+  const resource = useResource<CharacterMetadata[]>(scope, () => api.listCharacters(campaignId), directoryEnabled);
   const metadataChanges = useMaterialMetadataChanges();
   const deletions = useOptionalCharacterDeletion();
   const processedMetadataChange = useRef('');
@@ -87,7 +93,7 @@ export const CharacterDirectoryProvider: React.FC<{
       processedMetadataChange.current = token;
       return;
     }
-    if (!enabled) {
+    if (!directoryEnabled) {
       processedMetadataChange.current = token;
       return;
     }
@@ -101,15 +107,15 @@ export const CharacterDirectoryProvider: React.FC<{
     const next = [...resource.data];
     next[index] = change.metadata;
     resource.setData(next);
-  }, [campaignId, enabled, metadataChanges.change, metadataChanges.scope, resource.data, resource.reload, resource.setData]);
+  }, [campaignId, directoryEnabled, metadataChanges.change, metadataChanges.scope, resource.data, resource.reload, resource.setData]);
   useEffect(() => {
     const event = deletions?.confirmed;
-    if (!event || event.scope !== deletions?.scope || event.ref.campaignId !== campaignId || !enabled) return;
+    if (!event || event.scope !== deletions?.scope || event.ref.campaignId !== campaignId || !directoryEnabled) return;
     const token = `${event.scope}:${event.id}`;
     if (processedDeletion.current === token) return;
     processedDeletion.current = token;
     resource.reload();
-  }, [campaignId, deletions?.confirmed, deletions?.scope, enabled, resource.reload]);
+  }, [campaignId, deletions?.confirmed, deletions?.scope, directoryEnabled, resource.reload]);
   const records = useMemo(() => (characters ?? []).map(character => ({
     character,
     access: values[character.id] ?? { status: 'checking' as const },
@@ -118,24 +124,27 @@ export const CharacterDirectoryProvider: React.FC<{
     scope,
     campaignId,
     mode,
-    enabled,
+    enabled: directoryEnabled,
     characters,
     records,
     loading: resource.loading,
     error: resource.error,
     retry: resource.reload,
-  }), [scope, campaignId, mode, enabled, characters, records, resource.loading, resource.error, resource.reload]);
+  }), [scope, campaignId, mode, directoryEnabled, characters, records, resource.loading, resource.error, resource.reload]);
 
-  return <CharacterDirectoryContext.Provider value={value}>
-    {children}
-    {characters?.map(character => <CharacterPermissionProbe
-      key={`${scope}:${character.id}`}
-      character={character}
-      campaignId={campaignId}
-      scope={scope}
-      onResult={onPermissionResult}
-    />)}
-  </CharacterDirectoryContext.Provider>;
+  return <CharacterDirectoryActivationContext.Provider value={activate}>
+    <CharacterDirectoryContext.Provider value={value}>
+      {children}
+      {characters?.map(character => <CharacterPermissionProbe
+        key={`${scope}:${character.id}`}
+        character={character}
+        campaignId={campaignId}
+        scope={scope}
+        onResult={onPermissionResult}
+      />)}
+    </CharacterDirectoryContext.Provider>
+  </CharacterDirectoryActivationContext.Provider>;
 };
 
 export const useCharacterDirectory = () => useContext(CharacterDirectoryContext);
+export const useActivateCharacterDirectory = () => useContext(CharacterDirectoryActivationContext) ?? (() => {});

@@ -1,0 +1,146 @@
+import React, { useCallback, useEffect, useMemo } from 'react';
+import CollectionCardTools from '../List/CollectionCardTools';
+import ParameterValue from '../List/ParameterValue';
+import type { CollectionViewModel } from '../List/CollectionViewModel';
+import { NavigationTree } from './NavigationTree';
+import type { NavigationTreeNode } from './NavigationTree';
+
+const noTrailingNavigationNodes: readonly NavigationTreeNode[] = [];
+
+export type TreeProps = {
+  collection: CollectionViewModel;
+  trailingNavigationNodes?: readonly NavigationTreeNode[];
+  expandedIds: readonly string[];
+  selectedId?: string;
+  onExpandedChange: (ids: string[]) => void;
+  onSelect: (id: string) => void;
+  onOpen?: (id: string) => void;
+  className?: string;
+  hideTooltips?: boolean;
+};
+
+const stateNode = (collection: CollectionViewModel): NavigationTreeNode[] => {
+  const { state } = collection;
+  if (state.kind === 'unloaded') {
+    return [{ id: `${collection.id}:state`, label: 'Раскройте группу для загрузки', state: 'info', disabled: true }];
+  }
+  if (state.kind === 'loading') {
+    return [{ id: `${collection.id}:state`, label: state.message, state: 'loading', disabled: true }];
+  }
+  if (state.kind === 'empty' || state.kind === 'noMatches') {
+    return [{ id: `${collection.id}:state`, label: state.message, state: 'empty', disabled: true }];
+  }
+  if (state.kind === 'failed') {
+    return [{ id: `${collection.id}:state`, label: state.failure.message, disabled: true }];
+  }
+  return [];
+};
+
+function collectionNodes(collection: CollectionViewModel): NavigationTreeNode[] {
+  const entries = collection.entries.map(entry => ({
+    id: entry.id,
+    label: entry.summary.title,
+    ...(entry.open.kind === 'link' && entry.open.to !== undefined ? { to: entry.open.to } : {}),
+    ...(entry.open.kind === 'link' && entry.open.href !== undefined ? { href: entry.open.href } : {}),
+    disabled: entry.open.kind === 'command' && entry.open.disabled,
+    actions: entry.value || entry.feedback || entry.summary.tools.length
+      ? <>
+        {entry.value && <ParameterValue value={entry.value} />}
+        {entry.feedback && <span role={entry.feedback.tone === 'error' ? 'alert' : 'status'}>{entry.feedback.message}</span>}
+        <CollectionCardTools tools={[
+          ...entry.summary.tools,
+          ...(entry.feedback?.retry ? [entry.feedback.retry] : []),
+        ]} />
+      </>
+      : undefined,
+  }));
+  const groups = collection.groups.map(group => {
+    const tools = [
+      ...group.tools,
+      ...group.feedback.flatMap(feedback => feedback.retry ? [feedback.retry] : []),
+    ];
+    const retry = group.state.kind === 'failed' ? group.state.failure.retry : undefined;
+    if (retry && !tools.some(tool => tool.id === retry.id)) tools.push(retry);
+    return {
+      id: group.id,
+      label: group.title,
+      actions: tools.length ? <CollectionCardTools tools={tools} /> : undefined,
+      children: collectionNodes(group),
+    };
+  });
+  return [...stateNode(collection), ...entries, ...groups];
+}
+
+export default function Tree({
+  collection,
+  trailingNavigationNodes = noTrailingNavigationNodes,
+  expandedIds,
+  selectedId,
+  onExpandedChange,
+  onSelect,
+  onOpen,
+  className,
+  hideTooltips,
+}: TreeProps) {
+  const nodes = useMemo(
+    () => [...collectionNodes(collection), ...trailingNavigationNodes],
+    [collection, trailingNavigationNodes],
+  );
+  const groups = useMemo(() => {
+    const result = new Map<string, CollectionViewModel>();
+    const visit = (item: CollectionViewModel) => {
+      result.set(item.id, item);
+      item.groups.forEach(visit);
+    };
+    collection.groups.forEach(visit);
+    return result;
+  }, [collection]);
+  const entries = useMemo(() => {
+    const result = new Map<string, CollectionViewModel['entries'][number]>();
+    const visit = (item: CollectionViewModel) => {
+      item.entries.forEach(entry => result.set(entry.id, entry));
+      item.groups.forEach(visit);
+    };
+    visit(collection);
+    return result;
+  }, [collection]);
+  const trailingIds = useMemo(() => {
+    const result = new Set<string>();
+    const visit = (items: readonly NavigationTreeNode[]) => items.forEach(item => {
+      result.add(item.id);
+      if (item.children) visit(item.children);
+    });
+    visit(trailingNavigationNodes);
+    return result;
+  }, [trailingNavigationNodes]);
+  useEffect(() => {
+    expandedIds.forEach(id => {
+      const group = groups.get(id);
+      if (group?.state.kind === 'unloaded') group.state.load();
+    });
+  }, [expandedIds, groups]);
+  const handleExpandedChange = useCallback((ids: string[]) => {
+    onExpandedChange(ids);
+  }, [onExpandedChange]);
+  const handleOpen = useCallback((id: string) => {
+    const entry = entries.get(id);
+    if (entry) {
+      if (entry.open.kind === 'command') entry.open.run();
+      return;
+    }
+    if (trailingIds.has(id)) onOpen?.(id);
+  }, [entries, onOpen, trailingIds]);
+
+  return <NavigationTree
+    label={collection.title}
+    nodes={nodes}
+    expandedIds={expandedIds}
+    selectedId={selectedId}
+    onExpandedChange={handleExpandedChange}
+    onSelect={onSelect}
+    onOpen={handleOpen}
+    toggleBranchesOnLabel
+    hideTooltips={hideTooltips}
+    className={className}
+  />;
+}

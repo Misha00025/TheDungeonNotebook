@@ -1,8 +1,8 @@
 import React from 'react';
 import type { ReactNode } from 'react';
-import { ActionRow, Toolbar, SearchBar, SheetSearchBar } from './CampaignSheetUI';
+import { SearchBar, SheetSearchBar } from './CampaignSheetUI';
+import { SearchToolbarFrame } from '@tdn/shared';
 import type { SearchBarProps } from '@tdn/shared';
-import styles from './CampaignSearchToolbar.module.css';
 
 type Props = {
   search: SearchBarProps;
@@ -22,10 +22,13 @@ const CampaignSearchToolbar: React.FC<Props> = ({ search, actions, sticky = fals
   const searchBar = sheetFocusStyle
     ? <SheetSearchBar {...search} compact inputProps={inputProps} />
     : <SearchBar {...search} compact inputProps={inputProps} />;
-  return <Toolbar sticky={sticky} style={{ flexWrap: 'nowrap', alignItems: 'center', gap: '8px', minWidth: 0, ...(variant === 'presentation' ? { paddingInline: 0 } : {}) }}>
-    <div className={styles.search} style={{ flex: '1 1 0', minWidth: 0, '--search-max-width': searchMaxWidth } as React.CSSProperties}>{searchBar}</div>
-    {actions && <ActionRow style={{ flexWrap: 'nowrap', flex: '0 0 auto', gap: '8px' }}>{actions}</ActionRow>}
-  </Toolbar>;
+  return <SearchToolbarFrame
+    control={searchBar}
+    actions={actions}
+    sticky={sticky}
+    searchMaxWidth={searchMaxWidth}
+    inset={variant === 'presentation'}
+  />;
 };
 
 export default CampaignSearchToolbar;

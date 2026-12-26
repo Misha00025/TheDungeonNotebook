@@ -1,6 +1,7 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActionRow, Button, IconButton, StatePanel } from './CampaignSheetUI';
-import { useAuth } from '@tdn/shared';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { SearchToolbar, useAuth } from '@tdn/shared';
+import type { CollectionCardTool, CollectionViewModel, FeedbackModel } from '@tdn/shared';
+import { Button, SearchableCardList, StatePanel } from './CampaignSheetUI';
 import { useWorkspace } from './Workspace';
 import { ApiError } from './Feedback';
 import { CampaignApiError } from './api';
@@ -14,13 +15,15 @@ import type { CatalogAttributeSchemaEnvelope, CatalogContentEnvelope, CatalogGro
 import type { DefinitionDialogState } from './CatalogDialogState';
 import { useCatalogCreateDialog } from './CatalogCreate';
 import CampaignSearchToolbar from './CampaignSearchToolbar';
-import { CatalogCreateAction } from './CatalogCreate';
 import { useCatalogDirectory } from './CatalogDirectory';
 import MaterialSearchLayout from './MaterialSearchLayout';
+import {
+  catalogSectionCollectionView,
+  useCatalogBrowseContent,
+} from './catalogBrowsePresentation';
 
 export { CatalogAttributeValuesEditor };
 
-type SearchExpansion = { scope: string; searching: boolean; previousKeys: Set<string> };
 export type CatalogBrowserProps = {
   campaignId: number;
   kind: CatalogKind;
@@ -28,33 +31,47 @@ export type CatalogBrowserProps = {
   canManage?: boolean;
   permissionsPending?: boolean;
   onForbidden: () => void;
+  onOpenDefinition?: (metadata: CatalogMetadata) => void;
   onSelectEntry?: (metadata: CatalogMetadata) => void;
   selectionDisabled?: boolean;
   sheetFocusStyle?: boolean;
-  presentationOnly?: boolean;
   searchLabel?: string;
 };
 
-const CatalogBrowser: React.FC<CatalogBrowserProps> = ({ campaignId, kind, audience, canManage: canManageProp = false, permissionsPending = false, onForbidden, onSelectEntry, selectionDisabled = false, sheetFocusStyle = false, presentationOnly = false, searchLabel = 'Поиск по названию' }) => {
+function collectSectionEntries(sections: ReturnType<typeof buildCatalogBrowseModel>['sections']): CatalogMetadata[] {
+  return sections.flatMap(section => [...section.ownEntries, ...collectSectionEntries(section.children)]);
+}
+
+const CatalogBrowser: React.FC<CatalogBrowserProps> = ({
+  campaignId,
+  kind,
+  audience,
+  canManage: canManageProp = false,
+  permissionsPending = false,
+  onForbidden,
+  onOpenDefinition,
+  onSelectEntry,
+  selectionDisabled = false,
+  sheetFocusStyle = false,
+  searchLabel = 'Поиск по названию',
+}) => {
   const { sessionKey } = useWorkspace();
   const auth = useAuth();
   const identity = `${sessionKey}:${campaignId}:${kind}`;
-  const browseScope = `${identity}:${kind}`;
   const directoryScope = `${sessionKey}:${campaignId}:${audience}:${kind}`;
+  const isReference = Boolean(onOpenDefinition);
   const canManage = audience === 'gm' && !permissionsPending && canManageProp;
-  const canKeepManagementDialogs = audience === 'gm' && (permissionsPending || canManage) && !onSelectEntry;
+  const canKeepManagementDialogs = audience === 'gm' && (permissionsPending || canManage) && !onSelectEntry && !onOpenDefinition;
   const createDialog = useCatalogCreateDialog();
 
   const [search, setSearch] = useState('');
-  const [expanded, setExpanded] = useState<{ scope: string; keys: Set<string> }>({ scope: browseScope, keys: new Set() });
-  const searchExpansion = useRef<SearchExpansion>({ scope: browseScope, searching: false, previousKeys: new Set() });
   const [localDefinitionDialog, setLocalDefinitionDialog] = useState<DefinitionDialogState>();
   const definitionDialog = createDialog ? createDialog.dialog : localDefinitionDialog;
   const setDefinitionDialog = createDialog ? createDialog.setDialog : setLocalDefinitionDialog;
   const [attributesOpen, setAttributesOpen] = useState(false);
   const [groupsOpen, setGroupsOpen] = useState(false);
   const [previewVersions, setPreviewVersions] = useState<Record<string, number>>({});
-  const directory = useCatalogDirectory({ scope: directoryScope, campaignId, kind, isolated: Boolean(onSelectEntry) || presentationOnly });
+  const directory = useCatalogDirectory({ scope: directoryScope, campaignId, kind, isolated: Boolean(onOpenDefinition || onSelectEntry) });
   const rootCatalog = directory.catalog;
   const summaries = directory.groups;
   const schema = directory.schema;
@@ -87,98 +104,175 @@ const CatalogBrowser: React.FC<CatalogBrowserProps> = ({ campaignId, kind, audie
     : undefined,
   [rootCatalog.data, rootCatalogForbidden, groups, memberships.data, memberships.error, kind, search, summaries.data, summaries.error]);
 
-  const openKeys = expanded.scope === browseScope ? expanded.keys : new Set<string>();
-  useEffect(() => {
-    if (searchExpansion.current.scope !== browseScope) {
-      searchExpansion.current = { scope: browseScope, searching: Boolean(search.trim()), previousKeys: new Set() };
-    }
-    if (search.trim() && model) {
-      setExpanded(current => {
-        const next = new Set(current.scope === browseScope ? current.keys : []);
-        model.keysToOpenForSearch.forEach(key => next.add(key));
-        return current.scope === browseScope && next.size === current.keys.size && [...next].every(key => current.keys.has(key))
-          ? current
-          : { scope: browseScope, keys: next };
-      });
-    }
-  }, [browseScope, search, model?.keysToOpenForSearch]);
-
-  const changeSearch = (value: string) => {
-    const hasQuery = Boolean(value.trim());
-    const current = searchExpansion.current.scope === browseScope
-      ? searchExpansion.current
-      : { scope: browseScope, searching: false, previousKeys: new Set<string>() };
-    if (!hasQuery && current.searching) {
-      setExpanded({ scope: browseScope, keys: new Set(current.previousKeys) });
-      searchExpansion.current = { scope: browseScope, searching: false, previousKeys: new Set() };
-    } else if (hasQuery && !current.searching) {
-      searchExpansion.current = { scope: browseScope, searching: true, previousKeys: new Set(openKeys) };
-    } else if (hasQuery) {
-      searchExpansion.current = current;
-    }
-    setSearch(value);
-  };
+  const contentKey = useCallback((entry: CatalogMetadata) =>
+    `${directoryScope}:${schemaRevision}:${entry.id}:${String(entry.metadataRevision)}:${previewVersions[entry.id] ?? 0}`,
+  [directoryScope, schemaRevision, previewVersions]);
+  const referenceEntries = useMemo(() => model ? collectSectionEntries(model.sections) : [], [model]);
+  const contentTargets = useMemo(() => isReference
+    ? referenceEntries.map(entry => ({ entry, key: contentKey(entry) }))
+    : [], [contentKey, isReference, referenceEntries]);
+  const browseContent = useCatalogBrowseContent(directoryScope, contentTargets, directory.loadContent);
 
   const editEntry = (entry: CatalogMetadata) => setDefinitionDialog({ entryId: entry.id, initialKind: entry.kind, initialMode: 'edit' });
-  const canEditEntry = (entry: CatalogMetadata) => !onSelectEntry && !permissionsPending
+  const canEditEntry = (entry: CatalogMetadata) => !onSelectEntry && !onOpenDefinition && !permissionsPending
     && (canManage || entry.creatorUserId !== null && entry.creatorUserId === Number(auth.userId));
   const acceptSavedMetadata = (saved: CatalogMetadata, content?: CatalogContentEnvelope) => {
     setPreviewVersions(current => ({ ...current, [saved.id]: (current[saved.id] ?? 0) + 1 }));
     directory.acceptMetadata(saved, content);
   };
-
   const acceptSavedSchema = (result: CatalogAttributeSchemaEnvelope) => {
     setPreviewVersions({});
     directory.acceptSchema(result);
   };
 
-  const allSectionsOpen = Boolean(model?.sectionKeys.length)
-    && model!.sectionKeys.every(key => openKeys.has(key));
-  const toggleAll = () => {
-    if (!model) return;
-    const keys = allSectionsOpen ? new Set<string>() : new Set(model.sectionKeys);
-    setExpanded({ scope: browseScope, keys });
-  };
-
+  const retryMembership = () => directory.invalidateMemberships();
+  const definitions = schemaForbidden ? undefined : schema.data?.data.definitions;
+  const attributeSchemaLoading = schema.loading && !schema.data && !schema.error;
+  const referenceSearch = { label: searchLabel, placeholder: searchLabel, query: search, change: setSearch };
+  const referenceGroups: CollectionViewModel[] = model?.sections.map(section => catalogSectionCollectionView(section, {
+    search: referenceSearch,
+    contentValues: browseContent.values,
+    contentKey,
+    definitions,
+    attributeSchemaLoading,
+    showVisibility: audience === 'gm',
+    openDefinition: entry => onOpenDefinition?.(entry),
+    selectEntry: onSelectEntry,
+    selectionDisabled,
+    retryContent: entry => browseContent.retry({ entry, key: contentKey(entry) }),
+    retryMembership: retryMembership,
+  })) ?? [];
+  const referenceState = rootCatalogForbidden
+    ? {
+        kind: 'failed' as const,
+        failure: {
+          id: 'catalog-root-failure',
+          tone: 'error' as const,
+          message: rootCatalogForbidden ? 'Каталог недоступен.' : 'Не удалось загрузить каталог.',
+          retry: { id: 'retry-catalog-root', icon: 'undo' as const, label: 'Повторить загрузку каталога', onClick: rootCatalog.reload },
+        },
+      }
+    : rootCatalog.error && !rootCatalog.data
+      ? {
+          kind: 'failed' as const,
+          failure: {
+            id: 'catalog-root-failure',
+            tone: 'error' as const,
+            message: 'Не удалось загрузить каталог.',
+            retry: { id: 'retry-catalog-root', icon: 'undo' as const, label: 'Повторить загрузку каталога', onClick: rootCatalog.reload },
+          },
+        }
+      : rootCatalog.loading && !rootCatalog.data
+        ? { kind: 'loading' as const, message: 'Загрузка каталога…' }
+      : model?.noMatches
+        ? {
+            kind: search.trim() ? 'noMatches' as const : 'empty' as const,
+            message: search.trim() ? 'Ничего не найдено.' : 'Каталог пуст.',
+            refreshing: rootCatalog.loading || summaries.loading || memberships.loading,
+          }
+        : model && model.sections.length === 0 && model.ungroupedState === 'loading'
+          ? { kind: 'loading' as const, message: summaries.loading ? 'Загрузка групп каталога…' : 'Проверка принадлежности записей к группам…' }
+          : model
+            ? { kind: 'ready' as const, refreshing: rootCatalog.loading || summaries.loading || memberships.loading }
+            : { kind: 'loading' as const, message: 'Загрузка каталога…' };
+  const referenceFeedback: FeedbackModel[] = [
+    ...(rootCatalog.error && rootCatalog.data && !rootCatalogForbidden ? [{
+      id: 'catalog-root-refresh-failure',
+      tone: 'error' as const,
+      message: 'Не удалось обновить каталог. Показаны ранее загруженные данные.',
+      retry: { id: 'retry-catalog-root', icon: 'undo' as const, label: 'Повторить загрузку каталога', onClick: rootCatalog.reload },
+    }] : []),
+    ...(summaries.error ? [{
+      id: 'catalog-groups-failure',
+      tone: 'error' as const,
+      message: 'Не удалось загрузить группы каталога.',
+      retry: { id: 'retry-catalog-groups', icon: 'undo' as const, label: 'Повторить загрузку групп', onClick: summaries.reload },
+    }] : []),
+    ...(schema.error ? [{
+      id: 'catalog-schema-failure',
+      tone: 'error' as const,
+      message: 'Не удалось загрузить характеристики каталога.',
+      retry: { id: 'retry-catalog-schema', icon: 'undo' as const, label: 'Повторить загрузку характеристик', onClick: schema.reload },
+    }] : []),
+    ...(model?.ungroupedState === 'loading' && model.sections.length > 0 ? [{
+      id: 'catalog-memberships-loading',
+      tone: 'info' as const,
+      message: 'Проверяется принадлежность записей к группам.',
+    }] : []),
+    ...(model?.ungroupedState === 'unavailable' && memberships.data?.some(result => result.error) ? [{
+      id: 'catalog-memberships-unavailable',
+      tone: 'error' as const,
+      message: 'Не удалось определить, какие записи не входят в группы.',
+      retry: { id: 'retry-catalog-memberships', icon: 'undo' as const, label: 'Повторить загрузку групп', onClick: retryMembership },
+    }] : []),
+  ];
+  const managementTools: CollectionCardTool[] = [
+    ...(!onSelectEntry && !onOpenDefinition && canManage ? [
+      { id: 'catalog-attributes', icon: 'edit' as const, label: 'Атрибуты каталога', onClick: () => setAttributesOpen(true) },
+      { id: 'catalog-groups', icon: 'sort' as const, label: 'Группы каталога', onClick: () => setGroupsOpen(true) },
+    ] : []),
+    ...(!onSelectEntry && !onOpenDefinition && canManage && createDialog ? [{
+      id: 'create-catalog-definition',
+      icon: 'add' as const,
+      label: kind === 'Item' ? 'Создать предмет' : 'Создать навык',
+      variant: 'primary' as const,
+      onClick: () => createDialog.setDialog({ initialKind: kind }),
+    }] : []),
+  ];
+  const selectionToolbar = onSelectEntry
+    ? <CampaignSearchToolbar
+        sticky={false}
+        search={{ searchTerm: search, onSearchChange: setSearch, 'aria-label': searchLabel, placeholder: searchLabel }}
+        sheetFocusStyle={sheetFocusStyle}
+      />
+    : <SearchToolbar search={referenceSearch} tools={managementTools} />;
   const rootEntriesUnavailable = rootCatalogForbidden ? undefined : rootCatalog.data;
 
   return <>
-    <MaterialSearchLayout>
-    <CampaignSearchToolbar
-      sticky={!onSelectEntry}
-      variant="presentation"
-      search={{ searchTerm: search, onSearchChange: changeSearch, 'aria-label': searchLabel, placeholder: searchLabel }}
-      sheetFocusStyle={sheetFocusStyle}
-      actions={<>
-        <IconButton icon={allSectionsOpen ? 'collapse-all' : 'expand-all'} size="small" variant="secondary" title={allSectionsOpen ? 'Свернуть всё' : 'Развернуть всё'} ariaLabel={allSectionsOpen ? 'Свернуть всё' : 'Развернуть всё'} disabled={!model?.sectionKeys.length} onClick={toggleAll} />
-        {canManage && <>
-          <IconButton icon="edit" size="small" variant="secondary" title="Атрибуты каталога" ariaLabel="Атрибуты каталога" onClick={() => setAttributesOpen(true)} />
-          <IconButton icon="sort" size="small" variant="secondary" title="Группы каталога" ariaLabel="Группы каталога" onClick={() => setGroupsOpen(true)} />
+    {isReference ? <MaterialSearchLayout>
+      <SearchableCardList collection={{
+        id: `catalog-reference:${directoryScope}`,
+        title: kind === 'Item' ? 'Предметы' : 'Навыки',
+        search: referenceSearch,
+        tools: [],
+        state: referenceState,
+        feedback: referenceFeedback,
+        entries: [],
+        groups: referenceGroups,
+      }} />
+    </MaterialSearchLayout> : <>
+      <MaterialSearchLayout>
+        {selectionToolbar}
+        {Boolean(rootCatalog.error) && <ApiError error={rootCatalog.error} onRetry={rootCatalog.reload} />}
+        {Boolean(summaries.error) && <ApiError error={summaries.error} onRetry={summaries.reload} />}
+        {Boolean(schema.error) && <ApiError error={schema.error} onRetry={schema.reload} />}
+        {summaries.loading && !summaries.data && <StatePanel kind="loading">Загрузка групп каталога…</StatePanel>}
+        {rootCatalog.loading && !rootEntriesUnavailable && <StatePanel kind="loading">Загрузка каталога…</StatePanel>}
+        {!rootEntriesUnavailable && !rootCatalog.loading && !rootCatalog.error && <StatePanel kind="error">Каталог недоступен.</StatePanel>}
+        {model && <>
+          {model.ungroupedState === 'loading' && summaries.data && <StatePanel kind="loading">Проверка принадлежности записей к группам…</StatePanel>}
+          {model.ungroupedState === 'unavailable' && (memberships.data?.some(result => result.error)
+            ? <><StatePanel kind="error">Не удалось определить, какие записи не входят в группы.</StatePanel><Button size="small" variant="ghost" type="button" onClick={retryMembership}>Повторить загрузку групп</Button></>
+            : summaries.error ? null : <StatePanel kind="loading">Загрузка групп каталога…</StatePanel>)}
+          {model.noMatches && !rootCatalog.error && <StatePanel kind="empty">Ничего не найдено</StatePanel>}
+          <CatalogSections
+            key={identity}
+            sections={model.sections}
+            onEditEntry={editEntry}
+            canEditEntry={canEditEntry}
+            onSelectEntry={onSelectEntry}
+            selectionDisabled={selectionDisabled}
+            onRetryMembership={retryMembership}
+            definitions={definitions}
+            attributeSchemaLoading={attributeSchemaLoading}
+            showVisibility={audience === 'gm'}
+            loadContent={directory.loadContent}
+            previewScope={`${identity}:${schemaRevision}`}
+            previewVersions={previewVersions}
+          />
         </>}
-        {!onSelectEntry && <CatalogCreateAction label={kind === 'Item' ? 'Создать предмет' : 'Создать навык'} kind={kind} size="medium" />}
-      </>}
-    />
-    {Boolean(rootCatalog.error) && <ApiError error={rootCatalog.error} onRetry={rootCatalog.reload} />}
-    {Boolean(summaries.error) && <ApiError error={summaries.error} onRetry={summaries.reload} />}
-    {Boolean(schema.error) && <ApiError error={schema.error} onRetry={schema.reload} />}
-    {summaries.loading && !summaries.data && <StatePanel kind="loading">Загрузка групп каталога…</StatePanel>}
-    {rootCatalog.loading && !rootEntriesUnavailable && <StatePanel kind="loading">Загрузка каталога…</StatePanel>}
-    {!rootEntriesUnavailable && !rootCatalog.loading && !rootCatalog.error && <StatePanel kind="error">Каталог недоступен.</StatePanel>}
-    {model && <>
-      {model.ungroupedState === 'loading' && summaries.data && <StatePanel kind="loading">Проверка принадлежности записей к группам…</StatePanel>}
-      {model.ungroupedState === 'unavailable' && (memberships.data?.some(result => result.error)
-        ? <><StatePanel kind="error">Не удалось определить, какие записи не входят в группы.</StatePanel><Button size="small" variant="ghost" type="button" onClick={directory.invalidateMemberships}>Повторить загрузку групп</Button></>
-        : summaries.error ? null : <StatePanel kind="loading">Загрузка групп каталога…</StatePanel>)}
-      {model.noMatches && !rootCatalog.error && <StatePanel kind="empty">Ничего не найдено</StatePanel>}
-      <CatalogSections key={identity} sections={model.sections} openKeys={openKeys} onToggle={(key, open) => setExpanded(current => {
-        const keys = new Set(current.scope === browseScope ? current.keys : []);
-        if (keys.has(key) === open) return current;
-        if (open) keys.add(key);
-        else keys.delete(key);
-        return { scope: browseScope, keys };
-       })} onEditEntry={editEntry} canEditEntry={canEditEntry} onSelectEntry={onSelectEntry} selectionDisabled={selectionDisabled} presentationOnly={presentationOnly} onRetryMembership={() => directory.invalidateMemberships()} definitions={schemaForbidden ? undefined : schema.data?.data.definitions} attributeSchemaLoading={schema.loading && !schema.data && !schema.error} attributeSchemaError={schema.error} onRetryAttributeSchema={schema.reload} showVisibility={audience === 'gm'} loadContent={directory.loadContent} previewScope={`${identity}:${schemaRevision}`} previewVersions={previewVersions} />
+      </MaterialSearchLayout>
     </>}
-    </MaterialSearchLayout>
     {definitionDialog && (definitionDialog.entryId || !createDialog) && <CatalogDefinitionDialog key={`${identity}:${definitionDialog.entryId ?? `new-${definitionDialog.initialKind}`}`} campaignId={campaignId} entryId={definitionDialog.entryId} initialMode={definitionDialog.initialMode} initialKind={definitionDialog.initialKind} canAdmin={canManage} audience={audience} permissionsPending={permissionsPending} onClose={() => setDefinitionDialog(undefined)} onSaved={acceptSavedMetadata} onForbidden={onForbidden} />}
     {canKeepManagementDialogs && attributesOpen && <CatalogAttributesDialog key={`${identity}:attributes`} campaignId={campaignId} kind={kind} canManage={canManage} permissionsPending={permissionsPending} onClose={() => setAttributesOpen(false)} onSaved={acceptSavedSchema} onForbidden={onForbidden} />}
     {canKeepManagementDialogs && groupsOpen && <CatalogGroupsDialog key={`${identity}:groups`} campaignId={campaignId} kind={kind} canManage={canManage} permissionsPending={permissionsPending} onClose={() => setGroupsOpen(false)} onSaved={(result: CatalogGroupConfigurationEnvelope) => directory.updateGroups(result.data.groups.map(({ id, title, parentId }) => ({ id, title, parentId })), result.contentRevision)} onForbidden={onForbidden} />}

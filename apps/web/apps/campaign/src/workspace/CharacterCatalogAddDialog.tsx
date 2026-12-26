@@ -527,7 +527,7 @@ const CharacterCatalogAddDialog: React.FC<CharacterCatalogAddDialogProps> = ({
         </>}
 
         {mode === 'catalog' && catalog.canRead && !blocked && <div style={{ display: choosing && !previewEntryId ? undefined : 'none' }}>
-          <CatalogBrowser campaignId={catalog.campaignId} kind={kind} audience={audience} canManage={false} permissionsPending={definitionPermissionsPending} onForbidden={() => onDefinitionForbidden?.()} onSelectEntry={selectFromBrowser} selectionDisabled={fieldsDisabled || !schemaReady} sheetFocusStyle={sheetFocusStyle} />
+          <CatalogBrowser campaignId={catalog.campaignId} kind={kind} audience={audience} canManage={false} permissionsPending={definitionPermissionsPending} onForbidden={() => onDefinitionForbidden?.()} onOpenDefinition={catalog.resourceKind === 'character' ? openPreview : undefined} onSelectEntry={selectFromBrowser} selectionDisabled={fieldsDisabled || !schemaReady} sheetFocusStyle={sheetFocusStyle} />
         </div>}
 
         {previewEntryId && <section className={styles.section}>

@@ -1,7 +1,9 @@
 import React, { useId, useMemo, useRef } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import Button from '../Buttons/Button';
+import LinkButton from '../Buttons/LinkButton';
 import IconButton from '../Buttons/IconButton/IconButton';
+import buttonStyles from '../../styles/components/Button.module.css';
 import styles from './NavigationTree.module.css';
 
 export type NavigationTreeNode = {
@@ -12,6 +14,8 @@ export type NavigationTreeNode = {
   indicator?: ReactNode;
   actions?: ReactNode;
   disabled?: boolean;
+  to?: string;
+  href?: string;
   children?: readonly NavigationTreeNode[];
 };
 
@@ -43,7 +47,7 @@ export function NavigationTree({
   className,
 }: NavigationTreeProps) {
   const instanceId = useId();
-  const buttonRefs = useRef(new Map<string, HTMLButtonElement>());
+  const buttonRefs = useRef(new Map<string, HTMLElement>());
   const expanded = useMemo(() => new Set(expandedIds), [expandedIds]);
   const visibleNodes = useMemo(() => {
     const result: VisibleNode[] = [];
@@ -78,7 +82,7 @@ export function NavigationTree({
     onOpen?.(node.id);
   };
 
-  const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>, node: NavigationTreeNode, parentId?: string) => {
+  const handleKeyDown = (event: KeyboardEvent<HTMLElement>, node: NavigationTreeNode, parentId?: string) => {
     const navigable = visibleNodes.filter(item => !item.node.disabled && !item.node.state);
     const index = navigable.findIndex(item => item.node.id === node.id);
     let targetId: string | undefined;
@@ -147,25 +151,63 @@ export function NavigationTree({
                   disabled={node.disabled}
                 />
               ) : <span className={styles.expandPlaceholder} aria-hidden="true" />}
-              <Button
-                ref={element => {
-                  if (element) buttonRefs.current.set(node.id, element);
-                  else buttonRefs.current.delete(node.id);
-                }}
-                variant="ghost"
-                size="small"
-                className={[styles.mainAction, selectedId === node.id && styles.selected].filter(Boolean).join(' ')}
-                aria-current={selectedId === node.id ? 'page' : undefined}
-                aria-expanded={toggleBranchesOnLabel && hasChildren ? isExpanded : undefined}
-                aria-controls={hasChildren ? contentId : undefined}
-                disabled={node.disabled}
-                onClick={() => openNode(node)}
-                onKeyDown={event => handleKeyDown(event, node, parentId)}
-              >
-                {node.icon != null && <span className={styles.icon} aria-hidden="true">{node.icon}</span>}
-                <span className={styles.label} title={hideTooltips ? undefined : node.label}>{node.label}</span>
-                {node.indicator != null && <span className={styles.indicator}>{node.indicator}</span>}
-              </Button>
+              {node.to !== undefined && !node.disabled
+                ? <LinkButton
+                  ref={element => {
+                    if (element) buttonRefs.current.set(node.id, element);
+                    else buttonRefs.current.delete(node.id);
+                  }}
+                  to={node.to}
+                  variant="ghost"
+                  size="small"
+                  className={[styles.mainAction, selectedId === node.id && styles.selected].filter(Boolean).join(' ')}
+                  aria-current={selectedId === node.id ? 'page' : undefined}
+                  aria-expanded={toggleBranchesOnLabel && hasChildren ? isExpanded : undefined}
+                  aria-controls={hasChildren ? contentId : undefined}
+                  onClick={() => onSelect(node.id)}
+                  onKeyDown={event => handleKeyDown(event, node, parentId)}
+                >
+                  {node.icon != null && <span className={styles.icon} aria-hidden="true">{node.icon}</span>}
+                  <span className={styles.label} title={hideTooltips ? undefined : node.label}>{node.label}</span>
+                  {node.indicator != null && <span className={styles.indicator}>{node.indicator}</span>}
+                </LinkButton>
+                : node.href !== undefined && !node.disabled
+                  ? <a
+                    ref={element => {
+                      if (element) buttonRefs.current.set(node.id, element);
+                      else buttonRefs.current.delete(node.id);
+                    }}
+                    href={node.href}
+                    className={[buttonStyles.control, buttonStyles.compact, buttonStyles.ghost, styles.link, styles.mainAction, selectedId === node.id && styles.selected].filter(Boolean).join(' ')}
+                    aria-current={selectedId === node.id ? 'page' : undefined}
+                    aria-expanded={toggleBranchesOnLabel && hasChildren ? isExpanded : undefined}
+                    aria-controls={hasChildren ? contentId : undefined}
+                    onClick={() => onSelect(node.id)}
+                    onKeyDown={event => handleKeyDown(event, node, parentId)}
+                  >
+                    {node.icon != null && <span className={styles.icon} aria-hidden="true">{node.icon}</span>}
+                    <span className={styles.label} title={hideTooltips ? undefined : node.label}>{node.label}</span>
+                    {node.indicator != null && <span className={styles.indicator}>{node.indicator}</span>}
+                  </a>
+                  : <Button
+                    ref={element => {
+                      if (element) buttonRefs.current.set(node.id, element);
+                      else buttonRefs.current.delete(node.id);
+                    }}
+                    variant="ghost"
+                    size="small"
+                    className={[styles.mainAction, selectedId === node.id && styles.selected].filter(Boolean).join(' ')}
+                    aria-current={selectedId === node.id ? 'page' : undefined}
+                    aria-expanded={toggleBranchesOnLabel && hasChildren ? isExpanded : undefined}
+                    aria-controls={hasChildren ? contentId : undefined}
+                    disabled={node.disabled}
+                    onClick={() => openNode(node)}
+                    onKeyDown={event => handleKeyDown(event, node, parentId)}
+                  >
+                    {node.icon != null && <span className={styles.icon} aria-hidden="true">{node.icon}</span>}
+                    <span className={styles.label} title={hideTooltips ? undefined : node.label}>{node.label}</span>
+                    {node.indicator != null && <span className={styles.indicator}>{node.indicator}</span>}
+                  </Button>}
               {node.actions != null && <div className={styles.actions}>{node.actions}</div>}
             </div>}
             {hasChildren && (

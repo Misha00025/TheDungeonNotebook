@@ -6,7 +6,7 @@ import { runCreation, CampaignApiError } from './api';
 import { useConfirmation } from './useConfirmation';
 import type { Campaign, Permissions } from './types';
 import { ApiError } from './Feedback';
-import { Badge, Button, Field, FieldFeedback, Input, List, PageHeader, Panel } from '@tdn/shared';
+import { Badge, Button, Field, FieldFeedback, Input, List, PageHeader, Panel, SearchToolbar } from '@tdn/shared';
 import commonStyles from '@tdn/shared/styles/common.module.css';
 import styles from './Workspace.module.css';
 import cardStyles from './Campaigns.module.css';
@@ -159,6 +159,9 @@ const Campaigns: React.FC<{ allowCreate?: boolean }> = ({ allowCreate = true }) 
   const location = useLocation();
   const [createOpen, setCreateOpen] = useState(false);
   const [requestId, setRequestId] = useState(newRequestId);
+  const [query, setQuery] = useState('');
+  const normalizedQuery = query.trim().toLocaleLowerCase();
+  const visibleCampaigns = campaigns.data?.filter(campaign => campaign.name.toLocaleLowerCase().includes(normalizedQuery));
   const requestedCreate = new URLSearchParams(location.search).get('create') === '1';
   useEffect(() => {
     if (!allowCreate || !requestedCreate || createOpen) return;
@@ -171,10 +174,15 @@ const Campaigns: React.FC<{ allowCreate?: boolean }> = ({ allowCreate = true }) 
     : <Button type="button" onClick={() => navigate(`${path('/')}?create=1`)}>Создать кампанию</Button>);
   return <main className={styles.page} aria-busy={campaigns.loading || undefined}>
     <PageHeader title="Кампании" actions={createAction} />
+    <SearchToolbar search={{ label: 'Поиск кампаний', placeholder: 'Найти кампанию', query, change: setQuery }} tools={[]} />
     {allowCreate && createOpen && <CampaignCreateForm key={requestId} requestId={requestId} onClose={() => setCreateOpen(false)} onNewRequest={() => setRequestId(newRequestId())} />}
     {campaigns.loading && !campaigns.data && <p>Загрузка кампаний…</p>}
     {Boolean(campaigns.error) && <ApiError error={campaigns.error} onRetry={campaigns.reload} />}
-    {campaigns.data && (campaigns.data.length ? <List layout="horizontal" gap="medium">{campaigns.data.map((campaign: Campaign) => <CampaignCard key={campaign.id} campaign={campaign} />)}</List> : <p>Кампаний пока нет.</p>)}
+    {campaigns.data && visibleCampaigns && visibleCampaigns.length > 0
+      ? <List layout="horizontal" gap="medium">{visibleCampaigns.map((campaign: Campaign) => <CampaignCard key={campaign.id} campaign={campaign} />)}</List>
+      : campaigns.data && !campaigns.error && !campaigns.loading
+        ? <p>{campaigns.data.length === 0 ? 'Кампаний пока нет.' : 'Кампании не найдены.'}</p>
+        : null}
   </main>;
 };
 export default Campaigns;

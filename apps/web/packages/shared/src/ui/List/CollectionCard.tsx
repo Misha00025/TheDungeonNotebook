@@ -1,5 +1,6 @@
 import React, { forwardRef } from 'react';
 import type { HTMLAttributes } from 'react';
+import { Link } from 'react-router-dom';
 import { ObjectSummaryInternal } from './ObjectSummary';
 import type { ObjectSummaryProps } from './ObjectSummary';
 import ParameterValue from './ParameterValue';
@@ -10,7 +11,8 @@ import SummaryText from './SummaryText';
 
 export type CollectionCardOpen =
   | { kind: 'command'; run: () => void; disabled?: boolean }
-  | { kind: 'link'; href: string };
+  | { kind: 'link'; to: string; href?: never }
+  | { kind: 'link'; href: string; to?: never };
 
 export type CollectionCardProps = {
   id: string;
@@ -60,8 +62,10 @@ export const CollectionCardFrame = forwardRef<HTMLElement, CollectionCardFramePr
 export default function CollectionCard({
   id, summary, open, selected, ariaBusy, feedback, value, mode = 'compact', descriptionFallback,
 }: CollectionCardProps) {
-  const title = open?.kind === 'link'
-    ? <a className={styles.primary} href={open.href}><SummaryText as="span" mode="full" text={summary.title} className={styles.title} /></a>
+  const title = open?.kind === 'link' && open.to !== undefined
+    ? <Link className={styles.primary} to={open.to} aria-current={selected ? 'page' : undefined}><SummaryText as="span" mode="full" text={summary.title} className={styles.title} /></Link>
+    : open?.kind === 'link'
+      ? <a className={styles.primary} href={open.href} aria-current={selected ? 'page' : undefined}><SummaryText as="span" mode="full" text={summary.title} className={styles.title} /></a>
     : open?.kind === 'command'
       ? <button className={styles.primary} type="button" disabled={open.disabled} onClick={open.run}><SummaryText as="span" mode="full" text={summary.title} className={styles.title} /></button>
       : <SummaryText as="span" mode="full" text={summary.title} className={styles.title} />;

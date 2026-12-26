@@ -490,15 +490,14 @@ describe('campaign catalog', () => {
     renderCatalog();
 
     await screen.findByText('Retry group');
-    fireEvent.click(screen.getByRole('button', { name: 'Развернуть всё' }));
     expect(await screen.findByRole('button', { name: /Readable tonic/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Повторить загрузку раздела' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Повторить загрузку группы Retry group' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Recovered charm/ })).not.toBeInTheDocument();
     expect(screen.queryByText('Без группы')).not.toBeInTheDocument();
     expect(screen.queryByText('Ничего не найдено')).not.toBeInTheDocument();
     expect(document.body.textContent).not.toContain('private error payload');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Повторить загрузку раздела' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Повторить загрузку группы Retry group' }));
     expect(await screen.findByRole('button', { name: /Recovered charm/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Readable tonic/ })).toBeInTheDocument();
     expect(state.api.getCatalogGroupConfiguration).not.toHaveBeenCalled();

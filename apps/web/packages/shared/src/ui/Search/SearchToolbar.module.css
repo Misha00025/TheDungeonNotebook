@@ -1,0 +1,30 @@
+.frame {
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.frame.frame > .search {
+  flex: 1 1 0;
+  min-width: 0;
+  max-inline-size: var(--search-max-width, none);
+}
+
+.frame.frame > .actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.frame.inset {
+  padding-inline: 0;
+}
+
+@media (max-width: 768px), (pointer: coarse) {
+  .frame.frame > .search {
+    max-inline-size: none;
+  }
+}

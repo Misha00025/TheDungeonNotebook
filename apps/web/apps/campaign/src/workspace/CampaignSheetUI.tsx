@@ -16,6 +16,7 @@ import {
   StatePanel as SdkStatePanel, Textarea as SdkTextarea, Toolbar as SdkToolbar, UiIcon as SdkUiIcon,
   Accordion as SdkAccordion, DropdownMenu as SdkDropdownMenu,
     CollectionCardTools as SdkCollectionCardTools, FormattedText as SdkFormattedText, NumericStepper as SdkNumericStepper, SummaryText as SdkSummaryText,
+    SearchableCardList as SdkSearchableCardList,
     ProgressBar as SdkProgressBar, Statistic as SdkStatistic, TabBar as SdkTabBar, Tooltip as SdkTooltip,
 } from '@tdn/shared';
 import styles from './CharacterSheetControls.module.css';
@@ -53,6 +54,7 @@ export const DataTableStack = forwardRef<HTMLDivElement, React.ComponentPropsWit
 );
 export const DisclosureListItem = (props: Props<typeof SdkDisclosureListItem>) => <SdkDisclosureListItem {...props} />;
 export const CollectionCard = (props: Props<typeof SdkCollectionCard>) => <SdkCollectionCard {...props} />;
+export const SearchableCardList = (props: Props<typeof SdkSearchableCardList>) => <SdkSearchableCardList {...props} />;
 export const ParameterValue = (props: Props<typeof SdkParameterValue>) => <SdkParameterValue {...props} />;
 export const ObjectSummary = (props: Props<typeof SdkObjectSummary>) => <SdkObjectSummary {...props} />;
 export const CollectionCardTools = (props: Props<typeof SdkCollectionCardTools>) => <SdkCollectionCardTools {...props} />;

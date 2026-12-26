@@ -1,15 +1,15 @@
-import React, { useState } from 'react';
-import { CollectionCard, List, StatePanel, TabBar } from './CampaignSheetUI';
+import React, { useMemo, useState } from 'react';
+import type { CollectionEntry, FeedbackModel } from '@tdn/shared';
+import { SearchableCardList, TabBar } from './CampaignSheetUI';
 import { useParams } from 'react-router-dom';
-import CampaignSearchToolbar from './CampaignSearchToolbar';
 import { CharacterDirectoryProvider, useCharacterDirectory } from './CharacterDirectory';
-import { ApiError } from './Feedback';
 import { useWorkspace } from './Workspace';
 import { useWorldMaterialList } from './World';
-import { useResource } from './hooks';
-import type { CharacterMetadata, WorldKind, WorldMaterial } from './types';
+import type { WorldKind } from './types';
 import { usePlayerLinkedDetails } from './WorkspaceDisplay';
 import MaterialSearchLayout from './MaterialSearchLayout';
+import { worldMaterialEntry } from './WorldMaterialCollection';
+import { characterCollectionEntry, useCharacterDescriptions } from './CharacterCollection';
 
 type WorldTab = WorldKind | 'characters';
 const tabs = [
@@ -19,33 +19,6 @@ const tabs = [
   { id: 'characters', label: 'Персонажи' },
 ];
 const tabLabels: Record<WorldTab, string> = { lore: 'Лор', locations: 'Локации', organizations: 'Организации', characters: 'Персонажи' };
-const importanceLabel: Record<CharacterMetadata['importance'], string> = { Background: 'Фоновый', Secondary: 'Второстепенный', Key: 'Ключевой' };
-
-const PlayerWorldCharacter: React.FC<{ character: CharacterMetadata; campaignId: number; sessionKey: string }> = ({ character, campaignId, sessionKey }) => {
-  const { api } = useWorkspace();
-  const linked = usePlayerLinkedDetails();
-  const description = useResource(`${sessionKey}:${campaignId}:player-world-character:${character.id}`, async () => (await api.getSheet(campaignId, character.id)).description);
-  return <CollectionCard id={`character:${character.id}`} summary={{
-    title: character.name,
-    description: description.data === undefined
-      ? undefined
-      : { mode: 'read', text: description.data.trim() },
-    tags: { mode: 'read', items: [{ key: 'importance', label: importanceLabel[character.importance] ?? character.importance }] },
-    tools: [],
-  }} open={{ kind: 'command', run: () => linked.show({ type: 'character', characterId: character.id }) }}
-  descriptionFallback={description.error ? 'Описание недоступно.' : description.loading ? 'Загрузка описания…' : undefined}
-  ariaBusy={description.loading || undefined} />;
-};
-
-const PlayerWorldMaterial: React.FC<{ material: WorldMaterial; kind: WorldKind }> = ({ material, kind }) => {
-  const linked = usePlayerLinkedDetails();
-  return <CollectionCard id={`${kind}:${material.id}`} summary={{
-    title: material.title,
-    description: { mode: 'read', text: material.description },
-    tags: { mode: 'read', items: material.tags.map((label, index) => ({ key: `${index}:${label}`, label })) },
-    tools: [],
-  }} open={{ kind: 'command', run: () => linked.show({ type: 'material', kind, materialId: material.id, seedMaterial: material }) }} />;
-};
 
 export default function PlayerWorld({ initialTab = 'lore' }: { initialTab?: WorldTab }) {
   const { groupId = '' } = useParams();
@@ -61,51 +34,131 @@ export default function PlayerWorld({ initialTab = 'lore' }: { initialTab?: Worl
 function PlayerWorldContent({ campaignId, scope, initialTab }: { campaignId: number; scope: string; initialTab: WorldTab }) {
   const { sessionKey } = useWorkspace();
   const directory = useCharacterDirectory();
+  const linked = usePlayerLinkedDetails();
   const [tab, setTab] = useState<WorldTab>(initialTab);
-  const [search, setSearch] = useState('');
+  const [searches, setSearches] = useState<{ scope: string; values: Partial<Record<WorldTab, string>> }>({
+    scope,
+    values: {},
+  });
+  const scopedSearches = searches.scope === scope ? searches.values : {};
+  const search = scopedSearches[tab] ?? '';
   const query = search.trim();
-  const world = {
-    lore: useWorldMaterialList({ campaignId, kind: 'lore', mode: 'player', scope: `${scope}:lore`, search: query, enabled: tab === 'lore' }),
-    locations: useWorldMaterialList({ campaignId, kind: 'locations', mode: 'player', scope: `${scope}:locations`, search: query, enabled: tab === 'locations' }),
-    organizations: useWorldMaterialList({ campaignId, kind: 'organizations', mode: 'player', scope: `${scope}:organizations`, search: query, enabled: tab === 'organizations' }),
+  const queryByTab = {
+    lore: (scopedSearches.lore ?? '').trim(),
+    locations: (scopedSearches.locations ?? '').trim(),
+    organizations: (scopedSearches.organizations ?? '').trim(),
   };
-  const characters = (directory?.records ?? [])
-    .filter(record => record.access.status === 'allowed')
-    .filter(record => record.character.name.toLocaleLowerCase().includes(query.toLocaleLowerCase()))
-    .map(({ character }) => ({
-      key: `character:${character.id}`,
-      character,
+  const updateSearch = (value: string) => setSearches(current => ({
+    scope,
+    values: {
+      ...(current.scope === scope ? current.values : {}),
+      [tab]: value,
+    },
+  }));
+  const world = {
+    lore: useWorldMaterialList({ campaignId, kind: 'lore', mode: 'player', scope: `${scope}:lore`, search: queryByTab.lore, enabled: tab === 'lore' }),
+    locations: useWorldMaterialList({ campaignId, kind: 'locations', mode: 'player', scope: `${scope}:locations`, search: queryByTab.locations, enabled: tab === 'locations' }),
+    organizations: useWorldMaterialList({ campaignId, kind: 'organizations', mode: 'player', scope: `${scope}:organizations`, search: queryByTab.organizations, enabled: tab === 'organizations' }),
+  };
+  const allowedTargets = useMemo(() => (directory?.records ?? [])
+    .flatMap(record => record.access.status === 'allowed'
+      ? [{ character: record.character, accessKey: record.access.permissions }]
+      : []), [directory?.records]);
+  const visibleTargets = useMemo(() => allowedTargets.filter(({ character }) =>
+    character.name.toLocaleLowerCase().includes(query.toLocaleLowerCase())), [allowedTargets, query]);
+  const descriptionTargets = tab === 'characters' ? visibleTargets : [];
+  const descriptions = useCharacterDescriptions(`${sessionKey}:${campaignId}:player-world-descriptions`, campaignId, allowedTargets, descriptionTargets);
+
+  const materialView = tab === 'characters' ? undefined : world[tab];
+  const materialEntries: CollectionEntry[] = tab === 'characters' || !materialView ? [] : materialView.entries.map(material =>
+    worldMaterialEntry(material, tab, {
+      kind: 'command',
+      run: () => linked.show({ type: 'material', kind: tab, materialId: material.id, seedMaterial: material }),
     }));
-  const materials = tab !== 'characters' ? world[tab].entries.map(material => ({
-    key: `${tab}:${material.id}`,
-    material,
-    kind: tab,
-  })) : [];
-  const entries = tab === 'characters' ? characters : materials;
-  const activeWorld = tab === 'characters' ? undefined : world[tab];
+  const characterEntries = tab === 'characters' ? visibleTargets.map(target => characterCollectionEntry(
+    target,
+    descriptions.values.get(target.character.id),
+    () => linked.show({ type: 'character', characterId: target.character.id }),
+    () => descriptions.retry(target),
+  )) : [];
+  const entries = tab === 'characters' ? characterEntries : materialEntries;
   const checkingPermissions = tab === 'characters' && Boolean(directory?.records.some(record => record.access.status === 'checking'));
-  const errors = tab === 'characters' ? directory?.records.filter(record => record.access.status === 'error') ?? [] : [];
-  const loading = tab === 'characters'
-    ? Boolean(directory?.loading && !directory.characters) || checkingPermissions
-    : Boolean(activeWorld?.loading && !activeWorld.data);
-  const listError = tab === 'characters' ? directory?.error : activeWorld?.error;
-  const allLoaded = tab === 'characters'
-    ? Boolean(directory?.characters) && !checkingPermissions && !directory?.error && errors.length === 0
-    : Boolean(activeWorld?.data);
+  const permissionFailures: FeedbackModel[] = tab === 'characters'
+    ? (directory?.records ?? []).flatMap(record => record.access.status === 'error' ? [{
+        id: `character-access:${record.character.id}`,
+        tone: 'error' as const,
+        message: 'Не удалось проверить доступ к одному из персонажей.',
+        retry: {
+          id: `retry-character-access:${record.character.id}`,
+          icon: 'undo' as const,
+          label: 'Повторить проверку доступа',
+          onClick: record.access.retry,
+        },
+      }] : [])
+    : [];
+  const listError = tab === 'characters' ? directory?.error : materialView?.error;
+  const listLoading = tab === 'characters'
+    ? Boolean(directory?.loading && !directory.characters) || checkingPermissions && entries.length === 0
+    : Boolean(materialView?.loading && !materialView.data);
+  const loadFailure = listError && (tab === 'characters' ? !directory?.characters : !materialView?.data);
+  const collectionState = loadFailure
+    ? {
+        kind: 'failed' as const,
+        failure: {
+          id: 'world-list-failure',
+          tone: 'error' as const,
+          message: tab === 'characters' ? 'Не удалось загрузить список персонажей.' : 'Не удалось загрузить материалы.',
+          retry: {
+            id: 'retry-world-list',
+            icon: 'undo' as const,
+            label: 'Повторить загрузку',
+            onClick: tab === 'characters' ? directory!.retry : materialView!.reload,
+          },
+        },
+      }
+    : listLoading
+      ? { kind: 'loading' as const, message: checkingPermissions && entries.length === 0 ? 'Проверка доступа к персонажам…' : `Загрузка ${tabLabels[tab].toLocaleLowerCase()}…` }
+      : tab === 'characters' && !directory?.characters && !directory?.error
+        ? { kind: 'loading' as const, message: 'Загрузка персонажей…' }
+        : tab !== 'characters' && !materialView?.data
+          ? { kind: 'loading' as const, message: `Загрузка ${tabLabels[tab].toLocaleLowerCase()}…` }
+        : tab === 'characters' && entries.length === 0 && permissionFailures.length > 0
+          ? { kind: 'failed' as const, failure: permissionFailures[0] }
+          : entries.length === 0
+            ? { kind: query ? 'noMatches' as const : 'empty' as const, message: query ? 'Совпадений нет' : 'Раздел пуст', refreshing: tab === 'characters' ? Boolean(directory?.loading || checkingPermissions) : Boolean(materialView?.loading) }
+            : { kind: 'ready' as const, refreshing: tab === 'characters' ? Boolean(directory?.loading || checkingPermissions) : Boolean(materialView?.loading) };
+  const feedback: FeedbackModel[] = [
+    ...(tab === 'characters' ? permissionFailures.slice(entries.length === 0 && permissionFailures.length > 0 ? 1 : 0) : []),
+    ...(listError && !loadFailure ? [{
+      id: 'world-list-refresh-failure',
+      tone: 'error' as const,
+      message: 'Не удалось обновить список. Показаны ранее загруженные данные.',
+      retry: {
+        id: 'retry-world-list-refresh',
+        icon: 'undo' as const,
+        label: 'Повторить загрузку',
+        onClick: tab === 'characters' ? directory!.retry : materialView!.reload,
+      },
+    }] : []),
+  ];
+  const title = tabLabels[tab];
 
   return <MaterialSearchLayout>
     <TabBar aria-label="Мир" tabs={tabs} activeTabId={tab} onSelect={id => setTab(id as WorldTab)} />
-    <CampaignSearchToolbar variant="presentation" search={{ searchTerm: search, onSearchChange: setSearch, 'aria-label': `Поиск по разделу «${tabLabels[tab]}»`, placeholder: tab === 'locations' ? 'Найти локацию' : tab === 'organizations' ? 'Найти организацию' : tab === 'characters' ? 'Найти персонажа' : 'Поиск по лору' }} />
-    {Boolean(listError) && <ApiError error={listError} onRetry={tab === 'characters' ? directory?.retry : activeWorld?.reload} />}
-    {errors.map(({ character, access }) => access.status === 'error'
-      ? <ApiError key={character.id} error={access.error} onRetry={access.retry} />
-      : null)}
-    {loading && <StatePanel kind="loading">Загрузка {tabLabels[tab].toLocaleLowerCase()}…</StatePanel>}
-    {allLoaded && entries.length === 0 && <StatePanel kind="empty">{query ? 'Совпадений нет' : 'Раздел пуст'}</StatePanel>}
-    {entries.length > 0 && <List aria-label={tabLabels[tab]} layout="vertical" gap="small" stretch>
-      {entries.map(entry => 'character' in entry
-        ? <PlayerWorldCharacter key={entry.key} character={entry.character} campaignId={campaignId} sessionKey={sessionKey} />
-        : <PlayerWorldMaterial key={entry.key} material={entry.material} kind={entry.kind} />)}
-    </List>}
+    <SearchableCardList collection={{
+      id: `player-world:${scope}:${tab}`,
+      title,
+      search: {
+        label: `Поиск по разделу «${title}»`,
+        placeholder: tab === 'locations' ? 'Найти локацию' : tab === 'organizations' ? 'Найти организацию' : tab === 'characters' ? 'Найти персонажа' : 'Поиск по лору',
+        query: search,
+         change: updateSearch,
+      },
+      tools: [],
+      state: collectionState,
+      feedback,
+      entries,
+      groups: [],
+    }} />
   </MaterialSearchLayout>;
 }

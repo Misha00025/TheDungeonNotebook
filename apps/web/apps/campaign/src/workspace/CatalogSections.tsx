@@ -1,17 +1,17 @@
-import React, { useMemo, useState } from 'react';
-import { Button, CollectionCard, CollectionCardTools, DisclosureListItem, List, StatePanel } from './CampaignSheetUI';
-import { CampaignApiError } from './api';
+import React, { useState } from 'react';
+import { CollectionCardTools, DisclosureListItem, List, Notification, StatePanel } from './CampaignSheetUI';
 import { ApiError } from './Feedback';
 import { useResource } from './hooks';
-import { catalogAttributeTags } from './catalogAttributeTags';
 import type { CatalogBrowseSection } from './catalogBrowseModel';
 import type { CatalogAttributeDefinition, CatalogContentEnvelope, CatalogMetadata } from './catalogTypes';
-import styles from './CatalogSections.module.css';
+import {
+  catalogEntryProjection,
+  catalogGroupFeedback,
+  catalogGroupState,
+} from './catalogBrowsePresentation';
 
 export type CatalogSectionsProps = {
   sections: CatalogBrowseSection[];
-  openKeys: Set<string>;
-  onToggle: (key: string, open: boolean) => void;
   onEditEntry?: (metadata: CatalogMetadata) => void;
   canEditEntry?: (metadata: CatalogMetadata) => boolean;
   onDeleteEntry?: (metadata: CatalogMetadata) => void;
@@ -25,10 +25,7 @@ export type CatalogSectionsProps = {
   previewScope: string;
   previewVersions: Record<string, number>;
   attributeSchemaLoading: boolean;
-  attributeSchemaError?: unknown;
-  onRetryAttributeSchema: () => void;
   showVisibility?: boolean;
-  presentationOnly?: boolean;
 };
 
 type EntryRowProps = {
@@ -41,31 +38,19 @@ type EntryRowProps = {
 
 const EntryRow: React.FC<EntryRowProps> = ({ entry, sectionKey, props, expanded, onExpandedChange }) => {
   const resourceKey = `${props.previewScope}:${entry.id}:${props.previewVersions[entry.id] ?? 0}`;
-  const content = useResource(resourceKey, () => props.loadContent(entry.id));
-  const contentUnavailable = content.error instanceof CampaignApiError
-    && (content.error.status === 403 || content.error.status === 404);
-  const visibleContent = contentUnavailable ? undefined : content.data;
-  const occurrences = visibleContent?.data.attributes;
-  const tags = useMemo(() => props.definitions && occurrences
-    ? catalogAttributeTags(props.definitions, occurrences).map(tag => ({
-      key: tag.attributeId,
-      label: `${tag.title}: ${tag.values.join('; ')}`,
-    }))
-    : [], [occurrences, props.definitions]);
+  const content = useResource(resourceKey, () => props.loadContent(entry.id), expanded);
+  const projection = catalogEntryProjection({
+    entry,
+    content: content.data,
+    contentLoading: expanded && content.loading,
+    contentError: content.error,
+    definitions: props.definitions,
+    showVisibility: props.showVisibility,
+  });
   const itemKey = `${sectionKey}:${entry.id}`;
-  const summaryStatus = visibleContent
-    ? undefined
-    : content.error
-      ? 'Описание недоступно.'
-      : content.loading
-        ? 'Загрузка описания…'
-        : 'Описание недоступно.';
-  const knownAttributeIds = new Set(tags.map(tag => tag.key));
-  const attributesUnavailable = Boolean(occurrences?.some(occurrence => !knownAttributeIds.has(occurrence.attributeId)));
-  const schemaUnavailable = !props.definitions && Boolean(occurrences?.length);
-  const tools = props.presentationOnly ? [] : [
+  const tools = [
     ...(content.error ? [{
-      id: 'retry', icon: 'undo' as const, label: `Повторить загрузку описания ${entry.name}`,
+      id: 'retry-content', icon: 'undo' as const, label: `Повторить загрузку описания ${entry.name}`,
       onClick: content.reload,
     }] : []),
     ...(props.onEditEntry && props.canEditEntry?.(entry) ? [{
@@ -83,103 +68,21 @@ const EntryRow: React.FC<EntryRowProps> = ({ entry, sectionKey, props, expanded,
     }] : []),
   ];
 
-  if (props.presentationOnly) return <CollectionCard
-    id={itemKey}
-    summary={{
-      title: entry.name,
-      description: visibleContent?.data.description === undefined ? undefined : { mode: 'read', text: visibleContent.data.description },
-      tags: { mode: 'read', items: [
-        ...(props.showVisibility && entry.isHidden ? [{ key: 'visibility:hidden', label: 'Скрытая запись' }] : []),
-        ...tags,
-      ] },
-      tools: [],
-    }}
-    open={props.onSelectEntry ? {
-      kind: 'command',
-      disabled: props.selectionDisabled,
-      run: () => { if (!props.selectionDisabled) props.onSelectEntry?.(entry); },
-    } : undefined}
-    descriptionFallback={summaryStatus}
-    ariaBusy={content.loading || props.attributeSchemaLoading || undefined}
-  />;
-
   return <DisclosureListItem
     role="listitem"
     title={entry.name}
-    description={visibleContent?.data.description}
-    tags={[
-      ...(props.showVisibility && entry.isHidden ? [{ key: 'visibility:hidden', label: 'Скрытая запись' }] : []),
-      ...tags,
-    ]}
+    description={projection.description}
+    tags={projection.tags}
     expanded={expanded}
     onExpandedChange={value => onExpandedChange(itemKey, value)}
     actions={tools.length > 0 ? <CollectionCardTools tools={tools} /> : undefined}
-    summaryStatus={summaryStatus}
+    summaryStatus={projection.summaryStatus}
     aria-busy={content.loading || props.attributeSchemaLoading || undefined}
   >
-    {content.loading && !visibleContent && <StatePanel kind="loading">Загрузка описания и характеристик…</StatePanel>}
-    {Boolean(content.error) && <ApiError error={content.error} />}
-    {schemaUnavailable && props.attributeSchemaLoading && <StatePanel kind="loading">Загрузка характеристик…</StatePanel>}
-    {schemaUnavailable && Boolean(props.attributeSchemaError) && <>
-      <ApiError error={props.attributeSchemaError} />
-      <p role="status">Характеристики недоступны; описание записи сохранено.</p>
-      <Button type="button" size="small" variant="secondary" onClick={props.onRetryAttributeSchema}>Повторить загрузку характеристик</Button>
-    </>}
-    {schemaUnavailable && !props.attributeSchemaLoading && !props.attributeSchemaError && <p role="status">Характеристики не загружены.</p>}
-    {attributesUnavailable && !schemaUnavailable && <p role="status">Некоторые характеристики недоступны по текущей схеме.</p>}
+    {content.loading && !content.data && <StatePanel kind="loading">Загрузка описания и характеристик…</StatePanel>}
+    {Boolean(content.error) && <ApiError error={content.error} onRetry={content.reload} />}
+    {projection.warnings.map(message => <p role="status" key={message}>{message}</p>)}
   </DisclosureListItem>;
-};
-
-const diagnosticLabels: Record<string, string> = {
-  invalid_condition: 'Условие группы некорректно; автоматический отбор отключён.',
-  unknown_attribute: 'Условие ссылается на отсутствующий атрибут.',
-  incompatible_attribute_type: 'Условие использует устаревший тип атрибута.',
-  invalid_attribute_value: 'Значение условия не соответствует схеме.',
-};
-
-type SectionProps = {
-  section: CatalogBrowseSection;
-  props: CatalogSectionsProps;
-  depth: number;
-  openEntryKeys: Set<string>;
-  onEntryExpandedChange: (key: string, expanded: boolean) => void;
-};
-
-const Section: React.FC<SectionProps> = ({ section, props, depth, openEntryKeys, onEntryExpandedChange }) => {
-  const isOpen = props.openKeys.has(section.key);
-  const Heading = depth === 1 ? 'h1' : depth === 2 ? 'h2' : 'h3';
-  return <details className={styles.section} open={isOpen} onToggle={event => {
-    const nextOpen = event.currentTarget.open;
-    if (nextOpen !== isOpen) props.onToggle(section.key, nextOpen);
-  }}>
-    <summary className={styles.summary}><Heading className={styles.groupHeading}><span className={styles.chevron} aria-hidden="true" />{section.title}</Heading></summary>
-    {isOpen && <div className={styles.body}>
-      {section.state === 'loading' && <StatePanel kind="loading">Загрузка состава раздела…</StatePanel>}
-      {section.state === 'error' && <><ApiError error={section.error} /><Button size="small" variant="ghost" type="button" onClick={() => props.onRetryMembership(section.key.slice('group:'.length))}>Повторить загрузку раздела</Button></>}
-      {section.state === 'ready' && section.diagnostics.map((diagnostic, index) => <p className={styles.diagnostic} role="status" key={`${diagnostic.groupId}-${diagnostic.entryId ?? 'group'}-${diagnostic.code}-${index}`}>{diagnosticLabels[diagnostic.code] ?? 'Сервер обнаружил проблему при вычислении состава группы.'}</p>)}
-      {section.state === 'ready' && section.ownEntries.length > 0 && <List layout="vertical" gap="small" stretch role="list" aria-label={`Записи: ${section.title}`}>
-        {section.ownEntries.map(entry => {
-          const itemKey = `${section.key}:${entry.id}`;
-          return <EntryRow
-            key={itemKey}
-            entry={entry}
-            sectionKey={section.key}
-            props={props}
-            expanded={openEntryKeys.has(itemKey)}
-            onExpandedChange={onEntryExpandedChange}
-          />;
-        })}
-      </List>}
-      {section.children.map(child => <Section
-        key={child.key}
-        section={child}
-        props={props}
-        depth={depth + 1}
-        openEntryKeys={openEntryKeys}
-        onEntryExpandedChange={onEntryExpandedChange}
-      />)}
-    </div>}
-  </details>;
 };
 
 const CatalogSections: React.FC<CatalogSectionsProps> = props => {
@@ -193,16 +96,38 @@ const CatalogSections: React.FC<CatalogSectionsProps> = props => {
     });
   };
 
-  return <div className={styles.sections}>
-    {props.sections.map(section => <Section
-      key={section.key}
-      section={section}
-      props={props}
-      depth={1}
-      openEntryKeys={openEntryKeys}
-      onEntryExpandedChange={onEntryExpandedChange}
-    />)}
-  </div>;
+  const renderSections = (sections: CatalogBrowseSection[]) => <List
+    variant="grouped"
+    groups={sections.map(section => {
+      const state = catalogGroupState(section, () => props.onRetryMembership(section.key.slice('group:'.length)));
+      const feedback = catalogGroupFeedback(section);
+      return {
+        id: section.key,
+        heading: section.title,
+        children: <>
+          {state.kind === 'loading' && <StatePanel kind="loading">{state.message}</StatePanel>}
+          {state.kind === 'failed' && <StatePanel kind="error" actions={state.failure.retry && <CollectionCardTools tools={[state.failure.retry]} />}>{state.failure.message}</StatePanel>}
+          {feedback.map(item => <Notification key={item.id} kind={item.tone} eventKey={item.id}>{item.message}</Notification>)}
+          {section.state === 'ready' && section.ownEntries.length > 0 && <List layout="vertical" gap="small" stretch role="list" aria-label={`Записи: ${section.title}`}>
+            {section.ownEntries.map(entry => {
+              const itemKey = `${section.key}:${entry.id}`;
+              return <EntryRow
+                key={itemKey}
+                entry={entry}
+                sectionKey={section.key}
+                props={props}
+                expanded={openEntryKeys.has(itemKey)}
+                onExpandedChange={onEntryExpandedChange}
+              />;
+            })}
+          </List>}
+          {section.children.length > 0 && renderSections(section.children)}
+        </>,
+      };
+    })}
+  />;
+
+  return renderSections(props.sections);
 };
 
 export default CatalogSections;

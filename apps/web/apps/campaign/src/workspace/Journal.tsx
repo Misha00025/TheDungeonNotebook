@@ -1,6 +1,7 @@
 import type { PropsWithChildren } from 'react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ActionRow, Button, CollectionCard, DropdownMenu, Field, FormattedText, IconButton, Input, List, ListItem, Notification, Select, StatePanel, TabBar, Toolbar } from './CampaignSheetUI';
+import { ActionRow, Button, DropdownMenu, Field, FormattedText, IconButton, Input, List, ListItem, Notification, SearchableCardList, Select, StatePanel, Toolbar } from './CampaignSheetUI';
+import type { CollectionEntry, CollectionViewModel, FeedbackModel } from '@tdn/shared';
 import { ApiError } from './Feedback';
 import { CampaignApiError } from './api';
 import { CharacterDirectoryProvider, useCharacterDirectory } from './CharacterDirectory';
@@ -21,11 +22,6 @@ import type { JournalKind, JournalParticipant, JournalRecord, JournalRecordSumma
 import type { WorkspacePageOpen } from './WorkspacePageRequest';
 import MaterialSearchLayout from './MaterialSearchLayout';
 
-const kindTabs = [
-  { id: 'all', label: 'Все' },
-  { id: 'quest', label: 'Задания' },
-  { id: 'promise', label: 'Обещания' },
-];
 const kindLabel: Record<JournalKind, string> = { quest: 'Задание', promise: 'Обещание' };
 const isDenied = (error: unknown) => error instanceof CampaignApiError && (error.status === 403 || error.status === 404);
 const denial = () => <StatePanel kind="error" title="Журнал недоступен в текущем контексте." />;
@@ -129,9 +125,8 @@ function JournalList({
   onTitleResolved?: (title: string) => void; canCreate?: boolean;
 }) {
   const { api } = useWorkspace();
-  const [kind, setKind] = useState<'all' | JournalKind>('all');
-  const [closed, setClosed] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [search, setSearch] = useState('');
   const scope = `${sessionKey}:${campaignId}:${mode}:${inspected ? 'inspected' : 'active'}:${characterId ?? 'campaign'}`;
   const resource = useResource<JournalRecordSummary[]>(
     `${scope}:journal-list`,
@@ -145,61 +140,115 @@ function JournalList({
     window.addEventListener(journalChangedEvent, changed);
     return () => window.removeEventListener(journalChangedEvent, changed);
   }, [campaignId, resource.reload, sessionKey]);
-  const entries = (isDenied(resource.error) ? [] : resource.data ?? []).filter(entry =>
-    (kind === 'all' || entry.kind === kind) && entry.closed === closed,
-  );
+  const denied = isDenied(resource.error);
+  const query = search.trim().toLocaleLowerCase();
+  const grouped = { quests: [] as JournalRecordSummary[], promises: [] as JournalRecordSummary[], closed: [] as JournalRecordSummary[] };
+  const snapshot = denied ? undefined : resource.data;
+  for (const entry of snapshot ?? []) {
+    if (query && !entry.title.toLocaleLowerCase().includes(query)) continue;
+    if (entry.closed) grouped.closed.push(entry);
+    else if (entry.kind === 'quest') grouped.quests.push(entry);
+    else grouped.promises.push(entry);
+  }
+  const visibleCount = grouped.quests.length + grouped.promises.length + grouped.closed.length;
   const openRecord = (entry: Pick<JournalRecordSummary, 'id' | 'title'>) => openPage(mode === 'gm'
     ? { type: 'journal-record', recordId: entry.id, title: entry.title }
     : { type: 'journal', ...(inspected ? { characterId, characterName } : {}), recordId: entry.id, title: entry.title });
+  const collectionState = resource.error && !snapshot
+    ? {
+        kind: 'failed' as const,
+        failure: {
+          id: 'journal-list-failure',
+          tone: 'error' as const,
+          message: 'Не удалось загрузить журнал.',
+          retry: { id: 'retry-journal-list', icon: 'undo' as const, label: 'Повторить загрузку', onClick: resource.reload },
+        },
+      }
+    : resource.loading && !snapshot
+      ? { kind: 'loading' as const, message: 'Загрузка журнала…' }
+      : snapshot === undefined
+        ? { kind: 'loading' as const, message: 'Загрузка журнала…' }
+        : visibleCount > 0
+          ? { kind: 'ready' as const, refreshing: resource.loading }
+          : snapshot.length === 0
+            ? { kind: 'empty' as const, message: 'Журнал пока пуст.', refreshing: resource.loading }
+            : { kind: 'noMatches' as const, message: 'По запросу записи не найдены.', refreshing: resource.loading };
+  const feedback: FeedbackModel[] = resource.error && snapshot ? [{
+    id: 'journal-list-refresh-failure',
+    tone: 'error',
+    message: 'Не удалось обновить журнал. Показаны ранее загруженные записи.',
+    retry: { id: 'retry-journal-list', icon: 'undo', label: 'Повторить загрузку', onClick: resource.reload },
+  }] : [];
+  const childSearch = { label: 'Поиск по названию записи', query: '', change: setSearch };
+  const groups: CollectionViewModel[] = visibleCount === 0 ? [] : [
+    { id: 'quests', title: 'Задания', records: grouped.quests },
+    { id: 'promises', title: 'Обещания', records: grouped.promises },
+    { id: 'closed', title: 'Закрыто', records: grouped.closed },
+  ].map(group => ({
+    id: group.id,
+    title: group.title,
+    search: childSearch,
+    tools: [],
+    state: { kind: 'ready' as const, refreshing: resource.loading },
+    feedback: [],
+    entries: group.records.map(entry => {
+      const first = entry.kind === 'quest' ? 'Кто просит' : 'Кто обещает';
+      const second = entry.kind === 'quest' ? 'Исполнители' : 'Кому обещают';
+      const firstNames = entry.parties.first.map(person => person.name).filter(Boolean);
+      const secondNames = entry.parties.second.map(person => person.name).filter(Boolean);
+      const parties = [
+        firstNames.length > 0 ? `${first}: ${firstNames.join(', ')}` : undefined,
+        secondNames.length > 0 ? `${second}: ${secondNames.join(', ')}` : undefined,
+      ].filter(Boolean).join(' · ');
+      const tags = [
+        entry.status ? { key: 'status', label: `Статус: ${entry.status.name}` } : undefined,
+        entry.deadline !== null ? { key: 'deadline', label: `Срок: ${deadlineText(entry.deadline)}` } : undefined,
+      ].filter((tag): tag is { key: string; label: string } => tag !== undefined);
+      const summary: CollectionEntry['summary'] = {
+        title: entry.title,
+        description: parties ? { mode: 'read', text: parties } : undefined,
+        tags: tags.length > 0 ? { mode: 'read', items: tags } : undefined,
+        tools: [],
+      };
+      return {
+        id: `journal:${entry.id}`,
+        summary,
+        open: { kind: 'command' as const, run: () => openRecord(entry) },
+      };
+    }),
+    groups: [],
+  }));
+  const createTools = canCreate && !creating ? [{
+    id: 'create-journal-record',
+    icon: 'add' as const,
+    label: 'Создать запись',
+    onClick: () => setCreating(true),
+  }] : [];
 
   return <>
     <section aria-label={characterName ? `Задания и обещания персонажа ${characterName}` : 'Задания и обещания'} hidden={Boolean(recordId)}>
       <MaterialSearchLayout>
-        <>
-          <TabBar aria-label="Вид записи" tabs={kindTabs} activeTabId={kind} onSelect={id => setKind(id as typeof kind)} />
-          <Toolbar density="compact">
-            <ActionRow>
-              <div role="group" aria-label="Фильтр по состоянию записи">
-                <Button type="button" size="small" variant={closed ? 'secondary' : 'primary'} aria-pressed={!closed} onClick={() => setClosed(false)}>Открытые</Button>
-                <Button type="button" size="small" variant={closed ? 'primary' : 'secondary'} aria-pressed={closed} onClick={() => setClosed(true)}>Закрытые</Button>
-              </div>
-              {canCreate && !creating && <Button type="button" size="small" onClick={() => setCreating(true)}>Создать</Button>}
-            </ActionRow>
-          </Toolbar>
-          {creating && canCreate && !isDenied(resource.error) && <JournalEditor key={`${sessionKey}:${campaignId}:${mode}:${characterId ?? 'campaign'}:new`}
+        {denied
+          ? denial()
+          : <>
+          {creating && canCreate && <JournalEditor key={`${sessionKey}:${campaignId}:${mode}:${characterId ?? 'campaign'}:new`}
             campaignId={campaignId} mode={mode} characterId={characterId}
             activeCharacterId={mode === 'player' && !inspected ? characterId : undefined} inspected={inspected}
             onCancel={() => setCreating(false)} onAccessLost={() => setCreating(false)}
             onRereadList={() => api.listJournalRecords(campaignId, mode === 'player' ? { characterId } : undefined)
               .then(records => { resource.setData(records); })}
             onSaved={record => { setCreating(false); resource.reload(); if (record) openRecord(record); }} />}
-          {resource.error && (isDenied(resource.error) ? denial() : <ApiError error={resource.error} onRetry={resource.reload} />)}
-          {resource.loading && !resource.data && <StatePanel kind="loading">Загрузка журнала…</StatePanel>}
-          {resource.data && !resource.error && !resource.data.length && <StatePanel kind="empty">Журнал пока пуст.</StatePanel>}
-          {resource.data && !resource.error && resource.data.length > 0 && !entries.length && <StatePanel kind="empty">По выбранным фильтрам записей нет.</StatePanel>}
-          {entries.length > 0 && <List aria-label="Записи журнала" layout="vertical" gap="small" stretch>
-            {entries.map(entry => {
-              const first = entry.kind === 'quest' ? 'Кто просит' : 'Кто обещает';
-              const second = entry.kind === 'quest' ? 'Исполнители' : 'Кому обещают';
-              const playerSummary = [
-                entry.status ? `Статус: ${entry.status.name}` : undefined,
-                entry.deadline === null
-                  ? undefined
-                  : 'text' in entry.deadline
-                    ? deadlineText(entry.deadline)
-                    : `Срок: ${deadlineText(entry.deadline)}`,
-              ].filter(Boolean).join(' · ');
-              return <CollectionCard key={entry.id} id={`journal:${entry.id}`} summary={{
-                title: entry.title,
-                description: { mode: 'read', text: mode === 'player'
-                  ? playerSummary
-                  : `${first}: ${entry.parties.first.map(person => person.name).join(', ')} · ${second}: ${entry.parties.second.map(person => person.name).join(', ')} · Статус: ${entry.status?.name ?? 'Без статуса'} · ${deadlineText(entry.deadline)} · ${entry.closed ? 'Закрыто' : 'Открыто'}` },
-                tags: { mode: 'read', items: [{ key: 'journal:kind-state', label: mode === 'player' ? `${kindLabel[entry.kind]} · ${entry.closed ? 'Закрыто' : 'Открыто'}` : kindLabel[entry.kind] }] },
-                tools: [],
-              }} open={{ kind: 'command', run: () => openRecord(entry) }} />;
-            })}
-          </List>}
-        </>
+          <SearchableCardList collection={{
+            id: `journal:${scope}`,
+            title: characterName ? `Задания и обещания персонажа ${characterName}` : 'Задания и обещания',
+            search: { label: 'Поиск по названию записи', placeholder: 'Поиск по названию', query: search, change: setSearch },
+            tools: createTools,
+            state: collectionState,
+            feedback,
+            entries: [],
+            groups,
+          }} />
+        </>}
       </MaterialSearchLayout>
     </section>
     {recordId && <JournalRecordPage campaignId={campaignId} sessionKey={sessionKey} mode={mode} characterId={characterId}

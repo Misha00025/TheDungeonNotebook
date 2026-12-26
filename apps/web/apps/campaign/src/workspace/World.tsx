@@ -1,7 +1,7 @@
 import React, { useContext, useEffect, useState } from 'react';
 import { Link, Outlet, Route, useLocation, useParams } from 'react-router-dom';
-import { IconButton, List, NavigationListItem, PageHeader, StatePanel } from '@tdn/shared';
-import CampaignSearchToolbar from './CampaignSearchToolbar';
+import { IconButton, List, NavigationListItem, PageHeader, SearchableCardList, SearchToolbar, StatePanel } from '@tdn/shared';
+import type { CollectionCardTool } from '@tdn/shared';
 import { CampaignLocationNavigatorContext, CampaignNavigatorContext, useCampaignWorkspace } from './Shell';
 import { useWorkspace } from './Workspace';
 import { CharactersPage } from './Characters';
@@ -17,6 +17,7 @@ import shellStyles from './Shell.module.css';
 import { materialPath } from './WorldMaterialRef';
 import type { WorldMaterialRef, WorldMaterialSection } from './WorldMaterialRef';
 import MaterialSearchLayout from './MaterialSearchLayout';
+import { worldMaterialEntry } from './WorldMaterialCollection';
 export { campaignWorkspacePath, materialPath } from './WorldMaterialRef';
 
 type MaterialRouteState = {
@@ -299,31 +300,88 @@ const WorldList: React.FC<{
     if (value === '') setSearch('');
   };
   const applySearch = () => setSearch(searchDraft.trim());
+  const searchModel = {
+    label: `Поиск: ${materialLabels[kind].tabLabel}`,
+    placeholder: `Поиск: ${materialLabels[kind].tabLabel.toLowerCase()}…`,
+    query: searchDraft,
+    change: changeSearchDraft,
+    submit: {
+      id: 'apply-search',
+      icon: 'search' as const,
+      label: `Искать: ${materialLabels[kind].tabLabel}`,
+      onClick: applySearch,
+    },
+  };
+  const createTools: CollectionCardTool[] = mode === 'gm' ? [{
+    id: 'create',
+    icon: 'add',
+    label: `Создать: ${materialLabels[kind].createLabel}`,
+    variant: 'primary',
+    disabled: !canWrite,
+    onClick: () => onCreate(search),
+  }] : [];
+  const collectionState = resource.error && !resource.data
+    ? { kind: 'failed' as const, failure: {
+        id: 'material-list-failure',
+        tone: 'error' as const,
+        message: 'Не удалось загрузить список материалов.',
+        retry: { id: 'retry-material-list', icon: 'undo' as const, label: 'Повторить загрузку', onClick: resource.reload },
+      } }
+    : resource.loading && !resource.data
+      ? { kind: 'loading' as const, message: `Загрузка ${materialLabels[kind].listLabel}…` }
+      : resource.data
+        ? entries.length === 0
+          ? { kind: search ? 'noMatches' as const : 'empty' as const, message: search ? `${materialLabels[kind].tabLabel} не найдены` : materialLabels[kind].emptyLabel, refreshing: resource.loading }
+          : { kind: 'ready' as const, refreshing: resource.loading }
+        : { kind: 'loading' as const, message: `Загрузка ${materialLabels[kind].listLabel}…` };
+  const feedback = resource.error && resource.data ? [{
+    id: 'material-list-refresh-failure',
+    tone: 'error' as const,
+    message: 'Не удалось обновить список. Показаны ранее загруженные данные.',
+    retry: { id: 'retry-material-list', icon: 'undo' as const, label: 'Повторить загрузку', onClick: resource.reload },
+  }] : [];
+  const listEntries = compact ? [] : entries.map(item => worldMaterialEntry(item, kind, {
+    kind: 'link',
+    to: itemPath(item.id),
+  }, {
+    selected: activePath ? activePath === itemPath(item.id) : activeMaterialId === item.id,
+    published: mode === 'gm' && item.isPublished,
+    tools: mode === 'gm' && canWrite ? [{
+      id: 'edit',
+      icon: 'edit',
+      label: `Редактировать: ${item.title}`,
+      onClick: () => editMaterial(item.id),
+    }] : [],
+  }));
 
   return <>
     {mode === 'gm' && permissionsLoading && <StatePanel kind="info">Проверяются права записи. Команды управления временно заблокированы.</StatePanel>}
     {mode === 'gm' && !permissionsLoading && !canWrite && <StatePanel kind="info">Право записи недоступно. Команды управления заблокированы.</StatePanel>}
     <MaterialSearchLayout>
-    <form onSubmit={event => { event.preventDefault(); applySearch(); }}>
-      <CampaignSearchToolbar
-        variant="presentation"
-        search={{ searchTerm: searchDraft, onSearchChange: changeSearchDraft, 'aria-label': `Поиск: ${materialLabels[kind].tabLabel}`, placeholder: `Поиск: ${materialLabels[kind].tabLabel.toLowerCase()}…` }}
-        actions={<>
-          <IconButton icon="search" title={`Искать: ${materialLabels[kind].tabLabel}`} ariaLabel={`Искать: ${materialLabels[kind].tabLabel}`} size="small" variant="secondary" onClick={applySearch} />
-          {mode === 'gm' && <IconButton icon="add" title={`Создать: ${materialLabels[kind].createLabel}`} ariaLabel={`Создать: ${materialLabels[kind].createLabel}`} size="medium" variant="primary" disabled={!canWrite} onClick={() => onCreate(search)} />}
-        </>}
-      />
-    </form>
     {createdFilterMismatch && <StatePanel kind="info">
       {kind === 'rules' ? 'Правило создано' : 'Материал создан'}, но не соответствует поисковому запросу «{createdFilterMismatch}».
     </StatePanel>}
-    {resource.loading && !resource.data && <StatePanel kind="loading">Загрузка {materialLabels[kind].listLabel}…</StatePanel>}
-    {resource.loading && resource.data && <StatePanel kind="loading">Обновление списка {materialLabels[kind].listLabel}…</StatePanel>}
-    {Boolean(resource.error) && <WorldErrorPanel error={resource.error} onRetry={resource.reload} />}
-    {resource.data && entries.length === 0 && <StatePanel kind="empty">{search ? `${materialLabels[kind].tabLabel} не найдены` : materialLabels[kind].emptyLabel}</StatePanel>}
-    {resource.data && entries.length > 0 && <List aria-label={materialLabels[kind].tabLabel} layout="vertical" gap="small" stretch>
-      {entries.map(item => <WorldListItem key={item.id} item={item} mode={mode} canWrite={canWrite} compact={compact} active={activePath ? activePath === itemPath(item.id) : activeMaterialId === item.id} to={itemPath(item.id)} onEdit={() => editMaterial(item.id)} />)}
-    </List>}
+    {compact
+      ? <>
+          <SearchToolbar search={searchModel} tools={createTools} />
+          {resource.loading && !resource.data && <StatePanel kind="loading">Загрузка {materialLabels[kind].listLabel}…</StatePanel>}
+          {resource.loading && resource.data && <StatePanel kind="loading">Обновление списка {materialLabels[kind].listLabel}…</StatePanel>}
+          {Boolean(resource.error) && <WorldErrorPanel error={resource.error} onRetry={resource.reload} />}
+          {resource.data && entries.length === 0 && <StatePanel kind="empty">{search ? `${materialLabels[kind].tabLabel} не найдены` : materialLabels[kind].emptyLabel}</StatePanel>}
+          {entries.length > 0 && <List aria-label={materialLabels[kind].tabLabel} layout="vertical" gap="small" stretch>
+            {entries.map(item => <WorldListItem key={item.id} item={item} mode={mode} canWrite={canWrite} active={activePath ? activePath === itemPath(item.id) : activeMaterialId === item.id} to={itemPath(item.id)} onEdit={() => editMaterial(item.id)} />)}
+          </List>}
+        </>
+      : <SearchableCardList collection={{
+          id: `${kind}:${scope}`,
+          title: materialLabels[kind].tabLabel,
+          search: searchModel,
+          tools: createTools,
+          state: collectionState,
+          feedback,
+          entries: listEntries,
+          groups: [],
+        }} />}
     </MaterialSearchLayout>
   </>;
 };
@@ -332,24 +390,20 @@ const WorldListItem: React.FC<{
   item: WorldMaterial;
   mode: 'gm' | 'player';
   canWrite: boolean;
-  compact?: boolean;
   active: boolean;
   to: string;
   onEdit: () => void;
-}> = ({ item, mode, canWrite, compact = false, active, to, onEdit }) => {
+}> = ({ item, mode, canWrite, active, to, onEdit }) => {
   const actions = mode === 'gm' && canWrite
     ? <IconButton icon="edit" title="Редактировать" ariaLabel={`Редактировать: ${item.title}`} size="small" variant="ghost" onClick={onEdit} />
     : undefined;
-  const tags = item.tags.map((label, index) => ({ key: `${index}:${label}`, label }));
-
   return <NavigationListItem
     accented={mode === 'gm' && item.isPublished}
     title={item.title}
-    description={compact ? undefined : item.description}
-    tags={compact ? undefined : tags}
     to={to}
     active={active}
-    className={compact ? shellStyles.navigatorItem : undefined}
+    compact
+    className={shellStyles.navigatorItem}
     actions={actions}
   />;
 };

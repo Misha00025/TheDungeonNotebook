@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { ActionRow, Badge, Button, ClampedText, Field, IconButton, List, ListItem, Notification, PageHeader, Panel, Select, StatePanel } from '@tdn/shared';
+import { Badge, Button, Field, IconButton, List, ListItem, Notification, PageHeader, Select, StatePanel } from '@tdn/shared';
+import type { CollectionEntry, CollectionViewModel, FeedbackModel } from '@tdn/shared';
 import { useWorkspace } from './Workspace';
 import { useCampaignWorkspace } from './Shell';
 import { useResource } from './hooks';
@@ -12,6 +13,8 @@ import { playerSelectionKey } from './PlayerCharacterChooser';
 import styles from './Characters.module.css';
 import CampaignSearchToolbar from './CampaignSearchToolbar';
 import { CharacterDirectoryProvider, useCharacterDirectory } from './CharacterDirectory';
+import { characterCollectionEntry, useCharacterDescriptions } from './CharacterCollection';
+import { SearchableCardList } from './CampaignSheetUI';
 
 type CardState = { dirty: boolean; busy: boolean };
 const importanceLabel: Record<CharacterMetadata['importance'], string> = { Background: 'Фоновый', Secondary: 'Второстепенный', Key: 'Ключевой' };
@@ -73,16 +76,6 @@ export const PlayerCharactersPage: React.FC<{
   />
 );
 
-const CharacterCard: React.FC<{ character: CharacterMetadata; mode: 'gm' | 'player'; onOpen?: (characterId: string, title: string) => void }> = ({ character, mode, onOpen }) => (
-  <Panel
-    as="article"
-    title={character.name}
-    headingLevel={mode === 'player' ? 4 : 3}
-    status={<Badge>{importanceLabel[character.importance] ?? character.importance}</Badge>}
-    actions={<ActionRow justify="end"><Button type="button" size="small" variant="secondary" aria-label={`Открыть лист ${character.name}`} onClick={() => onOpen?.(character.id, character.name)}>Открыть лист</Button></ActionRow>}
-  />
-);
-
 const CharacterRow: React.FC<{ character: CharacterMetadata; mode: 'gm' | 'player'; onOpen?: (characterId: string, title: string) => void }> = ({ character, mode, onOpen }) => {
   if (mode === 'gm') return <Button className={styles.compactEntry} size="small" variant="ghost" type="button" aria-label={`Открыть лист ${character.name}`} onClick={() => onOpen?.(character.id, character.name)}><span>{character.name}</span><Badge>{importanceLabel[character.importance] ?? character.importance}</Badge></Button>;
   return (
@@ -93,26 +86,6 @@ const CharacterRow: React.FC<{ character: CharacterMetadata; mode: 'gm' | 'playe
     <strong>{character.name}</strong>
   </ListItem>
   );
-};
-
-const GMCharacterEntry: React.FC<{ character: CharacterMetadata; campaignId: number; resourceKey: string; onOpen?: (characterId: string, title: string) => void }> = ({ character, campaignId, resourceKey, onOpen }) => {
-  const { api } = useWorkspace();
-  const resource = useResource(`${resourceKey}:${character.id}:description`, async () => (await api.getSheet(campaignId, character.id)).description);
-  const description = resource.data?.trim() ? resource.data : undefined;
-  const entryClass = character.importance === 'Secondary' ? styles.secondaryEntry : character.importance === 'Background' ? styles.backgroundEntry : styles.keyEntry;
-  return <div className={`${styles.entryWrapper} ${character.importance === 'Key' ? styles.keyWrapper : ''}`} aria-busy={resource.loading || undefined}>
-     <Button className={`${styles.characterEntry} ${entryClass}`} variant="ghost" type="button" aria-label={`Открыть лист ${character.name}`} onClick={() => onOpen?.(character.id, character.name)}>
-      <span className={styles.entryContent}>
-        <span className={styles.characterName}>{character.name}</span>
-        {description && <span className={styles.descriptionArea}>
-          {character.importance === 'Key'
-              ? <ClampedText className={styles.characterDescription} maxHeight="calc(var(--key-card-width) * 4 / 3 * 0.4)">{description}</ClampedText>
-              : <span className={styles.characterDescription}>{description}</span>}
-        </span>}
-      </span>
-    </Button>
-    {Boolean(resource.error) && <ApiError error={resource.error} onRetry={resource.reload} />}
-  </div>;
 };
 
 export const CharactersPage: React.FC<{ campaignId: number; compact?: boolean; worldTab?: boolean; onOpenCharacter?: (characterId: string, title: string) => void }> = ({ campaignId, compact = false, worldTab = false, onOpenCharacter }) => {
@@ -187,6 +160,117 @@ const CharactersContent: React.FC<{ compact: boolean; worldTab: boolean; campaig
   ] as const : [['Персонажи', allowed]] as const;
   const emptyText = search ? 'Совпадений нет.' : 'Персонажей пока нет.';
   const retryCardSetup = () => { if (presentationResource.error) presentationResource.reload(); else cardPresentationResource.reload(); };
+  const hasCardWork = Object.values(cardStateMap).some(state => state.dirty || state.busy);
+  const standardDirectory = !compact && Boolean(presentationConfig) && !presentationResource.loading
+    && !presentationResource.error && !hasCardAssignment && !hasCardWork;
+  const descriptionsEnabled = standardDirectory && (mode === 'gm' || worldTab);
+  const descriptionTargets = descriptionsEnabled
+    ? allowed.map(character => ({ character, accessKey: accessMap[character.id] }))
+    : [];
+  const descriptions = useCharacterDescriptions(
+    `${key}:${worldTab ? 'world-tab' : 'directory'}:descriptions`,
+    campaignId,
+    descriptionTargets,
+    descriptionTargets,
+  );
+  const makeCollectionEntry = (character: CharacterMetadata): CollectionEntry => {
+    const target = { character, accessKey: accessMap[character.id] };
+    return characterCollectionEntry(
+      target,
+      descriptions.values.get(character.id),
+      () => onOpenCharacter?.(character.id, character.name),
+      () => descriptions.retry(target),
+      descriptionsEnabled,
+    );
+  };
+  const accessFeedback: FeedbackModel[] = failed.flatMap(character => {
+    const access = accessMap[character.id];
+    return access?.status === 'error' ? [{
+      id: `character-access:${character.id}`,
+      tone: 'error' as const,
+      message: 'Не удалось проверить доступ к персонажу.',
+      retry: {
+        id: `retry-character-access:${character.id}`,
+        icon: 'undo' as const,
+        label: 'Повторить проверку доступа',
+        onClick: access.retry,
+      },
+    }] : [];
+  });
+  const standardGroups: { id: string; title: string; characters: CharacterMetadata[]; emptyMessage?: string }[] = [];
+  if (mode === 'gm' || worldTab) {
+    const grouped = { Key: [] as CharacterMetadata[], Secondary: [] as CharacterMetadata[], Background: [] as CharacterMetadata[] };
+    for (const character of allowed) grouped[character.importance].push(character);
+    for (const importance of ['Key', 'Secondary', 'Background'] as const) {
+      if (grouped[importance].length > 0) standardGroups.push({
+        id: importance.toLowerCase(),
+        title: importance === 'Key' ? 'Ключевые' : importance === 'Secondary' ? 'Второстепенные' : 'Фоновые',
+        characters: grouped[importance],
+      });
+    }
+  } else if (allowed.length > 0) {
+    groups.forEach(([title, characters], index) => standardGroups.push({
+      id: index === 0 ? 'can-manage' : 'can-view',
+      title,
+      characters,
+      emptyMessage: index === 0 ? 'Нет персонажей для ведения.' : 'Нет персонажей только для просмотра.',
+    }));
+  }
+  const showEmptyPlayerGroup = filtered.length > 0 && settled && failed.length === 0 && !resource.loading && !resource.error;
+  const childSearch = { label: 'Поиск персонажей', query: '', change: setSearch };
+  const collectionGroups: CollectionViewModel[] = standardGroups.map(group => ({
+    id: group.id,
+    title: group.title,
+    search: childSearch,
+    tools: [],
+    state: group.characters.length === 0 && group.emptyMessage && showEmptyPlayerGroup
+      ? { kind: 'empty', message: group.emptyMessage, refreshing: false }
+      : { kind: 'ready', refreshing: resource.loading || !settled },
+    feedback: [],
+    entries: group.characters.map(makeCollectionEntry),
+    groups: [],
+  }));
+  const inaccessible = !worldTab && filtered.length > 0 && allowed.length === 0 && failed.length === 0 && settled;
+  const collectionState = resource.error && !resource.data
+    ? {
+        kind: 'failed' as const,
+        failure: {
+          id: 'character-directory-failure',
+          tone: 'error' as const,
+          message: 'Не удалось загрузить список персонажей.',
+          retry: { id: 'retry-character-directory', icon: 'undo' as const, label: 'Повторить загрузку', onClick: resource.reload },
+        },
+      }
+    : resource.loading && !resource.data
+      ? { kind: 'loading' as const, message: 'Загрузка персонажей…' }
+      : !resource.data
+        ? { kind: 'loading' as const, message: 'Загрузка персонажей…' }
+        : allowed.length > 0
+          ? { kind: 'ready' as const, refreshing: resource.loading || !settled }
+          : !settled
+            ? { kind: 'loading' as const, message: 'Проверка доступа к персонажам…' }
+            : failed.length > 0
+              ? { kind: 'failed' as const, failure: {
+                  id: 'character-access-failure',
+                  tone: 'error' as const,
+                  message: 'Не удалось проверить доступ к персонажам.',
+                } }
+              : inaccessible
+                ? { kind: 'empty' as const, message: 'Нет доступных персонажей.', refreshing: resource.loading }
+                : {
+                    kind: search ? 'noMatches' as const : 'empty' as const,
+                    message: emptyText,
+                    refreshing: resource.loading,
+                  };
+  const collectionFeedback: FeedbackModel[] = [
+    ...accessFeedback.slice(allowed.length === 0 && failed.length > 0 ? 1 : 0),
+    ...(resource.error && resource.data ? [{
+      id: 'character-directory-refresh-failure',
+      tone: 'error' as const,
+      message: 'Не удалось обновить список. Показаны ранее загруженные данные.',
+      retry: { id: 'retry-character-directory', icon: 'undo' as const, label: 'Повторить загрузку', onClick: resource.reload },
+    }] : []),
+  ];
   const renderWorkingCard = (character: CharacterMetadata) => <CharacterSheet
     key={`${sessionKey}:${campaignId}:${character.id}`}
     campaignId={campaignId}
@@ -200,8 +284,52 @@ const CharactersContent: React.FC<{ compact: boolean; worldTab: boolean; campaig
     onOpenCharacter={onOpenCharacter}
   />;
   const headingId = React.useId();
-  if (resource.loading && !resource.data) return <StatePanel kind="loading">Загрузка персонажей…</StatePanel>;
-  if (resource.error && !resource.data) return <ApiError error={resource.error} onRetry={resource.reload} />;
+  const createDialog = mode === 'gm' && !compact && createOpen
+    ? <CreateCharacter campaignId={campaignId} onClose={() => setCreateOpen(false)} onCreated={(characterId, title) => {
+        directory.retry();
+        onOpenCharacter?.(characterId, title);
+      }} />
+    : null;
+
+  if (standardDirectory) return <section className={styles.characters} aria-label={mode === 'gm' ? 'Персонажи кампании' : worldTab ? 'Персонажи' : 'Мои персонажи'}>
+    <SearchableCardList collection={{
+      id: `${key}:${worldTab ? 'world-tab' : 'directory'}`,
+      title: mode === 'gm' ? 'Персонажи кампании' : worldTab ? 'Персонажи' : 'Мои персонажи',
+      search: { label: 'Поиск персонажей', placeholder: 'Поиск…', query: search, change: setSearch },
+      tools: mode === 'gm' ? [{
+        id: 'create-character',
+        icon: 'add',
+        label: 'Создать персонажа',
+        variant: 'primary',
+        disabled: !permissions.canWrite || permissionsLoading || createOpen,
+        onClick: () => setCreateOpen(true),
+      }] : [],
+      state: collectionState,
+      feedback: collectionFeedback,
+      entries: [],
+      groups: collectionGroups,
+    }} />
+    {createDialog}
+  </section>;
+
+  if (!compact && !hasCardAssignment) return <section className={styles.characters} aria-label={mode === 'gm' ? 'Персонажи кампании' : worldTab ? 'Персонажи' : 'Мои персонажи'}>
+    <CampaignSearchToolbar
+      search={{ searchTerm: search, onSearchChange: setSearch, placeholder: 'Поиск…', 'aria-label': 'Поиск персонажей' }}
+      actions={mode === 'gm' && <IconButton icon="add" title="Создать персонажа" ariaLabel="Создать персонажа" size="medium" variant="primary" disabled={!permissions.canWrite || permissionsLoading || createOpen} onClick={() => setCreateOpen(true)} />}
+    />
+    {presentationResource.loading && !presentationResource.error && <StatePanel kind="loading">Загрузка представления персонажей…</StatePanel>}
+    {Boolean(resource.error) && <ApiError error={resource.error} onRetry={resource.reload} />}
+    {Boolean(cardSetupError) && <div className={styles.presentationError}><ApiError error={cardSetupError} /><Button variant="secondary" type="button" disabled={presentationResource.loading || cardPresentationResource.loading} onClick={retryCardSetup}>Повторить загрузку назначения</Button></div>}
+    {resource.loading && !resource.data && !presentationResource.loading && <StatePanel kind="loading">Загрузка персонажей…</StatePanel>}
+    {retainedDraftCards.length > 0 && <p className={styles.retainedDraftNote}>Карточки с несохранённым вводом или выполняющимся сохранением остаются видимыми, даже если не совпадают с поиском.</p>}
+    {hasCardWork && <List layout="grid" columns={3} minItemWidth="18rem">
+      {allowed.filter(character => cardStateMap[character.id]?.dirty || cardStateMap[character.id]?.busy).map(renderWorkingCard)}
+    </List>}
+    {createDialog}
+  </section>;
+
+  if (resource.loading && !resource.data && !cardSetupError) return <StatePanel kind="loading">Загрузка персонажей…</StatePanel>;
+  if (resource.error && !resource.data && !cardSetupError) return <ApiError error={resource.error} onRetry={resource.reload} />;
   return <section className={styles.characters} aria-label={!compact ? (mode === 'gm' ? 'Персонажи кампании' : 'Мои персонажи') : undefined} aria-busy={resource.loading || !settled || (!compact && (presentationResource.loading || Boolean(hasCardAssignment && cardPresentationResource.loading))) || undefined}><List layout="vertical" stretch>
     {!compact && <>
       <CampaignSearchToolbar
@@ -215,11 +343,26 @@ const CharactersContent: React.FC<{ compact: boolean; worldTab: boolean; campaig
     {!resource.data?.length && !resource.loading && !resource.error && <StatePanel kind="empty">{emptyText}</StatePanel>}
     {Boolean(resource.data?.length) && filtered.length === 0 && <StatePanel kind="empty">Совпадений нет.</StatePanel>}
     {mode === 'gm' && compact && <List layout="vertical" stretch>
-      {groups[0][1].map(item => compact
-         ? <CharacterRow key={item.id} character={item} mode="gm" onOpen={onOpenCharacter} />
-        : <CharacterCard key={item.id} character={item} mode="gm" onOpen={onOpenCharacter} />)}
+      {allowed.map(character => <CharacterRow key={character.id} character={character} mode="gm" onOpen={onOpenCharacter} />)}
     </List>}
-    {(mode === 'gm' || worldTab) && !compact && <>
+    {mode === 'player' && compact && !worldTab && <List layout="grid" columns={2} minItemWidth="18rem">
+      {groups.map(([title, items], index) => {
+        const id = `${headingId}-compact-${index}`;
+        const emptyLabel = index === 0 ? 'Нет персонажей для ведения.' : 'Нет персонажей только для просмотра.';
+        const mayShowEmpty = filtered.length > 0 && settled && failed.length === 0 && !resource.loading && !resource.error && items.length === 0;
+        return <section key={title} aria-labelledby={id}>
+          <h3 id={id}>{title}</h3>
+          <List layout="vertical" stretch>
+            {items.map(item => <CharacterRow key={item.id} character={item} mode="player" onOpen={onOpenCharacter} />)}
+            {mayShowEmpty && <StatePanel kind="empty">{emptyLabel}</StatePanel>}
+          </List>
+        </section>;
+      })}
+    </List>}
+    {compact && worldTab && <List layout="vertical" stretch>
+      {allowed.map(character => <CharacterRow key={character.id} character={character} mode={mode} onOpen={onOpenCharacter} />)}
+    </List>}
+    {(mode === 'gm' || worldTab) && !compact && cardModeActive && <>
       {(['Key', 'Secondary', 'Background'] as const).map((importance, index) => {
         const titles = ['Ключевые', 'Второстепенные', 'Фоновые'];
         const items = allowed.filter(item => item.importance === importance);
@@ -227,31 +370,19 @@ const CharactersContent: React.FC<{ compact: boolean; worldTab: boolean; campaig
         const id = `${headingId}-gm-${index}`;
         return <section key={importance} aria-labelledby={id}>
           <h3 id={id}>{titles[index]}</h3>
-           {cardModeActive ? <List layout="grid" columns={3} minItemWidth="18rem">{items.map(renderWorkingCard)}</List> : <>
-             {importance === 'Key' && <List layout="horizontal" gap="medium">
-                {items.map(item => <GMCharacterEntry key={item.id} character={item} campaignId={campaignId} resourceKey={key} onOpen={onOpenCharacter} />)}
-             </List>}
-             {importance === 'Secondary' && <List layout="vertical" stretch gap="small">
-                {items.map(item => <GMCharacterEntry key={item.id} character={item} campaignId={campaignId} resourceKey={key} onOpen={onOpenCharacter} />)}
-             </List>}
-             {importance === 'Background' && <List layout="vertical" stretch gap="small" style={{ gap: '0.125rem' }}>
-                {items.map(item => <GMCharacterEntry key={item.id} character={item} campaignId={campaignId} resourceKey={key} onOpen={onOpenCharacter} />)}
-             </List>}
-           </>}
+          <List layout="grid" columns={3} minItemWidth="18rem">{items.map(renderWorkingCard)}</List>
         </section>;
       })}
     </>}
-    {mode === 'player' && !worldTab && <List layout="grid" columns={2} minItemWidth="18rem">
+    {mode === 'player' && !worldTab && !compact && cardModeActive && <List layout="grid" columns={2} minItemWidth="18rem">
       {groups.map(([title, items], index) => {
         const id = `${headingId}-${index}`;
         const emptyLabel = index === 0 ? 'Нет персонажей для ведения.' : 'Нет персонажей только для просмотра.';
         const mayShowEmpty = filtered.length > 0 && settled && failed.length === 0 && !resource.loading && !resource.error && items.length === 0;
         return <section key={title} aria-labelledby={id}>
           <h3 id={id}>{title}</h3>
-          <List layout={cardModeActive ? 'grid' : 'vertical'} columns={cardModeActive ? 3 : undefined} minItemWidth={cardModeActive ? '18rem' : undefined} stretch={!cardModeActive}>
-             {items.map(item => compact
-                ? <CharacterRow key={item.id} character={item} mode="player" onOpen={onOpenCharacter} />
-                : cardModeActive ? renderWorkingCard(item) : <CharacterCard key={item.id} character={item} mode="player" onOpen={onOpenCharacter} />)}
+          <List layout="grid" columns={3} minItemWidth="18rem">
+            {items.map(renderWorkingCard)}
             {mayShowEmpty && <StatePanel kind="empty">{emptyLabel}</StatePanel>}
           </List>
         </section>;
@@ -263,10 +394,7 @@ const CharactersContent: React.FC<{ compact: boolean; worldTab: boolean; campaig
      })}
      {failed.length > 0 && <Notification kind="error" eventKey={failed.map(item => item.id).sort().join(',')}>Не удалось загрузить права для {failed.length} персонажей.</Notification>}
     {Boolean(resource.data?.length) && filtered.length > 0 && settled && allowed.length === 0 && failed.length === 0 && <StatePanel kind="empty">Нет доступных персонажей.</StatePanel>}
-      {mode === 'gm' && !compact && createOpen && <CreateCharacter campaignId={campaignId} onClose={() => setCreateOpen(false)} onCreated={(characterId, title) => {
-        directory.retry();
-        onOpenCharacter?.(characterId, title);
-      }} />}
+       {createDialog}
   </List></section>;
 };
 
