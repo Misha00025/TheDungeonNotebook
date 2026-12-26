@@ -16,7 +16,7 @@ import type { PresentationSurface } from './presentationModel';
 import { PresentationCatalogSettings } from './PresentationCatalog';
 import { useConfirmation } from './useConfirmation';
 import { CampaignModalPage } from './CampaignModalPage';
-import type { CampaignPageExitReason, CampaignPageExitResult } from './CampaignPage';
+import type { CampaignPageExitReason, CampaignPageExitResult, ResultCampaignPage } from './CampaignPage';
 
 export type PresentationEditorProps = { roots: PresentationNode[]; onChange: (roots: PresentationNode[]) => void; sheet?: ComputedSheet; choicesSheet?: ComputedSheet; sample?: boolean; disabled?: boolean; surface?: PresentationSurface; previewName?: string; previewDescription?: string; campaignId?: number };
 type FieldOption = { reference: FieldReference; value: string; label: string; numeric: boolean; text: boolean; selectable: boolean; choice: boolean };
@@ -98,8 +98,8 @@ const PresentationEditor: React.FC<PresentationEditorProps> = React.memo(({ root
       setSettingsDraft(null);
     }
   }, [preview, roots]);
-  const latest = useRef({ roots, onChange, disabled, preview, surface, catalogSettingsInvalid });
-  useLayoutEffect(() => { latest.current = { roots, onChange, disabled, preview, surface, catalogSettingsInvalid }; });
+  const latest = useRef({ roots, onChange, disabled, preview, surface, catalogSettingsInvalid, textFieldDraft, textFieldSettingsInvalid, settingsOpening, confirmationPending: confirmation.pending });
+  useLayoutEffect(() => { latest.current = { roots, onChange, disabled, preview, surface, catalogSettingsInvalid, textFieldDraft, textFieldSettingsInvalid, settingsOpening, confirmationPending: confirmation.pending }; });
   useEffect(() => {
     const clear = () => rootDropRef.current?.removeAttribute('data-active');
     if (disabled || preview) { clear(); return; }
@@ -140,14 +140,6 @@ const PresentationEditor: React.FC<PresentationEditorProps> = React.memo(({ root
     settingsDraftRef.current = next;
     setSettingsDraft(next);
   };
-  const requestSettingsExit = useCallback(async (_reason: CampaignPageExitReason, nodeKey: string, opening: number): Promise<CampaignPageExitResult> => {
-    if (opening !== settingsOpening || settingsDraftRef.current?.nodeKey !== nodeKey || !findNode(latest.current.roots, nodeKey)) return 'stayed';
-    const draft = settingsDraftRef.current;
-    const draftRead = draft ? readParams(draft.params) : undefined;
-    if (draftRead?.status === 'supported' && draftRead.type === 'catalog' && latest.current.catalogSettingsInvalid) return 'stayed';
-    if (draft && draftRead?.status === 'supported' && draftRead.type === 'text-field' && textFieldDraft?.nodeKey === draft.nodeKey && textFieldSettingsInvalid) return 'stayed';
-    return 'left';
-  }, [settingsOpening, textFieldDraft, textFieldSettingsInvalid]);
   const finishSettingsExit = useCallback((draft: PresentationNode | null) => {
     settingsDraftRef.current = null;
     setSettingsDraft(null);
@@ -328,23 +320,63 @@ const PresentationEditor: React.FC<PresentationEditorProps> = React.memo(({ root
       {activeSettings && (() => {
         const nodeKey = activeSettings.nodeKey;
         const opening = settingsOpening;
-        const requestExit = (reason: CampaignPageExitReason) => requestSettingsExit(reason, nodeKey, opening);
+        const originalNodePresent = Boolean(findNode(roots, nodeKey));
+        const state = {
+          activeSettings, settingsRead, disabled, choices, partBaseChoices, compositeChoices, statChoices, textChoices, choiceFields, resourceScale,
+          statSearch, statCondition, statFormat, textFieldDraft, resourceDraftValues, campaignId,
+        };
+        const commands = {
+          patch, patchTitle, configureAs, updateParts, updateEntries, newPart, updateResourceScale,
+          clearResourceDrafts, updateResourceColor, setTextFieldDraft, setResourceDraftValues, setStatSearch, setCatalogSettingsInvalid,
+        };
         const page = {
           descriptor: { key: `presentation-settings:${nodeKey}`, title: 'Настройки компонента' },
-          state: { nodeKey, opening, draft: activeSettings },
-          commands: { requestExit },
+          state,
+          commands,
           resultless: false as const,
-          requestExit,
-          isCurrent: () => settingsOpening === opening && settingsDraftRef.current?.nodeKey === nodeKey && Boolean(findNode(latest.current.roots, nodeKey)),
-          isResultValid: (result: SettingsPatch) => result.nodeKey === nodeKey && settingsOpening === opening && !latest.current.disabled && settingsDraftRef.current?.nodeKey === nodeKey && Boolean(findNode(latest.current.roots, nodeKey)),
-          completionKey: (result: SettingsPatch) => `${opening}:${result.nodeKey}`,
+          isCurrent: () => settingsOpening === opening && settingsDraftRef.current?.nodeKey === nodeKey,
+          isResultValid: (result: SettingsPatch) => result.nodeKey === nodeKey && settingsOpening === opening
+            && !latest.current.disabled && settingsDraftRef.current?.nodeKey === nodeKey
+            && Boolean(findNode(latest.current.roots, nodeKey))
+            && result.title === settingsDraftRef.current.title
+            && stringifyJson(result.params) === stringifyJson(settingsDraftRef.current.params),
           continuation: (result: SettingsPatch) => {
             const current = findNode(latest.current.roots, result.nodeKey);
             if (latest.current.disabled || !current) return;
             const next = updateNode(latest.current.roots, result.nodeKey, node => ({ ...node, title: result.title, params: result.params }));
             if (next !== latest.current.roots) latest.current.onChange(next);
           },
-          body: (_reportResult: (result: SettingsPatch) => void) => <>
+          requestExit: (_reason: CampaignPageExitReason, reportResult: (result: SettingsPatch) => boolean): Promise<CampaignPageExitResult> => {
+            const current = latest.current;
+            const draft = settingsDraftRef.current;
+            if (current.settingsOpening !== opening || draft?.nodeKey !== nodeKey) return Promise.resolve('stayed');
+            const actual = findNode(current.roots, nodeKey);
+            if (!actual || current.disabled) {
+              if (latest.current.settingsOpening === opening && settingsDraftRef.current?.nodeKey === nodeKey) finishSettingsExit(draft);
+              return Promise.resolve('left');
+            }
+            const draftRead = readParams(draft.params);
+            if (current.confirmationPending
+              || draftRead.status === 'supported' && draftRead.type === 'catalog' && current.catalogSettingsInvalid
+              || draftRead.status === 'supported' && draftRead.type === 'text-field' && current.textFieldDraft?.nodeKey === nodeKey && current.textFieldSettingsInvalid) {
+              return Promise.resolve('stayed');
+            }
+            const changed = draft.title !== actual.title || stringifyJson(draft.params) !== stringifyJson(actual.params);
+            if (changed && !reportResult({ nodeKey, title: draft.title, params: draft.params })) return Promise.resolve('stayed');
+            if (latest.current.settingsOpening !== opening || settingsDraftRef.current?.nodeKey !== nodeKey) return Promise.resolve('stayed');
+            finishSettingsExit(draft);
+            return Promise.resolve('left');
+          },
+          bindBody: ({ state, commands }) => {
+            const {
+              activeSettings, settingsRead, disabled, choices, partBaseChoices, compositeChoices, statChoices, textChoices, choiceFields, resourceScale,
+              statSearch, statCondition, statFormat, textFieldDraft, resourceDraftValues, campaignId,
+            } = state;
+            const {
+              patch, patchTitle, configureAs, updateParts, updateEntries, newPart, updateResourceScale,
+              clearResourceDrafts, updateResourceColor, setTextFieldDraft, setResourceDraftValues, setStatSearch, setCatalogSettingsInvalid,
+            } = commands;
+            return <>
         {activeSettings && settingsRead && <div className={styles.properties}>
           <label>Название<Input variant="single-line" value={activeSettings.title} disabled={disabled} onChange={event => patchTitle(event.target.value)} /></label>
            {settingsRead.status !== 'supported' ? <div className={styles.unsupported} role="status"><p>{settingsRead.message}</p><span>Настроить как:</span>{palette.map(item => <Button key={item.type} type="button" disabled={disabled} onClick={() => configureAs(item.type)}>{item.label}</Button>)}</div> : settingsRead.type === 'group' ? <>
@@ -479,26 +511,16 @@ const PresentationEditor: React.FC<PresentationEditorProps> = React.memo(({ root
                <label>Колонки<Select variant="single-line" disabled={disabled} value={settingsRead.params.columns} onChange={event => patch({ columns: Number(event.target.value) })}>{[1, 2, 3, 4].map(value => <option key={value}>{value}</option>)}</Select></label>
           </>}
         </div>}
-          </>,
-        };
+          </>;
+          },
+        } satisfies Omit<ResultCampaignPage<typeof state, typeof commands, SettingsPatch>, 'instance'>;
         return <CampaignModalPage
           isOpen={!preview}
           openingKey={`settings:${opening}`}
           page={page}
           title="Настройки компонента"
           size="wide"
-          dismissDisabled={confirmation.pending || textFieldSettingsInvalid || settingsRead?.status === 'supported' && settingsRead.type === 'catalog' && catalogSettingsInvalid}
-          exitWithResult={async (reason, reportResult) => {
-            const draft = settingsDraftRef.current;
-            if (await requestExit(reason) !== 'left' || settingsOpening !== opening || settingsDraftRef.current?.nodeKey !== nodeKey || !findNode(latest.current.roots, nodeKey)) return 'stayed';
-            const current = findNode(latest.current.roots, nodeKey);
-            if (draft && !latest.current.disabled && current && (draft.title !== current.title || stringifyJson(draft.params) !== stringifyJson(current.params))) {
-              reportResult({ nodeKey, title: draft.title, params: draft.params });
-            }
-            if (settingsOpening !== opening || settingsDraftRef.current?.nodeKey !== nodeKey) return 'stayed';
-            finishSettingsExit(draft);
-            return 'left';
-          }}
+          dismissDisabled={confirmation.pending || originalNodePresent && !disabled && (textFieldSettingsInvalid || settingsRead?.status === 'supported' && settingsRead.type === 'catalog' && catalogSettingsInvalid)}
         />;
       })()}
       {confirmation.dialog}

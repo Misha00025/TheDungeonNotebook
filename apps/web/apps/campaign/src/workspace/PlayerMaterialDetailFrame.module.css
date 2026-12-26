@@ -33,7 +33,12 @@
 }
 
 .desktopContent {
+  display: flex;
+  flex: 1 1 0;
+  min-height: 0;
   min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
 }
 
 .hostAttachment {

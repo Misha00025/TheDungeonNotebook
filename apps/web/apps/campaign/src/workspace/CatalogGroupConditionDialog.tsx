@@ -3,7 +3,7 @@ import { ActionRow, Button } from '@tdn/shared';
 import { useDirtyDraft } from './Workspace';
 import { CatalogConditionEditor } from './CatalogConditionEditor';
 import { CampaignModalPage } from './CampaignModalPage';
-import type { CampaignPageExitReason, CampaignPageExitResult } from './CampaignPage';
+import type { CampaignPageExitReason, CampaignPageExitResult, ResultCampaignPage } from './CampaignPage';
 import type { CatalogAttributeDefinition, CatalogGroupCondition } from './catalogTypes';
 import { parseJson, stringifyJson } from './json';
 
@@ -37,31 +37,38 @@ const CatalogGroupConditionDialog: React.FC<Props> = ({ groupLabel, targetKey, o
     onClose();
     return 'left';
   };
+  const state = { definitions, disabled, condition, invalid };
+  const commands = {
+    onChange: setCondition,
+    onValidityChange: setInvalid,
+    onInteraction: () => setTouched(true),
+    onApply: (report: (condition: CatalogGroupCondition | null) => boolean) => report(state.condition),
+  };
   const page = {
     descriptor: { key: `catalog-group-condition:${targetKey}`, title: `Условие: ${groupLabel}` },
-    state: { groupLabel, initialCondition, definitions, disabled, condition, invalid },
-    commands: { onApply, requestExit },
+    state,
+    commands,
     requestExit,
     isCurrent,
     isResultValid: (result: CatalogGroupCondition | null) => !disabled && !invalid && canApplyResult()
       && stringifyJson(result) === stringifyJson(condition),
     resultless: false as const,
-    body: (reportResult: (condition: CatalogGroupCondition | null) => void) => <>
+    bindBody: ({ state, commands, requestExit: exit, reportResult }) => <>
       <CatalogConditionEditor
-        definitions={definitions}
-        condition={condition}
-        disabled={disabled}
-        onChange={setCondition}
-        onValidityChange={setInvalid}
-        onInteraction={() => setTouched(true)}
+        definitions={state.definitions}
+        condition={state.condition}
+        disabled={state.disabled}
+        onChange={commands.onChange}
+        onValidityChange={commands.onValidityChange}
+        onInteraction={commands.onInteraction}
       />
       <ActionRow style={{ gap: '0.5rem' }}>
-        <Button type="button" disabled={disabled || invalid} onClick={() => reportResult(condition)}>Применить</Button>
-        <Button type="button" variant="secondary" onClick={() => { void requestExit('cancel'); }}>Отмена</Button>
+        <Button type="button" disabled={state.disabled || state.invalid} onClick={() => commands.onApply(reportResult)}>Применить</Button>
+        <Button type="button" variant="secondary" onClick={() => { void exit('cancel'); }}>Отмена</Button>
       </ActionRow>
     </>,
     continuation: onApply,
-  };
+  } satisfies Omit<ResultCampaignPage<typeof state, typeof commands, CatalogGroupCondition | null>, 'instance'>;
 
   return <CampaignModalPage page={page} isOpen openingKey={`${targetKey}:${openingKey}`} title={`Условие: ${groupLabel}`} size="wide" />;
 };

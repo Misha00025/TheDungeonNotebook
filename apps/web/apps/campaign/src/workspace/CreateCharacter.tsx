@@ -9,7 +9,7 @@ import { ApiError } from './Feedback';
 import { useConfirmation } from './useConfirmation';
 import { useBestiaryDirectory } from './BestiaryDirectory';
 import { CampaignModalPage } from './CampaignModalPage';
-import type { CampaignPageExitReason, CampaignPageExitResult } from './CampaignPage';
+import type { CampaignPageExitReason, CampaignPageExitResult, ResultCampaignPage } from './CampaignPage';
 
 const isUncertain = (error: unknown) => error instanceof CampaignApiError && (error.unknownOutcome || ['already_published', 'content_already_prepared', 'publication_outcome_unknown'].includes(error.problem.code));
 
@@ -17,7 +17,6 @@ type CreatePayload = { requestId: string; name: string; importance?: Importance 
 const CreateCharacter: React.FC<{ campaignId: number; onClose: () => void; onCreated?: (characterId: string, title: string) => void; initialCreatureId?: string }> = ({ campaignId, onClose, onCreated, initialCreatureId }) => {
   const { api, sessionKey } = useWorkspace();
   const targetKey = JSON.stringify([sessionKey, campaignId, initialCreatureId ?? null]);
-  const openingKey = useState(() => crypto.randomUUID())[0];
   const currentTarget = useRef(targetKey);
   currentTarget.current = targetKey;
   const bestiary = useBestiaryDirectory();
@@ -137,29 +136,31 @@ const CreateCharacter: React.FC<{ campaignId: number; onClose: () => void; onCre
     });
   };
   if (mode !== 'gm' || !lastKnownPermissions.canWrite) return null;
+  const state = { initialCreatureId, writable, permissionsLoading, busy: creation.busy, uncertain, name, nameSubmitted, importance, creatureId, bestiary, createError, confirmationPending: confirmation.pending, confirmationDialog: confirmation.dialog };
+  const commands = { requestExit, submit, setCreatureId, setName, setImportance };
   const page = {
     descriptor: { key: targetKey, title: 'Создать персонажа' },
-    state: { campaignId, busy: creation.busy, uncertain },
-    commands: { requestExit },
+    state,
+    commands,
     requestExit,
     isCurrent: () => active.current && currentTarget.current === targetKey,
     isResultValid: (result: { characterId: string; title: string }) => Boolean(result.characterId),
     resultless: false as const,
-    body: (reportResult: (result: { characterId: string; title: string }) => void) => <>
-        <form aria-busy={permissionsLoading || creation.busy || undefined} onSubmit={event => { void submit(event, reportResult); }}>
+    bindBody: ({ state: { initialCreatureId, writable, permissionsLoading, busy, uncertain, name, nameSubmitted, importance, creatureId, bestiary, createError, confirmationPending, confirmationDialog }, commands: { requestExit, submit, setCreatureId, setName, setImportance }, reportResult }) => <>
+        <form aria-busy={permissionsLoading || busy || undefined} onSubmit={event => { void submit(event, reportResult); }}>
          <List layout="vertical" stretch>
            <>
-           {initialCreatureId && <Field label="Исходное существо" htmlFor={`${nameId}-creature`}><Select variant="single-line" id={`${nameId}-creature`} value={creatureId} disabled={!writable || uncertain || creation.busy || confirmation.pending} onChange={event => setCreatureId(event.target.value)}>
+            {initialCreatureId && <Field label="Исходное существо" htmlFor={`${nameId}-creature`}><Select variant="single-line" id={`${nameId}-creature`} value={creatureId} disabled={!writable || uncertain || busy || confirmationPending} onChange={event => setCreatureId(event.target.value)}>
             <option value="">Без исходного существа</option>
             {creatureId && !bestiary?.creatures?.some(creature => creature.id === creatureId) && <option value={creatureId}>Выбранное существо (проверка недоступна)</option>}
             {(bestiary?.creatures ?? []).map(creature => <option key={creature.id} value={creature.id}>{creature.name}</option>)}
           </Select></Field>}
          {bestiary?.error && <ApiError error={bestiary.error} />}
            <Field label="Имя" htmlFor={nameId} getError={() => nameSubmitted && !name.trim() ? 'Введите имя персонажа.' : undefined}>
-             {props => <Input ref={nameInputRef} id={props.id} variant="single-line" autoFocus value={name} disabled={!writable || uncertain || creation.busy || confirmation.pending} aria-describedby={props['aria-describedby']} aria-invalid={props['aria-invalid']} onChange={event => setName(event.target.value)} />}
+              {props => <Input ref={nameInputRef} id={props.id} variant="single-line" autoFocus value={name} disabled={!writable || uncertain || busy || confirmationPending} aria-describedby={props['aria-describedby']} aria-invalid={props['aria-invalid']} onChange={event => setName(event.target.value)} />}
            </Field>
-           <Field label="Важность" htmlFor={importanceId}><Select variant="single-line" id={importanceId} value={importance} disabled={!writable || uncertain || creation.busy || confirmation.pending} onChange={event => setImportance(event.target.value as Importance | '')}><option value="">По умолчанию (фоновый)</option><option value="Background">Фоновый</option><option value="Secondary">Второстепенный</option><option value="Key">Ключевой</option></Select></Field>
-           {!initialCreatureId && <Field label="Исходное существо" htmlFor={`${nameId}-creature`}><Select variant="single-line" id={`${nameId}-creature`} value={creatureId} disabled={!writable || uncertain || creation.busy || confirmation.pending} onChange={event => setCreatureId(event.target.value)}>
+            <Field label="Важность" htmlFor={importanceId}><Select variant="single-line" id={importanceId} value={importance} disabled={!writable || uncertain || busy || confirmationPending} onChange={event => setImportance(event.target.value as Importance | '')}><option value="">По умолчанию (фоновый)</option><option value="Background">Фоновый</option><option value="Secondary">Второстепенный</option><option value="Key">Ключевой</option></Select></Field>
+            {!initialCreatureId && <Field label="Исходное существо" htmlFor={`${nameId}-creature`}><Select variant="single-line" id={`${nameId}-creature`} value={creatureId} disabled={!writable || uncertain || busy || confirmationPending} onChange={event => setCreatureId(event.target.value)}>
             <option value="">Без исходного существа</option>
             {creatureId && !bestiary?.creatures?.some(creature => creature.id === creatureId) && <option value={creatureId}>Выбранное существо (проверка недоступна)</option>}
             {(bestiary?.creatures ?? []).map(creature => <option key={creature.id} value={creature.id}>{creature.name}</option>)}
@@ -168,12 +169,12 @@ const CreateCharacter: React.FC<{ campaignId: number; onClose: () => void; onCre
        </List>
        {Boolean(createError) && <ApiError error={createError} />}
       <ActionRow>
-      {uncertain
-          ? <Button type="submit" busy={creation.busy} disabled={creation.busy}>Повторить отправку</Button>
-           : <Button type="submit" busy={creation.busy} disabled={!writable}>{creation.busy ? 'Создание…' : 'Создать'}</Button>}
-          <Button variant="secondary" type="button" disabled={creation.busy} onClick={() => { void requestExit('cancel'); }}>{uncertain ? 'Отказаться от операции' : 'Отмена'}</Button>
+       {uncertain
+           ? <Button type="submit" busy={busy} disabled={busy}>Повторить отправку</Button>
+            : <Button type="submit" busy={busy} disabled={!writable}>{busy ? 'Создание…' : 'Создать'}</Button>}
+           <Button variant="secondary" type="button" disabled={busy} onClick={() => { void requestExit('cancel'); }}>{uncertain ? 'Отказаться от операции' : 'Отмена'}</Button>
         </ActionRow>
-         {confirmation.dialog}
+          {confirmationDialog}
         </form>
      </>,
     continuation: (result: { characterId: string; title: string }) => {
@@ -181,8 +182,8 @@ const CreateCharacter: React.FC<{ campaignId: number; onClose: () => void; onCre
       onCreated?.(result.characterId, result.title);
       onClose();
     },
-  };
-  return <CampaignModalPage page={page} isOpen openingKey={`${targetKey}:${openingKey}`} title="Создать персонажа" dismissDisabled={creation.busy || confirmation.pending} />;
+   } satisfies Omit<ResultCampaignPage<typeof state, typeof commands, { characterId: string; title: string }>, 'instance'>;
+   return <CampaignModalPage page={page} isOpen title="Создать персонажа" dismissDisabled={creation.busy || confirmation.pending} />;
 };
 
 export default CreateCharacter;

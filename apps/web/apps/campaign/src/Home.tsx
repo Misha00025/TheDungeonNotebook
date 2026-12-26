@@ -10,16 +10,15 @@ import type { ResultlessCampaignPage } from './workspace/CampaignPage';
 
 const DashboardRoutePage: React.FC = () => {
   const [instance] = React.useState(createCampaignPageInstance);
-  const page: ResultlessCampaignPage<{}, {}> = {
+  const page: ResultlessCampaignPage<undefined, undefined> = {
     descriptor: { key: 'campaign-home:dashboard', title: 'Главная' },
     instance,
-    state: {},
-    commands: {},
     resultless: true,
-    requestExit: async () => 'stayed',
-    body: <Dashboard />,
+    state: undefined,
+    commands: undefined,
+    bindBody: () => <Dashboard />,
   };
-  return <CampaignPageBinding page={page} />;
+  return <CampaignPageBinding<undefined, undefined> page={page} />;
 };
 
 const HomeRoutes: React.FC = () => {

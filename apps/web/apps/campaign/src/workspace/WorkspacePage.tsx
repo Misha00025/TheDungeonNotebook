@@ -33,12 +33,10 @@ import { CampaignPageBinding } from './CampaignPageBinding';
 import type { CampaignPageInstance, CampaignPageExitReason, ResultCampaignPage, ResultlessCampaignPage } from './CampaignPage';
 import { createCampaignPageInstance } from './CampaignPage';
 import type { WorldMaterial, WorldMaterialBody } from './types';
-import type { DefinitionCreate } from './types';
 import type { JournalRecord } from './types';
 import type { PresentationSurface } from './presentationModel';
 
 type MaterialCreateResult = { readonly material: WorldMaterial; readonly body?: WorldMaterialBody };
-type ViewCreateResult = { readonly created: DefinitionCreate; readonly surface: PresentationSurface };
 type JournalCreateResult = JournalRecord | undefined;
 
 export type { WorkspacePageRequest } from './WorkspacePageRequest';
@@ -51,7 +49,6 @@ export type WorkspacePageProps = {
   title?: string;
   onTitleResolved?: (title: string) => void;
   openPage: WorkspacePageOpen;
-  closePage: () => void;
   instance?: CampaignPageInstance;
   requestExit?: (reason: CampaignPageExitReason) => Promise<'stayed' | 'left'>;
   isCurrent?: () => boolean;
@@ -70,7 +67,6 @@ export function WorkspacePage({
   title,
   onTitleResolved,
   openPage,
-  closePage,
   instance: suppliedInstance,
   requestExit: suppliedRequestExit,
   isCurrent,
@@ -85,20 +81,19 @@ export function WorkspacePage({
   const campaign = useCampaignWorkspace();
   const { publishMaterialCreated } = useMaterialMetadataChanges();
   const canWrite = mode === 'gm' && campaign.permissions.canWrite && !campaign.permissionsLoading;
-  const resourceLink = resourceLinkForRequest(request);
-  const shareAction = resourceLink ? <CopyResourceLinkAction campaignId={campaignId} resource={resourceLink} /> : undefined;
-  const consumeEditIntent = (target: WorkspacePageRequest) =>
-    hasWorkspaceEditIntent(target) ? () => onEditIntentConsumed?.(target) : undefined;
-  const [fallbackInstance] = React.useState(createCampaignPageInstance);
-  const instance = suppliedInstance ?? fallbackInstance;
-  const requestExit: (reason: CampaignPageExitReason) => Promise<'stayed' | 'left'> = suppliedRequestExit ?? (async () => {
-    closePage();
-    return 'left';
-  });
+  const instance = suppliedInstance ?? React.useState(createCampaignPageInstance)[0];
 
   if (!isWorkspacePageRequestAllowed(request, mode)) return null;
 
-  const renderPage = () => (() => {
+  const pageState = { campaignId, mode, request, sessionKey, canWrite, permissionsLoading: Boolean(campaign.permissionsLoading), playerMainSheet, hidePageBack, disableMountAutoSelection, renderMaterialHost };
+  const pageCommands = { openPage, leaveCampaign, onTitleResolved, onEditIntentConsumed, reloadPermissions: campaign.reloadPermissions };
+  const renderPage = ({ state, commands, requestExit }: { state: typeof pageState; commands: typeof pageCommands; requestExit: NonNullable<WorkspacePageProps['requestExit']> }) => {
+    const { campaignId, mode, request, sessionKey, canWrite, permissionsLoading, playerMainSheet, hidePageBack, disableMountAutoSelection, renderMaterialHost } = state;
+    const { openPage, leaveCampaign, onTitleResolved, onEditIntentConsumed, reloadPermissions } = commands;
+    const resourceLink = resourceLinkForRequest(request);
+    const shareAction = resourceLink ? <CopyResourceLinkAction campaignId={campaignId} resource={resourceLink} /> : undefined;
+    const consumeEditIntent = (target: WorkspacePageRequest) =>
+      hasWorkspaceEditIntent(target) ? () => onEditIntentConsumed?.(target) : undefined;
     switch (request.type) {
       case 'overview':
         return <CampaignOverview openPage={openPage} />;
@@ -140,7 +135,7 @@ export function WorkspacePage({
               creatureId={request.creatureId}
               onTitleResolved={onTitleResolved}
             />
-          : campaign.permissionsLoading
+            : permissionsLoading
             ? <StatePanel kind="loading">Проверка доступа к Бестиарию…</StatePanel>
             : <StatePanel kind="error" title="Доступ к Бестиарию недоступен." />;
       case 'material': {
@@ -159,7 +154,7 @@ export function WorkspacePage({
           mode={mode}
           scope={`${sessionKey}:${campaignId}:${mode}:${request.kind}`}
           canWrite={canWrite}
-          permissionsLoading={Boolean(campaign.permissionsLoading)}
+          permissionsLoading={permissionsLoading}
           onBack={() => { void requestExit('back'); }}
           hidePageBack={hidePageBack}
           renderMaterialHost={renderMaterialHost}
@@ -171,7 +166,6 @@ export function WorkspacePage({
         />;
       }
       case 'material-create':
-      case 'view-create':
       case 'journal-create':
         return null;
       case 'catalog-entry':
@@ -206,7 +200,7 @@ export function WorkspacePage({
         return <CampaignSettingsPage campaignId={campaignId} onDeleted={leaveCampaign} />;
       case 'calendar':
         return <JournalCalendarPage campaignId={campaignId} mode={mode} canWrite={canWrite}
-          permissionsLoading={Boolean(campaign.permissionsLoading)} onForbidden={campaign.reloadPermissions} openPage={openPage} />;
+          permissionsLoading={permissionsLoading} onForbidden={reloadPermissions} openPage={openPage} />;
       case 'journal':
         return <JournalPage
           campaignId={campaignId}
@@ -234,62 +228,62 @@ export function WorkspacePage({
       case 'export':
          return <LegacyExportDiscoveryPage canAnalyze={canWrite} campaignId={campaignId} openPage={openPage} />;
     }
-  })();
+  };
 
   const descriptor = { key: workspacePageKey(campaignId, request), title: title ?? workspacePageTitle(request) };
+  if (request.type === 'view-create') {
+    if (!suppliedRequestExit || !isCurrent) return null;
+    return <section className={styles.page} aria-label={workspacePageTitle(request)}>
+      <ViewCreatePage
+        campaignId={campaignId}
+        host={{ descriptor, instance, isCurrent, requestExit: suppliedRequestExit }}
+        onCreated={(created, surface, boundExit) => {
+          openPage({ type: 'view', viewId: created.id, title: created.name, initialSurface: surface, createdInWorkspace: true });
+          void boundExit('close');
+        }}
+      />
+    </section>;
+  }
   let pageBinding: React.ReactElement;
   if (request.type === 'material-create') {
-    const page: ResultCampaignPage<{}, {}, MaterialCreateResult> = {
-      descriptor, instance, state: {}, commands: {}, resultless: false, requestExit, isCurrent,
-      body: reportResult => <WorldCreatePage
-        campaignId={campaignId}
-        kind={request.kind}
-        sessionKey={sessionKey}
-        canWrite={canWrite}
-        permissionsLoading={Boolean(campaign.permissionsLoading)}
+    const page: ResultCampaignPage<{ campaignId: number; kind: typeof request.kind; sessionKey: string; canWrite: boolean; permissionsLoading: boolean }, { publishMaterialCreated: typeof publishMaterialCreated; openPage: typeof openPage }, MaterialCreateResult> = {
+      descriptor, instance, state: { campaignId, kind: request.kind, sessionKey, canWrite, permissionsLoading: Boolean(campaign.permissionsLoading) }, commands: { publishMaterialCreated, openPage }, resultless: false, requestExit: suppliedRequestExit, isCurrent,
+      bindBody: ({ state, reportResult, requestExit }) => <WorldCreatePage
+        campaignId={state.campaignId}
+        kind={state.kind}
+        sessionKey={state.sessionKey}
+        canWrite={state.canWrite}
+        permissionsLoading={state.permissionsLoading}
         onCancel={() => { void requestExit('cancel'); }}
         onCreated={(material, body) => reportResult({ material, body })}
       />,
-      continuation: result => {
-        publishMaterialCreated({ ref: { campaignId: result.material.campaignId, kind: result.material.kind, materialId: result.material.id } });
-        openPage({ type: 'material', kind: request.kind, materialId: result.material.id, title: result.material.title, seedMaterial: result.material, seedBody: result.body });
-        void requestExit('close');
-      },
-    };
-    pageBinding = <CampaignPageBinding page={page} />;
-  } else if (request.type === 'view-create') {
-    const page: ResultCampaignPage<{}, {}, ViewCreateResult> = {
-      descriptor, instance, state: {}, commands: {}, resultless: false, requestExit, isCurrent,
-      body: reportResult => <ViewCreatePage
-        campaignId={campaignId}
-        onCancel={() => { void requestExit('cancel'); }}
-        onCreated={(created, surface) => reportResult({ created, surface })}
-      />,
-      continuation: result => {
-        openPage({ type: 'view', viewId: result.created.id, title: result.created.name, initialSurface: result.surface, createdInWorkspace: true });
-        void requestExit('close');
+      continuation: (result, boundExit) => {
+        page.commands.publishMaterialCreated({ ref: { campaignId: result.material.campaignId, kind: result.material.kind, materialId: result.material.id } });
+        page.commands.openPage({ type: 'material', kind: request.kind, materialId: result.material.id, title: result.material.title, seedMaterial: result.material, seedBody: result.body });
+        void boundExit('close');
       },
     };
     pageBinding = <CampaignPageBinding page={page} />;
   } else if (request.type === 'journal-create') {
-    const page: ResultCampaignPage<{}, {}, JournalCreateResult> = {
-      descriptor, instance, state: {}, commands: {}, resultless: false, requestExit, isCurrent,
-      body: reportResult => <JournalCreatePage
-        campaignId={campaignId}
-        kind={request.kind}
+    const page: ResultCampaignPage<{ campaignId: number; kind: typeof request.kind }, { openPage: typeof openPage }, JournalCreateResult> = {
+      descriptor, instance, state: { campaignId, kind: request.kind }, commands: { openPage }, resultless: false, requestExit: suppliedRequestExit, isCurrent,
+      bindBody: ({ state, reportResult, requestExit }) => <JournalCreatePage
+        campaignId={state.campaignId}
+        kind={state.kind}
         onCancel={() => { void requestExit('cancel'); }}
         onCreated={reportResult}
       />,
-      continuation: result => {
-        void requestExit('close').then(exit => {
-          if (exit === 'left' && result) openPage({ type: 'journal-record', recordId: result.id, title: result.title });
+      continuation: (result, boundExit) => {
+        void boundExit('close').then(exit => {
+          if (exit === 'left' && result) page.commands.openPage({ type: 'journal-record', recordId: result.id, title: result.title });
         });
       },
     };
     pageBinding = <CampaignPageBinding page={page} />;
   } else {
-    const page: ResultlessCampaignPage<{}, {}> = {
-      descriptor, instance, state: {}, commands: {}, resultless: true, requestExit, isCurrent, body: renderPage(),
+    const page: ResultlessCampaignPage<typeof pageState, typeof pageCommands> = {
+      descriptor, instance, state: pageState, commands: pageCommands, resultless: true, requestExit: suppliedRequestExit, isCurrent,
+      bindBody: inputs => renderPage(inputs),
     };
     pageBinding = <CampaignPageBinding page={page} />;
   }

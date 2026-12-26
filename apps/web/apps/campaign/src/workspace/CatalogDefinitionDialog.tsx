@@ -4,7 +4,7 @@ import { CatalogDefinitionEditor } from './CatalogDefinitionEditor';
 import type { CatalogDefinitionEditorProps } from './CatalogDefinitionEditor';
 import type { MaterialDetailHost } from './MaterialDetailPage';
 import { CampaignModalPage } from './CampaignModalPage';
-import type { CampaignPageExitReason, CampaignPageExitResult } from './CampaignPage';
+import type { CampaignPageExitReason, CampaignPageExitResult, ResultCampaignPage } from './CampaignPage';
 import type { CatalogContentEnvelope, CatalogMetadata } from './catalogTypes';
 import { useWorkspace } from './Workspace';
 
@@ -32,9 +32,6 @@ const initialTitle = (entryId: string | undefined, kind: CatalogMetadata['kind']
 const CatalogDefinitionDialog: React.FC<CatalogDefinitionDialogProps> = props => {
   const { sessionKey } = useWorkspace();
   const targetKey = JSON.stringify([sessionKey, props.campaignId, props.entryId ?? `create:${props.initialKind}`, props.initialKind]);
-  const currentTarget = useRef(targetKey);
-  currentTarget.current = targetKey;
-  const openingKey = useState(() => crypto.randomUUID())[0];
   const [chrome, setChrome] = useState(() => ({
     title: initialTitle(props.entryId, props.initialKind),
     closeDisabled: Boolean(props.permissionsPending),
@@ -50,32 +47,52 @@ const CatalogDefinitionDialog: React.FC<CatalogDefinitionDialogProps> = props =>
   const updateChrome = useCallback((next: { title: string; closeDisabled: boolean }) => {
     setChrome(current => current.title === next.title && current.closeDisabled === next.closeDisabled ? current : next);
   }, []);
-  const requestExit = (reason: CampaignPageExitReason) => {
-    if (currentTarget.current !== targetKey) return Promise.resolve('stayed' as const);
-    return exitHandler.current?.(reason) ?? Promise.resolve('stayed' as const);
+  const state = {
+    campaignId: props.campaignId,
+    entryId: props.entryId,
+    initialMode: props.initialMode,
+    editIntent: props.editIntent,
+    initialKind: props.initialKind,
+    canAdmin: props.canAdmin,
+    audience: props.audience,
+    permissionsPending: props.permissionsPending,
+    shareAction: props.shareAction,
+    hidePageBack: props.hidePageBack,
+    sheetFocusStyle: props.sheetFocusStyle,
   };
-  const isCurrent = () => currentTarget.current === targetKey;
+  const commands = {
+    onClose: props.onClose,
+    onForbidden: props.onForbidden,
+    onTitleResolved: props.onTitleResolved,
+    onEditIntentConsumed: props.onEditIntentConsumed,
+  };
   const page = {
     descriptor: { key: targetKey, title: chrome.title },
-    state: {
-      campaignId: props.campaignId,
-      entryId: props.entryId,
-      initialKind: props.initialKind,
-      canAdmin: props.canAdmin,
-      audience: props.audience,
-      permissionsPending: props.permissionsPending,
-    },
-    commands: { requestExit },
-    requestExit,
-    isCurrent,
+    state,
+    commands,
+    requestExit: (reason: CampaignPageExitReason) => exitHandler.current?.(reason) ?? Promise.resolve('stayed' as const),
     isResultValid: (result: CatalogDefinitionResult) => Boolean(result.operationKey
-      && result.metadata.campaignId === props.campaignId
-      && result.metadata.kind === props.initialKind
-      && (!props.entryId || result.metadata.id === props.entryId)
-      && (!result.content || result.content.campaignId === props.campaignId && result.content.resourceId === result.metadata.id)),
+      && result.metadata.campaignId === state.campaignId
+      && result.metadata.kind === state.initialKind
+      && (!state.entryId || result.metadata.id === state.entryId)
+      && (!result.content || result.content.campaignId === state.campaignId && result.content.resourceId === result.metadata.id)),
     resultless: false as const,
-    body: (reportResult: (result: CatalogDefinitionResult) => void) => <CatalogDefinitionEditor
-      {...props}
+    bindBody: ({ state, commands, requestExit, reportResult }) => <CatalogDefinitionEditor
+      campaignId={state.campaignId}
+      entryId={state.entryId}
+      initialMode={state.initialMode}
+      editIntent={state.editIntent}
+      initialKind={state.initialKind}
+      canAdmin={state.canAdmin}
+      audience={state.audience}
+      permissionsPending={state.permissionsPending}
+      shareAction={state.shareAction}
+      hidePageBack={state.hidePageBack}
+      sheetFocusStyle={state.sheetFocusStyle}
+      onClose={commands.onClose}
+      onForbidden={commands.onForbidden}
+      onTitleResolved={commands.onTitleResolved}
+      onEditIntentConsumed={commands.onEditIntentConsumed}
       presentation="modal"
       renderMaterialHost={renderModalChrome}
       onExitRequestChange={registerExitHandler}
@@ -89,12 +106,12 @@ const CatalogDefinitionDialog: React.FC<CatalogDefinitionDialogProps> = props =>
     />,
     continuation: (result: CatalogDefinitionResult) => props.onSaved(result.metadata, result.content),
     completionKey: (result: CatalogDefinitionResult) => result.operationKey,
-  };
+  } satisfies Omit<ResultCampaignPage<typeof state, typeof commands, CatalogDefinitionResult>, 'instance'>;
 
   return <CampaignModalPage
     page={page}
     isOpen
-    openingKey={`${targetKey}:${openingKey}`}
+    openingKey={targetKey}
     title={chrome.title}
     showTitle={false}
     size="wide"

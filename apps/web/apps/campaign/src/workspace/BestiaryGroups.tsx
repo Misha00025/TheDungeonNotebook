@@ -13,7 +13,7 @@ import type { CharacterQuantityIssue } from './characterCatalogModel';
 import { CampaignApiError } from './api';
 import { useConfirmation } from './useConfirmation';
 import { CampaignModalPage } from './CampaignModalPage';
-import type { CampaignPageExitReason, CampaignPageExitResult } from './CampaignPage';
+import type { CampaignPageExitReason, CampaignPageExitResult, ResultCampaignPage } from './CampaignPage';
 import type { BestiaryGroupConfiguration } from './catalogTypes';
 import CatalogBrowser from './CatalogBrowser';
 import styles from './BestiaryGroups.module.css';
@@ -187,41 +187,45 @@ const BestiaryGroups: React.FC<Props> = ({ kind }) => {
   if (resource.loading && !resource.data) return <StatePanel kind="loading">Загрузка групп…</StatePanel>;
   if (resource.error && !resource.data) return <ApiError error={resource.error} onRetry={resource.reload} />;
   const updateGroup = (index: number, patch: Partial<GroupDraft>) => setGroups(current => current.map((group, itemIndex) => itemIndex === index ? { ...group, ...patch } : group));
-  const selectionIsCurrent = (target: NonNullable<typeof selectionTarget>) =>
-    selectionTargetRef.current?.opening === target.opening
+  const selectionOpeningIsCurrent = (target: NonNullable<typeof selectionTarget>) =>
+    selectionTargetRef.current?.opening === target.opening;
+  const selectionTargetIsApplicable = (target: NonNullable<typeof selectionTarget>) =>
+    selectionOpeningIsCurrent(target)
     && groupsRef.current[target.groupIndex] === target.group
     && target.group.alternatives[target.alternativeIndex] === target.alternative
     && availabilityRef.current.canWrite && !availabilityRef.current.busy && !availabilityRef.current.blocked;
   const closeSelection = () => {
-    if (!selectionTarget || !selectionIsCurrent(selectionTarget)) return false;
+    if (!selectionTarget || !selectionOpeningIsCurrent(selectionTarget)) return false;
     setSelectionTarget(undefined);
     return true;
   };
   const requestSelectionExit = (_reason: CampaignPageExitReason): Promise<CampaignPageExitResult> =>
     Promise.resolve(closeSelection() ? 'left' : 'stayed');
+  const selectionState = { kind, campaignId: catalog.campaignId, characterId: catalog.characterId, busy, blocked, canWrite: catalog.canWrite, target: selectionTarget };
+  const selectionCommands = { requestSelectionExit, selectionTargetIsApplicable: (target: NonNullable<typeof selectionTarget>) => selectionTargetIsApplicable(target) };
   const selectionPage = selectionTarget && {
     descriptor: {
       key: `bestiary-group-choice:${catalog.characterId}:${kind}:${selectionTarget.groupIndex}:${selectionTarget.alternativeIndex}`,
       title: `Выбрать ${kind === 'Item' ? 'предмет' : 'навык'} для группы ${selectionTarget.groupIndex + 1}, вариант ${selectionTarget.alternativeIndex + 1}`,
     },
-    state: { kind, campaignId: catalog.campaignId, characterId: catalog.characterId, busy, blocked },
-    commands: { requestExit: requestSelectionExit },
+    state: selectionState,
+    commands: selectionCommands,
     requestExit: requestSelectionExit,
-    isCurrent: () => selectionIsCurrent(selectionTarget),
-    isResultValid: (entryId: string) => Boolean(entryId) && selectionIsCurrent(selectionTarget),
+    isCurrent: () => selectionOpeningIsCurrent(selectionTarget),
+    isResultValid: (entryId: string) => Boolean(entryId) && selectionTargetIsApplicable(selectionTarget),
     resultless: false as const,
-    body: (reportResult: (entryId: string) => void) => <CatalogBrowser
-      campaignId={catalog.campaignId}
+    bindBody: ({ state: { kind, campaignId, busy, blocked, canWrite, target }, commands: { selectionTargetIsApplicable }, reportResult }) => <CatalogBrowser
+      campaignId={campaignId}
       kind={kind}
       audience="gm"
       canManage={false}
       onForbidden={() => {}}
-      selectionDisabled={!catalog.canWrite || busy || blocked}
-      onSelectEntry={entry => { if (selectionIsCurrent(selectionTarget)) reportResult(entry.id); }}
+      selectionDisabled={!canWrite || busy || blocked}
+      onSelectEntry={entry => { if (target && selectionTargetIsApplicable(target)) reportResult(entry.id); }}
     />,
     continuation: (entryId: string) => {
       const target = selectionTarget;
-      if (!target || !selectionIsCurrent(target)) return;
+      if (!target || !selectionTargetIsApplicable(target)) return;
       setGroups(current => {
         if (current[target.groupIndex] !== target.group
           || target.group.alternatives[target.alternativeIndex] !== target.alternative
@@ -235,7 +239,7 @@ const BestiaryGroups: React.FC<Props> = ({ kind }) => {
       });
       setSelectionTarget(undefined);
     },
-  };
+  } satisfies Omit<ResultCampaignPage<typeof selectionState, typeof selectionCommands, string>, 'instance'>;
   const columnCount = kind === 'Item' ? 4 : 3;
   return <section aria-label={kind === 'Item' ? 'Группы предметов' : 'Группы навыков'}>
     <>

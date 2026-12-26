@@ -10,7 +10,7 @@ import { useMembersAccess } from './useMembersAccess';
 import type { CharacterAccessEntry, MemberOperation } from './useMembersAccess';
 import type { Member, User } from './types';
 import { CampaignModalPage } from './CampaignModalPage';
-import type { CampaignPageExitReason, CampaignPageExitResult } from './CampaignPage';
+import type { CampaignPageExitReason, CampaignPageExitResult, ResultlessCampaignPage } from './CampaignPage';
 import styles from './Members.module.css';
 
 const int32UserId = (value: number) => Number.isInteger(value) && value >= -2147483648 && value <= 2147483647;
@@ -229,32 +229,34 @@ const AssignmentDialog: React.FC<{ campaignId: number; sessionKey: string; membe
     const result = await access.addAssignment(originalCharacterId, originalMemberId, canWrite);
     if (result && mounted.current && isCurrent() && activeRef.current.memberId === originalMemberId) onClose();
   };
+  const state = { member, memberName, participantsLoading, busy: access.isBusy, access, assignedIds, currentMemberPresent, available, selected, addOp, pendingAssignmentBlocked, characterId, canWrite };
+  const commands = { requestExit, submit, setCharacterId, setCanWrite };
   const page = {
     descriptor: { key: JSON.stringify([sessionKey, campaignId, member.userId]), title: `Назначить персонажа ${memberName}` },
-    state: { member, memberName, participantsLoading, busy: access.isBusy },
-    commands: { requestExit, submit },
+    state,
+    commands,
     requestExit,
     isCurrent,
     resultless: true as const,
-    body: <>
+    bindBody: ({ state: { member, memberName, participantsLoading, busy, access, assignedIds, currentMemberPresent, available, selected, addOp, pendingAssignmentBlocked, characterId, canWrite }, commands: { requestExit, submit, setCharacterId, setCanWrite } }) => <>
     {access.pendingAssignmentAdds.map(([key, op]) => <PendingAdd key={key} op={op} access={access} memberName={op.userId === member.userId ? memberName : 'Участник'} characterName={access.characters.find(entry => entry.character.id === op.characterId)?.character.name} />)}
     <Field label="Персонаж" htmlFor={selectId} getError={() => characterId && assignedIds.has(characterId) ? 'Участнику уже назначен этот персонаж.' : undefined}>
-      {({ id, 'aria-describedby': describedBy, 'aria-invalid': invalid }) => <Select variant="single-line" id={id} aria-describedby={describedBy} aria-invalid={invalid} value={characterId} disabled={access.isBusy || Boolean(addOp?.blocked)} onChange={event => setCharacterId(event.target.value)}>
+      {({ id, 'aria-describedby': describedBy, 'aria-invalid': invalid }) => <Select variant="single-line" id={id} aria-describedby={describedBy} aria-invalid={invalid} value={characterId} disabled={busy || Boolean(addOp?.blocked)} onChange={event => setCharacterId(event.target.value)}>
         <option value="">Выберите персонажа</option>{available.map(entry => <option key={entry.character.id} value={entry.character.id}>{entry.character.name}</option>)}
       </Select>}
     </Field>
     <Field label="Уровень доступа" htmlFor={`${selectId}-level`}>
-      <Select variant="single-line" id={`${selectId}-level`} value={canWrite ? 'write' : 'read'} disabled={access.isBusy || Boolean(addOp?.blocked)} onChange={event => setCanWrite(event.target.value === 'write')}>
+      <Select variant="single-line" id={`${selectId}-level`} value={canWrite ? 'write' : 'read'} disabled={busy || Boolean(addOp?.blocked)} onChange={event => setCanWrite(event.target.value === 'write')}>
         <option value="read">Просмотр</option><option value="write">Редактирование</option>
       </Select>
     </Field>
     {!currentMemberPresent && <p role="alert">Участник больше не состоит в кампании.</p>}
     <ActionRow className={styles.dialogActions}>
-      <Button type="button" variant="secondary" disabled={access.isBusy} onClick={() => { void requestExit('cancel'); }}>Отмена</Button>
-      <Button type="button" disabled={participantsLoading || !currentMemberPresent || !characterId || assignedIds.has(characterId) || !selected || selected.loading || Boolean(access.charsError || selected.error || selected.unavailable) || !selected.permissions?.canManageAccess || !access.writable || access.isBusy || pendingAssignmentBlocked || access.pendingAssignmentAdds.length > 0 || Boolean(addOp?.blocked)} onClick={() => void submit()}>Назначить</Button>
+      <Button type="button" variant="secondary" disabled={busy} onClick={() => { void requestExit('cancel'); }}>Отмена</Button>
+      <Button type="button" disabled={participantsLoading || !currentMemberPresent || !characterId || assignedIds.has(characterId) || !selected || selected.loading || Boolean(access.charsError || selected.error || selected.unavailable) || !selected.permissions?.canManageAccess || !access.writable || busy || pendingAssignmentBlocked || access.pendingAssignmentAdds.length > 0 || Boolean(addOp?.blocked)} onClick={() => void submit()}>Назначить</Button>
     </ActionRow>
     </>,
-  };
+  } satisfies Omit<ResultlessCampaignPage<typeof state, typeof commands>, 'instance'>;
   return <CampaignModalPage page={page} isOpen={isOpen} openingKey={`${sessionKey}:${campaignId}:${member.userId}:${openingKey}`} dismissDisabled={access.isBusy} title={`Назначить персонажа ${memberName}`} />;
 };
 

@@ -5,7 +5,7 @@ import { useMutation } from './hooks';
 import { CampaignApiError } from './api';
 import { ApiError } from './Feedback';
 import { CampaignModalPage } from './CampaignModalPage';
-import type { CampaignPageExitReason, CampaignPageExitResult } from './CampaignPage';
+import type { CampaignPageExitReason, CampaignPageExitResult, ResultCampaignPage } from './CampaignPage';
 
 const CreateBestiaryCreature: React.FC<{
   campaignId: number;
@@ -14,7 +14,6 @@ const CreateBestiaryCreature: React.FC<{
 }> = ({ campaignId, onClose, onCreated }) => {
   const { api, sessionKey } = useWorkspace();
   const targetKey = JSON.stringify([sessionKey, campaignId]);
-  const openingKey = useState(() => crypto.randomUUID())[0];
   const requestId = useRef(crypto.randomUUID());
   const active = useRef(true);
   const currentTarget = useRef(targetKey);
@@ -49,29 +48,31 @@ const CreateBestiaryCreature: React.FC<{
     onClose();
     return 'left';
   };
+  const state = { name, nameSubmitted, busy: mutation.busy, failure, retry };
+  const commands = { requestExit, submit, setName };
   const page = {
     descriptor: { key: targetKey, title: 'Создать существо' },
-    state: { campaignId, busy: mutation.busy },
-    commands: { requestExit },
+    state,
+    commands,
     requestExit,
     isCurrent: () => active.current && currentTarget.current === targetKey,
     isResultValid: (result: { id: string; name: string }) => Boolean(result.id),
     resultless: false as const,
-    body: (reportResult: (result: { id: string; name: string }) => void) => <form onSubmit={event => { void submit(event, reportResult); }}>
+    bindBody: ({ state: { name, nameSubmitted, busy, failure, retry }, commands: { requestExit, submit, setName }, reportResult }) => <form onSubmit={event => { void submit(event, reportResult); }}>
       <Field label="Имя" htmlFor="bestiary-creature-name" getError={() => nameSubmitted && !name.trim() ? 'Введите имя существа.' : undefined}>
-        {props => <Input ref={nameInputRef} id={props.id} variant="single-line" autoFocus value={name} disabled={mutation.busy || Boolean(retry)} aria-describedby={props['aria-describedby']} aria-invalid={props['aria-invalid']} onChange={event => setName(event.target.value)} />}
+        {props => <Input ref={nameInputRef} id={props.id} variant="single-line" autoFocus value={name} disabled={busy || Boolean(retry)} aria-describedby={props['aria-describedby']} aria-invalid={props['aria-invalid']} onChange={event => setName(event.target.value)} />}
       </Field>
       {Boolean(failure) && <ApiError error={failure} />}
       <ActionRow>
-        <Button type="submit" disabled={mutation.busy} busy={mutation.busy}>{retry ? 'Повторить отправку' : 'Создать'}</Button>
-        <Button type="button" variant="secondary" disabled={mutation.busy} onClick={() => { void requestExit('cancel'); }}>Отмена</Button>
+        <Button type="submit" disabled={busy} busy={busy}>{retry ? 'Повторить отправку' : 'Создать'}</Button>
+        <Button type="button" variant="secondary" disabled={busy} onClick={() => { void requestExit('cancel'); }}>Отмена</Button>
       </ActionRow>
     </form>,
     continuation: (result: { id: string; name: string }) => {
       if (active.current && currentTarget.current === targetKey) onCreated(result.id, result.name);
     },
-  };
-  return <CampaignModalPage page={page} isOpen openingKey={`${targetKey}:${openingKey}`} title="Создать существо" dismissDisabled={mutation.busy} />;
+  } satisfies Omit<ResultCampaignPage<typeof state, typeof commands, { id: string; name: string }>, 'instance'>;
+  return <CampaignModalPage page={page} isOpen title="Создать существо" dismissDisabled={mutation.busy} />;
 };
 
 export default CreateBestiaryCreature;

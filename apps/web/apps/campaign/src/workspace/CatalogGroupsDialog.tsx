@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActionRow, Button, DataTable, DataTableActions, DataTableCell, FieldFeedback, IconButton, Input, Notification, StatePanel } from '@tdn/shared';
 import { useDirtyDraft, useWorkspace } from './Workspace';
 import { CampaignApiError } from './api';
@@ -12,7 +12,7 @@ import type { CatalogAttributeDefinition, CatalogGroupCondition, CatalogGroupCon
 import { assignConfirmedIds, createGroupDraftRow, groupDraftHierarchyError, groupDraftIsDirty, planGroupSaveStage, rowsFromAcceptedGroups, rowsFromConfiguration } from './catalogGroupDraft';
 import type { CatalogGroupDraftRow } from './catalogGroupDraft';
 import { CampaignModalPage } from './CampaignModalPage';
-import type { CampaignPageExitReason, CampaignPageExitResult } from './CampaignPage';
+import type { CampaignPageExitReason, CampaignPageExitResult, ResultCampaignPage } from './CampaignPage';
 
 type RecoverySnapshot = {
   configuration: CatalogGroupConfigurationEnvelope;
@@ -20,7 +20,7 @@ type RecoverySnapshot = {
   definitions: CatalogAttributeDefinition[];
 };
 
-type ActiveEditor = { kind: 'members' | 'condition' | 'move'; clientKey: string; openingKey: string };
+type ActiveEditor = { kind: 'members' | 'condition' | 'move'; clientKey: string; openingKey: string; row: CatalogGroupDraftRow };
 
 type Props = {
   campaignId: number;
@@ -51,27 +51,14 @@ const isRecoverable = (error: unknown) => error instanceof CampaignApiError
   && (error.conflict || error.unknownOutcome || error.status === 0);
 
 type GroupSaveResult = { readonly operationKey: string; readonly configuration: CatalogGroupConfigurationEnvelope };
-type GroupDialogBodyProps = Omit<Props, 'onSaved'> & {
-  reportResult: (result: GroupSaveResult) => void;
-  requestExit: (reason: CampaignPageExitReason) => Promise<CampaignPageExitResult>;
-  registerExit: (
-    handler: ((reason: CampaignPageExitReason) => Promise<CampaignPageExitResult>) | undefined,
-    expected?: (reason: CampaignPageExitReason) => Promise<CampaignPageExitResult>,
-  ) => void;
-  onChromeChange: (closeDisabled: boolean) => void;
-};
-
-const CatalogGroupsDialogBody: React.FC<GroupDialogBodyProps> = ({
+const CatalogGroupsDialogBody: React.FC<Props> = ({
   campaignId,
   kind,
   canManage,
   permissionsPending = false,
   onClose,
+  onSaved,
   onForbidden,
-  reportResult,
-  requestExit,
-  registerExit,
-  onChromeChange,
 }) => {
   const { api, sessionKey } = useWorkspace();
   const confirmation = useConfirmation();
@@ -135,7 +122,7 @@ const CatalogGroupsDialogBody: React.FC<GroupDialogBodyProps> = ({
     onForbiddenRef.current();
   };
 
-  const acceptConfiguration = (snapshot: RecoverySnapshot, operationKey: string) => {
+  const acceptConfiguration = (snapshot: RecoverySnapshot, operationKey: string, reportResult: (result: GroupSaveResult) => boolean) => {
     if (
       !mountedRef.current
       || busyRef.current
@@ -213,21 +200,11 @@ const CatalogGroupsDialogBody: React.FC<GroupDialogBodyProps> = ({
         confirmLabel: 'Закрыть без сохранения',
         onConfirm: () => resolve(finishClose()),
         onCancel: () => resolve('stayed'),
+        onInvalidate: () => resolve('stayed'),
       });
       if (!accepted) resolve('stayed');
     });
   };
-  const closeRef = useRef(close);
-  closeRef.current = close;
-  useLayoutEffect(() => {
-    const handler = async (reason: CampaignPageExitReason) =>
-      reason === 'close' && confirmation.pending ? 'stayed' : closeRef.current();
-    registerExit(handler);
-    return () => registerExit(undefined, handler);
-  }, [confirmation.pending, registerExit]);
-  useLayoutEffect(() => {
-    onChromeChange(busy || recovering || confirmation.pending);
-  }, [busy, confirmation.pending, onChromeChange, recovering]);
 
   const updateRow = (clientKey: string, updater: (row: CatalogGroupDraftRow) => CatalogGroupDraftRow) => {
     setDraftError(undefined);
@@ -283,7 +260,7 @@ const CatalogGroupsDialogBody: React.FC<GroupDialogBodyProps> = ({
     return false;
   };
 
-  const save = async () => {
+  const save = async (reportResult: (result: GroupSaveResult) => boolean) => {
     if (!baseline || !canWriteRef.current || busyRef.current || blocked || activeEditor || !dirty) return;
     if (invalidTitles) {
       setValidationEvent(value => value + 1);
@@ -358,7 +335,7 @@ const CatalogGroupsDialogBody: React.FC<GroupDialogBodyProps> = ({
     }
   };
 
-  const reread = async () => {
+  const reread = async (reportResult: (result: GroupSaveResult) => boolean) => {
     if (busyRef.current || recoveryBusyRef.current) return;
     const operationKey = `reread:${crypto.randomUUID()}`;
     recoveryBusyRef.current = true;
@@ -386,7 +363,7 @@ const CatalogGroupsDialogBody: React.FC<GroupDialogBodyProps> = ({
     }
   };
 
-  const resolveRecovery = (action: 'accept' | 'keep') => {
+  const resolveRecovery = (action: 'accept' | 'keep', reportResult: (result: GroupSaveResult) => boolean) => {
     if (!recovery || !blocked) return;
     if (action === 'accept') {
       const target = recovery;
@@ -407,7 +384,7 @@ const CatalogGroupsDialogBody: React.FC<GroupDialogBodyProps> = ({
             || recoveryBusyRef.current
             || !canWriteRef.current
           ) return;
-          acceptConfiguration(target, operationKey);
+          acceptConfiguration(target, operationKey, reportResult);
         },
       });
       return;
@@ -433,12 +410,13 @@ const CatalogGroupsDialogBody: React.FC<GroupDialogBodyProps> = ({
     const entryName = diagnostic.entryId ? entryById.get(diagnostic.entryId)?.name : undefined;
     return diagnostic.entryId ? `${message} Запись: ${entryName ?? 'недоступно'}.` : message;
   };
-  const childTargetCurrent = (editor: ActiveEditor['kind'], clientKey: string, openingKey: string) =>
+  const childOpeningCurrent = (editor: ActiveEditor['kind'], clientKey: string, openingKey: string) =>
     activeEditor?.kind === editor && activeEditor.clientKey === clientKey
-      && activeEditor.openingKey === openingKey
-      && rows.some(row => row.clientKey === clientKey);
+      && activeEditor.openingKey === openingKey;
+  const childTargetApplicable = (editor: ActiveEditor['kind'], clientKey: string, openingKey: string) =>
+    childOpeningCurrent(editor, clientKey, openingKey) && rows.some(row => row.clientKey === clientKey);
   const childTargetCanApply = (editor: ActiveEditor['kind'], clientKey: string) =>
-    Boolean(activeEditor && childTargetCurrent(editor, clientKey, activeEditor.openingKey))
+    Boolean(activeEditor && childTargetApplicable(editor, clientKey, activeEditor.openingKey))
       && !controlsDisabled
       && canWriteRef.current
       && !busyRef.current
@@ -520,10 +498,10 @@ const CatalogGroupsDialogBody: React.FC<GroupDialogBodyProps> = ({
           {detached && <small className={styles.hierarchyWarning} aria-hidden="true" title={hierarchyError}>!</small>}
           {safeDiagnostics.length > 0 && <small className={styles.groupDiagnostic} role="status" aria-label={`Проблемы: ${safeDiagnostics.length}. ${diagnosticTitle}`} title={diagnosticTitle}>!</small>}
         </DataTableActions></DataTableCell>
-        <DataTableCell sizing="control"><Button type="button" size="small" variant="ghost" aria-label={`Состав группы ${groupLabel}: ${row.entryIds.length}`} disabled={tableDisabled} onClick={() => setActiveEditor({ kind: 'members', clientKey: row.clientKey, openingKey: crypto.randomUUID() })}>Состав ({row.entryIds.length})</Button></DataTableCell>
-        <DataTableCell sizing="control"><Button type="button" size="small" variant="ghost" aria-label={`Условие группы ${groupLabel}: ${row.condition ? 'задано' : 'не задано'}`} disabled={tableDisabled} onClick={() => setActiveEditor({ kind: 'condition', clientKey: row.clientKey, openingKey: crypto.randomUUID() })}>{row.condition ? 'Изменить' : 'Добавить'}</Button></DataTableCell>
+        <DataTableCell sizing="control"><Button type="button" size="small" variant="ghost" aria-label={`Состав группы ${groupLabel}: ${row.entryIds.length}`} disabled={tableDisabled} onClick={() => setActiveEditor({ kind: 'members', clientKey: row.clientKey, openingKey: crypto.randomUUID(), row })}>Состав ({row.entryIds.length})</Button></DataTableCell>
+        <DataTableCell sizing="control"><Button type="button" size="small" variant="ghost" aria-label={`Условие группы ${groupLabel}: ${row.condition ? 'задано' : 'не задано'}`} disabled={tableDisabled} onClick={() => setActiveEditor({ kind: 'condition', clientKey: row.clientKey, openingKey: crypto.randomUUID(), row })}>{row.condition ? 'Изменить' : 'Добавить'}</Button></DataTableCell>
         <DataTableCell sizing="control"><DataTableActions>
-          <Button type="button" size="small" variant="secondary" disabled={tableDisabled} onClick={() => setActiveEditor({ kind: 'move', clientKey: row.clientKey, openingKey: crypto.randomUUID() })}>Переместить</Button>
+          <Button type="button" size="small" variant="secondary" disabled={tableDisabled} onClick={() => setActiveEditor({ kind: 'move', clientKey: row.clientKey, openingKey: crypto.randomUUID(), row })}>Переместить</Button>
           <IconButton icon="delete" size="small" variant="danger" title={children.length > 0 ? 'Сначала перенесите дочерние группы' : `Удалить группу ${groupLabel}`} ariaLabel={`Удалить группу ${groupLabel}`} disabled={tableDisabled || children.length > 0} onClick={() => removeGroup(row)} />
         </DataTableActions></DataTableCell>
       </tr>];
@@ -556,7 +534,32 @@ const CatalogGroupsDialogBody: React.FC<GroupDialogBodyProps> = ({
     return treeRows;
   };
 
-  return <>
+  const state = {
+    loading, loadError, baseline, permissionsPending, revoked, validationEvent, hierarchyError, draftError,
+    controlsDisabled, dirty, busy, recovering, rows, activeEditor, catalogEntries, definitions,
+    failure, status, statusEvent, confirmationDialog: confirmation.dialog,
+  };
+  const commands = {
+    loadConfiguration,
+    save: (reportResult: (result: GroupSaveResult) => boolean) => save(reportResult),
+    reread: (reportResult: (result: GroupSaveResult) => boolean) => reread(reportResult),
+    resolveRecovery: (action: 'accept' | 'keep', reportResult: (result: GroupSaveResult) => boolean) => resolveRecovery(action, reportResult),
+    requestExit: (reason: CampaignPageExitReason) => reason === 'close' && confirmation.pending
+      ? Promise.resolve('stayed' as const)
+      : close(),
+  };
+  const targetKey = JSON.stringify([sessionKey, campaignId, kind, 'catalog-groups']);
+  const page = {
+    descriptor: { key: targetKey, title: 'Группы каталога' },
+    state,
+    commands,
+    requestExit: (reason: CampaignPageExitReason) => commands.requestExit(reason),
+    isResultValid: (result: GroupSaveResult) => Boolean(result.operationKey && result.configuration.campaignId === campaignId),
+    resultless: false as const,
+    bindBody: ({ state, commands, requestExit, reportResult }) => {
+      const { loading, loadError, baseline, permissionsPending, revoked, validationEvent, hierarchyError, draftError, controlsDisabled, dirty, busy, recovering, rows, activeEditor, catalogEntries, definitions, failure, status, statusEvent, confirmationDialog } = state;
+      const { loadConfiguration, save } = commands;
+      return <>
     {loading && <StatePanel kind="loading">Загрузка групп, состава каталога и схемы условий…</StatePanel>}
     {!loading && Boolean(loadError) && <>
       <ApiError error={loadError} />
@@ -566,103 +569,84 @@ const CatalogGroupsDialogBody: React.FC<GroupDialogBodyProps> = ({
       {permissionsPending && <p role="status">Проверка прав. Запись до её завершения отключена.</p>}
       {revoked && <p role="alert">Управление группами заблокировано после отказа сервера.</p>}
       {validationEvent > 0 && (hierarchyError || draftError) && <Notification kind="error" eventKey={`catalog-groups-validation:${campaignId}:${kind}:${validationEvent}`}>{hierarchyError ?? draftError}</Notification>}
-      <ActionRow><Button type="button" disabled={controlsDisabled || Boolean(activeEditor) || !dirty} onClick={() => void save()}>{busy ? 'Сохранение…' : 'Сохранить группы'}</Button><Button type="button" variant="secondary" disabled={busy || recovering} onClick={() => { void requestExit('cancel'); }}>Отмена</Button></ActionRow>
+      <ActionRow><Button type="button" disabled={controlsDisabled || Boolean(activeEditor) || !dirty} onClick={() => void save(reportResult)}>{busy ? 'Сохранение…' : 'Сохранить группы'}</Button><Button type="button" variant="secondary" disabled={busy || recovering} onClick={() => { void requestExit('cancel'); }}>Отмена</Button></ActionRow>
       <DataTable aria-label="Группы каталога">
         <thead><tr><DataTableCell as="th" scope="col" sizing="editor">Группа</DataTableCell><DataTableCell as="th" scope="col" sizing="control">Состав</DataTableCell><DataTableCell as="th" scope="col" sizing="control">Условие</DataTableCell><DataTableCell as="th" scope="col" sizing="control">Действия</DataTableCell></tr></thead>
-        <tbody>{renderGroupRows()}</tbody>
+      <tbody>{renderGroupRows()}</tbody>
       </DataTable>
       {activeEditor?.kind === 'members' && (() => {
-        const row = rows.find(candidate => candidate.clientKey === activeEditor.clientKey);
-        return row ? <CatalogGroupMembersDialog
+        const row = rows.find(candidate => candidate.clientKey === activeEditor.clientKey) ?? activeEditor.row;
+        const targetExists = rows.some(candidate => candidate.clientKey === activeEditor.clientKey);
+        return <CatalogGroupMembersDialog
           key={row.clientKey}
           groupLabel={row.title || 'Новая группа'}
           targetKey={JSON.stringify([sessionKey, campaignId, kind, row.clientKey])}
           openingKey={activeEditor.openingKey}
           initialEntryIds={row.entryIds}
           catalogEntries={catalogEntries}
-          disabled={controlsDisabled}
-          isCurrent={() => childTargetCurrent('members', row.clientKey, activeEditor.openingKey)}
+          disabled={controlsDisabled || !targetExists}
+          isCurrent={() => childOpeningCurrent('members', row.clientKey, activeEditor.openingKey)}
           canApplyResult={() => childTargetCanApply('members', row.clientKey)}
           onApply={entryIds => applyMembers(row.clientKey, entryIds)}
-          onClose={() => setActiveEditor(undefined)}
-        /> : null;
+          onClose={() => { if (childOpeningCurrent('members', row.clientKey, activeEditor.openingKey)) setActiveEditor(undefined); }}
+        />;
       })()}
       {activeEditor?.kind === 'condition' && (() => {
-        const row = rows.find(candidate => candidate.clientKey === activeEditor.clientKey);
-        return row ? <CatalogGroupConditionDialog
+        const row = rows.find(candidate => candidate.clientKey === activeEditor.clientKey) ?? activeEditor.row;
+        const targetExists = rows.some(candidate => candidate.clientKey === activeEditor.clientKey);
+        return <CatalogGroupConditionDialog
           key={row.clientKey}
           groupLabel={row.title || 'Новая группа'}
           targetKey={JSON.stringify([sessionKey, campaignId, kind, row.clientKey])}
           openingKey={activeEditor.openingKey}
           initialCondition={row.condition}
           definitions={definitions}
-          disabled={controlsDisabled}
-          isCurrent={() => childTargetCurrent('condition', row.clientKey, activeEditor.openingKey)}
+          disabled={controlsDisabled || !targetExists}
+          isCurrent={() => childOpeningCurrent('condition', row.clientKey, activeEditor.openingKey)}
           canApplyResult={() => childTargetCanApply('condition', row.clientKey)}
           onApply={condition => applyCondition(row.clientKey, condition)}
-          onClose={() => setActiveEditor(undefined)}
-        /> : null;
+          onClose={() => { if (childOpeningCurrent('condition', row.clientKey, activeEditor.openingKey)) setActiveEditor(undefined); }}
+        />;
       })()}
       {activeEditor?.kind === 'move' && (() => {
-        const row = rows.find(candidate => candidate.clientKey === activeEditor.clientKey);
+        const row = rows.find(candidate => candidate.clientKey === activeEditor.clientKey) ?? activeEditor.row;
+        const targetExists = rows.some(candidate => candidate.clientKey === activeEditor.clientKey);
         const choices = row
           ? rows.filter(candidate => candidate.clientKey !== row.clientKey && !isDescendant(candidate.clientKey, row.clientKey))
             .map(candidate => ({ key: candidate.clientKey, title: candidate.title || 'Новая группа' }))
           : [];
-        return row ? <CatalogGroupMoveDialog
+        return <CatalogGroupMoveDialog
           key={row.clientKey}
           groupLabel={row.title || 'Новая группа'}
           targetKey={JSON.stringify([sessionKey, campaignId, kind, row.clientKey])}
           openingKey={activeEditor.openingKey}
           initialParentKey={row.parentKey}
           choices={choices}
-          disabled={controlsDisabled}
-          isCurrent={() => childTargetCurrent('move', row.clientKey, activeEditor.openingKey)}
+          disabled={controlsDisabled || !targetExists}
+          isCurrent={() => childOpeningCurrent('move', row.clientKey, activeEditor.openingKey)}
           canApplyResult={parentKey => moveResultIsValid(row.clientKey, parentKey)}
           onApply={parentKey => applyMove(row.clientKey, parentKey)}
-          onClose={() => setActiveEditor(undefined)}
-        /> : null;
+          onClose={() => { if (childOpeningCurrent('move', row.clientKey, activeEditor.openingKey)) setActiveEditor(undefined); }}
+        />;
       })()}
       {Boolean(failure) && !status && <ApiError error={failure} context="edit-write" />}
       {status && <Notification kind={failure ? 'warning' : 'info'} eventKey={`catalog-groups:${campaignId}:${kind}:${statusEvent}`}>{status}</Notification>}
     </> : null}
-    {confirmation.dialog}
+    {confirmationDialog}
   </>;
+    },
+    continuation: (result: GroupSaveResult) => onSaved(result.configuration),
+    completionKey: (result: GroupSaveResult) => result.operationKey,
+  } satisfies Omit<ResultCampaignPage<typeof state, typeof commands, GroupSaveResult>, 'instance'>;
+
+  const dismissDisabled = busy || recovering || confirmation.pending;
+  return <CampaignModalPage page={page} isOpen title="Группы каталога" size="wide" dismissDisabled={dismissDisabled} />;
 };
 
 const CatalogGroupsDialog: React.FC<Props> = props => {
   const { sessionKey } = useWorkspace();
   const targetKey = JSON.stringify([sessionKey, props.campaignId, props.kind, 'catalog-groups']);
-  const currentTarget = useRef(targetKey);
-  currentTarget.current = targetKey;
-  const exitHandler = useRef<((reason: CampaignPageExitReason) => Promise<CampaignPageExitResult>) | undefined>(undefined);
-  const [closeDisabled, setCloseDisabled] = useState(Boolean(props.permissionsPending));
-  const registerExit = (handler: ((reason: CampaignPageExitReason) => Promise<CampaignPageExitResult>) | undefined, expected?: (reason: CampaignPageExitReason) => Promise<CampaignPageExitResult>) => {
-    if (handler) exitHandler.current = handler;
-    else if (!expected || exitHandler.current === expected) exitHandler.current = undefined;
-  };
-  const requestExit = (reason: CampaignPageExitReason) => currentTarget.current === targetKey
-    ? exitHandler.current?.(reason) ?? Promise.resolve('stayed' as const)
-    : Promise.resolve('stayed' as const);
-  const page = {
-    descriptor: { key: targetKey, title: 'Группы каталога' },
-    state: { campaignId: props.campaignId, kind: props.kind, canManage: props.canManage, permissionsPending: props.permissionsPending },
-    commands: { requestExit },
-    requestExit,
-    isCurrent: () => currentTarget.current === targetKey,
-    isResultValid: (result: GroupSaveResult) => Boolean(result.operationKey && result.configuration.campaignId === props.campaignId),
-    resultless: false as const,
-    body: (reportResult: (result: GroupSaveResult) => void) => <CatalogGroupsDialogBody
-      {...props}
-      reportResult={reportResult}
-      requestExit={requestExit}
-      registerExit={registerExit}
-      onChromeChange={next => setCloseDisabled(current => current === next ? current : next)}
-    />,
-    continuation: (result: GroupSaveResult) => props.onSaved(result.configuration),
-    completionKey: (result: GroupSaveResult) => result.operationKey,
-  };
-  return <CampaignModalPage page={page} isOpen title="Группы каталога" size="wide" dismissDisabled={closeDisabled} />;
+  return <CatalogGroupsDialogBody key={targetKey} {...props} />;
 };
 
 export default CatalogGroupsDialog;

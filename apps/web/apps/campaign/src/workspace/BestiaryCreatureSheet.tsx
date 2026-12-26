@@ -17,7 +17,7 @@ import { CharacterCatalogScope } from './CharacterCatalogContext';
 import { useBestiaryDirectory } from './BestiaryDirectory';
 import { runContentWrite } from './runContentWrite';
 import { CampaignModalPage } from './CampaignModalPage';
-import type { CampaignPageExitReason, CampaignPageExitResult } from './CampaignPage';
+import type { CampaignPageExitReason, CampaignPageExitResult, ResultCampaignPage } from './CampaignPage';
 import InlineValueEditor from './InlineValueEditor';
 import { parseFieldValue, validateFieldValue, ValueInput } from './ValueInput';
 import { LosslessNumber, compareNumber } from 'lossless-json';
@@ -655,18 +655,20 @@ const BestiaryCreatureSheet: React.FC<Props> = ({ campaignId, creatureId, onTitl
   const rangeExit = rangeField && rangeOpening
     ? (reason: CampaignPageExitReason) => requestRangeExit(rangeOpening, scope, rangeField.id, reason)
     : undefined;
+  const metadataPageState = { creatureId, metadataDraft, metadataError, busy: metadataBusy, blocked: metadataBlocked };
+  const metadataPageCommands = { setMetadataDraft };
   const metadataPage = metadataOpen && metadataOpening ? {
     descriptor: { key: `${scope}:rename`, title: 'Переименовать существо' },
-    state: { creatureId, busy: metadataBusy, blocked: metadataBlocked },
-    commands: {},
+    state: metadataPageState,
+    commands: metadataPageCommands,
     requestExit: metadataExit!,
     isCurrent: () => metadataPageCurrent(metadataOpening, scope),
     isResultValid: (result: import('./types').BestiaryCreature) =>
       result.id === creatureId && metadataPageCurrent(metadataOpening, scope),
     resultless: false as const,
-    body: (_reportResult: (result: import('./types').BestiaryCreature) => void) => <List layout="vertical" stretch>
+    bindBody: ({ state: { metadataDraft, metadataError, busy }, commands: { setMetadataDraft } }) => <List layout="vertical" stretch>
       <>
-      <NameField sheet id={`${scope}-name`} label="Имя" autoFocus required value={metadataDraft} disabled={metadataBusy} onChange={setMetadataDraft} />
+      <NameField sheet id={`${scope}-name`} label="Имя" autoFocus required value={metadataDraft} disabled={busy} onChange={setMetadataDraft} />
       {metadataError && <ApiError error={metadataError} />}
       </>
     </List>,
@@ -674,21 +676,23 @@ const BestiaryCreatureSheet: React.FC<Props> = ({ campaignId, creatureId, onTitl
       if (!metadataPageCurrent(metadataOpening, scope) || result.id !== creatureId) return;
       finishMetadataSave(result);
     },
-  } : undefined;
+  } satisfies Omit<ResultCampaignPage<typeof metadataPageState, typeof metadataPageCommands, import('./types').BestiaryCreature>, 'instance'> : undefined;
+  const rangePageState = { creatureId, fieldId: rangeField?.id, rangeDraft: rangeDraft!, contentError, busy: fieldBusy, blocked: contentBlocked };
+  const rangePageCommands = { setRangeDraft };
   const rangePage = rangeField && rangeDraft && rangeOpening ? {
     descriptor: { key: `${scope}:range:${rangeField.id}`, title: rangeField.title ?? 'Диапазон' },
-    state: { creatureId, fieldId: rangeField.id, rangeDraft, busy: fieldBusy, blocked: contentBlocked },
-    commands: {},
+    state: rangePageState,
+    commands: rangePageCommands,
     requestExit: rangeExit!,
     isCurrent: () => rangePageCurrent(rangeOpening, scope, rangeField.id),
     isResultValid: (result: { fieldId: string; opening: string; sheet: import('./types').CreatureSheetEnvelope; reset: boolean }) =>
       result.fieldId === rangeField.id && result.opening === rangeOpening && rangePageCurrent(rangeOpening, scope, rangeField.id),
     resultless: false as const,
-    body: (_reportResult: (result: { fieldId: string; opening: string; sheet: import('./types').CreatureSheetEnvelope; reset: boolean }) => void) => <>
+    bindBody: ({ state: { rangeDraft, contentError, busy }, commands: { setRangeDraft } }) => <>
       <List layout="vertical" stretch>
         <>
-        <Field label="Минимум" htmlFor={`${scope}-range-min`}><Input variant="single-line" id={`${scope}-range-min`} inputMode="decimal" value={rangeDraft.min} disabled={fieldBusy} onChange={event => setRangeDraft(current => ({ ...(current ?? { min: '', max: '' }), min: event.target.value }))} /></Field>
-        <Field label="Максимум" htmlFor={`${scope}-range-max`}><Input variant="single-line" id={`${scope}-range-max`} inputMode="decimal" value={rangeDraft.max} disabled={fieldBusy} onChange={event => setRangeDraft(current => ({ ...(current ?? { min: '', max: '' }), max: event.target.value }))} /></Field>
+        <Field label="Минимум" htmlFor={`${scope}-range-min`}><Input variant="single-line" id={`${scope}-range-min`} inputMode="decimal" value={rangeDraft.min} disabled={busy} onChange={event => setRangeDraft(current => ({ ...(current ?? { min: '', max: '' }), min: event.target.value }))} /></Field>
+        <Field label="Максимум" htmlFor={`${scope}-range-max`}><Input variant="single-line" id={`${scope}-range-max`} inputMode="decimal" value={rangeDraft.max} disabled={busy} onChange={event => setRangeDraft(current => ({ ...(current ?? { min: '', max: '' }), max: event.target.value }))} /></Field>
         {contentError && <ApiError error={contentError} context="edit-write" />}
         </>
       </List>
@@ -696,17 +700,17 @@ const BestiaryCreatureSheet: React.FC<Props> = ({ campaignId, creatureId, onTitl
     continuation: (result: { fieldId: string; opening: string; sheet: import('./types').CreatureSheetEnvelope; reset: boolean }) => {
       if (result.fieldId === rangeField.id && result.opening === rangeOpening && rangePageCurrent(rangeOpening, scope, rangeField.id)) finishRangeClose();
     },
-  } : undefined;
-  const metadataFooter = (reportResult: (result: import('./types').BestiaryCreature) => void) => <ActionRow justify="end">
+  } satisfies Omit<ResultCampaignPage<typeof rangePageState, typeof rangePageCommands, { fieldId: string; opening: string; sheet: import('./types').CreatureSheetEnvelope; reset: boolean }>, 'instance'> : undefined;
+  const metadataFooter = (reportResult: (result: import('./types').BestiaryCreature) => boolean, requestExit: (reason: CampaignPageExitReason) => Promise<CampaignPageExitResult>) => <ActionRow justify="end">
     <>
-      <Button type="button" variant="secondary" disabled={metadataBusy} onClick={() => { void metadataExit?.('cancel'); }}>Отмена</Button>
+      <Button type="button" variant="secondary" disabled={metadataBusy} onClick={() => { void requestExit('cancel'); }}>Отмена</Button>
       <Button type="button" disabled={!metadataDraft.trim() || metadataBusy || metadataBlocked} busy={metadataBusy} onClick={async () => {
         const result = await saveMetadata();
         if (result) reportResult(result);
       }}>Сохранить</Button>
     </>
   </ActionRow>;
-  const rangeFooter = (reportResult: (result: { fieldId: string; opening: string; sheet: import('./types').CreatureSheetEnvelope; reset: boolean }) => void) => <ActionRow justify="end">
+  const rangeFooter = (reportResult: (result: { fieldId: string; opening: string; sheet: import('./types').CreatureSheetEnvelope; reset: boolean }) => boolean, requestExit: (reason: CampaignPageExitReason) => Promise<CampaignPageExitResult>) => <ActionRow justify="end">
     <>
         {rangeSaved && <Button type="button" variant="secondary" disabled={fieldBusy || contentBlocked} onClick={async () => {
           const field = rangeField;
@@ -715,7 +719,7 @@ const BestiaryCreatureSheet: React.FC<Props> = ({ campaignId, creatureId, onTitl
           const saved = await saveFieldRule(field.id, null);
           if (saved) reportResult({ fieldId: field.id, opening, sheet: saved, reset: true });
         }}>Сбросить</Button>}
-        <Button type="button" variant="secondary" disabled={fieldBusy} onClick={() => { void rangeExit?.('cancel'); }}>Отмена</Button>
+        <Button type="button" variant="secondary" disabled={fieldBusy} onClick={() => { void requestExit('cancel'); }}>Отмена</Button>
         <Button type="button" disabled={fieldBusy || contentBlocked || !rangeDirty} busy={fieldBusy} onClick={async () => {
           const result = await saveRange();
           if (result) reportResult({ ...result, reset: false });

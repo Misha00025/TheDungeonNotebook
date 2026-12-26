@@ -23,7 +23,7 @@ import styles from './CharacterCatalogDialog.module.css';
 import type { CatalogAttributeOccurrence, CatalogKind, CatalogMetadata, CatalogContentEnvelope, CharacterCatalogAddRequest, CharacterCatalogCreateRequest, CharacterCatalogEntryEnvelope } from './catalogTypes';
 import type { JsonNumber } from './types';
 import { CampaignModalPage } from './CampaignModalPage';
-import type { CampaignPageExitReason, CampaignPageExitResult } from './CampaignPage';
+import type { CampaignPageExitReason, CampaignPageExitResult, ResultCampaignPage } from './CampaignPage';
 
 type Mode = 'catalog' | 'own';
 export type CharacterCatalogAddDialogProps = {
@@ -477,35 +477,46 @@ const CharacterCatalogAddDialog: React.FC<CharacterCatalogAddDialogProps> = ({
       if (!accepted) finish('stayed');
     });
   };
+  const state = {
+    kind, mode, dirty, blocked, busy, failure, previewEntryId, choosing, selectedEntryId,
+    selectedSource, sourceLoading, sourceError, ownDraft, localAttributes, quantityRaw,
+    sourceFieldsInvalid, ownBaseInvalid, localAttributesInvalid, fieldsDisabled,
+    canPublish, allowsLocalAttributes, definitions, schemaReady, lockedOccurrenceIds,
+  };
+  const commands = {
+    submit, changeMode, choosePreview, closePreview, setChoosing, setQuantityRaw,
+    setLocalAttributes, setLocalAttributesInvalid, setOwnDraft, setSourceFieldsInvalid,
+    setOwnBaseInvalid, selectFromBrowser, openPreview, changeSourceRetry,
+  };
+  const footer = (reportResult: (entry: CharacterCatalogEntryEnvelope) => boolean, exit: (reason: CampaignPageExitReason) => Promise<CampaignPageExitResult>) => <div className={styles.footer}>
+    <span />
+    <ActionRow className={styles.footerActions} justify="end">
+      {previewEntryId
+          ? <>
+            <Button type="button" variant="secondary" disabled={busy} onClick={() => { void exit('cancel'); }}>Отмена</Button>
+            <Button type="button" disabled={busy || blocked || !catalog.canWrite || catalog.permissionsPending || definitionPermissionsPending || !schemaReady || preview.loading || Boolean(preview.error) || !preview.data} onClick={choosePreview}>Выбрать</Button>
+          </>
+        : <>
+            <Button type="button" variant="secondary" disabled={busy} onClick={() => { void exit('cancel'); }}>Отмена</Button>
+          <Button
+            type="button"
+            disabled={busy || blocked || !catalog.canWrite || catalog.permissionsPending || definitionPermissionsPending
+              || !schemaReady || (mode === 'catalog' ? !selectedSource || choosing : false)}
+            onClick={() => void commands.submit(reportResult)}
+          >{busy ? 'Добавление…' : mode === 'catalog' ? 'Добавить персонажу' : 'Создать и добавить'}</Button>
+        </>}
+    </ActionRow>
+  </div>;
   const page = {
     descriptor: { key: identity, title },
-    state: { kind, mode, dirty, blocked, busy },
-    commands: {},
+    state,
+    commands,
     requestExit,
     isCurrent: () => mountedRef.current && liveTarget.current === identity,
     isResultValid: (entry: CharacterCatalogEntryEnvelope) => entry.record.campaignId === catalog.campaignId
       && entry.record.characterId === catalog.characterId && entry.definition.kind === kind,
     resultless: false as const,
-    footer: (reportResult: (entry: CharacterCatalogEntryEnvelope) => void) => <div className={styles.footer}>
-    <span />
-    <ActionRow className={styles.footerActions} justify="end">
-      {previewEntryId
-          ? <>
-            <Button type="button" variant="secondary" disabled={busy} onClick={() => { void requestExit('cancel'); }}>Отмена</Button>
-            <Button type="button" disabled={busy || blocked || !catalog.canWrite || catalog.permissionsPending || definitionPermissionsPending || !schemaReady || preview.loading || Boolean(preview.error) || !preview.data} onClick={choosePreview}>Выбрать</Button>
-          </>
-        : <>
-            <Button type="button" variant="secondary" disabled={busy} onClick={() => { void requestExit('cancel'); }}>Отмена</Button>
-          <Button
-            type="button"
-            disabled={busy || blocked || !catalog.canWrite || catalog.permissionsPending || definitionPermissionsPending
-              || !schemaReady || (mode === 'catalog' ? !selectedSource || choosing : false)}
-            onClick={() => void submit(reportResult)}
-          >{busy ? 'Добавление…' : mode === 'catalog' ? 'Добавить персонажу' : 'Создать и добавить'}</Button>
-        </>}
-    </ActionRow>
-  </div>,
-    body: (_reportResult: (entry: CharacterCatalogEntryEnvelope) => void) => <>
+    bindBody: ({ state: { kind, mode, blocked, busy, failure, previewEntryId, choosing, selectedEntryId, selectedSource, sourceLoading, sourceError, ownDraft, localAttributes, quantityRaw, fieldsDisabled, canPublish, allowsLocalAttributes, definitions, schemaReady, lockedOccurrenceIds }, commands: { changeMode, choosePreview, closePreview, setChoosing, setQuantityRaw, setLocalAttributes, setLocalAttributesInvalid, setOwnDraft, setSourceFieldsInvalid, setOwnBaseInvalid, selectFromBrowser, openPreview, changeSourceRetry } }) => <>
     <div ref={fieldsRef} className={styles.content}>
         {!previewEntryId && <ActionRow className={styles.modeActions}>
           <Button type="button" size="small" variant={mode === 'catalog' ? 'primary' : 'secondary'} disabled={busy || blocked || !canWriteRef.current} onClick={() => changeMode('catalog')}>Из каталога</Button>
@@ -626,9 +637,9 @@ const CharacterCatalogAddDialog: React.FC<CharacterCatalogAddDialogProps> = ({
   </>,
     continuation: completeConfirmedEntry,
     completionKey: (entry: CharacterCatalogEntryEnvelope) => `${entry.record.id}:${entry.record.metadataRevision}:${entry.localContentRevision}`,
-  };
+  } satisfies Omit<ResultCampaignPage<typeof state, typeof commands, CharacterCatalogEntryEnvelope>, 'instance'>;
 
-  return <CampaignModalPage page={page} isOpen openingKey={`${identity}:${openingKey}`} title={title} subtitle={characterName ? `У персонажа «${characterName}»` : undefined} size="wide" dismissDisabled={busy || confirmation.pending} footer={page.footer} />;
+  return <CampaignModalPage page={page} isOpen openingKey={`${identity}:${openingKey}`} title={title} subtitle={characterName ? `У персонажа «${characterName}»` : undefined} size="wide" dismissDisabled={busy || confirmation.pending} footer={footer} />;
 };
 
 export default CharacterCatalogAddDialog;

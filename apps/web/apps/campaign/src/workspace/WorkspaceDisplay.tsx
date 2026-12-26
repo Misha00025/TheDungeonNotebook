@@ -12,7 +12,7 @@ import { useConfirmation } from './useConfirmation';
 import { requestGuardedPageExit } from './CampaignPageExit';
 import { WorkspacePage } from './WorkspacePage';
 import { PlayerMaterialDetailFrame } from './PlayerMaterialDetailFrame';
-import { useCampaignPortalTarget } from './CampaignPortalTarget';
+import { useCampaignHostFocus, useCampaignPortalTarget } from './CampaignPortalTarget';
 import type { MaterialDetailHost } from './MaterialDetailPage';
 import { hasWorkspaceEditIntent, isWorkspaceEditablePageRequest, workspacePageKey, workspacePageTitle, isWorkspacePageRequestAllowed } from './WorkspacePageRequest';
 import type { WorkspaceEditIntentRequest, WorkspaceMode, WorkspacePageRequest } from './WorkspacePageRequest';
@@ -39,10 +39,16 @@ type PlayerDetail = {
   instance: CampaignPageInstance;
   returnFocus?: HTMLElement | null;
   contentReturnFocus?: HTMLElement | null;
+  returnSurface?: HTMLElement | null;
+  returnScroll?: LinkedScrollSnapshot;
+  contentReturnSurface?: HTMLElement | null;
+  contentReturnScroll?: LinkedScrollSnapshot;
 };
+type LinkedScrollSnapshot = { element: HTMLElement; top: number; left: number };
+type FocusRestore = { target: HTMLElement | null; fallback?: HTMLElement | null; scroll?: LinkedScrollSnapshot };
 type PlayerLinkedDetailsValue = {
   show: (request: WorkspacePageRequest) => void;
-  requestExit: (request: WorkspacePageRequest, instance: CampaignPageInstance, reason: CampaignPageExitReason) => Promise<'stayed' | 'left'>;
+  requestExit: (request: WorkspacePageRequest, instance: CampaignPageInstance, reason: CampaignPageExitReason, canLeave?: () => boolean) => Promise<'stayed' | 'left'>;
   isCurrent: (request: WorkspacePageRequest, instance: CampaignPageInstance) => boolean;
   setReturnSurface: (element: HTMLElement | null) => void;
   resolveTitle: (key: string, title: string) => void;
@@ -208,12 +214,19 @@ const WorkspaceDisplayController: React.FC<WorkspaceDisplayProviderProps & { res
   const [playerSection, setPlayerSection] = useState('');
   const playerDetailsRef = useRef(playerDetails);
   playerDetailsRef.current = playerDetails;
-  const focusRestoreRef = useRef<HTMLElement | null>(null);
+  const focusRestoreRef = useRef<FocusRestore | null>(null);
   const returnSurfaceRef = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => {
-    const target = focusRestoreRef.current;
+    const restore = focusRestoreRef.current;
     focusRestoreRef.current = null;
-    if (target?.isConnected) target.focus();
+    if (restore?.scroll?.element.isConnected) {
+      restore.scroll.element.scrollTop = restore.scroll.top;
+      restore.scroll.element.scrollLeft = restore.scroll.left;
+    }
+    const usable = (element: HTMLElement | null | undefined) =>
+      element?.isConnected && !element.closest('[hidden]') ? element : null;
+    (usable(restore?.target) ?? usable(restore?.fallback) ?? usable(returnSurfaceRef.current))
+      ?.focus({ preventScroll: true });
   }, [playerDetails]);
   const apply = useCallback((command: WorkTabsCommand<WorkspacePageRequest>) => {
     const next = reduceWorkTabs(stateRef.current, command);
@@ -380,10 +393,15 @@ const WorkspaceDisplayController: React.FC<WorkspaceDisplayProviderProps & { res
       const returnsToJournalList = current.request.type === 'journal' && Boolean(current.request.recordId)
         && request.type === 'journal' && !request.recordId;
       if (returnsToJournalList) {
-        focusRestoreRef.current = current.contentReturnFocus?.isConnected
-          ? current.contentReturnFocus
-          : returnSurfaceRef.current;
+        focusRestoreRef.current = {
+          target: current.contentReturnFocus ?? null,
+          fallback: current.contentReturnSurface,
+          scroll: current.contentReturnScroll,
+        };
       }
+      const activeElement = document.activeElement instanceof HTMLElement && document.activeElement !== document.body
+        ? document.activeElement
+        : null;
       const next = [...stack.slice(0, -1), {
         ...current,
         request,
@@ -391,6 +409,11 @@ const WorkspaceDisplayController: React.FC<WorkspaceDisplayProviderProps & { res
           && document.activeElement !== document.body
           ? document.activeElement
           : returnsToJournalList ? undefined : current.contentReturnFocus,
+        contentReturnSurface: opensJournalRecord
+          ? activeElement?.closest<HTMLElement>('[data-player-linked-surface]') ?? null
+          : returnsToJournalList ? undefined : current.contentReturnSurface,
+        contentReturnScroll: opensJournalRecord ? captureLinkedScroll(activeElement)
+          : returnsToJournalList ? undefined : current.contentReturnScroll,
       }];
       playerDetailsRef.current = next;
       setPlayerDetails(next);
@@ -399,7 +422,15 @@ const WorkspaceDisplayController: React.FC<WorkspaceDisplayProviderProps & { res
     const activeElement = document.activeElement instanceof HTMLElement && document.activeElement !== document.body
       ? document.activeElement
       : null;
-    const nextDetail: PlayerDetail = { key, request, instance: createCampaignPageInstance(), returnFocus: activeElement };
+    const originSurface = activeElement?.closest<HTMLElement>('[data-player-linked-surface]') ?? returnSurfaceRef.current;
+    const nextDetail: PlayerDetail = {
+      key,
+      request,
+      instance: createCampaignPageInstance(),
+      returnFocus: activeElement,
+      returnSurface: originSurface,
+      returnScroll: captureLinkedScroll(activeElement),
+    };
     const next = request.type === 'journal' && request.characterId && current?.request.type === 'character'
       ? [...stack, nextDetail]
       : [nextDetail];
@@ -431,28 +462,38 @@ const WorkspaceDisplayController: React.FC<WorkspaceDisplayProviderProps & { res
     request: WorkspacePageRequest,
     instance: CampaignPageInstance,
     _reason: CampaignPageExitReason,
+    canLeave?: () => boolean,
   ) => requestGuardedPageExit(confirmation, {
     isCurrent: () => isPlayerDetailCurrent(request, instance),
     isDirty: () => isDirtyRef.current(workspacePageKey(campaignId, request)),
+    canLeave,
     leave: () => {
       if (!isPlayerDetailCurrent(request, instance)) return false;
       const stack = playerDetailsRef.current;
       const top = stack[stack.length - 1];
       if (!top) return false;
       if (request.type === 'journal' && request.recordId && request.characterId && !request.returnToCalendar) {
-        focusRestoreRef.current = top.contentReturnFocus?.isConnected
-          ? top.contentReturnFocus
-          : returnSurfaceRef.current;
+        focusRestoreRef.current = {
+          target: top.contentReturnFocus ?? null,
+          fallback: top.contentReturnSurface,
+          scroll: top.contentReturnScroll,
+        };
         const listRequest: WorkspacePageRequest = {
           type: 'journal',
           characterId: request.characterId,
           ...(request.characterName === undefined ? {} : { characterName: request.characterName }),
         };
-        const next = [...stack.slice(0, -1), { ...top, request: listRequest, contentReturnFocus: undefined }];
+        const next = [...stack.slice(0, -1), {
+          ...top,
+          request: listRequest,
+          contentReturnFocus: undefined,
+          contentReturnSurface: undefined,
+          contentReturnScroll: undefined,
+        }];
         playerDetailsRef.current = next;
         setPlayerDetails(next);
       } else {
-        focusRestoreRef.current = top.returnFocus?.isConnected ? top.returnFocus : returnSurfaceRef.current;
+        focusRestoreRef.current = { target: top.returnFocus ?? null, fallback: top.returnSurface, scroll: top.returnScroll };
         const next = stack.slice(0, -1);
         playerDetailsRef.current = next;
         setPlayerDetails(next);
@@ -730,7 +771,6 @@ export function WorkspaceDisplaySurface({
                 onTitleResolved={title => display.resolveTitle(tab.key, title)}
                 disableMountAutoSelection={display.restoredKeys.has(tab.key)}
                 openPage={display.show}
-                closePage={() => display.requestClose(tab.key)}
                 leaveCampaign={display.leaveCampaign}
                 onEditIntentConsumed={display.consumeWorkspaceEditIntent}
               />
@@ -777,7 +817,6 @@ export function WorkspacePlayerSurface({ selectedSection }: { selectedSection: s
               onTitleResolved={title => display.resolveTitle(key, title)}
               disableMountAutoSelection={false}
               openPage={display.show}
-              closePage={() => display.show({ type: 'player-character-entry' })}
               leaveCampaign={display.leaveCampaign}
               onEditIntentConsumed={display.consumeWorkspaceEditIntent}
               playerMainSheet={display.mode === 'player'}
@@ -792,65 +831,50 @@ export function WorkspacePlayerSurface({ selectedSection }: { selectedSection: s
 export function WorkspacePlayerLinkedDetail({ isMobile }: { isMobile: boolean }) {
   const display = useContext(WorkspaceDisplayContext);
   const linked = usePlayerLinkedDetails();
-  const { target: portalTarget, attach: attachTarget } = useCampaignPortalTarget(styles.playerDetailHost);
-  const focusedElement = useRef<HTMLElement | null>(null);
-  const focusedClose = useRef(false);
-  const focusedHost = useRef(false);
-  const desktopCloseRef = useRef<HTMLButtonElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
+  const { target: portalTarget, attach: attachTarget } = useCampaignPortalTarget(styles.playerDetailHost, true, contentRef);
+  const desktopCloseRef = useRef<HTMLButtonElement>(null);
   const desktopHostRef = useRef<HTMLElement>(null);
-  const previousMobile = useRef(isMobile);
-  useLayoutEffect(() => {
-    if (previousMobile.current !== isMobile) {
-      previousMobile.current = isMobile;
-      if (focusedHost.current) {
-        if (focusedElement.current?.isConnected) focusedElement.current.focus();
-        else if (focusedClose.current && !isMobile) desktopCloseRef.current?.focus();
-        else contentRef.current?.focus();
-      }
-    }
-  }, [isMobile]);
-  useLayoutEffect(() => {
-    const rememberFocus = (event: FocusEvent) => {
-      if (!(event.target instanceof HTMLElement)) return;
-      if (isMobile || desktopHostRef.current?.contains(event.target)) {
-        focusedHost.current = true;
-        focusedElement.current = event.target;
-        focusedClose.current = event.target.getAttribute('aria-label') === 'Закрыть';
-      } else {
-        focusedHost.current = false;
-        focusedElement.current = null;
-        focusedClose.current = false;
-      }
-    };
-    document.addEventListener('focusin', rememberFocus);
-    return () => {
-      document.removeEventListener('focusin', rememberFocus);
-    };
-  }, [isMobile]);
+  const mobileHostRef = useRef<HTMLDivElement>(null);
+  const getContent = useCallback(() => contentRef.current, []);
+  const topRequest = linked.details[linked.details.length - 1]?.request;
+  const isMaterialDetail = topRequest?.type === 'material' || topRequest?.type === 'catalog-entry';
+  useCampaignHostFocus({
+    active: !isMaterialDetail,
+    mobile: isMobile,
+    desktopHost: desktopHostRef,
+    mobileHost: mobileHostRef,
+    getContent,
+    desktopFallback: desktopCloseRef,
+  });
   if (!display) throw new Error('WorkspacePlayerLinkedDetail requires WorkspaceDisplayProvider');
   const detail = linked.details[linked.details.length - 1];
   if (!detail || detail.request !== linked.current) return null;
-  const requestDetailExit = (reason: CampaignPageExitReason) =>
-    linked.requestExit(detail.request, detail.instance, reason);
+  const requestDetailExit = (reason: CampaignPageExitReason, canLeave?: () => boolean) =>
+    linked.requestExit(detail.request, detail.instance, reason, canLeave);
   const closeDetail = () => { void requestDetailExit('close'); };
-  const isMaterialDetail = detail.request.type === 'material' || detail.request.type === 'catalog-entry';
   const pages = linked.details.map((item, index) => {
     const active = index === linked.details.length - 1;
     const itemKey = workspacePageKey(display.campaignId, item.request);
-    const itemClose = () => { void linked.requestExit(item.request, item.instance, 'back'); };
     const renderMaterialHost: MaterialDetailHost | undefined = item.request.type === 'material' || item.request.type === 'catalog-entry'
       ? parts => <PlayerMaterialDetailFrame
           title={parts.title}
           typeLabel={parts.typeLabel}
           titleAside={parts.titleAside}
           mobile={isMobile}
-          requestExit={reason => linked.requestExit(item.request, item.instance, reason)}
+          requestExit={(reason, canLeave) => linked.requestExit(item.request, item.instance, reason, canLeave)}
           closeDisabled={parts.closeDisabled}
           editAction={parts.actions}
+          active={active}
         >{parts.children}</PlayerMaterialDetailFrame>
       : undefined;
-    return <div key={item.key} className={!isMobile ? styles.playerDetailPage : undefined} hidden={!active}>
+    return <div
+      key={item.key}
+      className={!isMobile ? styles.playerDetailPage : undefined}
+      hidden={!active}
+      data-player-linked-surface
+      tabIndex={-1}
+    >
       <DirtyScopeProvider scope={tabDirtyScope(display.sessionKey, display.campaignId, display.mode, itemKey)}>
         <WorkspacePage
           campaignId={display.campaignId}
@@ -860,7 +884,6 @@ export function WorkspacePlayerLinkedDetail({ isMobile }: { isMobile: boolean })
           requestExit={reason => linked.requestExit(item.request, item.instance, reason)}
           isCurrent={() => linked.isCurrent(item.request, item.instance)}
           openPage={linked.show}
-          closePage={itemClose}
           leaveCampaign={display.leaveCampaign}
           onTitleResolved={title => linked.resolveTitle(itemKey, title)}
           onEditIntentConsumed={display.consumeWorkspaceEditIntent}
@@ -870,22 +893,18 @@ export function WorkspacePlayerLinkedDetail({ isMobile }: { isMobile: boolean })
       </DirtyScopeProvider>
     </div>;
   });
-  if (isMaterialDetail) return <>{pages}</>;
+  if (isMaterialDetail) return <aside className={styles.playerDetail}>{pages}</aside>;
   const content = createPortal(
-    <div ref={contentRef} tabIndex={-1} className={styles.playerDetailContent} aria-label={workspacePageTitle(detail.request)}>{pages}</div>,
+    <div ref={contentRef} tabIndex={-1} data-player-linked-scroll className={styles.playerDetailContent} aria-label={workspacePageTitle(detail.request)}>{pages}</div>,
     portalTarget,
   );
   const attachment = <div ref={attachTarget} className={styles.playerDetailAttachment} />;
   const host = isMobile
     ? <CampaignModalChrome isOpen requestExit={requestDetailExit} title={workspacePageTitle(detail.request)}
-        showTitle={detail.request.type === 'journal'} mobilePresentation="fullscreen">{attachment}</CampaignModalChrome>
-    : <aside ref={desktopHostRef} className={styles.playerDetail} onFocusCapture={event => {
-        if (event.target instanceof HTMLElement) {
-          focusedHost.current = true;
-          focusedElement.current = event.target;
-          focusedClose.current = event.target.getAttribute('aria-label') === 'Закрыть';
-        }
-      }}>
+        showTitle={detail.request.type === 'journal'} mobilePresentation="fullscreen">
+        <div ref={mobileHostRef} className={styles.playerDetailAttachment}>{attachment}</div>
+      </CampaignModalChrome>
+    : <aside ref={desktopHostRef} className={styles.playerDetail}>
         {detail.request.type === 'journal'
           ? <PageHeader title={workspacePageTitle(detail.request)} headingLevel={2} inset="none"
               actions={<IconButton buttonRef={desktopCloseRef} icon="close" title="Закрыть" ariaLabel="Закрыть" onClick={closeDetail} />}
@@ -904,4 +923,9 @@ function samePlayerDetailTarget(campaignId: number, current: WorkspacePageReques
       && current.returnToCalendar === requested.returnToCalendar;
   }
   return workspacePageKey(campaignId, current) === workspacePageKey(campaignId, requested);
+}
+
+function captureLinkedScroll(from: HTMLElement | null): LinkedScrollSnapshot | undefined {
+  const element = from?.closest<HTMLElement>('[data-player-linked-scroll]');
+  return element ? { element, top: element.scrollTop, left: element.scrollLeft } : undefined;
 }

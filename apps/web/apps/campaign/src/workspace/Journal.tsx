@@ -7,7 +7,7 @@ import { CharacterDirectoryProvider, useCharacterDirectory } from './CharacterDi
 import { useCampaignWorkspace } from './Shell';
 import { useConfirmation } from './useConfirmation';
 import { CampaignModalPage } from './CampaignModalPage';
-import type { CampaignPageExitReason, CampaignPageExitResult } from './CampaignPage';
+import type { CampaignPageExitReason, CampaignPageExitResult, ResultCampaignPage } from './CampaignPage';
 import { useDirtyDraft } from './Workspace';
 import { useWorkspace } from './Workspace';
 import { useResource } from './hooks';
@@ -730,25 +730,6 @@ function PartyEditor({
   };
   const selectedCharacter = characters.find(character => character.id === editor?.characterId);
   const valid = editor && (editor.mode === 'name' ? Boolean(editor.name.trim()) : Boolean(selectedCharacter));
-  const apply = (reportResult: (result: {
-    side: 'first' | 'second'; targetKey?: string; openingKey: string;
-    participant: JournalParticipant; displayName: string;
-  }) => void) => {
-    if (!editor) return;
-    if (!valid) {
-      setValidationAttempted(true);
-      if (editor.mode === 'name') nameInputRef.current?.focus();
-      else characterSelectRef.current?.focus();
-      return;
-    }
-    if (editor.mode === 'name') {
-      reportPartyResult({ side, targetKey: editor.target?.key, openingKey: editor.openingKey,
-        participant: { name: editor.name }, displayName: editor.name });
-    } else if (selectedCharacter) {
-      reportPartyResult({ side, targetKey: editor.target?.key, openingKey: editor.openingKey,
-        participant: { characterId: selectedCharacter.id }, displayName: selectedCharacter.name });
-    }
-  };
   const requestExit = (_reason: CampaignPageExitReason): Promise<CampaignPageExitResult> => {
     if (disabled || !editor || editorRef.current?.openingKey !== editor.openingKey) return Promise.resolve('stayed');
     setEditor(undefined);
@@ -784,6 +765,71 @@ function PartyEditor({
       : label === 'Кто обещает'
         ? 'Добавить обещающего'
         : 'Добавить того, кому обещают';
+  type PartyResult = { side: 'first' | 'second'; targetKey?: string; openingKey: string; participant: JournalParticipant; displayName: string };
+  const partyState = { side, targetKey: editor?.target?.key, openingKey: editor?.openingKey, entries, characters, disabled, editor, selectedCharacter, valid, validationAttempted };
+  const partyCommands = { requestExit, setEditor };
+  const partyPage = {
+    descriptor: { key: `journal-party:${side}:${editor?.target?.key ?? 'add'}`, title: `${editor?.target ? 'Заменить' : 'Добавить'} участника: ${label}` },
+    state: partyState,
+    commands: partyCommands,
+    requestExit,
+    isCurrent: () => editorRef.current?.openingKey === editor?.openingKey,
+    isResultValid: (result: PartyResult) => result.side === side && result.openingKey === editor?.openingKey
+      && (result.targetKey ? entries.some(entry => entry.key === result.targetKey) : !editor?.target)
+      && isEligibleParticipant(result.participant),
+    resultless: false as const,
+    bindBody: ({ state: boundState, commands: boundCommands, requestExit: boundExit, reportResult }: {
+      state: Readonly<typeof partyState>;
+      commands: typeof partyCommands;
+      requestExit: (reason: CampaignPageExitReason) => Promise<CampaignPageExitResult>;
+      reportResult: (result: PartyResult) => boolean;
+    }) => {
+      const { side: boundSide, characters: eligibleCharacters, disabled: isDisabled, editor: currentEditor, selectedCharacter: currentCharacter, valid: isValid } = boundState;
+      const { setEditor: updateEditor } = boundCommands;
+      if (!currentEditor) return null;
+      const applyBound = () => {
+        if (!isValid) {
+          setValidationAttempted(true);
+          if (currentEditor.mode === 'name') nameInputRef.current?.focus();
+          else characterSelectRef.current?.focus();
+          return;
+        }
+        if (currentEditor.mode === 'name') {
+          reportResult({ side: boundSide, targetKey: currentEditor.target?.key, openingKey: currentEditor.openingKey,
+            participant: { name: currentEditor.name }, displayName: currentEditor.name });
+        } else if (currentCharacter) {
+          reportResult({ side: boundSide, targetKey: currentEditor.target?.key, openingKey: currentEditor.openingKey,
+            participant: { characterId: currentCharacter.id }, displayName: currentCharacter.name });
+        }
+      };
+      return <>
+        <Field label="Вид участника" htmlFor={`journal-party-mode-${boundSide}`}>
+          <Select id={`journal-party-mode-${boundSide}`} value={currentEditor.mode} disabled={isDisabled}
+            onChange={event => updateEditor(current => current ? { ...current, mode: event.target.value as 'name' | 'character' } : current)}>
+            <option value="name">Имя</option>
+            <option value="character">Персонаж</option>
+          </Select>
+        </Field>
+        {currentEditor.mode === 'name'
+          ? <Field label="Имя" htmlFor={`journal-party-name-${boundSide}`} getError={() => validationAttempted && !currentEditor.name.trim() ? 'Введите имя участника.' : undefined}>
+            {props => <Input ref={nameInputRef} id={props.id} value={currentEditor.name} disabled={isDisabled} aria-describedby={props['aria-describedby']} aria-invalid={props['aria-invalid']}
+              onChange={event => updateEditor(current => current ? { ...current, name: event.target.value } : current)} />}
+          </Field>
+          : <Field label="Персонаж" htmlFor={`journal-party-character-${boundSide}`} getError={() => validationAttempted && !currentCharacter ? 'Выберите персонажа.' : undefined}>
+            {props => <Select ref={characterSelectRef} id={props.id} value={currentEditor.characterId} disabled={isDisabled} aria-describedby={props['aria-describedby']} aria-invalid={props['aria-invalid']}
+              onChange={event => updateEditor(current => current ? { ...current, characterId: event.target.value } : current)}>
+              <option value="">Выберите персонажа</option>
+              {eligibleCharacters.map(character => <option key={character.id} value={character.id}>{character.name}</option>)}
+            </Select>}
+          </Field>}
+        <ActionRow justify="end">
+          <Button type="button" variant="secondary" disabled={isDisabled} onClick={() => { void boundExit('cancel'); }}>Отмена</Button>
+          <Button type="button" disabled={isDisabled} onClick={applyBound}>{currentEditor.target ? 'Заменить' : 'Добавить'}</Button>
+        </ActionRow>
+      </>;
+    },
+    continuation: reportPartyResult,
+  } satisfies Omit<ResultCampaignPage<typeof partyState, typeof partyCommands, PartyResult>, 'instance'>;
 
   return <section aria-label={label} style={{ maxWidth: '40rem' }}>
     <ActionRow>
@@ -802,42 +848,7 @@ function PartyEditor({
       </ListItem>)}
     </List>}
     {editor && <CampaignModalPage isOpen size="compact" title={`${editor.target ? 'Заменить' : 'Добавить'} участника: ${label}`}
-      openingKey={`${side}:${editor.openingKey}`} dismissDisabled={disabled} page={{
-        descriptor: { key: `journal-party:${side}:${editor.target?.key ?? 'add'}`, title: `${editor.target ? 'Заменить' : 'Добавить'} участника: ${label}` },
-        state: { side, targetKey: editor.target?.key, openingKey: editor.openingKey, entries, characters, editor },
-        commands: { requestExit },
-        requestExit,
-        isCurrent: () => editorRef.current?.openingKey === editor.openingKey,
-        isResultValid: result => result.side === side && result.openingKey === editor.openingKey
-          && (result.targetKey ? entries.some(entry => entry.key === result.targetKey) : !editor.target)
-           && isEligibleParticipant(result.participant),
-        resultless: false,
-        body: reportResult => <><Field label="Вид участника" htmlFor={`journal-party-mode-${side}`}>
-        <Select id={`journal-party-mode-${side}`} value={editor.mode} disabled={disabled}
-          onChange={event => setEditor(current => current ? { ...current, mode: event.target.value as 'name' | 'character' } : current)}>
-          <option value="name">Имя</option>
-            <option value="character">Персонаж</option>
-        </Select>
-      </Field>
-      {editor.mode === 'name'
-        ? <Field label="Имя" htmlFor={`journal-party-name-${side}`} getError={() => validationAttempted && !editor.name.trim() ? 'Введите имя участника.' : undefined}>
-          {props => <Input ref={nameInputRef} id={props.id} value={editor.name} disabled={disabled} aria-describedby={props['aria-describedby']} aria-invalid={props['aria-invalid']}
-            onChange={event => setEditor(current => current ? { ...current, name: event.target.value } : current)} />}
-        </Field>
-        : <Field label="Персонаж" htmlFor={`journal-party-character-${side}`} getError={() => validationAttempted && !selectedCharacter ? 'Выберите персонажа.' : undefined}>
-          {props => <Select ref={characterSelectRef} id={props.id} value={editor.characterId} disabled={disabled} aria-describedby={props['aria-describedby']} aria-invalid={props['aria-invalid']}
-            onChange={event => setEditor(current => current ? { ...current, characterId: event.target.value } : current)}>
-            <option value="">Выберите персонажа</option>
-            {characters.map(character => <option key={character.id} value={character.id}>{character.name}</option>)}
-          </Select>}
-        </Field>}
-      <ActionRow justify="end">
-        <Button type="button" variant="secondary" disabled={disabled} onClick={() => { void requestExit('cancel'); }}>Отмена</Button>
-        <Button type="button" disabled={disabled} onClick={() => apply(reportResult)}>{editor.target ? 'Заменить' : 'Добавить'}</Button>
-      </ActionRow>
-        </>,
-        continuation: reportPartyResult,
-      }} />}
+      openingKey={`${side}:${editor.openingKey}`} dismissDisabled={disabled} page={partyPage} />}
   </section>;
 }
 

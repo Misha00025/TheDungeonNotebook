@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActionRow, Button, Checkbox, DataTable, DataTableCell, Field, Input, Notification, Panel, Select } from '@tdn/shared';
 import { CampaignModalPage } from './CampaignModalPage';
-import type { CampaignPageExitReason, CampaignPageExitResult } from './CampaignPage';
+import type { CampaignPageExitReason, CampaignPageExitResult, ResultCampaignPage } from './CampaignPage';
 import { useWorkspace, useDirtyDraft } from './Workspace';
 import { useCampaignWorkspace } from './Shell';
 import { useConfirmation } from './useConfirmation';
@@ -410,17 +410,19 @@ const HeroImportWizard: React.FC<WizardProps> = ({ sources, characters = sources
   };
 
   const pageKey = `hero-import:${sessionKey}:${campaignId}`;
+  const state = { step, stepDescription, busy, run, plan, reportPlan, planErrors, stopRequested, notice, genericError, selected, selectedDraft, selectedSourceValue, existingTargets, resourceBusy, resourceError, controlsDisabled, frozenPlan, confirmDisabled, targetNextDisabled, allComplete, runIncomplete, locked, canWrite, mode, permissions, permissionsLoading };
+  const commands = { requestExit: requestClose, selectSource, setTarget, updateDraft, updateField, prepare, proceed, proceedFromTarget, goBack, stop, execute, recheck };
   const page = {
     descriptor: { key: pageKey, title: 'Импорт персонажа' },
-    state: { step, busy, run },
-    commands: { requestExit: requestClose },
+    state,
+    commands,
     resultless: false as const,
     requestExit: requestClose,
     isCurrent: () => activeRef.current,
     isResultValid: (result: HeroImportReport) => activeRef.current && (result.operationKey === activeOperation.current || result.operationKey.startsWith(`${activeOperation.current}:`)),
     completionKey: (result: HeroImportReport) => result.operationKey,
     continuation: (result: HeroImportReport) => { try { onResult?.(result.plan, result.run); } catch { } },
-    body: (_reportResult: (result: HeroImportReport) => void) => <>
+    bindBody: ({ state: { step, stepDescription, busy, run, plan, reportPlan, planErrors, stopRequested, notice, genericError, selected, selectedDraft, selectedSourceValue, existingTargets, resourceBusy, resourceError, controlsDisabled, frozenPlan, confirmDisabled, targetNextDisabled, allComplete, runIncomplete, locked, canWrite, mode, permissions, permissionsLoading }, commands: { selectSource, setTarget, updateDraft, updateField, prepare, proceed, proceedFromTarget, goBack, stop, execute, recheck } }) => <>
     <h2 ref={stepHeading} tabIndex={-1}>{stepDescription}</h2>
     {mode !== 'gm' && <p role="alert">Импорт доступен только в пространстве ведущего.</p>}
     {permissionsLoading && <p role="status">Проверка прав…</p>}
@@ -601,13 +603,13 @@ const HeroImportWizard: React.FC<WizardProps> = ({ sources, characters = sources
 
     {confirmation.dialog}
   </>,
-  };
+  } satisfies Omit<ResultCampaignPage<typeof state, typeof commands, HeroImportReport>, 'instance'>;
   return <CampaignModalPage
     isOpen
     page={page}
     title="Импорт персонажа"
     subtitle={`Шаг ${step} из 5 · ${stepDescription}`}
-    footer={reportResult => <ActionRow>
+    footer={(reportResult, requestExit) => <ActionRow>
       <Button type="button" variant="secondary" disabled={busy || step === 1 || (locked && step !== 5)} onClick={goBack}>Назад</Button>
       {step === 1 && <Button type="button" disabled={busy || !canWrite || targetNextDisabled || locked} onClick={proceedFromTarget}>Далее</Button>}
       {step === 2 && <Button type="button" disabled={busy || !canWrite || locked} onClick={proceed}>Далее</Button>}
@@ -617,7 +619,7 @@ const HeroImportWizard: React.FC<WizardProps> = ({ sources, characters = sources
         <Button type="button" disabled={confirmDisabled} busy={busy} onClick={() => void execute(reportResult)}>Подтвердить импорт</Button>
         {busy && <Button type="button" variant="secondary" onClick={stop}>Остановить</Button>}
         {run?.needsCheck && <Button type="button" variant="secondary" disabled={busy || !canWrite} busy={busy} onClick={() => void recheck(reportResult)}>Перечитать данные</Button>}
-        {allComplete ? <Button type="button" variant="secondary" onClick={() => { void requestClose('close'); }}>Закрыть</Button> : <Button type="button" variant="secondary" disabled={busy} onClick={() => { void requestClose('cancel'); }}>Отменить импорт</Button>}
+        {allComplete ? <Button type="button" variant="secondary" onClick={() => { void requestExit('close'); }}>Закрыть</Button> : <Button type="button" variant="secondary" disabled={busy} onClick={() => { void requestExit('cancel'); }}>Отменить импорт</Button>}
       </>}
     </ActionRow>}
     size="wide"

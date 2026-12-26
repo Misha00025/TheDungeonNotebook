@@ -19,7 +19,7 @@ import { CatalogAttributeReadout } from './CatalogAttributeReadout';
 import { useBestiaryDirectory } from './BestiaryDirectory';
 import styles from './CharacterCatalogDialog.module.css';
 import { CampaignModalPage } from './CampaignModalPage';
-import type { CampaignPageExitReason, CampaignPageExitResult } from './CampaignPage';
+import type { CampaignPageExitReason, CampaignPageExitResult, ResultCampaignPage } from './CampaignPage';
 
 type QuantityBaseline = { value: JsonNumber | null; revision: CharacterCatalogEntryEnvelope['record']['metadataRevision'] };
 type AttributesBaseline = { values: CatalogAttributeOccurrence[]; revision: CharacterCatalogEntryEnvelope['localContentRevision'] };
@@ -795,14 +795,20 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
     });
   };
 
-  const page = {
-    descriptor: { key: targetKey, title: entry?.definition.name ?? 'Личная запись' },
-    state: { entry, editing, dirty, invalid, busy, recovering, writeBlocked },
-    commands: { save: () => save() },
-    requestExit,
-    isCurrent: () => mountedRef.current && liveTarget.current === targetKey,
-    resultless: false as const,
-    footer: (reportResult: (entry: CharacterCatalogEntryEnvelope) => void) => <div className={styles.footer}>
+  const state = {
+    entry, definitions, quantityRaw, chanceRaw, chanceBusy, attributesDraft, attributesInvalid,
+    loading, readError, notFound, missingDraft, busy, recovering, deleting, failure,
+    failureDomain, status, statusEvent, blockedDomains, recoverySnapshots, deleteBlocked,
+    pendingDelete, editing, definitionDialogOpen, dirty, invalid, writeBlocked,
+    quantityEditable, quantityDirty, chanceDirty, chanceValid, controlsDisabled,
+    supportsLocalAttributes, lockedOccurrenceIds, visible, canOpenDefinition, subtitle, header,
+  };
+  const commands = {
+    save, loadInitial, setChanceRaw, saveChance, setQuantityRaw, setAttributesDraft,
+    setAttributesInvalid, cancelEditing, openDeleteConfirmation, setEditing,
+    recoverDelete, resolveRecovery, confirmDeleteEntry, setDefinitionDialogOpen,
+  };
+  const footer = (reportResult: (entry: CharacterCatalogEntryEnvelope) => boolean, exit: (reason: CampaignPageExitReason) => Promise<CampaignPageExitResult>) => <div className={styles.footer}>
     <div className={styles.footerLeft}>
       {!loading && !readError && !notFound && entry && !editing && catalog.canWrite && !readOnly && <Button type="button" variant="secondary" disabled={controlsDisabled || dirty || invalid || blockedDomains.size > 0 || deleteBlocked} onClick={openDeleteConfirmation}>Убрать у персонажа</Button>}
       {canOpenDefinition && <Button type="button" variant="secondary" onClick={() => { definitionChangedRef.current = false; setDefinitionDialogOpen(true); }}>{audience === 'gm' ? `Изменить ${definition?.kind === 'Skill' ? 'навык' : 'предмет'} в каталоге` : `Изменить мой ${definition?.kind === 'Skill' ? 'навык' : 'предмет'}`}</Button>}
@@ -814,17 +820,24 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
           {catalog.canWrite && !readOnly && <Button type="button" disabled={controlsDisabled || !dirty} onClick={() => void save(entry => reportResult(entry))}>{busy ? 'Сохранение…' : 'Сохранить изменения'}</Button>}
         </>
         : <>
-          <Button type="button" variant="secondary" disabled={busy || recovering || deleting} onClick={() => { void requestExit('close'); }}>Закрыть</Button>
+          <Button type="button" variant="secondary" disabled={busy || recovering || deleting} onClick={() => { void exit('close'); }}>Закрыть</Button>
           {!loading && !readError && !notFound && entry && catalog.canWrite && !catalog.permissionsPending && !readOnly && <Button type="button" onClick={() => setEditing(true)}>Изменить</Button>}
         </>}
     </ActionRow>
-  </div>,
+  </div>;
+  const page = {
+    descriptor: { key: targetKey, title: entry?.definition.name ?? 'Личная запись' },
+    state,
+    commands,
+    requestExit,
+    isCurrent: () => mountedRef.current && liveTarget.current === targetKey,
+    resultless: false as const,
     continuation: (result: CharacterCatalogEntryEnvelope) => onCompletedRef.current?.(result),
     isResultValid: (result: CharacterCatalogEntryEnvelope) => result.record.id === entryId
       && result.record.campaignId === catalog.campaignId && result.record.characterId === catalog.characterId
       && result.definition.kind === catalog.kind,
     completionKey: (result: CharacterCatalogEntryEnvelope) => `${result.record.id}:${result.record.metadataRevision}:${result.localContentRevision}`,
-    body: (_reportResult: (entry: CharacterCatalogEntryEnvelope) => void) => <>
+    bindBody: ({ state: { entry, definitions, quantityRaw, chanceRaw, chanceBusy, attributesDraft, attributesInvalid, loading, readError, notFound, missingDraft, busy, recovering, deleting, failure, failureDomain, status, statusEvent, blockedDomains, recoverySnapshots, deleteBlocked, pendingDelete, editing, definitionDialogOpen, dirty, invalid, writeBlocked, quantityEditable, quantityDirty, chanceDirty, chanceValid, controlsDisabled, supportsLocalAttributes, lockedOccurrenceIds, visible, canOpenDefinition }, commands: { loadInitial, setChanceRaw, saveChance, setQuantityRaw, setAttributesDraft, setAttributesInvalid, cancelEditing, openDeleteConfirmation, setEditing, recoverDelete, resolveRecovery, confirmDeleteEntry, setDefinitionDialogOpen } }) => <>
     {loading && <StatePanel kind="loading">Загрузка личной записи…</StatePanel>}
     {!loading && Boolean(readError) && <>
       <ApiError error={readError} />
@@ -919,8 +932,8 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
     </ConfirmationDialog>
     {confirmation.dialog}
   </>,
-  };
-  return <CampaignModalPage page={page} isOpen openingKey={targetKey} title={header} subtitle={subtitle} size="wide" dismissDisabled={busy || recovering || deleting || definitionDialogOpen || Boolean(pendingDelete) || confirmation.pending} footer={page.footer} />;
+  } satisfies Omit<ResultCampaignPage<typeof state, typeof commands, CharacterCatalogEntryEnvelope>, 'instance'>;
+  return <CampaignModalPage page={page} isOpen openingKey={targetKey} title={header} subtitle={subtitle} size="wide" dismissDisabled={busy || recovering || deleting || definitionDialogOpen || Boolean(pendingDelete) || confirmation.pending} footer={footer} />;
 };
 
 export default CharacterCatalogEntryDialog;

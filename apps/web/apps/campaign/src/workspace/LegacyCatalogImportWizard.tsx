@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActionRow, Button, Checkbox, DataTable, DataTableCell, Panel, Select, StatePanel } from '@tdn/shared';
 import { CampaignModalPage } from './CampaignModalPage';
-import type { CampaignPageExitReason, CampaignPageExitResult } from './CampaignPage';
+import type { CampaignPageExitReason, CampaignPageExitResult, ResultCampaignPage } from './CampaignPage';
 import { CampaignApiError } from './api';
 import { ApiError } from './Feedback';
 import type { LegacyObject } from './legacyDiscovery';
@@ -208,17 +208,19 @@ const LegacyCatalogImportWizard: React.FC<Props> = ({ items, skills, skillAttrib
   const stepHeading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { stepHeading.current?.focus(); }, [step]);
   const pageKey = `legacy-catalog-import:${sessionKey}:${campaignId}`;
+  const state = { step, loading, loadError, failure, outcomes, busy, blocked, selected, choices, selectedCount, canWrite };
+  const commands = { requestExit: close, read, setStep, importSelected, updateSelection, updateChoice };
   const page = {
     descriptor: { key: pageKey, title: 'Импорт определений каталога' },
-    state: { step, busy, outcomes },
-    commands: { requestExit: close },
+    state,
+    commands,
     resultless: false as const,
     requestExit: close,
     isCurrent: () => active.current,
     isResultValid: (result: CatalogImportReport) => active.current && result.operationKey === activeOperation.current,
     completionKey: (result: CatalogImportReport) => result.operationKey,
     continuation: (result: CatalogImportReport) => setOutcomes(result.outcomes),
-    body: (_reportResult: (result: CatalogImportReport) => void) => <>
+    bindBody: ({ state: { step, loading, loadError, failure, outcomes, busy, blocked, selected, choices, selectedCount, canWrite }, commands: { read, setStep, importSelected, updateSelection, updateChoice } }) => <>
     <h2 ref={stepHeading} tabIndex={-1}>{step === 1 ? 'Выбор определений' : 'Настройка атрибутов'}</h2>
     <Panel><p>Импортируются только определения предметов и навыков в каталоги кампании. Назначения персонажам и изображения не импортируются.</p></Panel>
     {loading && <StatePanel kind="loading">Загрузка схем каталогов…</StatePanel>}
@@ -259,14 +261,14 @@ const LegacyCatalogImportWizard: React.FC<Props> = ({ items, skills, skillAttrib
     {outcomes.length > 0 && <Panel title="Результат импорта"><ul>{outcomes.map((item, index) => <li key={`${item.kind}:${item.name}:${index}`}>{item.kind === 'Item' ? 'Предмет' : item.kind === 'Skill' ? 'Навык' : item.kind}: «{item.name}» — {item.status}</li>)}</ul><p>Импорт выполняется поэтапно; подтверждённые изменения не откатываются при последующей ошибке.</p></Panel>}
     {confirmation.dialog}
   </>,
-  };
+  } satisfies Omit<ResultCampaignPage<typeof state, typeof commands, CatalogImportReport>, 'instance'>;
   return <CampaignModalPage
     isOpen
     page={page}
     title="Импорт определений каталога"
     subtitle={`Шаг ${step} из 2 · ${step === 1 ? 'выберите определения' : 'настройте атрибуты'}`}
-    footer={reportResult => <ActionRow>
-      <Button type="button" variant="secondary" disabled={busy} onClick={() => { void close('cancel'); }}>{outcomes.length ? 'Закрыть' : 'Отмена'}</Button>
+    footer={(reportResult, requestExit) => <ActionRow>
+      <Button type="button" variant="secondary" disabled={busy} onClick={() => { void requestExit('cancel'); }}>{outcomes.length ? 'Закрыть' : 'Отмена'}</Button>
       {outcomes.length === 0 && step === 2 && <Button type="button" variant="secondary" disabled={busy} onClick={() => setStep(1)}>Назад</Button>}
       {outcomes.length === 0 && step === 1 && <Button type="button" disabled={!canWrite || loading || Boolean(loadError) || blocked || selectedCount === 0} onClick={() => setStep(2)}>Далее</Button>}
       {outcomes.length === 0 && step === 2 && <Button type="button" disabled={!canWrite || busy || blocked} onClick={() => importSelected(reportResult)}>Подтвердить импорт</Button>}

@@ -9,8 +9,7 @@ import { ValueInput } from './ValueInput';
 import { SheetSelect as Select } from './CharacterSheetControls';
 import { sheetFocusClassName } from './CharacterSheetControls';
 import { CampaignModalPage } from './CampaignModalPage';
-import type { CampaignPageExitReason, CampaignPageExitResult } from './CampaignPage';
-import { useConfirmation } from './useConfirmation';
+import type { CampaignPageExitReason, CampaignPageExitResult, ResultCampaignPage } from './CampaignPage';
 import styles from './CharacterCatalogAttributes.module.css';
 
 export type CharacterCatalogAttributesProps = {
@@ -53,7 +52,6 @@ export const CharacterCatalogAttributes: React.FC<CharacterCatalogAttributesProp
   onValidityChange,
 }) => {
   const idPrefix = useId();
-  const confirmation = useConfirmation();
   const mountedRef = useRef(false);
   const baselineRef = useRef(savedValues ?? values);
   const [inputErrors, setInputErrors] = useState<Record<string, boolean>>({});
@@ -66,12 +64,18 @@ export const CharacterCatalogAttributes: React.FC<CharacterCatalogAttributesProp
   const valuesRef = useRef(values);
   const sourceValuesRef = useRef(sourceValues);
   const definitionsRef = useRef(definitions);
+  const savedValuesRef = useRef(savedValues);
+  const effectiveValuesRef = useRef(effectiveValues);
+  const lockedOccurrenceIdsRef = useRef(lockedOccurrenceIds);
   const readOnlyRef = useRef(readOnly);
   const disabledRef = useRef(disabled);
   const onChangeRef = useRef(onChange);
   valuesRef.current = values;
   sourceValuesRef.current = sourceValues;
   definitionsRef.current = definitions;
+  savedValuesRef.current = savedValues;
+  effectiveValuesRef.current = effectiveValues;
+  lockedOccurrenceIdsRef.current = lockedOccurrenceIds;
   readOnlyRef.current = readOnly;
   disabledRef.current = disabled;
   onChangeRef.current = onChange;
@@ -198,78 +202,80 @@ export const CharacterCatalogAttributes: React.FC<CharacterCatalogAttributesProp
     const valueIssue = currentRow && currentDefinition ? catalogAttributeIssue(currentDefinition, { ...currentRow, value: choiceDraft.value }) : 'Характеристика удалена или недоступна.';
     const canApply = canEditChoice && !valueIssue;
     const targetKey = JSON.stringify([choiceDraft.openingId, choiceDraft.row.id, choiceDraft.row.attributeId, choiceDraft.row.editLevel]);
-    const isCurrentTarget = () => {
+    const isOpeningCurrent = () => mountedRef.current && choiceDraftRef.current?.openingId === choiceDraft.openingId;
+    const isTargetApplicable = () => {
+      if (!isOpeningCurrent()) return false;
       if (!mountedRef.current || choiceDraftRef.current?.openingId !== choiceDraft.openingId) return false;
       const liveRow = valuesRef.current.find(item => item.id === choiceDraft.row.id);
       const liveSource = sourceValuesRef.current.find(item => item.id === choiceDraft.row.id);
       const liveDefinition = definitionsRef.current.find(item => item.id === choiceDraft.row.attributeId);
+      const liveSaved = (savedValuesRef.current ?? baselineRef.current).find(item => item.id === choiceDraft.row.id);
+      const liveEffective = effectiveValuesRef.current?.find(item => item.id === choiceDraft.row.id);
+      const localIsEffective = !liveSaved || !effectiveValuesRef.current
+        || Boolean(liveEffective && bindingMatches(liveSaved, liveEffective));
       return Boolean(liveRow && stringifyJson(liveRow) === stringifyJson(choiceDraft.row)
         && Boolean(liveSource) === Boolean(choiceDraft.source)
         && (!liveSource || stringifyJson(liveSource) === stringifyJson(choiceDraft.source))
         && liveDefinition?.typeKey === choiceDraft.schema.typeKey
         && stringifyJson(liveDefinition.options) === stringifyJson(choiceDraft.schema.options)
+        && liveRow.editLevel === 'Character'
+        && !lockedOccurrenceIdsRef.current.includes(liveRow.id)
+        && (!liveSource || liveSource.editLevel === 'Character' && liveSource.attributeId === liveRow.attributeId)
+        && Boolean(catalogAttributeField(liveDefinition))
+        && localIsEffective
         && !readOnlyRef.current && !disabledRef.current);
     };
     const requestChoiceExit = (reason: CampaignPageExitReason): Promise<CampaignPageExitResult> => {
       void reason;
-      if (!isCurrentTarget()) return Promise.resolve('stayed');
-      if (!choiceDirty) { setChoiceDraft(undefined); return Promise.resolve('left'); }
-      return new Promise(resolve => {
-        let settled = false;
-        const finish = (result: CampaignPageExitResult) => { if (!settled) { settled = true; resolve(result); } };
-        const accepted = confirmation.confirm({
-          title: 'Отменить выбор значений?',
-          message: 'Отменить несохранённый выбор?',
-          confirmLabel: 'Отменить выбор',
-          onConfirm: () => {
-            if (!isCurrentTarget() || !choiceDirty) { finish('stayed'); return; }
-            setChoiceDraft(undefined);
-            finish('left');
-          },
-          onCancel: () => finish('stayed'),
-        });
-        if (!accepted) finish('stayed');
-      });
+      if (!isOpeningCurrent()) return Promise.resolve('stayed');
+      choiceDraftRef.current = undefined;
+      setChoiceDraft(undefined);
+      return Promise.resolve('left');
     };
+    const state = { choiceDraft, choiceDirty, canEditChoice, currentField, currentDefinition, valueIssue };
+    const commands = { setChoiceDraft };
+    const footer = (reportResult: (result: ChoiceResult) => boolean, requestExit: (reason: CampaignPageExitReason) => Promise<CampaignPageExitResult>) => <ActionRow justify="end">
+      <Button type="button" variant="secondary" onClick={() => { void requestExit('cancel'); }}>Отмена</Button>
+      <Button type="button" disabled={!canApply || Boolean(choiceDraft.error)} onClick={() => {
+        if (!canApply || !currentRow || !isTargetApplicable()) return;
+        reportResult({ openingId: choiceDraft.openingId, row: choiceDraft.row, source: choiceDraft.source, typeKey: choiceDraft.schema.typeKey, options: choiceDraft.schema.options, value: choiceDraft.value });
+      }}>Применить</Button>
+    </ActionRow>;
     const page = {
       descriptor: { key: targetKey, title: pageTitle },
-      state: { row: choiceDraft.row, value: choiceDraft.value, dirty: choiceDirty },
-      commands: {},
+      state,
+      commands,
       requestExit: requestChoiceExit,
-      isCurrent: isCurrentTarget,
-      isResultValid: (result: ChoiceResult) => result.openingId === choiceDraft.openingId && isCurrentTarget()
+       isCurrent: isOpeningCurrent,
+       isResultValid: (result: ChoiceResult) => result.openingId === choiceDraft.openingId && isTargetApplicable()
         && stringifyJson(result.row) === stringifyJson(choiceDraft.row)
         && stringifyJson(result.source) === stringifyJson(choiceDraft.source)
-        && result.typeKey === choiceDraft.schema.typeKey
-        && stringifyJson(result.options) === stringifyJson(choiceDraft.schema.options),
+         && result.typeKey === choiceDraft.schema.typeKey
+         && stringifyJson(result.options) === stringifyJson(choiceDraft.schema.options)
+         && stringifyJson(result.value) === stringifyJson(choiceDraftRef.current?.value)
+         && !choiceDraftRef.current?.error
+         && Boolean(catalogAttributeField(definitionsRef.current.find(item => item.id === choiceDraft.row.attributeId)))
+         && !catalogAttributeIssue(definitionsRef.current.find(item => item.id === choiceDraft.row.attributeId), { ...choiceDraft.row, value: result.value }),
       resultless: false as const,
       continuation: (result: ChoiceResult) => {
-        if (!isCurrentTarget()) return;
+         if (!isTargetApplicable()) return;
         const row = valuesRef.current.find(item => item.id === result.row.id);
         const definition = definitionsRef.current.find(item => item.id === result.row.attributeId);
-        if (!row || stringifyJson(row) !== stringifyJson(result.row) || !definition
+           if (!row || stringifyJson(row) !== stringifyJson(result.row) || !definition
           || catalogAttributeIssue(definition, { ...row, value: result.value })) return;
         onChangeRef.current(valuesRef.current.map(item => item.id === row.id ? { ...row, value: result.value } : item));
         setChoiceDraft(undefined);
       },
       completionKey: (result: ChoiceResult) => result.openingId,
-      body: (reportResult: (result: ChoiceResult) => void) => <>
-      {!canEditChoice && <p role="status">Характеристика или право редактирования изменились. Черновик выбора сохранён.</p>}
-      {currentField && canEditChoice
-         ? <ValueInput focusClassName={sheetFocusClassName} variant="single-line" field={currentField} value={choiceDraft.value} label={`Значение: ${currentDefinition?.title ?? 'характеристика'}`} onChange={value => setChoiceDraft(current => current ? { ...current, value } : current)} onValidityChange={error => setChoiceDraft(current => current ? { ...current, error } : current)} />
-         : <p>{currentDefinition?.typeKey === 'multiChoice' ? catalogValueLabel(choiceDraft.value, currentDefinition) : 'Выбор недоступен'}</p>}
-        {valueIssue && !(currentField && canEditChoice) && <p role="alert">{valueIssue}</p>}
-        {confirmation.dialog}
-      </>,
-      footer: (reportResult: (result: ChoiceResult) => void) => <ActionRow justify="end">
-        <Button type="button" variant="secondary" onClick={() => { void requestChoiceExit('cancel'); }}>Отмена</Button>
-        <Button type="button" disabled={!canApply || Boolean(choiceDraft.error)} onClick={() => {
-          if (!canApply || !currentRow || !isCurrentTarget()) return;
-          reportResult({ openingId: choiceDraft.openingId, row: choiceDraft.row, source: choiceDraft.source, typeKey: choiceDraft.schema.typeKey, options: choiceDraft.schema.options, value: choiceDraft.value });
-        }}>Применить</Button>
-      </ActionRow>,
-    };
-    return <CampaignModalPage page={page} isOpen openingKey={choiceDraft.openingId} title={pageTitle} footer={page.footer} />;
+       bindBody: ({ state: { choiceDraft, canEditChoice, currentField, currentDefinition, valueIssue }, commands: { setChoiceDraft } }) => <>
+       {!canEditChoice && <p role="status">Характеристика или право редактирования изменились. Черновик выбора сохранён.</p>}
+       {currentField && canEditChoice
+          ? <ValueInput focusClassName={sheetFocusClassName} variant="single-line" field={currentField} value={choiceDraft.value} label={`Значение: ${currentDefinition?.title ?? 'характеристика'}`} onChange={value => setChoiceDraft(current => current ? { ...current, value } : current)} onValidityChange={error => setChoiceDraft(current => current ? { ...current, error } : current)} />
+          : <p>{currentDefinition?.typeKey === 'multiChoice' ? catalogValueLabel(choiceDraft.value, currentDefinition) : 'Выбор недоступен'}</p>}
+         {valueIssue && !(currentField && canEditChoice) && <p role="alert">{valueIssue}</p>}
+       </>,
+    } satisfies Omit<ResultCampaignPage<typeof state, typeof commands, ChoiceResult>, 'instance'>;
+    return <CampaignModalPage page={page} isOpen openingKey={choiceDraft.openingId} title={pageTitle} footer={footer} />;
   };
 
   return <div className={styles.root}>

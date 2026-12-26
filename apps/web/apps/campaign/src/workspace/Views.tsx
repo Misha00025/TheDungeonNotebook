@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Outlet, useLocation, useParams } from 'react-router-dom';
 import { ActionRow, Button, Field, Input, Select, StatePanel } from '@tdn/shared';
 import type { DefinitionCreate } from './types';
@@ -11,8 +11,10 @@ import { ApiError } from './Feedback';
 import ViewEditor from './ViewEditor';
 import CampaignPagesEditor from './CampaignPagesEditor';
 import { useConfirmation } from './useConfirmation';
-import { CampaignModalPage } from './CampaignModalPage';
-import type { CampaignPageExitReason, CampaignPageExitResult } from './CampaignPage';
+import { CampaignModalChrome } from './CampaignModalPage';
+import { CampaignPageBinding } from './CampaignPageBinding';
+import type { CampaignPageDescriptor, CampaignPageExitReason, CampaignPageExitResult, CampaignPageInstance, ResultCampaignPage } from './CampaignPage';
+import { createCampaignPageInstance } from './CampaignPage';
 import { viewCollectionPath, viewPath } from './ViewDirectory';
 import { useActivateViewDirectory, useViewDirectory } from './ViewDirectory';
 import type { ViewAssignmentEditIntent } from './WorkspacePageRequest';
@@ -25,9 +27,12 @@ const uncertain = (error: unknown) => error instanceof CampaignApiError && (erro
 const CreateView: React.FC<{
   campaignId: number;
   canWrite: boolean;
-  onCancel: () => void;
-  onCreated: (view: DefinitionCreate, surface: PresentationSurface) => void;
-}> = ({ campaignId, canWrite, onCancel, onCreated }) => {
+  descriptor: CampaignPageDescriptor;
+  instance: CampaignPageInstance;
+  isCurrent: () => boolean;
+  hostExit: (reason: CampaignPageExitReason) => Promise<CampaignPageExitResult>;
+  onCreated: (view: DefinitionCreate, surface: PresentationSurface, requestExit: (reason: CampaignPageExitReason) => Promise<CampaignPageExitResult>) => void;
+}> = ({ campaignId, canWrite, descriptor, instance, isCurrent, hostExit, onCreated }) => {
   const { api } = useWorkspace();
   const confirmation = useConfirmation();
   const [name, setName] = useState('');
@@ -44,8 +49,8 @@ const CreateView: React.FC<{
   const retryPayload = useRef<Parameters<typeof api.createView>[1] | undefined>(undefined);
   const mounted = useRef(true);
   const campaignRef = useRef(campaignId);
+  const completed = useRef(false);
   campaignRef.current = campaignId;
-  const targetKey = `${campaignId}:${requestId}`;
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const clearDirty = useDirtyDraft(`view-create-${campaignId}-${requestId}`, Boolean(name) || surface !== 'page');
   const mutation = useMutation((payload: Parameters<typeof api.createView>[1]) => api.createView(campaignId, payload));
@@ -60,12 +65,12 @@ const CreateView: React.FC<{
       if (mounted.current) { setCheckError(failure); if (failure instanceof CampaignApiError && failure.status === 403) setForbidden(true); }
     }
   };
-  const requestExit = (_reason: CampaignPageExitReason): Promise<CampaignPageExitResult> => {
-    if (!mounted.current || campaignRef.current !== campaignId || mutation.busy) return Promise.resolve('stayed');
+  const requestExit = (reason: CampaignPageExitReason): Promise<CampaignPageExitResult> => {
+    if (!mounted.current || campaignRef.current !== campaignId || !isCurrent() || mutation.busy) return Promise.resolve('stayed');
+    if (completed.current) return hostExit(reason);
     const finish = () => {
-      if (!mounted.current || campaignRef.current !== campaignId || mutation.busy) return false;
+      if (!mounted.current || campaignRef.current !== campaignId || !isCurrent() || mutation.busy) return false;
       clearDirty();
-      onCancel();
       return true;
     };
     if (blocked || name || surface !== 'page') {
@@ -74,33 +79,22 @@ const CreateView: React.FC<{
           title: 'Отказаться от проверки создания?',
           message: 'Результат создания неизвестен. Отказаться от проверки и оставить созданное отображение в списке?',
           confirmLabel: 'Отказаться от проверки',
-          onConfirm: () => resolve(finish() ? 'left' : 'stayed'),
+          onConfirm: () => resolve(finish() ? hostExit(reason) : 'stayed'),
           onCancel: () => resolve('stayed'),
         } : {
           title: 'Отказаться от черновика отображения?',
           message: 'Отказаться от черновика отображения?',
           confirmLabel: 'Отказаться',
-          onConfirm: () => resolve(finish() ? 'left' : 'stayed'),
+          onConfirm: () => resolve(finish() ? hostExit(reason) : 'stayed'),
           onCancel: () => resolve('stayed'),
         });
         if (!accepted) resolve('stayed');
       });
     }
-    return Promise.resolve(finish() ? 'left' : 'stayed');
+    return finish() ? hostExit(reason) : Promise.resolve('stayed');
   };
   type ViewCreateResult = { requestId: string; created: DefinitionCreate; surface: PresentationSurface };
-  const page = {
-    descriptor: { key: `view-create:${campaignId}:${requestId}`, title: 'Создать отображение' },
-    state: { campaignId, name, surface, busy: mutation.busy, blocked },
-    commands: { requestExit },
-    requestExit,
-    isCurrent: () => mounted.current && campaignRef.current === campaignId,
-    isResultValid: (result: ViewCreateResult) =>
-      mounted.current && campaignRef.current === campaignId && result.requestId === requestId
-        && Boolean(result.created.id) && result.surface === surface,
-    resultless: false as const,
-    body: (reportResult: (result: ViewCreateResult) => void) => <>
-      <form className={commonStyles.form} onSubmit={event => {
+  const create = (reportResult: (result: ViewCreateResult) => boolean, event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!name.trim()) { setNameSubmitted(true); nameInputRef.current?.focus(); return; }
     if (!canWrite || forbidden || blocked || mutation.busy) return;
@@ -112,32 +106,73 @@ const CreateView: React.FC<{
         if (failure instanceof CampaignApiError && failure.status === 403) setForbidden(true);
       }
     });
-  }}>
-    <Field label="Название" htmlFor={nameId} getError={() => nameSubmitted && !name.trim() ? 'Введите название отображения.' : undefined}>
-      {props => <Input ref={nameInputRef} variant="single-line" id={nameId} autoFocus value={name} aria-describedby={props['aria-describedby']} aria-invalid={props['aria-invalid']} disabled={!canWrite || forbidden || blocked || mutation.busy} onChange={event => setName(event.target.value)} />}
+  };
+  const pageState = { campaignId, requestId, name, surface, canWrite, forbidden, busy: mutation.busy, blocked, error, checkError, nameSubmitted };
+  const pageCommands = { requestExit, setName, setSurface, check, create };
+  const page = {
+    descriptor,
+    instance,
+    state: pageState,
+    commands: pageCommands,
+    requestExit,
+    isCurrent: () => mounted.current && campaignRef.current === campaignId && isCurrent(),
+    isResultValid: (result: ViewCreateResult) =>
+      mounted.current && campaignRef.current === campaignId && result.requestId === requestId
+        && Boolean(result.created.id) && result.surface === surface,
+    resultless: false as const,
+    bindBody: ({ state: boundState, commands: boundCommands, requestExit: boundExit, reportResult }) => {
+      const { name: draftName, surface: chosenSurface, canWrite: mayWrite, forbidden: isForbidden, busy, blocked: isBlocked, error: createError, checkError: retryError, nameSubmitted: submitted } = boundState;
+      const { setName: updateName, setSurface: updateSurface, check: retry, create: submit } = boundCommands;
+      return <>
+      <form className={commonStyles.form} onSubmit={event => submit(reportResult, event)}>
+    <Field label="Название" htmlFor={nameId} getError={() => submitted && !draftName.trim() ? 'Введите название отображения.' : undefined}>
+      {props => <Input ref={nameInputRef} variant="single-line" id={nameId} autoFocus value={draftName} aria-describedby={props['aria-describedby']} aria-invalid={props['aria-invalid']} disabled={!mayWrite || isForbidden || isBlocked || busy} onChange={event => updateName(event.target.value)} />}
     </Field>
-    <Field label="Формат" htmlFor={surfaceId}><Select variant="single-line" id={surfaceId} value={surface} disabled={!canWrite || forbidden || blocked || mutation.busy} onChange={event => setSurface(event.target.value as PresentationSurface)}><option value="page">Страница персонажа</option><option value="header">Шапка персонажа</option><option value="card">Карточка персонажа</option></Select></Field>
-    {Boolean(error) && <ApiError error={error} />}{Boolean(checkError) && <ApiError error={checkError} />}
-      <ActionRow>{blocked ? <Button type="button" disabled={!canWrite || forbidden || mutation.busy} onClick={() => void check(reportResult)}>Повторить проверку создания</Button> : <Button type="submit" disabled={!canWrite || forbidden || mutation.busy}>Создать</Button>}
-      <Button variant="secondary" type="button" disabled={mutation.busy} onClick={() => { void requestExit('cancel'); }}>{blocked ? 'Отказаться от проверки' : 'Отмена'}</Button></ActionRow>
+    <Field label="Формат" htmlFor={surfaceId}><Select variant="single-line" id={surfaceId} value={chosenSurface} disabled={!mayWrite || isForbidden || isBlocked || busy} onChange={event => updateSurface(event.target.value as PresentationSurface)}><option value="page">Страница персонажа</option><option value="header">Шапка персонажа</option><option value="card">Карточка персонажа</option></Select></Field>
+    {Boolean(createError) && <ApiError error={createError} />}{Boolean(retryError) && <ApiError error={retryError} />}
+      <ActionRow>{isBlocked ? <Button type="button" disabled={!mayWrite || isForbidden || busy} onClick={() => void retry(reportResult)}>Повторить проверку создания</Button> : <Button type="submit" disabled={!mayWrite || isForbidden || busy}>Создать</Button>}
+      <Button variant="secondary" type="button" disabled={busy} onClick={() => { void boundExit('cancel'); }}>{isBlocked ? 'Отказаться от проверки' : 'Отмена'}</Button></ActionRow>
       </form>
       {confirmation.dialog}
-    </>,
-    continuation: (result: ViewCreateResult) => { clearDirty(); onCreated(result.created, result.surface); },
-  };
-  return <CampaignModalPage isOpen page={page} openingKey={`view-create:${targetKey}`} title="Создать отображение" dismissDisabled={mutation.busy || confirmation.pending} />;
+      </>;
+    },
+    continuation: (result: ViewCreateResult, boundExit: (reason: CampaignPageExitReason) => Promise<CampaignPageExitResult>) => {
+      completed.current = true;
+      clearDirty();
+      onCreated(result.created, result.surface, boundExit);
+    },
+  } satisfies ResultCampaignPage<typeof pageState, typeof pageCommands, ViewCreateResult>;
+  return <CampaignPageBinding
+    page={page}
+    compose={(body, controls) => <CampaignModalChrome
+      isOpen
+      requestExit={controls.requestExit}
+      title={descriptor.title}
+      dismissDisabled={mutation.busy || confirmation.pending}
+    >{body}</CampaignModalChrome>}
+  />;
 };
 
-export const ViewCreatePage: React.FC<{ campaignId: number; onCancel: () => void; onCreated: (created: DefinitionCreate, surface: PresentationSurface) => void }> = ({ campaignId, onCancel, onCreated }) => {
+export type ViewCreateHost = {
+  descriptor: CampaignPageDescriptor;
+  instance: CampaignPageInstance;
+  isCurrent: () => boolean;
+  requestExit: (reason: CampaignPageExitReason) => Promise<CampaignPageExitResult>;
+};
+
+export const ViewCreatePage: React.FC<{ campaignId: number; host: ViewCreateHost; onCreated: (created: DefinitionCreate, surface: PresentationSurface, requestExit: (reason: CampaignPageExitReason) => Promise<CampaignPageExitResult>) => void }> = ({ campaignId, host, onCreated }) => {
   const { permissions, permissionsLoading } = useCampaignWorkspace();
   const directory = useViewDirectory();
   return <CreateView
     campaignId={campaignId}
     canWrite={permissions.canWrite && !permissionsLoading}
-    onCancel={onCancel}
-    onCreated={(created, surface) => {
+    descriptor={host.descriptor}
+    instance={host.instance}
+    isCurrent={host.isCurrent}
+    hostExit={host.requestExit}
+    onCreated={(created, surface, requestExit) => {
       directory.accept(created);
-      onCreated(created, surface);
+      onCreated(created, surface, requestExit);
     }}
   />;
 };
@@ -205,7 +240,22 @@ export const ViewCreateRoute: React.FC = () => {
   const campaignId = Number(groupId);
   const { path, navigate } = useWorkspace();
   const target = path(viewCollectionPath(campaignId));
-  return <ViewCreatePage campaignId={campaignId} onCancel={() => navigate(target, { replace: true })} onCreated={(created, surface) => navigate(path(viewPath(campaignId, created.id)), { state: { viewEditorInitialSurface: surface } })} />;
+  const instance = useMemo(createCampaignPageInstance, [campaignId]);
+  const mounted = useRef(true);
+  const currentCampaignId = useRef(campaignId);
+  currentCampaignId.current = campaignId;
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const descriptor = { key: `view-create-route:${campaignId}`, title: 'Создать отображение' };
+  return <ViewCreatePage campaignId={campaignId} host={{
+    descriptor,
+    instance,
+    isCurrent: () => mounted.current && currentCampaignId.current === campaignId,
+    requestExit: () => {
+      if (!mounted.current || currentCampaignId.current !== campaignId) return Promise.resolve('stayed');
+      navigate(target, { replace: true });
+      return Promise.resolve('left');
+    },
+  }} onCreated={(created, surface) => navigate(path(viewPath(campaignId, created.id)), { state: { viewEditorInitialSurface: surface } })} />;
 };
 
 export const ViewEditorRoute: React.FC = () => {

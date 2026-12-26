@@ -8,6 +8,7 @@ export type ConfirmationOptions = {
   confirmLabel: string;
   onConfirm: () => void;
   onCancel?: () => void;
+  onInvalidate?: () => void;
   confirmVariant?: 'danger' | 'primary' | 'secondary';
 };
 
@@ -16,13 +17,22 @@ type PendingConfirmation = ConfirmationOptions;
 export const useConfirmation = () => {
   const [pending, setPending] = useState<PendingConfirmation>();
   const pendingRef = useRef<PendingConfirmation | undefined>(undefined);
+  const liveRef = useRef(false);
 
   const finish = useCallback((expected: PendingConfirmation | undefined, outcome: 'accepted' | 'declined') => {
-    if (!expected || pendingRef.current !== expected) return;
+    if (!liveRef.current || !expected || pendingRef.current !== expected) return;
     pendingRef.current = undefined;
     setPending(undefined);
     if (outcome === 'accepted') expected.onConfirm();
     else expected.onCancel?.();
+  }, []);
+
+  const invalidate = useCallback(() => {
+    const expected = pendingRef.current;
+    if (!expected) return;
+    pendingRef.current = undefined;
+    if (liveRef.current) setPending(undefined);
+    expected.onInvalidate?.();
   }, []);
 
   const cancel = useCallback(() => {
@@ -36,9 +46,13 @@ export const useConfirmation = () => {
     return true;
   }, []);
 
-  useEffect(() => () => {
-    pendingRef.current = undefined;
-  }, []);
+  useEffect(() => {
+    liveRef.current = true;
+    return () => {
+      liveRef.current = false;
+      invalidate();
+    };
+  }, [invalidate]);
 
   const dialog = <ConfirmationDialog
     isOpen={Boolean(pending)}
@@ -52,5 +66,6 @@ export const useConfirmation = () => {
     {pending?.message ?? null}
   </ConfirmationDialog>;
 
-  return { confirm, cancel, dialog, pending: Boolean(pending), hasPending: () => pendingRef.current !== undefined };
+  const hasPending = useCallback(() => pendingRef.current !== undefined, []);
+  return { confirm, cancel, invalidate, dialog, pending: Boolean(pending), hasPending };
 };

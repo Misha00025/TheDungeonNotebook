@@ -33,7 +33,7 @@ import CharacterSheetComposition from './CharacterSheetComposition';
 import NameField from './NameField';
 import { runContentWrite } from './runContentWrite';
 import { CampaignModalPage } from './CampaignModalPage';
-import type { CampaignPageExitReason, CampaignPageExitResult } from './CampaignPage';
+import type { CampaignPageExitReason, CampaignPageExitResult, ResultCampaignPage } from './CampaignPage';
 
 const importanceLabel: Record<string, string> = { Background: 'Фоновый', Secondary: 'Второстепенный', Key: 'Ключевой' };
 type MetadataDraft = { name: string; importance: CharacterMetadata['importance'] };
@@ -1327,20 +1327,30 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
     {writeStatus && <Notification kind={writeStatusKind} eventKey={writeStatusEvent}>{writeStatus}</Notification>}
   </>;
   const characterEditorTarget = JSON.stringify([scope, characterEditorOpening ?? 'closed']);
+  const characterEditorState = {
+    metadataDraft, descriptionDraft, editorCanWrite, editorBusy, permissionPending,
+    metadataBlocked, metadataConfirmed, editorSheetReady, sheetLoadError: sheetResource.error, sheetBlocked, metadataError, writeError,
+    snapshotError, snapshotBusy, computedReadError, computedReadBusy, characterEditorStatus,
+    deletePermissionAllowed, deletionBlockedForCharacter, deleteOperationBusy, deletionBusyForCharacter,
+  };
+  const characterEditorCommands = {
+    setMetadataDraft, setDescriptionDraft, setCharacterEditorStatus,
+    refreshComputedSheet, retrySnapshot, requestCharacterDeletion,
+  };
   const characterEditorPage = {
     descriptor: { key: JSON.stringify([scope, 'character-edit']), title: 'Редактировать персонажа' },
-    state: { campaignId, characterId, busy: editorBusy, dirty: characterEditorDirty },
-    commands: { requestExit: requestCharacterEditorExit },
+    state: characterEditorState,
+    commands: characterEditorCommands,
     requestExit: requestCharacterEditorExit,
     isCurrent: () => activeRef.current && scopeRef.current === scope && Boolean(characterEditorOpening)
       && characterEditorOpeningRef.current === characterEditorOpening && characterEditorOpen,
     isResultValid: (result: CharacterEditorResult) => result.metadataSaved || result.descriptionSaved,
     resultless: false as const,
-    body: (reportResult: (result: CharacterEditorResult) => void) => <>
+    bindBody: ({ state: { metadataDraft, descriptionDraft, editorCanWrite, editorBusy, permissionPending, metadataBlocked, metadataConfirmed, editorSheetReady, sheetLoadError, sheetBlocked, metadataError, writeError, snapshotError, snapshotBusy, computedReadError, computedReadBusy, characterEditorStatus, deletePermissionAllowed, deletionBlockedForCharacter, deleteOperationBusy, deletionBusyForCharacter }, commands: { setMetadataDraft, setDescriptionDraft, setCharacterEditorStatus, refreshComputedSheet, retrySnapshot, requestCharacterDeletion } }) => <>
       {metadataDraft && <List layout="vertical" stretch>
         <NameField sheet id={`${scope}-character-name`} label="Имя" autoFocus value={metadataDraft.name} disabled={!editorCanWrite || editorBusy || permissionPending || metadataBlocked} onChange={name => { setCharacterEditorStatus(''); setMetadataDraft(current => current ? { ...current, name } : current); }} />
         <Field label="Важность" htmlFor={`${scope}-character-importance`}>
-          <SheetSelect variant="single-line" id={`${scope}-character-importance`} value={metadataDraft.importance} disabled={!editorCanWrite || editorBusy || permissionPending || metadataBlocked} onChange={event => { setCharacterEditorStatus(''); setMetadataDraft(current => current ? { ...current, importance: event.target.value as CharacterMetadata['importance'] } : current); }}>
+         <SheetSelect variant="single-line" id={`${scope}-character-importance`} value={metadataDraft.importance} disabled={!editorCanWrite || editorBusy || permissionPending || metadataBlocked} onChange={event => { setCharacterEditorStatus(''); setMetadataDraft(current => current ? { ...current, importance: event.target.value as CharacterMetadata['importance'] } : current); }}>
             <option value="Background">Фоновый</option><option value="Secondary">Второстепенный</option><option value="Key">Ключевой</option>
           </SheetSelect>
         </Field>
@@ -1348,8 +1358,8 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
           <SheetTextarea variant="multiline" id={`${scope}-character-description`} rows={4} value={descriptionDraft ?? ''} disabled={!editorCanWrite || editorBusy || !editorSheetReady || sheetBlocked} onChange={event => { setCharacterEditorStatus(''); setDescriptionDraft(event.target.value); }} />
         </Field>
       </List>}
-      {!editorSheetReady && sheetResource.error && <><ApiError error={sheetResource.error} /><Button type="button" variant="secondary" disabled={editorBusy} onClick={() => void refreshComputedSheet()}>Повторить загрузку описания</Button></>}
-      {!editorSheetReady && !sheetResource.error && <StatePanel kind="loading">Загрузка описания персонажа…</StatePanel>}
+      {!editorSheetReady && sheetLoadError && <><ApiError error={sheetLoadError} /><Button type="button" variant="secondary" disabled={editorBusy} onClick={() => void refreshComputedSheet()}>Повторить загрузку описания</Button></>}
+      {!editorSheetReady && !sheetLoadError && <StatePanel kind="loading">Загрузка описания персонажа…</StatePanel>}
       {Boolean(metadataError) && <ApiError error={metadataError} context="edit-write" />}
       {Boolean(writeError) && <ApiError error={writeError} context="edit-write" />}
       {Boolean(snapshotError) && <><ApiError error={snapshotError} onRetry={retrySnapshot} /><Button type="button" variant="secondary" disabled={editorBusy || snapshotBusy} onClick={retrySnapshot}>Проверить данные и права</Button></>}
@@ -1357,7 +1367,7 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
       {characterEditorStatus && <p role="status">{characterEditorStatus}</p>}
       {deletePermissionAllowed && <ActionRow justify="start"><Button variant="danger" type="button" disabled={deletionBlockedForCharacter || deleteOperationBusy || editorBusy || permissionPending || !metadataConfirmed || deletionBusyForCharacter} busy={deletionBusyForCharacter} onClick={requestCharacterDeletion}>{deletionBusyForCharacter ? 'Проверка или удаление…' : 'Удалить персонажа'}</Button></ActionRow>}
     </>,
-    continuation: (result: CharacterEditorResult) => {
+      continuation: (result: CharacterEditorResult) => {
       if (!activeRef.current || scopeRef.current !== scope || characterEditorOpeningRef.current !== characterEditorOpening) return;
       if (result.metadataSaved || result.descriptionSaved) {
         setCharacterEditorOpen(false);
@@ -1368,7 +1378,7 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
         setCharacterEditorStatus('');
       }
     },
-  };
+  } satisfies Omit<ResultCampaignPage<typeof characterEditorState, typeof characterEditorCommands, CharacterEditorResult>, 'instance'>;
   return withCatalogs(<section className={`${characterStyles.sheetSection} ${isPlayerMainSheet ? characterStyles.playerMainSheet : ''}`} aria-busy={shellBusy}>
     {!(contentPage ? contentReadAllowed : gmCatalogPage ? catalogCanRead : readAllowed) ? <div className={characterStyles.accessState}>
        {Boolean(permissionError || snapshotError) ? <><ApiError error={permissionError ?? snapshotError} onRetry={() => void refreshAll()} /><Button variant="secondary" type="button" onClick={() => void refreshAll()}>Проверить доступ и данные</Button></> : <Notification kind="warning" eventKey={`${scope}:permission`}>Доступ к актуальным данным персонажа не подтверждён.</Notification>}
@@ -1396,8 +1406,8 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
       openingKey={characterEditorTarget}
       title="Редактировать персонажа"
       dismissDisabled={characterEditorBusy || editorBusy || confirmation.pending || Boolean(pendingDeletion?.scope === scope)}
-      footer={reportResult => <ActionRow justify="end">
-        <Button type="button" variant="secondary" disabled={editorBusy} onClick={() => { void requestCharacterEditorExit('cancel'); }}>Отмена</Button>
+      footer={(reportResult, requestExit) => <ActionRow justify="end">
+        <Button type="button" variant="secondary" disabled={editorBusy} onClick={() => { void requestExit('cancel'); }}>Отмена</Button>
         <Button type="button" disabled={editorWriteDisabled || !characterEditorDirty} busy={characterEditorBusy} onClick={() => void saveCharacterEditor(reportResult)}>{characterEditorBusy ? 'Сохранение…' : 'Сохранить'}</Button>
       </ActionRow>}
     />}

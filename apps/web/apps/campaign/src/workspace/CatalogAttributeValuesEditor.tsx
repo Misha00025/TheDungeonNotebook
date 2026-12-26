@@ -9,7 +9,7 @@ import { SheetSelect, sheetFocusClassName } from './CharacterSheetControls';
 import CatalogAttributeReadout from './CatalogAttributeReadout';
 import styles from './CatalogDefinitionFields.module.css';
 import { CampaignModalPage } from './CampaignModalPage';
-import type { CampaignPageExitReason, CampaignPageExitResult } from './CampaignPage';
+import type { CampaignPageExitReason, CampaignPageExitResult, ResultCampaignPage } from './CampaignPage';
 
 export type CatalogAttributeValuesEditorProps = {
   definitions: CatalogAttributeDefinition[];
@@ -200,11 +200,12 @@ export const CatalogAttributeValuesEditor: React.FC<CatalogAttributeValuesEditor
       const canApply = Boolean(editable && validValue && !error);
       const openingKey = choiceDraft.openingKey;
       const targetKey = JSON.stringify([idPrefix, choiceDraft.row.id]);
-      const isTargetCurrent = () => {
+      const isOpeningCurrent = () => choiceDraftRef.current?.openingKey === openingKey;
+      const isTargetApplicable = () => {
         const latestDraft = choiceDraftRef.current;
         const latestRow = latestDraft && valuesRef.current.find(row => row.id === latestDraft.row.id);
         const latestDefinition = latestRow ? definitionByIdRef.current.get(latestRow.attributeId) : undefined;
-        return Boolean(latestDraft?.openingKey === openingKey && latestRow
+        return Boolean(isOpeningCurrent() && latestRow
           && latestRow.attributeId === latestDraft.row.attributeId
           && latestRow.editLevel === latestDraft.row.editLevel
           && latestDefinition?.typeKey === latestDraft.definition.typeKey
@@ -217,7 +218,7 @@ export const CatalogAttributeValuesEditor: React.FC<CatalogAttributeValuesEditor
         return result.targetKey === targetKey
           && result.openingKey === openingKey
           && result.rowId === latestDraft?.row.id
-          && isTargetCurrent()
+          && isTargetApplicable()
           && Boolean(latestDraft && latestRow && latestDefinition
             && !disabledRef.current
             && !readOnlyRef.current
@@ -227,32 +228,39 @@ export const CatalogAttributeValuesEditor: React.FC<CatalogAttributeValuesEditor
             && latestDefinition.typeKey === latestDraft.definition.typeKey
             && stringifyJson(latestDefinition.options) === stringifyJson(latestDraft.definition.options)
             && !catalogAttributeIssue(latestDefinition, { ...latestRow, value: result.value })
-            && stringifyJson(result.value) === stringifyJson(latestDraft.value));
+            && stringifyJson(result.value) === stringifyJson(latestDraft.value)
+            && !latestDraft.error);
       };
       const requestExit = async (_reason: CampaignPageExitReason): Promise<CampaignPageExitResult> => {
-        if (!isTargetCurrent()) return 'stayed';
+        if (!isOpeningCurrent()) return 'stayed';
         choiceDraftRef.current = undefined;
         setChoiceDraft(undefined);
         return 'left';
       };
+      const state = { row: choiceDraft.row, value: choiceDraft.value, definition: choiceDraft.definition, displayDefinition: currentDefinition, editable, currentField, error, canApply, choiceError: choiceDraft.error, sheetFocusStyle };
+      const commands = {
+        onChange: (value: CatalogAttributeOccurrence['value']) => setChoiceDraft(current => current ? { ...current, value } : current),
+        onValidityChange: (value?: string) => setChoiceDraft(current => current ? { ...current, error: value } : current),
+        onApply: (report: (result: { readonly targetKey: string; readonly openingKey: string; readonly rowId: string; readonly value: CatalogAttributeOccurrence['value'] }) => boolean) => {
+          if (!state.canApply) return;
+          report({ targetKey, openingKey, rowId: state.row.id, value: state.value });
+        },
+      };
       const page = {
         descriptor: { key: `catalog-attribute-choice:${targetKey}`, title: `Значения: ${currentDefinition?.title ?? 'характеристика'}` },
-        state: { row: choiceDraft.row, value: choiceDraft.value, definition: choiceDraft.definition, editable },
-        commands: { requestExit, onChange: (value: CatalogAttributeOccurrence['value']) => setChoiceDraft(current => current ? { ...current, value } : current) },
+        state,
+        commands,
         requestExit,
-        isCurrent: isTargetCurrent,
+        isCurrent: isOpeningCurrent,
         isResultValid,
         resultless: false as const,
-        body: (reportResult: (result: { readonly targetKey: string; readonly openingKey: string; readonly rowId: string; readonly value: CatalogAttributeOccurrence['value'] }) => void) => <>
-          {!editable && <p role="status">Характеристика или право редактирования изменились. Черновик выбора сохранён.</p>}
-          {currentField && editable
-            ? <ValueInput focusClassName={sheetFocusStyle ? sheetFocusClassName : undefined} variant="single-line" field={currentField} value={choiceDraft.value} label={`Значение: ${currentDefinition?.title ?? 'характеристика'}`} onChange={value => setChoiceDraft(current => current ? { ...current, value } : current)} onValidityChange={value => setChoiceDraft(current => current ? { ...current, error: value } : current)} />
-            : <p>{currentDefinition?.typeKey === 'multiChoice' ? catalogValueLabel(choiceDraft.value, currentDefinition) : 'Выбор недоступен'}</p>}
-          {error && <p role="alert">{error}</p>}
-          <ActionRow><Button type="button" disabled={!canApply || Boolean(choiceDraft.error)} onClick={() => {
-            if (!canApply || !currentRow) return;
-            reportResult({ targetKey, openingKey, rowId: currentRow.id, value: choiceDraft.value });
-          }}>Применить</Button><Button type="button" variant="secondary" onClick={() => { void requestExit('cancel'); }}>Отмена</Button></ActionRow>
+        bindBody: ({ descriptor, state, commands, requestExit: exit, reportResult }) => <>
+          {!state.editable && <p role="status">Характеристика или право редактирования изменились. Черновик выбора сохранён.</p>}
+          {state.currentField && state.editable
+            ? <ValueInput focusClassName={state.sheetFocusStyle ? sheetFocusClassName : undefined} variant="single-line" field={state.currentField} value={state.value} label={descriptor.title} onChange={commands.onChange} onValidityChange={commands.onValidityChange} />
+            : <p>{state.definition.typeKey === 'multiChoice' ? catalogValueLabel(state.value, state.displayDefinition) : 'Выбор недоступен'}</p>}
+          {state.error && <p role="alert">{state.error}</p>}
+          <ActionRow><Button type="button" disabled={!state.canApply || Boolean(state.choiceError)} onClick={() => commands.onApply(reportResult)}>Применить</Button><Button type="button" variant="secondary" onClick={() => { void exit('cancel'); }}>Отмена</Button></ActionRow>
         </>,
         continuation: (result: { readonly targetKey: string; readonly openingKey: string; readonly rowId: string; readonly value: CatalogAttributeOccurrence['value'] }) => {
           if (!isResultValid(result)) return;
@@ -262,7 +270,7 @@ export const CatalogAttributeValuesEditor: React.FC<CatalogAttributeValuesEditor
           choiceDraftRef.current = undefined;
           setChoiceDraft(undefined);
         },
-      };
+      } satisfies Omit<ResultCampaignPage<typeof state, typeof commands, { readonly targetKey: string; readonly openingKey: string; readonly rowId: string; readonly value: CatalogAttributeOccurrence['value'] }>, 'instance'>;
       return <CampaignModalPage page={page} isOpen openingKey={`${targetKey}:${openingKey}`} title={`Значения: ${currentDefinition?.title ?? 'характеристика'}`} />;
     })()}
   </section>;

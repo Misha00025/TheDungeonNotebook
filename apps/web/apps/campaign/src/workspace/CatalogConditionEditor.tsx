@@ -7,7 +7,7 @@ import { catalogAttributeField, catalogValueLabel, createConditionLeaf, defaultT
 import { stringifyJson } from './json';
 import { ValueInput, validateFieldValue } from './ValueInput';
 import { CampaignModalPage } from './CampaignModalPage';
-import type { CampaignPageExitReason, CampaignPageExitResult } from './CampaignPage';
+import type { CampaignPageExitReason, CampaignPageExitResult, ResultCampaignPage } from './CampaignPage';
 
 type ConditionOperator = CatalogGroupCondition['operator'];
 type LeafOperator = Extract<ConditionOperator, 'exists' | 'eq' | 'contains' | 'gt' | 'gte' | 'lt' | 'lte'>;
@@ -338,7 +338,8 @@ const ConditionNodeEditor: React.FC<NodeProps> = ({
       };
       const openingKey = choiceDraft.openingKey;
       const targetKey = JSON.stringify([idPrefix, key]);
-      const isTargetCurrent = () => {
+      const isOpeningCurrent = () => choiceDraftRef.current?.openingKey === openingKey;
+      const isTargetApplicable = () => {
         const latestDraft = choiceDraftRef.current;
         const latestNode = nodeRef.current;
         return Boolean(latestDraft?.openingKey === openingKey
@@ -367,7 +368,7 @@ const ConditionNodeEditor: React.FC<NodeProps> = ({
           && latestDraft?.targetNode === latestNode
           && result.attributeId === latestNode.attributeId
           && result.operator === latestNode.operator
-          && isTargetCurrent()
+          && isTargetApplicable()
           && !disabledRef.current
           && latestNode.operator !== 'exists'
           && latestNode.operator !== 'contains'
@@ -378,29 +379,34 @@ const ConditionNodeEditor: React.FC<NodeProps> = ({
           && stringifyJson(result.value) === stringifyJson(latestDraft.value));
       };
       const requestExit = async (_reason: CampaignPageExitReason): Promise<CampaignPageExitResult> => {
-        if (!isTargetCurrent()) return 'stayed';
+        if (!isOpeningCurrent()) return 'stayed';
         choiceDraftRef.current = undefined;
         setChoiceDraft(undefined);
         return 'left';
       };
+      const state = { node, path, choice: choiceDraft, disabled, stale, definition, currentField, choiceSnapshotMatches, canApplyChoice, choiceError };
+      const commands = {
+        onChange: (value: JsonValue) => setChoiceDraft(current => current ? { ...current, value } : current),
+        onApply: (report: (result: ChoiceResult) => boolean) => {
+          if (!state.canApplyChoice || !state.definition) return;
+          report({ targetKey, openingKey, nodePath: key, attributeId: state.definition.id, operator: state.node.operator, value: state.choice.value });
+        },
+      };
       const page = {
         descriptor: { key: `catalog-condition-choice:${targetKey}`, title: `Значения: ${definition?.title ?? 'атрибут'}` },
-        state: { node, path, choice: choiceDraft, disabled, stale },
-        commands: { requestExit, onChange: (value: JsonValue) => setChoiceDraft(current => current ? { ...current, value } : current) },
+        state,
+        commands,
         requestExit,
-        isCurrent: isTargetCurrent,
+        isCurrent: isOpeningCurrent,
         isResultValid,
         resultless: false as const,
-        body: (reportResult: (result: ChoiceResult) => void) => <>
-          {!choiceSnapshotMatches || disabled || stale
+        bindBody: ({ descriptor, state, commands, requestExit: exit, reportResult }) => <>
+          {!state.choiceSnapshotMatches || state.disabled || state.stale
             ? <p role="status">Условие изменилось или редактирование больше недоступно. Закройте диалог и перечитайте данные.</p>
-            : <ValueInput variant="single-line" field={currentField!} value={choiceDraft.value} label={`Значение: ${definition?.title ?? 'атрибут'}`} onChange={value => setChoiceDraft(current => current ? { ...current, value } : current)} />}
+            : state.currentField && <ValueInput variant="single-line" field={state.currentField} value={state.choice.value} label={descriptor.title} onChange={commands.onChange} />}
           <ActionRow style={{ gap: '0.5rem' }}>
-            <Button type="button" disabled={!canApplyChoice} onClick={() => {
-              if (!canApplyChoice || !definition) return;
-              reportResult({ targetKey, openingKey, nodePath: key, attributeId: definition.id, operator: node.operator, value: choiceDraft.value });
-            }}>Применить</Button>
-            <Button type="button" variant="secondary" onClick={() => { void requestExit('cancel'); }}>Отмена</Button>
+            <Button type="button" disabled={!state.canApplyChoice || !state.definition} onClick={() => commands.onApply(reportResult)}>Применить</Button>
+            <Button type="button" variant="secondary" onClick={() => { void exit('cancel'); }}>Отмена</Button>
           </ActionRow>
         </>,
         continuation: (result: ChoiceResult) => {
@@ -409,7 +415,7 @@ const ConditionNodeEditor: React.FC<NodeProps> = ({
           choiceDraftRef.current = undefined;
           setChoiceDraft(undefined);
         },
-      };
+      } satisfies Omit<ResultCampaignPage<typeof state, typeof commands, ChoiceResult>, 'instance'>;
       return <CampaignModalPage page={page} isOpen openingKey={`${targetKey}:${openingKey}`} title={`Значения: ${definition?.title ?? 'атрибут'}`} />;
     })()}
   </>;

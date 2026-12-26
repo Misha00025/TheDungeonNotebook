@@ -36,7 +36,7 @@ export const useWorkspace = () => {
 
 type NavigationCall = (this: unknown, to: To, state?: unknown, options?: unknown) => void;
 type NavigatorLike = { push: NavigationCall; replace: NavigationCall };
-type NavigationRequest = (target: string, resume: () => boolean, cancel: () => void) => void;
+type NavigationRequest = (target: string, resume: () => boolean, cancel: () => void, release: () => void) => void;
 type NavigationGuard = {
   dirty: React.MutableRefObject<boolean>;
   currentPath: React.MutableRefObject<string>;
@@ -97,7 +97,7 @@ const patchNavigator = (navigator: object, guard: NavigationGuard) => {
         if (state.pendingTransition === transition) state.pendingTransition = null;
       };
       try {
-        active[0].requestRef.current(target, resume, cancel);
+          active[0].requestRef.current(target, resume, cancel, cancel);
       } catch (error) {
         cancel();
         throw error;
@@ -232,7 +232,7 @@ export const DirtyProvider: React.FC<React.PropsWithChildren<{ onNavigationGuard
      });
    }, []);
   const isDirty = Object.values(owners).some(Boolean);
-  const request = useCallback((resume: () => boolean, cancel: () => void, replacePending = false) => {
+  const request = useCallback((resume: () => boolean, cancel: () => void, replacePending = false, release: () => void = cancel) => {
     if (pendingRequestRef.current) {
       if (!replacePending) return;
       replacingPendingRef.current = true;
@@ -267,11 +267,17 @@ export const DirtyProvider: React.FC<React.PropsWithChildren<{ onNavigationGuard
         pendingTransition.current = false;
         cancel();
       },
+      onInvalidate: () => {
+        if (pendingRequestRef.current?.token !== token) return;
+        pendingRequestRef.current = undefined;
+        pendingTransition.current = false;
+        release();
+      },
     });
-  }, [confirmation.cancel, confirmation.confirm, confirmation.hasPending]);
-  const requestRef = useRef<NavigationRequest>((_target, _resume, _cancel) => {});
-  requestRef.current = (_target, resume, cancel) => {
-    request(resume, cancel);
+  }, [confirmation.cancel, confirmation.confirm, confirmation.hasPending, confirmation.invalidate]);
+  const requestRef = useRef<NavigationRequest>((_target, _resume, _cancel, _release) => {});
+  requestRef.current = (_target, resume, cancel, release) => {
+    request(resume, cancel, false, release);
   };
   const guard = useMemo(() => ({ dirty: dirtyRef, currentPath, confirmedPath, bypassPath, pendingTransition, requestRef }), []);
   const hostGuard = useMemo<HubNavigationGuard>(() => ({
@@ -297,11 +303,11 @@ export const DirtyProvider: React.FC<React.PropsWithChildren<{ onNavigationGuard
   useLayoutEffect(() => {
     const currentPathValue = `${location.pathname}${location.search}${location.hash}`;
     const acceptedPath = `${acceptedRef.current.pathname}${acceptedRef.current.search}${acceptedRef.current.hash}`;
-    if (pendingRequestRef.current && pendingRequestRef.current.originKey !== location.key) confirmation.cancel();
+    if (pendingRequestRef.current && pendingRequestRef.current.originKey !== location.key) confirmation.invalidate();
     const pendingPop = localPopRef.current;
     if (pendingPop && pendingPop.key !== location.key) {
       localPopRef.current = undefined;
-      confirmation.cancel();
+      confirmation.invalidate();
     }
     const bypass = bypassPath.current;
     if (bypass === currentPathValue) {
@@ -327,7 +333,7 @@ export const DirtyProvider: React.FC<React.PropsWithChildren<{ onNavigationGuard
     if (hostCallbackRef.current || navigationType !== 'POP' || !dirtyRef.current) {
       if (!dirtyRef.current && localPopRef.current) {
         localPopRef.current = undefined;
-        confirmation.cancel();
+        confirmation.invalidate();
       }
       acceptedRef.current = location;
       setAccepted(location);
@@ -352,8 +358,10 @@ export const DirtyProvider: React.FC<React.PropsWithChildren<{ onNavigationGuard
       const rollbackPath = `${acceptedLocation.pathname}${acceptedLocation.search}${acceptedLocation.hash}`;
       bypassPath.current = rollbackPath;
       navigate(rollbackPath, { replace: true });
+    }, false, () => {
+      if (localPopRef.current?.token === token) localPopRef.current = undefined;
     });
-  }, [location, accepted, navigationType, isDirty, confirmation.cancel, confirmation.hasPending, navigate, request]);
+  }, [location, accepted, navigationType, isDirty, confirmation.hasPending, confirmation.invalidate, navigate, request]);
   useEffect(() => {
     const handler = (event: BeforeUnloadEvent) => { if (dirtyRef.current) { event.preventDefault(); event.returnValue = ''; } };
     window.addEventListener('beforeunload', handler);

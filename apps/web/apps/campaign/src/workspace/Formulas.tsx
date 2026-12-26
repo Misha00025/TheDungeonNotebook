@@ -12,7 +12,7 @@ import ConfirmationDialog from './ConfirmationDialog';
 import { useConfirmation } from './useConfirmation';
 import styles from './Formulas.module.css';
 import { CampaignModalPage } from './CampaignModalPage';
-import type { CampaignPageExitReason, CampaignPageExitResult } from './CampaignPage';
+import type { CampaignPageExitReason, CampaignPageExitResult, ResultCampaignPage } from './CampaignPage';
 
 const parametersFrom = (text: string) => text.split('\n').filter((item, index, values) => index < values.length - 1 || item.length > 0);
 const isUncertain = (failure: unknown) => failure instanceof CampaignApiError && (failure.unknownOutcome || ['already_published', 'content_already_prepared', 'creation_already_published'].includes(failure.problem.code));
@@ -21,7 +21,6 @@ export const CreateFormula: React.FC<{ campaignId: number; onCreated: (formula: 
   const confirmation = useConfirmation();
   const { api, sessionKey } = useWorkspace();
   const targetKey = JSON.stringify([sessionKey, campaignId]);
-  const openingKey = useState(() => crypto.randomUUID())[0];
   const active = React.useRef(true);
   const currentTarget = React.useRef(targetKey);
   currentTarget.current = targetKey;
@@ -106,32 +105,34 @@ export const CreateFormula: React.FC<{ campaignId: number; onCreated: (formula: 
     onCancel();
     return Promise.resolve('left');
   };
+  const state = { name, expression, parametersText, writable, busy: mutation.busy, uncertain, error, checkError, nameSubmitted, confirmation: confirmation.dialog };
+  const commands = { requestExit, create, check, setName, setExpression, setParametersText };
   const page = {
     descriptor: { key: targetKey, title: 'Создать формулу' },
-    state: { campaignId, busy: mutation.busy, dirty, uncertain },
-    commands: { requestExit },
+    state,
+    commands,
     requestExit,
     isCurrent: () => active.current && currentTarget.current === targetKey,
     isResultValid: (result: DefinitionCreate) => result.campaignId === campaignId,
     resultless: false as const,
-    body: (reportResult: (result: DefinitionCreate) => void) => <>
+    bindBody: ({ state: { name, expression, parametersText, writable, busy, uncertain, error, checkError, nameSubmitted, confirmation: confirmationDialog }, commands: { requestExit, create, check, setName, setExpression, setParametersText }, reportResult }) => <>
     <form onSubmit={event => { void create(event, reportResult); }}>
       <Field label="Название" htmlFor={nameId} getError={() => nameSubmitted && !name.trim() ? 'Введите название формулы.' : undefined}>
-        {props => <Input ref={nameInputRef} variant="single-line" id={nameId} autoFocus value={name} aria-describedby={props['aria-describedby']} aria-invalid={props['aria-invalid']} disabled={!writable || uncertain || mutation.busy} onChange={event => setName(event.target.value)} />}
+        {props => <Input ref={nameInputRef} variant="single-line" id={nameId} autoFocus value={name} aria-describedby={props['aria-describedby']} aria-invalid={props['aria-invalid']} disabled={!writable || uncertain || busy} onChange={event => setName(event.target.value)} />}
       </Field>
-      <Field label="Выражение" htmlFor={expressionId}><Textarea variant="multiline" id={expressionId} value={expression} disabled={!writable || uncertain || mutation.busy} onChange={event => setExpression(event.target.value)} /></Field>
-      <Field label="Параметры, по одному в строке" htmlFor={parametersId}><Textarea variant="multiline" id={parametersId} value={parametersText} disabled={!writable || uncertain || mutation.busy} onChange={event => setParametersText(event.target.value)} /></Field>
+      <Field label="Выражение" htmlFor={expressionId}><Textarea variant="multiline" id={expressionId} value={expression} disabled={!writable || uncertain || busy} onChange={event => setExpression(event.target.value)} /></Field>
+      <Field label="Параметры, по одному в строке" htmlFor={parametersId}><Textarea variant="multiline" id={parametersId} value={parametersText} disabled={!writable || uncertain || busy} onChange={event => setParametersText(event.target.value)} /></Field>
       {Boolean(error) && <ApiError error={error} />}{Boolean(checkError) && <ApiError error={checkError} />}
       <ActionRow>
-        {uncertain ? <Button type="button" disabled={!writable || mutation.busy} onClick={() => void check(reportResult)}>Повторить проверку создания</Button> : <Button type="submit" disabled={!writable || mutation.busy}>Создать</Button>}
-        <Button variant="secondary" type="button" disabled={mutation.busy} onClick={() => { void requestExit('cancel'); }}>{uncertain ? 'Отказаться от проверки' : 'Отмена'}</Button>
+        {uncertain ? <Button type="button" disabled={!writable || busy} onClick={() => void check(reportResult)}>Повторить проверку создания</Button> : <Button type="submit" disabled={!writable || busy}>Создать</Button>}
+        <Button variant="secondary" type="button" disabled={busy} onClick={() => { void requestExit('cancel'); }}>{uncertain ? 'Отказаться от проверки' : 'Отмена'}</Button>
       </ActionRow>
     </form>
-    {confirmation.dialog}
+    {confirmationDialog}
     </>,
     continuation: onCreated,
-  };
-  return <CampaignModalPage page={page} isOpen openingKey={`${targetKey}:${openingKey}`} title="Создать формулу" dismissDisabled={mutation.busy || confirmation.pending} />;
+  } satisfies Omit<ResultCampaignPage<typeof state, typeof commands, DefinitionCreate>, 'instance'>;
+  return <CampaignModalPage page={page} isOpen title="Создать формулу" dismissDisabled={mutation.busy || confirmation.pending} />;
 };
 
 const FormulaTableEditor: React.FC<{ campaignId: number }> = ({ campaignId }) => {

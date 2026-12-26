@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActionRow, Button, Checkbox, DataTable, DataTableCell, DragHandle, Panel, Select, StatePanel } from '@tdn/shared';
 import { CampaignModalPage } from './CampaignModalPage';
-import type { CampaignPageExitReason, CampaignPageExitResult } from './CampaignPage';
+import type { CampaignPageExitReason, CampaignPageExitResult, ResultCampaignPage } from './CampaignPage';
 import { isLosslessNumber } from 'lossless-json';
 import { useDirtyDraft, useWorkspace } from './Workspace';
 import { useCampaignWorkspace } from './Shell';
@@ -257,17 +257,19 @@ const LegacyTemplateFieldImportWizard: React.FC<Props> = ({ sources, campaignId,
 
   useEffect(() => { if (!canWrite) void requestClose('close'); }, [canWrite, onClose]);
   const pageKey = `legacy-template-import:${sessionKey}:${campaignId}`;
+  const state = { sourceIndex, selected, order, step, content, loadError, writeError, busy, blocked, addedCount, canWrite, source, rows, targetKeys, selectableRows, selectedRows, orderedRows };
+  const commands = { requestExit: requestClose, read, changeSource, toggle, moveOrderedRow, onHandleKeyDown, onHandleDragStart, onRowDrop, clearDrag, goToOrder, goBack, importSelected };
   const page = {
     descriptor: { key: pageKey, title: 'Импорт базовых полей шаблона' },
-    state: { step, busy, addedCount },
-    commands: { requestExit: requestClose },
+    state,
+    commands,
     resultless: false as const,
     requestExit: requestClose,
     isCurrent: () => active.current,
     isResultValid: (result: TemplateImportReport) => active.current && result.operationKey === activeOperation.current,
     completionKey: (result: TemplateImportReport) => result.operationKey,
     continuation: (result: TemplateImportReport) => setAddedCount(result.addedCount),
-    body: (_reportResult: (result: TemplateImportReport) => void) => <>
+    bindBody: ({ state: { sourceIndex, selected, step, content, loadError, writeError, busy, blocked, addedCount, canWrite, source, rows, targetKeys, selectedRows, orderedRows }, commands: { read, changeSource, toggle, onHandleKeyDown, onHandleDragStart, onRowDrop, clearDrag, goToOrder, goBack, importSelected } }) => <>
     <h2 ref={stepHeading} tabIndex={-1}>{step === 1 ? 'Выбор базовых полей' : 'Порядок новых полей'}</h2>
     {step === 1 && sources.length > 1 && <Select aria-label="Источник шаблона" value={sourceIndex} disabled={busy} onChange={event => changeSource(event.target.value)}>
       <option value="">Выберите шаблон</option>
@@ -312,14 +314,14 @@ const LegacyTemplateFieldImportWizard: React.FC<Props> = ({ sources, campaignId,
     {addedCount !== undefined && <Panel><p role="status">Добавлено полей: {addedCount}.</p></Panel>}
     {confirmation.dialog}
   </>,
-  };
+  } satisfies Omit<ResultCampaignPage<typeof state, typeof commands, TemplateImportReport>, 'instance'>;
   return <CampaignModalPage
     isOpen
     page={page}
     title="Импорт базовых полей шаблона"
     subtitle={`Шаг ${step} из 2 · ${step === 1 ? 'выберите поля' : 'проверьте порядок'}`}
-    footer={reportResult => <ActionRow>
-      <Button type="button" variant="secondary" disabled={busy} onClick={() => { void requestClose('cancel'); }}>{addedCount !== undefined ? 'Закрыть' : 'Отмена'}</Button>
+    footer={(reportResult, requestExit) => <ActionRow>
+      <Button type="button" variant="secondary" disabled={busy} onClick={() => { void requestExit('cancel'); }}>{addedCount !== undefined ? 'Закрыть' : 'Отмена'}</Button>
       {addedCount === undefined && step === 1 && <Button type="button" disabled={!source || !canWrite || busy || !content || blocked || selectedRows.length === 0} onClick={goToOrder}>Далее</Button>}
       {addedCount === undefined && step === 2 && <><Button type="button" variant="secondary" disabled={busy} onClick={goBack}>Назад</Button><Button type="button" disabled={!canWrite || busy || !content || blocked || orderedRows.length === 0} onClick={() => void importSelected(reportResult)}>Импортировать выбранные поля</Button></>}
     </ActionRow>}

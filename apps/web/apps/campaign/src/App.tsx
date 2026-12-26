@@ -16,16 +16,15 @@ import type { ResultlessCampaignPage } from './workspace/CampaignPage';
 const NotFound: React.FC = () => { const { path } = useWorkspace(); return <section><h2>Страница не найдена</h2><Link to={path('/')}>К кампаниям</Link></section>; };
 const CampaignDirectoryRoutePage: React.FC = () => {
   const [instance] = React.useState(createCampaignPageInstance);
-  const page: ResultlessCampaignPage<{}, {}> = {
+  const page: ResultlessCampaignPage<undefined, undefined> = {
     descriptor: { key: 'campaign-directory', title: 'Кампании' },
     instance,
-    state: {},
-    commands: {},
     resultless: true,
-    requestExit: async () => 'stayed',
-    body: <Campaigns />,
+    state: undefined,
+    commands: undefined,
+    bindBody: () => <Campaigns />,
   };
-  return <CampaignPageBinding page={page} />;
+  return <CampaignPageBinding<undefined, undefined> page={page} />;
 };
 const ModeEntry: React.FC<{ resourceEntry?: boolean }> = ({ resourceEntry = false }) => {
   const { groupId = '' } = useParams();

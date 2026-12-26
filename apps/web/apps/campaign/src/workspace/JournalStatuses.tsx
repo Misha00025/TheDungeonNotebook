@@ -6,7 +6,7 @@ import { useDirtyDraft } from './Workspace';
 import { useWorkspace } from './Workspace';
 import { useResource } from './hooks';
 import { CampaignModalPage } from './CampaignModalPage';
-import type { CampaignPageExitReason, CampaignPageExitResult } from './CampaignPage';
+import type { CampaignPageExitReason, CampaignPageExitResult, ResultCampaignPage } from './CampaignPage';
 import { publishJournalChanged } from './journalEvents';
 import type { JournalStatus } from './types';
 
@@ -319,55 +319,61 @@ export function JournalStatusesDialog({
   const dirty = isDirty(model);
   const missing = Boolean(model?.rows.some(row => row.missing));
 
+  const pageState = { campaignId, scope, model, saving, reconcile, allowed, permissionsLoading, canManage, feedback, invalidKeys, focusKey, resourceLoading: resource.loading, resourceError: resource.error, dirty, missing };
+  const pageCommands = { requestExit, addRow, saveAll, reread, changeName, deleteRow, updateRow, setFocusKey };
   const page = {
     descriptor: { key: `journal-statuses:${scope}`, title: 'Управление статусами' },
-    state: { campaignId, scope, model, saving, reconcile },
-    commands: { requestExit },
+    state: pageState,
+    commands: pageCommands,
     requestExit,
     isCurrent: () => active.current && liveScope.current === scope,
     isResultValid: (result: StatusSaveResult) => result.campaignId === campaignId && result.scope === scope,
     resultless: false as const,
-    body: (reportResult: (result: StatusSaveResult) => void) => <>
-    {permissionsLoading
+    bindBody: ({ state: boundState, commands: boundCommands, requestExit: boundExit, reportResult }) => {
+      const { permissionsLoading: checkingPermissions, canManage: mayManage, feedback: currentFeedback, model: currentModel, saving: isSaving, reconcile: needsReconcile, missing: hasMissing, dirty: hasChanges, invalidKeys: invalidRows, focusKey: focusedKey, resourceLoading, resourceError } = boundState;
+      const { addRow: add, saveAll: save, reread: refresh, changeName: rename, deleteRow: remove, updateRow: update, setFocusKey: setFocused } = boundCommands;
+      return <>
+    {checkingPermissions
       ? <StatePanel kind="loading">Проверка прав управления статусами…</StatePanel>
-      : !canManage
+      : !mayManage
         ? <StatePanel kind="error">Нет прав управления статусами кампании.</StatePanel>
         : <>
-          {feedback && <Notification kind={feedback.kind} eventKey={feedback.id}>{feedback.message}</Notification>}
-          {model && <ActionRow>
+          {currentFeedback && <Notification kind={currentFeedback.kind} eventKey={currentFeedback.id}>{currentFeedback.message}</Notification>}
+          {currentModel && <ActionRow>
             <IconButton icon="add" title="Добавить статус" ariaLabel="Добавить статус" size="small" variant="ghost"
-              disabled={saving} onClick={addRow} />
-            <Button type="button" size="small" disabled={saving || reconcile || missing || !dirty} onClick={() => void saveAll(reportResult)}>
-              {saving ? 'Сохранение…' : 'Сохранить'}
+              disabled={isSaving} onClick={add} />
+            <Button type="button" size="small" disabled={isSaving || needsReconcile || hasMissing || !hasChanges} onClick={() => void save(result => { reportResult(result); })}>
+              {isSaving ? 'Сохранение…' : 'Сохранить'}
             </Button>
-            <Button type="button" size="small" variant="secondary" disabled={saving || !dirty} onClick={() => { void requestExit('cancel'); }}>Отмена</Button>
+            <Button type="button" size="small" variant="secondary" disabled={isSaving || !hasChanges} onClick={() => { void boundExit('cancel'); }}>Отмена</Button>
           </ActionRow>}
-          {reconcile && <Button type="button" size="small" variant="secondary" disabled={saving} onClick={() => void reread()}>Перечитать</Button>}
-          {missing && <Notification kind="warning" eventKey="journal-status-missing">Некоторые статусы больше недоступны. Отмените черновик после перечитывания.</Notification>}
-          {resource.loading && !model && <StatePanel kind="loading">Загрузка статусов…</StatePanel>}
-          {resource.error && <>
-            <Notification kind="error" eventKey={resource.error}>Не удалось загрузить список статусов.</Notification>
-            <Button type="button" size="small" variant="secondary" disabled={saving} onClick={() => void reread()}>Перечитать</Button>
+          {needsReconcile && <Button type="button" size="small" variant="secondary" disabled={isSaving} onClick={() => void refresh()}>Перечитать</Button>}
+          {hasMissing && <Notification kind="warning" eventKey="journal-status-missing">Некоторые статусы больше недоступны. Отмените черновик после перечитывания.</Notification>}
+          {resourceLoading && !currentModel && <StatePanel kind="loading">Загрузка статусов…</StatePanel>}
+          {resourceError && <>
+            <Notification kind="error" eventKey={resourceError}>Не удалось загрузить список статусов.</Notification>
+            <Button type="button" size="small" variant="secondary" disabled={isSaving} onClick={() => void refresh()}>Перечитать</Button>
           </>}
-          {model && !model.rows.length && <StatePanel kind="empty">Статусов ещё нет.</StatePanel>}
-          {model && model.rows.length > 0 && <DataTable aria-label="Статусы кампании">
+          {currentModel && !currentModel.rows.length && <StatePanel kind="empty">Статусов ещё нет.</StatePanel>}
+          {currentModel && currentModel.rows.length > 0 && <DataTable aria-label="Статусы кампании">
             <thead><tr>
               <DataTableCell as="th" scope="col" sizing="editor">Название</DataTableCell>
               <DataTableCell as="th" scope="col" sizing="control">Действия</DataTableCell>
             </tr></thead>
-            <tbody>{model.rows.map(row => <StatusDraftRow key={row.key} row={row}
-              disabled={!allowed || saving} invalid={invalidKeys.has(row.key)} autoFocus={focusKey === row.key}
-              onFocused={() => setFocusKey(current => current === row.key ? undefined : current)}
-              onChange={name => changeName(row.key, name)}
-              onDelete={() => deleteRow(row.key)}
-              onRestore={() => updateRow(row.key, item => ({ ...item, deleted: false }))} />)}</tbody>
+            <tbody>{currentModel.rows.map(row => <StatusDraftRow key={row.key} row={row}
+              disabled={!boundState.allowed || isSaving} invalid={invalidRows.has(row.key)} autoFocus={focusedKey === row.key}
+              onFocused={() => setFocused(current => current === row.key ? undefined : current)}
+              onChange={name => rename(row.key, name)}
+              onDelete={() => remove(row.key)}
+              onRestore={() => update(row.key, item => ({ ...item, deleted: false }))} />)}</tbody>
           </DataTable>}
         </>}
     {confirmation.dialog}
-    </>,
+    </>;
+    },
     continuation: (result: StatusSaveResult) => onSaved?.(result),
     completionKey: (result: StatusSaveResult) => result.completionKey,
-  };
+  } satisfies Omit<ResultCampaignPage<typeof pageState, typeof pageCommands, StatusSaveResult>, 'instance'>;
   return <CampaignModalPage isOpen page={page} openingKey={`${scope}:${openingKey}`} title="Управление статусами" size="wide" dismissDisabled={saving || confirmation.pending} />;
 }
 
