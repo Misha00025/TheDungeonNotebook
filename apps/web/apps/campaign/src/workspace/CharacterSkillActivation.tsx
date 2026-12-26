@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { IconButton } from './CampaignSheetUI';
+import { CollectionCardTools } from './CampaignSheetUI';
 import { ApiError } from './Feedback';
 import { useCharacterCatalog } from './CharacterCatalogContext';
 import type { CharacterCatalogEntryEnvelope } from './catalogTypes';
@@ -80,15 +80,16 @@ const CharacterSkillActivation: React.FC<Props> = ({ entry, audience, readOnly =
   const active = entry.isActive;
   const action = active ? 'Деактивировать' : 'Активировать';
   return <>
-    <IconButton
-      icon="check"
-      title={`${action} навык ${entry.definition.name}`}
-      ariaLabel={`${action} навык ${entry.definition.name}`}
-      size="small"
-      variant={active ? 'primary' : 'ghost'}
-      disabled={busy || !catalog.canWrite || catalog.permissionsPending || readOnly}
-      onClick={() => void activate()}
-    />
+    <CollectionCardTools tools={[{
+      id: 'activation',
+      icon: 'check',
+      label: `${action} навык ${entry.definition.name}`,
+      pressed: active,
+      variant: active ? 'primary' : 'ghost',
+      disabled: !catalog.canWrite || catalog.permissionsPending || readOnly,
+      busy,
+      onClick: () => void activate(),
+    }]} />
     {failure && <ApiError error={failure} />}
   </>;
 };

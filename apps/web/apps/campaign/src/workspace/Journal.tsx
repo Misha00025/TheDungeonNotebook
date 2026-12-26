@@ -1,6 +1,6 @@
 import type { PropsWithChildren } from 'react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ActionRow, Badge, Button, DisclosureListItem, DropdownMenu, Field, IconButton, Input, List, ListItem, MarkdownEditor, MarkdownViewer, Notification, Select, StatePanel, TabBar, Toolbar } from './CampaignSheetUI';
+import { ActionRow, Badge, Button, DisclosureListItem, DropdownMenu, Field, FormattedText, IconButton, Input, List, ListItem, Notification, Select, StatePanel, TabBar, Toolbar } from './CampaignSheetUI';
 import { ApiError } from './Feedback';
 import { CampaignApiError } from './api';
 import { CharacterDirectoryProvider, useCharacterDirectory } from './CharacterDirectory';
@@ -274,7 +274,7 @@ function JournalRecordPageContent({
         <span>Срок: {deadlineText(resource.data.deadline)}</span>
       </ActionRow>
       <PartyDetails record={resource.data} />
-      {resource.data.description.trim() && <MarkdownViewer value={resource.data.description} />}
+      {resource.data.description.trim() && <FormattedText state={{ mode: 'read', text: resource.data.description }} />}
     </MaterialSearchLayout>
     </>
   </article>;
@@ -681,7 +681,7 @@ function JournalEditor({
         </ActionRow>
       </section>}
       <Field label="Описание" htmlFor={`journal-description-${identity}`}>
-        <MarkdownEditor value={description} onChange={setDescription} textareaProps={{ id: `journal-description-${identity}` }} />
+        <FormattedText id={`journal-description-${identity}`} state={{ mode: 'edit', text: description, change: setDescription, label: 'Описание' }} />
       </Field>
       <PartyEditor side="first" label={firstLabel} entries={parties.first} characters={available} disabled={busy} addButtonRef={firstPartyAddRef} update={updateEntry} append={append} remove={remove} />
       <PartyEditor side="second" label={secondLabel} entries={parties.second} characters={available} disabled={busy} addButtonRef={secondPartyAddRef} update={updateEntry} append={append} remove={remove} />

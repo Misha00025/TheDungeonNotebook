@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { ActionRow, Button, MarkdownEditor, MarkdownViewer, Notification, Panel, StatePanel } from '@tdn/shared';
+import { ActionRow, Button, FormattedText, Notification, Panel, StatePanel } from '@tdn/shared';
 import { CampaignApiError } from './api';
 import { useResource } from './hooks';
 import { useCampaignWorkspace } from './Shell';
@@ -281,14 +281,14 @@ const WorldMaterialSecrets: React.FC<{
         <Button type="button" size="small" disabled={!enabled || Boolean(operation)} onClick={coordinated ? onRequestEdit : startEditing}>Добавить</Button>
       </ActionRow>}>Секретов пока нет</StatePanel>}
       {draft === undefined && hasSecret && <>
-        <MarkdownViewer value={current.body!} className={styles.markdown} />
+        <FormattedText state={{ mode: 'read', text: current.body! }} className={styles.markdown} />
         <ActionRow justify="end">
           <Button type="button" size="small" disabled={!enabled || Boolean(operation) || Boolean(blockedOperation)} onClick={coordinated ? onRequestEdit : startEditing}>Изменить</Button>
          <Button type="button" size="small" variant="secondary" disabled={!enabled || Boolean(operation) || Boolean(blockedOperation)} onClick={openDeleteConfirmation}>Удалить</Button>
         </ActionRow>
       </>}
       {draft !== undefined && <>
-        <MarkdownEditor id={editorId} value={draft} onChange={setDraft} disabled={Boolean(operation)} height={400} preview="edit" textareaProps={{ 'aria-label': 'Секрет для ГМ' }} />
+        <FormattedText id={editorId} height={400} preview="edit" state={{ mode: 'edit', text: draft, change: setDraft, disabled: Boolean(operation), label: 'Секрет для ГМ' }} />
         {!coordinated && <ActionRow justify="end">
           <Button type="button" size="small" disabled={!enabled || !dirty || Boolean(blockedOperation) || Boolean(operation)} onClick={() => void save()}>Сохранить</Button>
           <Button type="button" size="small" variant="secondary" disabled={Boolean(operation)} onClick={cancelEditing}>Отменить</Button>

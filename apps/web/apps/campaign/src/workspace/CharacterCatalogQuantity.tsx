@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { Button, DataTableActions, DataTableNote, DataTableStack, FieldFeedback, IconButton } from './CampaignSheetUI';
+import { Button, DataTableActions, DataTableNote, DataTableStack, FieldFeedback, IconButton, NumericStepper } from './CampaignSheetUI';
 import { SheetInput as Input } from './CharacterSheetControls';
 import { compareNumber } from 'lossless-json';
 import Decimal from 'decimal.js';
@@ -48,6 +48,7 @@ const CharacterCatalogQuantity: React.FC<CharacterCatalogQuantityProps> = ({ ent
   const { api, sessionKey } = useWorkspace();
   const id = useId();
   const editorRef = useRef<HTMLDivElement>(null);
+  const cardInputRef = useRef<HTMLInputElement>(null);
   const mountedRef = useRef(false);
   const busyRef = useRef(false);
   const blockedRef = useRef(false);
@@ -115,6 +116,7 @@ const CharacterCatalogQuantity: React.FC<CharacterCatalogQuantityProps> = ({ ent
 
   const cancel = () => {
     if (busyRef.current || blockedRef.current && !unavailable) return;
+    armedRef.current = false;
     setEditing(false);
     setBlocked(false);
     blockedRef.current = false;
@@ -221,9 +223,9 @@ const CharacterCatalogQuantity: React.FC<CharacterCatalogQuantityProps> = ({ ent
         await saveRef.current();
         return !baselineRef.current && !blockedRef.current;
       },
-      focusProblem: () => editorRef.current?.focus(),
+      focusProblem: () => (presentation === 'card' ? cardInputRef.current : editorRef.current)?.focus(),
     }, `quantity-${catalog.kind}-${entry.record.id}`);
-  }, [bestiary, catalog.resourceKind, catalog.characterId, catalog.kind, entry.record.id]);
+  }, [bestiary, catalog.resourceKind, catalog.characterId, catalog.kind, entry.record.id, presentation]);
 
   const reconcile = async () => {
     if (busyRef.current || recoveryBusy || !blockedRef.current) return;
@@ -302,8 +304,8 @@ const CharacterCatalogQuantity: React.FC<CharacterCatalogQuantityProps> = ({ ent
 
   const input = <EditableValue mode="control" focusStyle touchCue className={`${styles.quantityControl} ${quantitySlotClass}`}>
         <div className={styles.quantityValue}>
-          <span className={styles.measure} aria-hidden="true">{presentation === 'card' && editing ? raw || sizingDisplay : sizingDisplay}</span>
-          <FieldFeedback getError={() => validationMessage}>{feedback => <Input className={styles.quantityInput} variant={presentation === 'card' ? 'single-line' : 'embedded'} controlSize={presentation === 'card' ? 'compact' : 'default'} ref={feedback.ref} aria-label={`Количество: ${entry.definition.name}`} aria-describedby={[feedback['aria-describedby'], operationMessage ? statusId : undefined].filter(Boolean).join(' ') || undefined} inputMode="decimal" value={editing ? raw : quantityDisplay(entry)} disabled={busy || !writable || !newPolicyCanEdit || blocked} aria-invalid={Boolean(feedback['aria-invalid'] || operationMessage) || undefined} onFocus={() => {
+          <span className={styles.measure} aria-hidden="true">{sizingDisplay}</span>
+          <FieldFeedback getError={() => validationMessage}>{feedback => <Input className={styles.quantityInput} variant="embedded" ref={feedback.ref} aria-label={`Количество: ${entry.definition.name}`} aria-describedby={[feedback['aria-describedby'], operationMessage ? statusId : undefined].filter(Boolean).join(' ') || undefined} inputMode="decimal" value={editing ? raw : quantityDisplay(entry)} disabled={busy || !writable || !newPolicyCanEdit || blocked} aria-invalid={Boolean(feedback['aria-invalid'] || operationMessage) || undefined} onFocus={() => {
         if (!editing) begin();
         else armedRef.current = true;
       }} onChange={event => {
@@ -321,21 +323,59 @@ const CharacterCatalogQuantity: React.FC<CharacterCatalogQuantityProps> = ({ ent
           setEditing(false);
           baselineRef.current = undefined;
         }
-      }} />}</FieldFeedback>
+       }} />}</FieldFeedback>
         </div>
       </EditableValue>;
 
   return <DataTableStack>
-    <DataTableActions ref={editorRef} className={`${styles.quantityActions} ${presentation === 'card' ? styles.cardQuantityActions : ''}`} onMouseDown={event => {
-      if ((event.target as HTMLElement).closest(presentation === 'card' ? 'button' : 'button[aria-label="Отменить изменение количества"]')) event.preventDefault();
+    {presentation === 'card' ? <NumericStepper
+      label={`Количество: ${entry.definition.name}`}
+      decrementLabel={`Уменьшить количество: ${entry.definition.name}`}
+      incrementLabel={`Увеличить количество: ${entry.definition.name}`}
+      text={editing ? raw : quantityDisplay(entry)}
+      editing={editing}
+      disabled={!writable || !newPolicyCanEdit || blocked}
+      busy={busy}
+      validation={validationMessage}
+      invalid={Boolean(operationMessage)}
+      statusId={operationMessage ? statusId : undefined}
+      inputRef={cardInputRef}
+      decrementDisabled={Boolean(validateCharacterQuantity(editing ? raw : characterQuantityToRaw(entry.record.quantity), {
+        kind: 'Item', quantityUnit: entry.definition.quantityUnit, allowNegative: entry.definition.allowNegative,
+      }).issue) || (!entry.definition.allowNegative && new Decimal(editing ? raw : characterQuantityToRaw(entry.record.quantity) || '0').isZero())}
+      incrementDisabled={Boolean(validateCharacterQuantity(editing ? raw : characterQuantityToRaw(entry.record.quantity), {
+        kind: 'Item', quantityUnit: entry.definition.quantityUnit, allowNegative: entry.definition.allowNegative,
+      }).issue)}
+      begin={() => {
+        if (!editing) begin();
+        else armedRef.current = true;
+      }}
+      change={next => {
+        if (!editing || !baselineRef.current) begin(next);
+        else setRaw(next);
+        setFailure(undefined);
+        armedRef.current = true;
+      }}
+      commit={() => {
+        if (blockedRef.current || busyRef.current || !armedRef.current) return;
+        if (quantityDirty) void save();
+        else {
+          setEditing(false);
+          baselineRef.current = undefined;
+          armedRef.current = false;
+        }
+      }}
+      cancel={cancel}
+      decrement={() => adjust(-1)}
+      increment={() => adjust(1)}
+    /> : <DataTableActions ref={editorRef} className={styles.quantityActions} onMouseDown={event => {
+      if ((event.target as HTMLElement).closest('button[aria-label="Отменить изменение количества"]')) event.preventDefault();
     }}>
-      {presentation === 'card' && canEditPolicy(entry) && <Button className={styles.cardQuantityButton} type="button" size="small" variant="ghost" aria-label={`Уменьшить количество: ${entry.definition.name}`} disabled={!writable || busy || blocked || Boolean(validateCharacterQuantity(editing ? raw : characterQuantityToRaw(entry.record.quantity), { kind: 'Item', quantityUnit: entry.definition.quantityUnit, allowNegative: entry.definition.allowNegative }).issue) || (!entry.definition.allowNegative && new Decimal(editing ? raw : characterQuantityToRaw(entry.record.quantity) || '0').isZero())} onClick={() => adjust(-1)}>−</Button>}
       {input}
-      {presentation === 'card' && canEditPolicy(entry) && <Button className={styles.cardQuantityButton} type="button" size="small" variant="ghost" aria-label={`Увеличить количество: ${entry.definition.name}`} disabled={!writable || busy || blocked || Boolean(validateCharacterQuantity(editing ? raw : characterQuantityToRaw(entry.record.quantity), { kind: 'Item', quantityUnit: entry.definition.quantityUnit, allowNegative: entry.definition.allowNegative }).issue)} onClick={() => adjust(1)}>+</Button>}
-      {presentation !== 'card' && quantityDirty && !blocked
+      {quantityDirty && !blocked
         ? <IconButton icon="close" size="small" variant="secondary" title="Отменить изменение количества" ariaLabel="Отменить изменение количества" disabled={busy} onClick={cancel} />
-        : presentation !== 'card' && <span className={styles.cancelSpacer} aria-hidden="true" />}
-    </DataTableActions>
+        : <span className={styles.cancelSpacer} aria-hidden="true" />}
+    </DataTableActions>}
     {(busy || operationMessage) && <DataTableNote id={statusId} role="status">{busy ? 'Сохранение…' : operationMessage}</DataTableNote>}
     {!newPolicyCanEdit && <DataTableStack><DataTableNote>Формат количества изменился. Черновик нельзя сохранить.</DataTableNote><DataTableActions><Button type="button" size="small" variant="secondary" disabled={blocked || busy} onClick={cancel}>Отменить черновик</Button></DataTableActions></DataTableStack>}
     {blocked && <DataTableStack>

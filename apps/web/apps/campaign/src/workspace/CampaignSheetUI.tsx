@@ -13,7 +13,8 @@ import {
   Panel as SdkPanel, SearchBar as SdkSearchBar, Section as SdkSection, Select as SdkSelect,
   StatePanel as SdkStatePanel, Textarea as SdkTextarea, Toolbar as SdkToolbar, UiIcon as SdkUiIcon,
   Accordion as SdkAccordion, DropdownMenu as SdkDropdownMenu,
-   ProgressBar as SdkProgressBar, Statistic as SdkStatistic, TabBar as SdkTabBar, Tooltip as SdkTooltip,
+    CollectionCardTools as SdkCollectionCardTools, FormattedText as SdkFormattedText, NumericStepper as SdkNumericStepper, SummaryText as SdkSummaryText,
+    ProgressBar as SdkProgressBar, Statistic as SdkStatistic, TabBar as SdkTabBar, Tooltip as SdkTooltip,
 } from '@tdn/shared';
 import styles from './CharacterSheetControls.module.css';
 
@@ -49,6 +50,8 @@ export const DataTableStack = forwardRef<HTMLDivElement, React.ComponentPropsWit
   (props, ref) => <SdkDataTableStack {...props} ref={ref} />,
 );
 export const DisclosureListItem = (props: Props<typeof SdkDisclosureListItem>) => <SdkDisclosureListItem {...props} />;
+export const CollectionCardTools = (props: Props<typeof SdkCollectionCardTools>) => <SdkCollectionCardTools {...props} />;
+export const SummaryText = (props: Props<typeof SdkSummaryText>) => <SdkSummaryText {...props} />;
 export const Field = (props: Props<typeof SdkField>) => <SdkField {...props} />;
 export const FieldFeedback = (props: Props<typeof SdkFieldFeedback>) => <SdkFieldFeedback {...props} />;
 export const FieldSet = forwardRef<HTMLFieldSetElement, React.ComponentPropsWithoutRef<typeof SdkFieldSet>>(
@@ -60,6 +63,8 @@ export const List = (props: Props<typeof SdkList>) => <SdkList {...props} />;
 export const ListItem = (props: Props<typeof SdkListItem>) => <SdkListItem {...props} />;
 export const MarkdownEditor = (props: Props<typeof SdkMarkdownEditor>) => <SdkMarkdownEditor {...props} />;
 export const MarkdownViewer = (props: Props<typeof SdkMarkdownViewer>) => <SdkMarkdownViewer {...props} />;
+export const FormattedText = (props: Props<typeof SdkFormattedText>) => <SdkFormattedText {...props} />;
+export const NumericStepper = (props: Props<typeof SdkNumericStepper>) => <SdkNumericStepper {...props} />;
 export const ModalPortal = (props: Props<typeof SdkModalPortal>) => <SdkModalPortal {...props} />;
 export const Notification = (props: Props<typeof SdkNotification>) => <SdkNotification {...props} />;
 export const PageHeader = (props: Props<typeof SdkPageHeader>) => <SdkPageHeader {...props} />;

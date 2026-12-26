@@ -20,6 +20,7 @@ type IconButtonVisualProps = {
   selected?: boolean;
   hideTooltip?: boolean;
   buttonRef?: React.Ref<HTMLButtonElement>;
+  'aria-pressed'?: boolean;
   'aria-expanded'?: boolean;
   'aria-controls'?: string;
 };
@@ -100,7 +101,7 @@ const IconButton: React.FC<IconButtonProps> = (props) => {
         aria-label={accessibleName}
         aria-describedby={tooltipProps['aria-describedby']}
         aria-busy={busy || undefined}
-        aria-pressed={selected}
+        aria-pressed={props['aria-pressed']}
         aria-expanded={props['aria-expanded']}
         aria-controls={props['aria-controls']}
         disabled={disabled || busy}

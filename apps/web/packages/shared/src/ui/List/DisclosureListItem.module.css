@@ -122,56 +122,6 @@
   -webkit-line-clamp: unset;
 }
 
-.tagArea {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: var(--tdn-space-1);
-  width: 100%;
-  min-width: 0;
-  max-inline-size: 100%;
-  overflow: hidden;
-  white-space: nowrap;
-}
-
-.tagArea > * {
-  flex: 0 0 auto;
-  min-width: 0;
-  max-inline-size: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  overflow-wrap: normal;
-}
-
-.tagArea .tagBadge,
-.measure .tagBadge {
-  box-sizing: border-box;
-  min-height: 0;
-  padding: 2px var(--tdn-space-1);
-  border: 0;
-  border-radius: var(--tdn-radius-sm);
-  background: var(--tdn-surface-subtle, var(--bg-primary));
-  color: var(--text-secondary);
-  font-size: var(--tdn-font-xs);
-  line-height: var(--tdn-line-xs);
-}
-
-.expandedTagArea {
-  flex-wrap: wrap;
-  overflow: visible;
-  white-space: normal;
-}
-
-.expandedTagArea > * {
-  flex: 0 1 auto;
-  max-inline-size: 100%;
-  overflow: visible;
-  text-overflow: clip;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
 .body:not([hidden]) {
   min-width: 0;
 }
@@ -207,36 +157,4 @@
   flex: 0 1 auto;
   min-width: 0;
   max-inline-size: 100%;
-}
-
-.measurementHost {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  pointer-events: none;
-  visibility: hidden;
-}
-
-.measure {
-  position: absolute;
-  inset-inline-start: 0;
-  top: 0;
-  display: flex;
-  align-items: center;
-  gap: var(--tdn-space-1);
-  width: max-content;
-  max-width: none;
-  visibility: hidden;
-  pointer-events: none;
-  white-space: nowrap;
-}
-
-.measureBadge {
-  display: inline-flex;
-  flex: 0 0 auto;
-  width: max-content;
-  max-width: none;
-  max-inline-size: none;
-  white-space: nowrap;
-  overflow-wrap: normal;
 }

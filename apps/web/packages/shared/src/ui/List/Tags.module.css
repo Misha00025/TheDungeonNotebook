@@ -1,0 +1,63 @@
+.area {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tdn-space-2);
+  min-width: 0;
+}
+
+.compact {
+  flex-wrap: nowrap;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.measure {
+  position: absolute;
+  visibility: hidden;
+  display: flex;
+  gap: var(--tdn-space-1);
+  width: max-content;
+  pointer-events: none;
+}
+
+.measureItem {
+  display: inline-flex;
+  width: max-content;
+  flex: 0 0 auto;
+}
+
+.badge {
+  box-sizing: border-box;
+  min-height: 0;
+  padding: 2px var(--tdn-space-1);
+  border: 0;
+  border-radius: var(--tdn-radius-sm);
+  background: var(--tdn-surface-subtle, var(--bg-primary));
+  color: var(--text-secondary);
+  font-size: var(--tdn-font-xs);
+  line-height: var(--tdn-line-xs);
+  flex: 0 0 auto;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.editor {
+  min-width: 0;
+}
+
+.editRow {
+  display: flex;
+  align-items: center;
+  gap: var(--tdn-space-2);
+  width: 100%;
+  min-width: 0;
+}
+
+.editRow > input {
+  flex: 1 1 0%;
+  width: 100%;
+  min-width: 0;
+}

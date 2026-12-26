@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Badge, Button, DisclosureListItem, IconButton, List, StatePanel } from './CampaignSheetUI';
+import { Badge, Button, CollectionCardTools, DisclosureListItem, List, StatePanel } from './CampaignSheetUI';
 import { CampaignApiError } from './api';
 import { ApiError } from './Feedback';
 import { useResource } from './hooks';
@@ -63,45 +63,25 @@ const EntryRow: React.FC<EntryRowProps> = ({ entry, sectionKey, props, expanded,
   const knownAttributeIds = new Set(tags.map(tag => tag.key));
   const attributesUnavailable = Boolean(occurrences?.some(occurrence => !knownAttributeIds.has(occurrence.attributeId)));
   const schemaUnavailable = !props.definitions && Boolean(occurrences?.length);
-  const actions = <>
-    {props.presentationOnly ? null : <>
-    {Boolean(content.error) && <IconButton
-      icon="undo"
-      size="small"
-      variant="ghost"
-      title={`Повторить загрузку описания ${entry.name}`}
-      ariaLabel={`Повторить загрузку описания ${entry.name}`}
-      onClick={content.reload}
-    />}
-    {props.onEditEntry && props.canEditEntry?.(entry) && <IconButton
-      icon="edit"
-      size="small"
-      variant="ghost"
-      title={`Редактировать ${entry.name}`}
-      ariaLabel={`Редактировать ${entry.name}`}
-      onClick={() => props.onEditEntry?.(entry)}
-    />}
-    {props.onDeleteEntry && props.canDeleteEntry?.(entry) && <IconButton
-      icon="delete"
-      size="small"
-      variant="danger"
-      title={`Удалить определение ${entry.name}`}
-      ariaLabel={`Удалить определение ${entry.name}`}
-      disabled={Boolean(props.deletingEntryId)}
-      busy={props.deletingEntryId === entry.id}
-      onClick={() => props.onDeleteEntry?.(entry)}
-    />}
-    </>}
-    {props.onSelectEntry && !props.presentationOnly && <IconButton
-      icon="check"
-      size="small"
-      variant="ghost"
-      title={`Выбрать ${entry.name}`}
-      ariaLabel={`Выбрать ${entry.name}`}
-      disabled={props.selectionDisabled}
-      onClick={() => props.onSelectEntry?.(entry)}
-    />}
-  </>;
+  const tools = props.presentationOnly ? [] : [
+    ...(content.error ? [{
+      id: 'retry', icon: 'undo' as const, label: `Повторить загрузку описания ${entry.name}`,
+      onClick: content.reload,
+    }] : []),
+    ...(props.onEditEntry && props.canEditEntry?.(entry) ? [{
+      id: 'edit', icon: 'edit' as const, label: `Редактировать ${entry.name}`,
+      onClick: () => props.onEditEntry?.(entry),
+    }] : []),
+    ...(props.onDeleteEntry && props.canDeleteEntry?.(entry) ? [{
+      id: 'delete', icon: 'delete' as const, label: `Удалить определение ${entry.name}`,
+      variant: 'danger' as const, disabled: Boolean(props.deletingEntryId),
+      busy: props.deletingEntryId === entry.id, onClick: () => props.onDeleteEntry?.(entry),
+    }] : []),
+    ...(props.onSelectEntry ? [{
+      id: 'select', icon: 'check' as const, label: `Выбрать ${entry.name}`,
+      disabled: props.selectionDisabled, onClick: () => props.onSelectEntry?.(entry),
+    }] : []),
+  ];
 
   return <DisclosureListItem
     role="listitem"
@@ -116,7 +96,7 @@ const EntryRow: React.FC<EntryRowProps> = ({ entry, sectionKey, props, expanded,
         if (!props.selectionDisabled) props.onSelectEntry?.(entry);
       }
       : value => onExpandedChange(itemKey, value)}
-    actions={props.presentationOnly ? undefined : actions}
+    actions={!props.presentationOnly && tools.length > 0 ? <CollectionCardTools tools={tools} /> : undefined}
     summaryStatus={summaryStatus}
     aria-busy={content.loading || props.attributeSchemaLoading || undefined}
   >

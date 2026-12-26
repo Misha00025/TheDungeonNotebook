@@ -1,5 +1,5 @@
 import React, { useContext, useEffect, useId, useRef, useState } from 'react';
-import { ActionRow, Badge, Button, Checkbox, Field, FieldFeedback, FieldSet, IconButton, Input, List, MarkdownEditor, MarkdownViewer, Notification, Panel, StatePanel, Textarea, Toolbar } from '@tdn/shared';
+import { ActionRow, Badge, Button, Checkbox, Field, FieldFeedback, IconButton, Input, Notification, Panel, StatePanel, SummaryText, Tags, FormattedText, Textarea, Toolbar } from '@tdn/shared';
 import { useDirtyDraft, useWorkspace } from './Workspace';
 import { CampaignMobileNavigatorContext, CampaignNavigatorContext, useCampaignWorkspace } from './Shell';
 import { useResource } from './hooks';
@@ -35,26 +35,27 @@ const metadataDraftMatches = (draft: WorldMetadataDraft, material: WorldMaterial
   && draft.isPublished === material.isPublished;
 
 const WorldTagsEditor: React.FC<{
-  idPrefix: string;
   tags: string[];
   disabled: boolean;
   onChange: (tags: string[]) => void;
-}> = ({ idPrefix, tags, disabled, onChange }) => <FieldSet legend="Теги" className={styles.tagEditor}>
-  {tags.length > 0 && <List layout="vertical" gap="small" stretch className={styles.tagList}>
-    {tags.map((tag, index) => {
-      const id = `${idPrefix}-tag-${index}`;
-      return <ActionRow key={index} className={styles.tagRow}>
-        <FieldFeedback getError={() => tag.length === 0 ? 'Тег не может быть пустым. Введите значение или удалите поле.' : undefined}>{feedback => <Input ref={feedback.ref} variant="single-line" id={id} aria-label={`Тег ${index + 1}`} aria-describedby={feedback['aria-describedby']} value={tag} disabled={disabled} aria-invalid={feedback['aria-invalid']} onChange={event => onChange(tags.map((value, itemIndex) => itemIndex === index ? event.target.value : value))} />}</FieldFeedback>
-        <IconButton icon="delete" title={`Удалить тег ${index + 1}`} ariaLabel={`Удалить тег ${index + 1}`} size="small" variant="secondary" disabled={disabled} onClick={() => onChange(tags.filter((_, itemIndex) => itemIndex !== index))} />
-      </ActionRow>;
-    })}
-  </List>}
-  <ActionRow><Button type="button" size="small" variant="secondary" disabled={disabled} onClick={() => onChange([...tags, ''])}>Добавить тег</Button></ActionRow>
-</FieldSet>;
+}> = ({ tags, disabled, onChange }) => <Tags label="Теги" value={{
+  mode: 'edit',
+  disabled,
+  rows: tags.map((value, index) => ({
+    key: String(index),
+    value,
+    label: `Тег ${index + 1}`,
+    validation: value.length === 0 ? 'Тег не может быть пустым. Введите значение или удалите поле.' : undefined,
+    change: next => onChange(tags.map((tag, itemIndex) => itemIndex === index ? next : tag)),
+    remove: () => onChange(tags.filter((_, itemIndex) => itemIndex !== index)),
+  })),
+  add: () => onChange([...tags, '']),
+}} />;
 
-const WorldTagsDisplay: React.FC<{ tags: string[] }> = ({ tags }) => tags.length > 0
-  ? <FieldSet legend="Теги"><List layout="horizontal" gap="small">{tags.map((tag, index) => <Badge key={`${index}:${tag}`}>{tag}</Badge>)}</List></FieldSet>
-  : null;
+const WorldTagsDisplay: React.FC<{ tags: string[] }> = ({ tags }) => <Tags label="Теги" value={{
+  mode: 'read',
+  items: tags.map((tag, index) => ({ key: `${index}:${tag}`, label: tag })),
+}} />;
 export const CreateWorldMaterialPage: React.FC<{
   campaignId: number;
   kind: MaterialKind;
@@ -72,7 +73,6 @@ export const CreateWorldMaterialPage: React.FC<{
   const mountedRef = useRef(true);
   const titleId = useId();
   const descriptionId = useId();
-  const tagsId = useId();
   const bodyId = useId();
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -303,12 +303,12 @@ export const CreateWorldMaterialPage: React.FC<{
             <Field label="Описание" htmlFor={descriptionId}>
               <Textarea variant="multiline" rows={6} id={descriptionId} value={description} disabled={busy || blocked || Boolean(createdMaterial)} onChange={event => setDescription(event.target.value)} />
             </Field>
-          <WorldTagsEditor idPrefix={tagsId} tags={tags} disabled={busy || blocked || Boolean(createdMaterial)} onChange={setTags} />
+          <WorldTagsEditor tags={tags} disabled={busy || blocked || Boolean(createdMaterial)} onChange={setTags} />
           </div>
           <Field label="Открыть игрокам" htmlFor={`${bodyId}-published`}>
             <Checkbox id={`${bodyId}-published`} checked={isPublished} disabled={busy || blocked || Boolean(createdMaterial)} onChange={event => setIsPublished(event.target.checked)} />
           </Field>
-          <MarkdownEditor id={bodyId} value={body} onChange={setBody} disabled={busy || blocked || Boolean(createdMaterial)} height={400} preview="edit" textareaProps={{ 'aria-label': `Текст: ${materialLabels[kind].createLabel}` }} />
+          <FormattedText id={bodyId} height={400} preview="edit" state={{ mode: 'edit', text: body, change: setBody, disabled: busy || blocked || Boolean(createdMaterial), label: `Текст: ${materialLabels[kind].createLabel}` }} />
         {!writeAllowed && <StatePanel kind="info">{permissionsLoading ? 'Проверяются права записи. Команды временно заблокированы.' : 'Право записи недоступно. Черновик сохранён.'}</StatePanel>}
         {blocked && <StatePanel kind="info" actions={<ActionRow><Button type="button" size="small" disabled={!writeAllowed || busy} onClick={() => void checkCreation()}>Повторить проверку создания</Button></ActionRow>}>
           Результат создания не подтверждён. Повторная команда использует исходный запрос и идентификатор операции.
@@ -397,7 +397,6 @@ export const WorldMaterialDetail: React.FC<{
   const bodyCheckBusyRef = useRef(false);
   const titleId = useId();
   const descriptionId = useId();
-  const tagsId = useId();
   const publishedId = useId();
   const bodyId = useId();
   const item = metadata.data;
@@ -806,7 +805,7 @@ export const WorldMaterialDetail: React.FC<{
     {metadata.error && <WorldErrorPanel error={metadata.error} onRetry={metadata.reload} />}
     {body.loading && !bodyData && <StatePanel kind="loading">Загрузка текста…</StatePanel>}
     {body.error && <WorldErrorPanel error={body.error} onRetry={body.reload} />}
-    {bodyData?.body.trim() && !editing && <MarkdownViewer value={bodyData.body} className={styles.markdown} />}
+    {bodyData?.body.trim() && !editing && <FormattedText className={styles.markdown} state={{ mode: 'read', text: bodyData.body }} />}
     {!editing && !metadata.error && !body.loading && !body.error && !item.description.trim() && !bodyData?.body.trim()
       && <p>Описание отсутствует.</p>}
   </>;
@@ -826,7 +825,7 @@ export const WorldMaterialDetail: React.FC<{
     {backAction}
   </ActionRow>;
   const detail = <>
-    {!editing && item.description.trim() && <section><p>{item.description}</p></section>}
+    {!editing && item.description.trim() && <section><SummaryText text={item.description} /></section>}
       {mode === 'gm' && permissionsLoading && <StatePanel kind="info">Проверяются права записи. Команды управления временно заблокированы.</StatePanel>}
       {mode === 'gm' && !permissionsLoading && !writeAllowed && <StatePanel kind="info">Право записи недоступно. Черновик сохранён; команды управления заблокированы.</StatePanel>}
       <section>{readBody}</section>
@@ -841,7 +840,7 @@ export const WorldMaterialDetail: React.FC<{
               <Field label="Описание" htmlFor={descriptionId}>
                 <Textarea variant="multiline" rows={6} id={descriptionId} value={metadataDraft.description} disabled={materialSaving || metadataSaving} onChange={event => setMetadataDraft(current => current ? { ...current, description: event.target.value } : current)} />
               </Field>
-              <WorldTagsEditor idPrefix={tagsId} tags={metadataDraft.tags} disabled={materialSaving || metadataSaving} onChange={tags => setMetadataDraft(current => current ? { ...current, tags } : current)} />
+              <WorldTagsEditor tags={metadataDraft.tags} disabled={materialSaving || metadataSaving} onChange={tags => setMetadataDraft(current => current ? { ...current, tags } : current)} />
               <Field label="Открыть игрокам" htmlFor={publishedId}>
                 <Checkbox id={publishedId} checked={metadataDraft.isPublished} disabled={materialSaving || metadataSaving} onChange={event => setMetadataDraft(current => current ? { ...current, isPublished: event.target.checked } : current)} />
               </Field>
@@ -851,7 +850,7 @@ export const WorldMaterialDetail: React.FC<{
         </Panel>
         <Panel>
           <>
-            <MarkdownEditor id={bodyId} value={bodyDraft} onChange={setBodyDraft} disabled={materialSaving || bodySaving} height={500} preview="edit" textareaProps={{ 'aria-label': `Текст: ${materialLabels[kind].createLabel}` }} />
+            <FormattedText id={bodyId} height={500} preview="edit" state={{ mode: 'edit', text: bodyDraft, change: setBodyDraft, disabled: materialSaving || bodySaving, label: `Текст: ${materialLabels[kind].createLabel}` }} />
             {bodyFailure && !saveNotice && <ApiError error={bodyFailure} context="edit-write" />}
           </>
         </Panel>
