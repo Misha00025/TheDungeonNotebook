@@ -42,6 +42,7 @@ type WriteInput = CommonInput & {
   onSave: () => void;
   onCreate: () => void;
   onCancel: () => void;
+  extraWriteTools?: readonly CollectionCardTool[];
   nameValidation?: string;
 };
 
@@ -112,6 +113,7 @@ export function catalogDefinitionDocument(input: CatalogDefinitionDocumentInput)
         CancelTool(input.onCancel, { label: 'Отмена', disabled: input.busy || input.recovering }),
       ]
       : [
+        ...(input.extraWriteTools ?? []),
         ...(input.canEdit ? [SaveTool(input.onSave, { disabled: input.busy || input.recovering || !input.dirty || input.blocked, busy: input.busy })] : []),
         CancelTool(input.onCancel, { label: 'Отменить изменения', disabled: input.busy || input.recovering || input.blocked }),
       ];

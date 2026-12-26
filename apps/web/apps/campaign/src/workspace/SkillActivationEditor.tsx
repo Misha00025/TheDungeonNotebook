@@ -7,14 +7,23 @@ import { Button, FieldSet, Select } from './CampaignSheetUI';
 import FormulaParameterBindingControl from './FormulaParameterBindingControl';
 
 type RefOption = { value: string; label: string; ref: SkillActivationReference };
-type Props = { value: SkillActivation; onChange: (value: SkillActivation) => void; campaignId: number; disabled: boolean; onValidityChange: (invalid: boolean) => void };
+type Props = {
+  value: SkillActivation;
+  onChange: (value: SkillActivation) => void;
+  campaignId: number;
+  disabled: boolean;
+  onValidityChange: (invalid: boolean) => void;
+  rowKeys?: string[];
+  onModifierAdded?: () => void;
+  onModifierRemoved?: (index: number) => void;
+};
 const encode = (ref: FieldReference) => `${ref.kind}:${ref.fieldId}`;
 const parseRef = (value: string): SkillActivationReference | undefined => {
   const [kind, fieldId] = value.split(':');
   return fieldId && (kind === 'Base' || kind === 'Virtual') ? { kind, fieldId } : undefined;
 };
 
-const SkillActivationEditor: React.FC<Props> = ({ value, onChange, campaignId, disabled, onValidityChange }) => {
+const SkillActivationEditor: React.FC<Props> = ({ value, onChange, campaignId, disabled, onValidityChange, rowKeys, onModifierAdded, onModifierRemoved }) => {
   const { api, sessionKey } = useWorkspace();
   const [formulas, setFormulas] = useState<DefinitionMetadata[]>([]);
   const [template, setTemplate] = useState<TemplateContentEnvelope>();
@@ -70,8 +79,14 @@ const SkillActivationEditor: React.FC<Props> = ({ value, onChange, campaignId, d
     ...value,
     modifiers: value.modifiers.map((modifier, itemIndex) => itemIndex === index ? { ...modifier, ...patch } : modifier),
   });
-  const removeModifier = (index: number) => onChange({ ...value, modifiers: value.modifiers.filter((_, itemIndex) => itemIndex !== index) });
-  const addModifier = () => onChange({ ...value, modifiers: [...value.modifiers, { target: { kind: 'Base', fieldId: '' }, operation: 'Add', formulaId: '', bindings: {} }] });
+  const removeModifier = (index: number) => {
+    onChange({ ...value, modifiers: value.modifiers.filter((_, itemIndex) => itemIndex !== index) });
+    onModifierRemoved?.(index);
+  };
+  const addModifier = () => {
+    onChange({ ...value, modifiers: [...value.modifiers, { target: { kind: 'Base', fieldId: '' }, operation: 'Add', formulaId: '', bindings: {} }] });
+    onModifierAdded?.();
+  };
 
   const invalid = loading || formulaLoading || Boolean(loadError || formulaError) || !template || !virtuals || value.modifiers.some((modifier, index) => {
     const targetValue = encode(modifier.target);
@@ -100,7 +115,7 @@ const SkillActivationEditor: React.FC<Props> = ({ value, onChange, campaignId, d
       const formulaParams = formulaContents[modifier.formulaId]?.parameters ?? [];
       const formulaKnown = formulas.some(formula => formula.id === modifier.formulaId);
       const targetKnown = targets.some(option => option.value === targetValue);
-      return <FieldSet key={`${index}:${modifier.formulaId}`} legend={`Модификатор ${index + 1}`}>
+      return <FieldSet key={rowKeys?.[index] ?? `${index}:${modifier.formulaId}`} legend={`Модификатор ${index + 1}`}>
         <label>Целевое поле<Select variant="single-line" value={targetValue} disabled={disabled} onChange={event => {
           const next = parseRef(event.target.value);
           if (next) updateModifier(index, { target: next });

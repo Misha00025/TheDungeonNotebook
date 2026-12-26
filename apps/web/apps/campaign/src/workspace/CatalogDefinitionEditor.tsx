@@ -10,7 +10,7 @@ import { useDirtyDraft, useWorkspace } from './Workspace';
 import { ApiError } from './Feedback';
 import { stringifyJson } from './json';
 import { catalogAttributeIssue } from './catalogModel';
-import { CatalogDefinitionActivation, createCatalogDefinitionDraft } from './CatalogDefinitionFields';
+import { createCatalogDefinitionDraft } from './CatalogDefinitionFields';
 import type { CatalogDefinitionDraft } from './CatalogDefinitionFields';
 import { CatalogAttributeValuesEditor } from './CatalogAttributeValuesEditor';
 import { catalogDefinitionDocument, catalogDefinitionDraftFromServer } from './catalogDefinitionDocument';
@@ -20,6 +20,7 @@ import { MaterialDetailPage } from './MaterialDetailPage';
 import type { MaterialDetailHost } from './MaterialDetailPage';
 import type { CampaignPageExitReason, CampaignPageExitResult } from './CampaignPage';
 import { requestGuardedPageExit } from './CampaignPageExit';
+import SkillActivationPage from './SkillActivationPage';
 
 type Domain = 'metadata' | 'content';
 type RecoverySnapshot = { metadata: CatalogMetadata; content: CatalogContentEnvelope; schema: CatalogAttributeSchemaEnvelope };
@@ -149,9 +150,14 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
   const [recovering, setRecovering] = useState(false);
   const [invalid, setInvalid] = useState(false);
   const [attributesInvalid, setAttributesInvalid] = useState(false);
-  const [activationInvalid, setActivationInvalid] = useState(false);
   const fieldsRef = useRef<HTMLDivElement>(null);
   const [fieldsGeneration, setFieldsGeneration] = useState(0);
+  const [activationOpening, setActivationOpening] = useState<{ key: string; ownerKey: string; fieldsGeneration: number; original: string }>();
+  const activationOpener = useRef<HTMLElement | undefined>(undefined);
+  const activationWasOpen = useRef(false);
+  const appliedActivationOpenings = useRef(new Set<string>());
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
   const [failure, setFailure] = useState<unknown>();
   const [status, setStatusValue] = useState('');
   const [statusEvent, setStatusEvent] = useState(0);
@@ -182,8 +188,8 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
   const fieldDisabled = busy || recovering || permissionsPending || revoked || creationBlocked;
   useEffect(() => {
     const activeEditor = !entryId || editing;
-    setInvalid(activeEditor && !fieldReadOnly && (!draft.name.trim() || attributesInvalid || draft.kind === 'Skill' && draft.skillActivation.isSwitchable && activationInvalid));
-  }, [activationInvalid, attributesInvalid, draft.kind, draft.name, draft.skillActivation.isSwitchable, editing, entryId, fieldReadOnly]);
+    setInvalid(activeEditor && !fieldReadOnly && (!draft.name.trim() || attributesInvalid));
+  }, [attributesInvalid, draft.name, editing, entryId, fieldReadOnly]);
   const writeAllowedRef = useRef(canEdit);
   const publishAllowedRef = useRef(canPublish);
   writeAllowedRef.current = canEdit;
@@ -222,6 +228,50 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
   }, [campaignId, catalogDeletion, deletionGuard, entryId, initialKind, presentation]);
   const ownerKey = `catalog-definition-${sessionKey}-${campaignId}-${initialKind}-${entryId ?? `new-${requestId}`}`;
   const clearDirty = useDirtyDraft(ownerKey, dirty || blockedDomains.size > 0);
+  const activationAllowed = initialKind === 'Skill'
+    && !fieldDisabled && !fieldReadOnly
+    && (entryId ? canEdit : canPublish)
+    && blockedDomains.size === 0 && !creationBlocked;
+  const activationAllowedRef = useRef(activationAllowed);
+  activationAllowedRef.current = activationAllowed;
+  const activationOpeningRef = useRef(activationOpening);
+  activationOpeningRef.current = activationOpening;
+  const activationOwner = useRef(ownerKey);
+  activationOwner.current = ownerKey;
+  const openActivation = (opener?: HTMLElement) => {
+    if (!activationAllowedRef.current || activationOpeningRef.current) return;
+    activationOpener.current = opener;
+    setActivationOpening({ key: crypto.randomUUID(), ownerKey, fieldsGeneration, original: stringifyJson(draftRef.current.skillActivation) });
+  };
+  const closeActivation = (key: string) => {
+    if (activationOpeningRef.current?.key !== key) return;
+    setActivationOpening(undefined);
+  };
+  useLayoutEffect(() => {
+    if (activationOpening) {
+      activationWasOpen.current = true;
+      return;
+    }
+    if (!activationWasOpen.current) return;
+    activationWasOpen.current = false;
+    const opener = activationOpener.current;
+    activationOpener.current = undefined;
+    if (opener?.isConnected) opener.focus();
+  }, [activationOpening]);
+  const applyActivation = (opening: NonNullable<typeof activationOpening>, value: CatalogDefinitionDraft['skillActivation']) => {
+    if (appliedActivationOpenings.current.has(opening.key)
+      || activationOpeningRef.current?.key !== opening.key
+      || liveTarget.current !== targetKey
+      || activationOwner.current !== opening.ownerKey
+      || fieldsGeneration !== opening.fieldsGeneration
+      || !activationAllowedRef.current
+      || busyRef.current || recoveryBusyRef.current || recoveringRef.current
+      || blockedDomainsRef.current.size > 0 || creationBlockedRef.current
+      || stringifyJson(draftRef.current.skillActivation) !== opening.original) return;
+    appliedActivationOpenings.current.add(opening.key);
+    setDraft(current => ({ ...current, skillActivation: value }));
+    closeActivation(opening.key);
+  };
 
   const reportForbidden = useCallback(() => {
     if (!mountedRef.current) return;
@@ -726,7 +776,7 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
       {revoked && <p role="alert">Запись заблокирована после отказа сервера. Проверьте права кампании.</p>}
       {canShowForm && (() => {
         const mode = entryId ? editing ? 'edit' : 'read' : 'create';
-        const document = catalogDefinitionDocument(mode === 'read'
+        const definitionDocument = catalogDefinitionDocument(mode === 'read'
           ? {
             mode,
             draft: metadataBaseline && contentBaseline ? catalogDefinitionDraftFromServer(metadataBaseline, contentBaseline) : draft,
@@ -744,26 +794,33 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
             canEdit,
             canPublish,
             readOnly: fieldReadOnly,
-            disabled: fieldDisabled,
+             disabled: fieldDisabled || Boolean(activationOpening),
             busy,
             recovering,
             dirty,
             blocked: blockedDomains.size > 0 || creationBlocked || invalid,
-            onChange: {
+             onChange: {
               name: name => setDraft(current => ({ ...current, name })),
               description: description => setDraft(current => ({ ...current, description })),
               isHidden: isHidden => setDraft(current => ({ ...current, isHidden })),
               quantityUnit: quantityUnit => setDraft(current => ({ ...current, quantityUnit })),
               allowNegative: allowNegative => setDraft(current => ({ ...current, allowNegative })),
             },
-            onSave: save,
-            onCreate: save,
-            onCancel: entryId ? cancelEditing : () => { void requestClose(); },
-          });
+             onSave: save,
+             onCreate: save,
+             onCancel: entryId ? cancelEditing : () => { void requestClose(); },
+             ...(initialKind === 'Skill' && activationAllowed
+               ? { extraWriteTools: [{ id: 'configure-skill-activation', icon: 'settings' as const, label: 'Настроить активацию', onClick: () => {
+                 const active = document.activeElement;
+                 openActivation(active instanceof HTMLButtonElement && fieldsRef.current?.contains(active) ? active : undefined);
+               }, disabled: fieldDisabled || Boolean(activationOpening) }] }
+               : {}),
+             ...(activationOpening ? { blocked: true } : {}),
+           });
         return <>
           {entryId && editing && isOwner && !canAdmin && <p>Изменения затрагивают {entryKind === 'Item' ? 'предмет' : 'навык'} в каталоге, а не только запись у персонажа.</p>}
           <div ref={fieldsRef}>
-            <DocumentView document={document} readTitle="host" autoFocusTitle={autoFocusName} sheetFocusStyle={sheetFocusStyle} />
+             <DocumentView document={definitionDocument} readTitle="host" autoFocusTitle={autoFocusName} sheetFocusStyle={sheetFocusStyle} />
             {mode !== 'read' && <>
               <FieldSet legend="Характеристики">
                 <CatalogAttributeValuesEditor
@@ -773,20 +830,11 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
                   savedValues={contentBaseline?.data.attributes ?? []}
                   onChange={attributes => setDraft(current => ({ ...current, attributes }))}
                   onValidityChange={setAttributesInvalid}
-                  disabled={fieldDisabled}
+                   disabled={fieldDisabled || Boolean(activationOpening)}
                   readOnly={fieldReadOnly}
                   sheetFocusStyle={sheetFocusStyle}
                 />
               </FieldSet>
-              {draft.kind === 'Skill' && <CatalogDefinitionActivation
-                key={fieldsGeneration}
-                draft={draft}
-                onChange={setDraft}
-                campaignId={campaignId}
-                disabled={fieldDisabled}
-                readOnly={fieldReadOnly}
-                onValidityChange={setActivationInvalid}
-              />}
             </>}
           </div>
         </>;
@@ -812,7 +860,23 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
       </> : null}
       {!initialEditResolved && !loading && !loadingError && <StatePanel kind="loading">Проверка прав…</StatePanel>}
     {!loading && !loadingError && !schema && <Notification kind="error">Схема атрибутов недоступна. Сохранение невозможно.</Notification>}
-    {confirmation.dialog}
+      {confirmation.dialog}
+      {activationOpening && <SkillActivationPage
+        campaignId={campaignId}
+        targetKey={ownerKey}
+        openingKey={activationOpening.key}
+        initial={draft.skillActivation}
+        disabled={!activationAllowed}
+        isCurrent={() => mountedRef.current && liveTarget.current === targetKey && activationOpeningRef.current?.key === activationOpening.key}
+        canApply={() => activationAllowedRef.current
+          && fieldsGeneration === activationOpening.fieldsGeneration
+          && activationOwner.current === activationOpening.ownerKey
+          && stringifyJson(draftRef.current.skillActivation) === activationOpening.original
+          && !busyRef.current && !recoveryBusyRef.current && !recoveringRef.current
+          && blockedDomainsRef.current.size === 0 && !creationBlockedRef.current}
+        onApply={value => applyActivation(activationOpening, value)}
+        onClose={() => closeActivation(activationOpening.key)}
+      />}
   </>;
 
   return <MaterialDetailPage

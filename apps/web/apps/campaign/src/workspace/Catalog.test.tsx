@@ -391,15 +391,17 @@ describe('campaign catalog', () => {
         virtualFields: [],
       },
     });
-    renderCatalog('/groups/12/gm/catalog/skills');
+    renderDefinition({ entryId: skill.id, initialKind: 'Skill', initialMode: 'edit', canAdmin: true });
 
-    await screen.findByText('Без группы');
-    fireEvent.click(screen.getByRole('button', { name: 'Развернуть всё' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Редактировать Arcana' }));
     const dialog = await screen.findByRole('dialog', { name: 'Arcana' });
-    const parameter = await within(dialog).findByRole('combobox', { name: 'Параметр power' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Настроить активацию' }));
+    const activationDialog = await screen.findByRole('dialog', { name: 'Настроить активацию' });
+    const parameter = await within(activationDialog).findByRole('combobox', { name: 'Параметр power' });
     fireEvent.change(parameter, { target: { value: 'constant' } });
-    fireEvent.change(within(dialog).getByRole('spinbutton', { name: 'Значение' }), { target: { value: '4' } });
+    fireEvent.change(within(activationDialog).getByRole('spinbutton', { name: 'Значение' }), { target: { value: '4' } });
+    fireEvent.click(within(activationDialog).getByRole('button', { name: 'Применить' }));
+    expect(state.api.putCatalogContent).not.toHaveBeenCalled();
+
     fireEvent.click(within(dialog).getByRole('button', { name: 'Сохранить' }));
 
     await waitFor(() => expect(state.api.putCatalogContent).toHaveBeenCalledTimes(1));

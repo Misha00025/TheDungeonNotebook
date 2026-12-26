@@ -1,9 +1,8 @@
 import React, { useEffect, useId, useRef } from 'react';
 import type { ReactNode } from 'react';
-import { Checkbox, Field, FieldSet, Input, Select, SheetCheckbox, SheetInput, SheetSelect, SheetTextarea, Textarea } from './CampaignSheetUI';
+import { Checkbox, Field, Input, Select, SheetCheckbox, SheetInput, SheetSelect, SheetTextarea, Textarea } from './CampaignSheetUI';
 import type { CatalogAttributeOccurrence, CatalogKind, QuantityUnit, SkillActivation } from './catalogTypes';
 import styles from './CatalogDefinitionFields.module.css';
-import SkillActivationEditor from './SkillActivationEditor';
 
 export type CatalogDefinitionDraft = {
   name: string;
@@ -14,8 +13,8 @@ export type CatalogDefinitionDraft = {
   description: string;
   attributes: CatalogAttributeOccurrence[];
   skillActivation: SkillActivation;
-};
 
+};
 type SharedFieldsProps = {
   draft: CatalogDefinitionDraft;
   onChange: (draft: CatalogDefinitionDraft) => void;
@@ -62,22 +61,4 @@ export const CatalogDefinitionSettings: React.FC<SharedFieldsProps & { canPublis
       <label><CheckboxControl checked={draft.allowNegative} disabled={disabled || readOnly} onChange={event => update({ allowNegative: event.target.checked })} />Отрицательное</label>
     </>}
   </div>;
-};
-
-export const CatalogDefinitionActivation: React.FC<{
-  draft: CatalogDefinitionDraft;
-  onChange: (draft: CatalogDefinitionDraft) => void;
-  campaignId: number;
-  disabled?: boolean;
-  readOnly?: boolean;
-  onValidityChange: (invalid: boolean) => void;
-}> = ({ draft, onChange, campaignId, disabled = false, readOnly = false, onValidityChange }) => {
-  const activation = draft.skillActivation;
-  return <FieldSet legend="Активация навыка">
-    <label><Checkbox checked={activation.isSwitchable} disabled={disabled || readOnly} onChange={event => onChange({
-      ...draft,
-      skillActivation: { isSwitchable: event.target.checked, modifiers: event.target.checked ? activation.modifiers : [] },
-    })} />Активируемый</label>
-    {activation.isSwitchable && <SkillActivationEditor value={activation} onChange={skillActivation => onChange({ ...draft, skillActivation })} campaignId={campaignId} disabled={disabled || readOnly} onValidityChange={onValidityChange} />}
-  </FieldSet>;
 };
