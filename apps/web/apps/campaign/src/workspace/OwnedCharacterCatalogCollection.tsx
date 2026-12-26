@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SearchableCardList, StatePanel } from './CampaignSheetUI';
-import type { CollectionEntry, CollectionViewModel, ParameterValueModel, ToggleTool } from '@tdn/shared';
+import type { CollectionEntry, CollectionViewModel, ToggleTool } from '@tdn/shared';
 import CharacterCatalogAddDialog from './CharacterCatalogAddDialog';
 import { catalogAttributeTags } from './catalogAttributeTags';
 import type { CharacterCatalogEntryEnvelope } from './catalogTypes';
@@ -12,7 +12,7 @@ import { useWorkspace } from './Workspace';
 type SafeFeedback = { tone: 'info' | 'warning' | 'error'; message: string };
 type EntryProjection = {
   signature: string;
-  value?: ParameterValueModel;
+  value?: CollectionEntry['value'];
   tools: readonly ToggleTool[];
   feedback?: SafeFeedback;
 };
@@ -33,7 +33,7 @@ type EntryCommands = {
 const noop = () => {};
 
 const projectionSignature = (
-  value: ParameterValueModel | undefined,
+  value: CollectionEntry['value'],
   tools: readonly ToggleTool[],
   feedback: SafeFeedback | undefined,
 ) => JSON.stringify({
@@ -101,7 +101,7 @@ const HeadlessOwnedEntry: React.FC<{
     activate: () => commandRef.current.activate(),
   }), []);
 
-  const value: ParameterValueModel | undefined = entry.definition.kind !== 'Item'
+  const value: CollectionEntry['value'] = entry.definition.kind !== 'Item'
     ? undefined
     : quantity.entryEditable || quantity.editing
       ? {

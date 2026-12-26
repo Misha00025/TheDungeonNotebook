@@ -1,6 +1,6 @@
 import type { PropsWithChildren } from 'react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ActionRow, Button, DocumentView, Field, IconButton, Input, List, ListItem, Notification, SearchableCardList, Select, StatePanel } from './CampaignSheetUI';
+import { DocumentView, Field, Input, NamedParameters, Notification, SearchableCardList, Select, StatePanel } from './CampaignSheetUI';
 import type { CollectionEntry, CollectionViewModel, CollectionCardTool, DocumentModel, DocumentServiceField, FeedbackModel } from '@tdn/shared';
 import { DeleteTool, EditTool, SaveTool, CancelTool } from '@tdn/shared';
 import { ApiError } from './Feedback';
@@ -8,20 +8,21 @@ import { CampaignApiError } from './api';
 import { CharacterDirectoryProvider, useCharacterDirectory } from './CharacterDirectory';
 import { useCampaignWorkspace } from './Shell';
 import { useConfirmation } from './useConfirmation';
-import { CampaignModalPage } from './CampaignModalPage';
-import type { CampaignPageExitReason, CampaignPageExitResult, ResultCampaignPage } from './CampaignPage';
 import { useDirtyDraft } from './Workspace';
 import { useWorkspace } from './Workspace';
 import { useResource } from './hooks';
 import { usePlayableCharacter } from './usePlayableCharacter';
 import { buildJournalParticipantChanges, journalParticipantInput } from './journalChanges';
 import type { JournalPartyDraftEntry } from './journalChanges';
-import { CalendarDatePicker, dateDraft, toDate } from './CalendarDateFields';
+import { dateDraft, toDate } from './CalendarDateFields';
 import type { DateDraft } from './CalendarDateFields';
+import { CampaignDateValueDialog } from './CampaignDateValueDialog';
 import { journalChangedEvent, publishJournalChanged } from './journalEvents';
 import type { JournalKind, JournalParticipant, JournalRecord, JournalRecordSummary, JournalStatus } from './types';
 import type { WorkspacePageOpen } from './WorkspacePageRequest';
 import MaterialSearchLayout from './MaterialSearchLayout';
+import { TextReferenceValueDialog } from './TextReferenceValueDialog';
+import type { TextReferenceValueResult } from './TextReferenceValueDialog';
 
 const kindLabel: Record<JournalKind, string> = { quest: 'Задание', promise: 'Обещание' };
 const isDenied = (error: unknown) => error instanceof CampaignApiError && (error.status === 403 || error.status === 404);
@@ -389,18 +390,26 @@ function JournalEditor({
   const [statusId, setStatusId] = useState(record?.status?.id ?? '');
   const [deadlineDraft, setDeadlineDraft] = useState<DateDraft | null | undefined>(() => deadlineDraftFor(record));
   const [parties, setParties] = useState<{ first: JournalPartyDraftEntry[]; second: JournalPartyDraftEntry[] }>(() => makeDraft(record));
+  const partiesRef = useRef(parties);
+  partiesRef.current = parties;
+  const [partyEditor, setPartyEditor] = useState<{
+    side: 'first' | 'second'; targetKey?: string; targetFingerprint?: string; openingKey: string;
+    mode: 'text' | 'reference'; text: string; characterId: string; focusLabel: string;
+  }>();
+  const partyEditorRef = useRef(partyEditor);
+  partyEditorRef.current = partyEditor;
+  const participantRegionRef = useRef<HTMLElement>(null);
+  const previousPartyEditor = useRef(partyEditor);
   const [baseRecord, setBaseRecord] = useState(record);
   const calendar = useResource(`${sessionKey}:${campaignId}:journal-calendar`, () => api.getCalendar(campaignId));
-  const [dateChoicesReady, setDateChoicesReady] = useState(false);
-  const [dateMonthValid, setDateMonthValid] = useState(false);
-  const [dateChoicesRevision, setDateChoicesRevision] = useState<string | undefined>();
-  const [dateChoicesKey, setDateChoicesKey] = useState<string>();
   const [appliedDeadlineChoicesKey, setAppliedDeadlineChoicesKey] = useState<string>();
-  const [deadlinePickerOpen, setDeadlinePickerOpen] = useState(false);
-  const [deadlinePickerDraft, setDeadlinePickerDraft] = useState<DateDraft>();
-  const deadlinePickerInitial = useRef<DateDraft | undefined>(undefined);
-  const deadlineActionRef = useRef<HTMLButtonElement>(null);
-  const wasDeadlinePickerOpen = useRef(false);
+  const [deadlineDialog, setDeadlineDialog] = useState<{ openingKey: string; initialDate: DateDraft; draftKey: string }>();
+  const deadlineDialogRef = useRef(deadlineDialog);
+  deadlineDialogRef.current = deadlineDialog;
+  const deadlineDraftRef = useRef(deadlineDraft);
+  deadlineDraftRef.current = deadlineDraft;
+  const deadlineWritableRef = useRef(false);
+  const deadlineRegionRef = useRef<HTMLElement>(null);
   const [calendarRevisionUnconfirmed, setCalendarRevisionUnconfirmed] = useState(false);
   const canAssignStatus = Boolean(record?.canManage && !inspected
     && (mode !== 'gm' || permissions.canWrite && !permissionsLoading));
@@ -410,6 +419,9 @@ function JournalEditor({
     Boolean(record && canAssignStatus),
   );
   const [busy, setBusy] = useState(false);
+  const partyWritable = !busy && !inspected && (mode !== 'gm' || permissions.canWrite && !permissionsLoading)
+    && (!record || record.canManage);
+  deadlineWritableRef.current = partyWritable;
   const [errorText, setErrorTextValue] = useState('');
   const [errorEvent, setErrorEvent] = useState(0);
   const [reconcile, setReconcile] = useState(false);
@@ -417,8 +429,22 @@ function JournalEditor({
   const [fieldError, setFieldErrorValue] = useState('');
   const [fieldErrorEvent, setFieldErrorEvent] = useState(0);
   const titleInputRef = useRef<HTMLInputElement>(null);
-  const firstPartyAddRef = useRef<HTMLButtonElement>(null);
-  const secondPartyAddRef = useRef<HTMLButtonElement>(null);
+  const focusPartyAction = (label: string) => {
+    const buttons = participantRegionRef.current?.querySelectorAll<HTMLButtonElement>('button[aria-label]');
+    for (const button of buttons ?? []) if (button.getAttribute('aria-label') === label) { button.focus(); return; }
+  };
+  useLayoutEffect(() => {
+    if (previousPartyEditor.current && !partyEditor) {
+      const previous = previousPartyEditor.current;
+      const currentEntry = previous.targetKey && parties[previous.side].find(entry => entry.key === previous.targetKey);
+      if (currentEntry) focusPartyAction(`Заменить участника: ${entryName(currentEntry)}`);
+      else if (previous.targetKey) focusPartyAction(previous.side === 'first'
+        ? (kind === 'quest' ? 'Добавить просителя' : 'Добавить обещающего')
+        : (kind === 'quest' ? 'Добавить исполнителя' : 'Добавить того, кому обещают'));
+      else focusPartyAction(previous.focusLabel);
+    }
+    previousPartyEditor.current = partyEditor;
+  }, [kind, parties, partyEditor]);
   const setErrorText = (message: string) => {
     setErrorTextValue(message);
     if (message) setErrorEvent(current => current + 1);
@@ -429,16 +455,9 @@ function JournalEditor({
   };
   const identity = `${sessionKey}:${campaignId}:${mode}:${characterId ?? 'campaign'}:${record?.id ?? 'new'}`;
   const initial = useRef(JSON.stringify({ kind, title, description, statusId, deadlineDraft, parties }));
-  const pickerDirty = deadlinePickerOpen && deadlinePickerDraft !== undefined
-    && JSON.stringify(deadlinePickerDraft) !== JSON.stringify(deadlinePickerInitial.current);
-  const dirty = JSON.stringify({ kind, title, description, statusId, deadlineDraft, parties }) !== initial.current
-    || pickerDirty;
+  const dirty = JSON.stringify({ kind, title, description, statusId, deadlineDraft, parties }) !== initial.current;
   useDirtyDraft(`journal-${identity}`, dirty && !busy);
   const confirmation = useConfirmation();
-  useLayoutEffect(() => {
-    if (wasDeadlinePickerOpen.current && !deadlinePickerOpen) deadlineActionRef.current?.focus();
-    wasDeadlinePickerOpen.current = deadlinePickerOpen;
-  }, [deadlinePickerOpen]);
   const requestId = useRef(0);
   const liveIdentity = useRef(identity);
   liveIdentity.current = identity;
@@ -480,13 +499,13 @@ function JournalEditor({
     'characterId' in entry.participant && entry.participant.characterId === activeCharacterId);
   const publish = () => publishJournalChanged(sessionKey, campaignId);
   const save = async () => {
-    if (busy || reconcile || inspected || deadlinePickerOpen) return;
+    if (busy || reconcile || inspected || deadlineDialog) return;
     if (!title.trim() || !validParties || !activeLinked) {
       setErrorText('');
       setFieldError(!title.trim() ? 'Укажите название.' : !validParties ? 'Заполните обе стороны участниками.' : 'Добавьте ссылку на активного персонажа.');
       if (!title.trim()) titleInputRef.current?.focus();
-      else if (!validParties) (parties.first.length === 0 ? firstPartyAddRef : secondPartyAddRef).current?.focus();
-      else firstPartyAddRef.current?.focus();
+      else if (!validParties) focusPartyAction(parties.first.length === 0 ? (kind === 'quest' ? 'Добавить просителя' : 'Добавить обещающего') : (kind === 'quest' ? 'Добавить исполнителя' : 'Добавить того, кому обещают'));
+      else focusPartyAction(kind === 'quest' ? 'Добавить просителя' : 'Добавить обещающего');
       return;
     }
     const changedDeadlineDate = deadlineDraft && toDate(deadlineDraft);
@@ -625,34 +644,127 @@ function JournalEditor({
       : record?.deadline && 'date' in record.deadline
         ? dateDraft(record.deadline.date)
         : calendar.data?.calendar ? dateDraft(calendar.data.calendar.currentDate) : undefined;
-    if (!initialDate || !calendar.data?.calendar || busy) return;
-    deadlinePickerInitial.current = initialDate;
-    setDeadlinePickerDraft(initialDate);
-    setDeadlinePickerOpen(true);
+    if (!initialDate || !calendar.data?.calendar || !partyWritable) return;
+    setDeadlineDialog({ openingKey: crypto.randomUUID(), initialDate, draftKey: JSON.stringify(deadlineDraft) });
   };
-  const pickerRevision = calendar.data?.calendar && String(calendar.data.calendar.revision);
-  const pickerChoiceKey = deadlinePickerDraft && pickerRevision
-    ? `${deadlinePickerDraft.year}:${deadlinePickerDraft.month}:${pickerRevision}`
-    : undefined;
-  const canApplyDeadline = Boolean(deadlinePickerDraft && toDate(deadlinePickerDraft)
-    && !calendarRevisionUnconfirmed && dateChoicesReady && dateMonthValid
-    && dateChoicesRevision === pickerRevision && dateChoicesKey === pickerChoiceKey);
-  const applyDeadline = () => {
-    if (!deadlinePickerDraft || !canApplyDeadline || !pickerChoiceKey) return;
-    setDeadlineDraft(deadlinePickerDraft);
-    setAppliedDeadlineChoicesKey(pickerChoiceKey);
-    setDeadlinePickerOpen(false);
-    setDeadlinePickerDraft(undefined);
+  const cancelDeadlinePicker = (openingKey: string) =>
+    setDeadlineDialog(current => current?.openingKey === openingKey ? undefined : current);
+  const applyDeadline = (result: {
+    targetKey: string; openingKey: string; date: DateDraft; choicesRevision: string; choicesKey: string;
+  }) => {
+    const current = deadlineDialogRef.current;
+    const liveCalendar = calendar.data?.calendar;
+    const expectedKey = `${result.date.year}:${result.date.month}:${String(liveCalendar?.revision)}`;
+    if (!current || current.openingKey !== result.openingKey || result.targetKey !== identity || !partyWritable
+      || JSON.stringify(deadlineDraftRef.current) !== current.draftKey || !liveCalendar
+      || calendarRevisionUnconfirmed || result.choicesRevision !== String(liveCalendar.revision)
+      || result.choicesKey !== expectedKey || !toDate(result.date)) return;
+    setDeadlineDraft(result.date);
+    setAppliedDeadlineChoicesKey(result.choicesKey);
+    setErrorText('');
+    setDeadlineDialog(undefined);
   };
-  const cancelDeadlinePicker = () => {
-    setDeadlinePickerOpen(false);
-    setDeadlinePickerDraft(undefined);
+  const deadlineDialogCurrent = (openingKey: string) => Boolean(
+    deadlineDialogRef.current?.openingKey === openingKey && liveIdentity.current === identity,
+  );
+  const deadlineApplyAllowed = (openingKey: string, draftKey: string) => Boolean(
+    deadlineDialogCurrent(openingKey) && deadlineWritableRef.current
+    && JSON.stringify(deadlineDraftRef.current) === draftKey
+    && calendar.data?.calendar && !calendarRevisionUnconfirmed,
+  );
+  const openPartyEditor = (side: 'first' | 'second', target?: DraftEntry) => {
+    if (!partyWritable) return;
+    const label = side === 'first' ? firstLabel : secondLabel;
+    const title = `${target ? 'Заменить' : 'Добавить'} участника: ${label}`;
+    const participant = target?.participant;
+    const currentReferenceId = participant && 'characterId' in participant ? participant.characterId : undefined;
+    const currentIsReference = Boolean(participant && 'characterId' in participant);
+    const characterId = currentReferenceId !== undefined && available.some(item => item.id === currentReferenceId)
+      ? currentReferenceId
+      : '';
+    setPartyEditor({
+      side, targetKey: target?.key,
+      targetFingerprint: target ? JSON.stringify({ participant: target.participant, displayName: target.displayName }) : undefined,
+      openingKey: crypto.randomUUID(),
+      mode: currentIsReference ? 'reference' : 'text',
+      text: target ? ('name' in target.participant ? target.participant.name : target.displayName ?? '') : '',
+      characterId,
+      focusLabel: target
+        ? `Заменить участника: ${entryName(target)}`
+        : side === 'first' ? (kind === 'quest' ? 'Добавить просителя' : 'Добавить обещающего') : (kind === 'quest' ? 'Добавить исполнителя' : 'Добавить того, кому обещают'),
+    });
   };
+  const entryName = (entry: DraftEntry) => 'name' in entry.participant
+    ? entry.participant.name
+    : entry.displayName || 'Персонаж';
+  const applyPartyValue = (openingKey: string, value: TextReferenceValueResult) => {
+    const current = partyEditorRef.current;
+    if (!current || current.openingKey !== openingKey || !partyWritable) return;
+    const liveEntries = partiesRef.current[current.side];
+    const liveTarget = current.targetKey && liveEntries.find(entry => entry.key === current.targetKey);
+    if (current.targetKey ? !liveTarget || JSON.stringify({ participant: liveTarget.participant, displayName: liveTarget.displayName }) !== current.targetFingerprint : Boolean(current.targetFingerprint)) return;
+    let participant: JournalParticipant;
+    let displayName: string;
+    if (value.kind === 'text') {
+      if (!value.text.trim() || value.text !== current.text) return;
+      participant = { name: value.text };
+      displayName = value.text;
+    } else {
+      const character = available.find(item => item.id === value.key);
+      if (!character || current.mode !== 'reference' || value.key !== current.characterId) return;
+      participant = { characterId: character.id };
+      displayName = character.name;
+    }
+    if (current.targetKey) updateEntry(current.side, current.targetKey, participant, displayName);
+    else append(current.side, { key: `${current.side}:new:${crypto.randomUUID()}`, participant, displayName });
+  };
+  const partyRecords = [
+    { key: 'first', role: firstLabel, entries: parties.first },
+    { key: 'second', role: secondLabel, entries: parties.second },
+  ].map(({ key, role, entries }) => ({
+    key,
+    values: {
+      role: { text: role },
+      value: {
+        mode: 'multiple' as const,
+        values: entries.map(entry => ({
+          key: entry.key,
+          text: entryName(entry),
+          replace: { label: 'Заменить участника', ariaLabel: `Заменить участника: ${entryName(entry)}`, disabled: !partyWritable, run: () => openPartyEditor(key as 'first' | 'second', entry) },
+          remove: { label: 'Удалить участника', ariaLabel: `Удалить участника: ${entryName(entry)}`, disabled: !partyWritable, run: () => remove(key as 'first' | 'second', entry.key) },
+        })),
+        add: {
+          label: key === 'first'
+            ? (kind === 'quest' ? 'Добавить просителя' : 'Добавить обещающего')
+            : (kind === 'quest' ? 'Добавить исполнителя' : 'Добавить того, кому обещают'),
+          disabled: !partyWritable,
+          ariaLabel: key === 'first'
+            ? (kind === 'quest' ? 'Добавить просителя' : 'Добавить обещающего')
+            : (kind === 'quest' ? 'Добавить исполнителя' : 'Добавить того, кому обещают'),
+          run: () => openPartyEditor(key as 'first' | 'second'),
+        },
+      },
+    },
+  }));
+  const editorStillCurrent = Boolean(partyEditor && !busy && !inspected
+    && partyWritable
+    && (!partyEditor.targetKey || partiesRef.current[partyEditor.side].some(entry => entry.key === partyEditor.targetKey
+      && JSON.stringify({ participant: entry.participant, displayName: entry.displayName }) === partyEditor.targetFingerprint)));
+  const editorChoices = [{ key: '', label: 'Выберите персонажа' }, ...available.map(character => ({ key: character.id, label: character.name }))];
   const stagedDate = deadlineDraft && toDate(deadlineDraft);
   const storedDate = record?.deadline && 'date' in record.deadline ? record.deadline.date : undefined;
   const sameAsStoredDate = Boolean(stagedDate && storedDate
     && stagedDate.year === storedDate.year && stagedDate.month === storedDate.month && stagedDate.day === storedDate.day);
   const hasDeadline = deadlineDraft !== null && Boolean(deadlineDraft || record?.deadline);
+  const deadlineToolLabel = hasDeadline ? 'Изменить срок' : 'Назначить срок';
+  const deadlineDialogOpen = Boolean(deadlineDialog);
+  const wasDeadlineDialogOpen = useRef(false);
+  useLayoutEffect(() => {
+    if (wasDeadlineDialogOpen.current && !deadlineDialogOpen) {
+      deadlineRegionRef.current?.querySelector<HTMLButtonElement>(`button[aria-label="${deadlineToolLabel}"]`)?.focus();
+    }
+    wasDeadlineDialogOpen.current = deadlineDialogOpen;
+  }, [deadlineDialogOpen, deadlineToolLabel]);
   const deadlineSummary = deadlineDraft === null
     ? 'Без срока'
     : stagedDate
@@ -666,20 +778,20 @@ function JournalEditor({
     confirmation.confirm({ title: 'Отменить изменения?', message: 'Несохранённые изменения будут отброшены.', confirmLabel: 'Отменить изменения', confirmVariant: 'danger', onConfirm: onCancel });
   };
   const tools: CollectionCardTool[] = [
-    SaveTool(() => void save(), { disabled: busy || reconcile || createUncertain || deadlinePickerOpen, busy }),
+    SaveTool(() => void save(), { disabled: busy || reconcile || createUncertain || deadlineDialogOpen, busy }),
     CancelTool(cancel, { label: 'Отмена', disabled: busy }),
     ...(calendar.error ? [{
       id: 'journal-calendar-retry',
       icon: 'undo' as const,
       label: 'Перечитать календарь',
-      disabled: busy || deadlinePickerOpen,
+      disabled: busy || deadlineDialogOpen,
       onClick: calendar.reload,
     }] : []),
     ...(reconcile && !record ? [{
       id: 'journal-list-retry',
       icon: 'undo' as const,
       label: 'Перечитать список',
-      disabled: busy || deadlinePickerOpen,
+      disabled: busy || deadlineDialogOpen,
       onClick: () => void reread(),
     }] : []),
   ];
@@ -713,7 +825,38 @@ function JournalEditor({
       }
       : { key: 'status', kind: 'read', label: 'Статус', text: record.status?.name ?? 'Без статуса' });
   }
-  serviceFields.push({ key: 'deadline', kind: 'read', label: 'Срок', text: deadlineSummary });
+  serviceFields.push({
+    key: 'deadline',
+    kind: 'value',
+    label: 'Срок',
+    value: {
+      mode: 'read',
+      text: deadlineSummary,
+      ...(!calendar.loading && !calendar.error && calendar.data?.calendar === null
+        ? { notes: ['Календарь не настроен. Запись можно сохранить без срока.'] }
+        : {}),
+    },
+    tools: [
+      ...(calendar.data?.calendar ? [{
+        id: 'deadline-date',
+        icon: 'calendar-date' as const,
+        label: deadlineToolLabel,
+        disabled: !partyWritable || deadlineDialogOpen,
+        onClick: openDeadlinePicker,
+      }] : []),
+      ...(deadlineDraft ? [{
+        id: 'deadline-clear',
+        icon: 'close' as const,
+        label: 'Убрать срок',
+        disabled: !partyWritable || deadlineDialogOpen,
+        onClick: () => {
+          setDeadlineDraft(record?.deadline && 'text' in record.deadline ? undefined : null);
+          setAppliedDeadlineChoicesKey(undefined);
+          setErrorText('');
+        },
+      }] : []),
+    ],
+  });
   const document: DocumentModel = {
     summary: {
       title: {
@@ -731,7 +874,7 @@ function JournalEditor({
     documents: [],
   };
   if (inspected) return null;
-  return <section aria-label={record ? 'Редактирование записи' : 'Создание записи'}>
+  return <section ref={deadlineRegionRef} aria-label={record ? 'Редактирование записи' : 'Создание записи'}>
     <MaterialSearchLayout>
       <>
       {fieldError && <Notification kind="error" eventKey={`${identity}:field:${fieldErrorEvent}`}>{fieldError}</Notification>}
@@ -741,218 +884,62 @@ function JournalEditor({
         Не удалось прочитать календарь. Срок не изменён; остальные данные записи можно сохранить.
       </Notification>}
       <DocumentView document={document} readTitle="host" titleInputRef={titleInputRef} />
-      <ActionRow>
-        {!calendar.loading && !calendar.error && calendar.data?.calendar === null
-          && <span>Календарь не настроен. Запись можно сохранить без срока.</span>}
-        {calendar.data?.calendar && <Button ref={deadlineActionRef} type="button" size="small" variant="secondary"
-          disabled={busy || deadlinePickerOpen} onClick={openDeadlinePicker}>
-          {hasDeadline ? 'Изменить срок' : 'Назначить срок'}
-        </Button>}
-        {deadlineDraft && <Button type="button" size="small" variant="secondary" disabled={busy || deadlinePickerOpen} onClick={() => {
-          setDeadlineDraft(record?.deadline && 'text' in record.deadline ? undefined : null);
-          setAppliedDeadlineChoicesKey(undefined);
-          setErrorText('');
-        }}>Убрать срок</Button>}
-      </ActionRow>
-      {deadlinePickerOpen && deadlinePickerDraft && calendar.data?.calendar && <section aria-label="Выбор срока">
-        <CalendarDatePicker
-          value={deadlinePickerDraft}
-          onChange={date => {
-            if (date.year !== deadlinePickerDraft.year || date.month !== deadlinePickerDraft.month) {
-              setDateChoicesReady(false);
-              setDateMonthValid(false);
-              setDateChoicesRevision(undefined);
-              setDateChoicesKey(undefined);
-            }
-            setDeadlinePickerDraft(date);
-          }}
-          campaignId={campaignId}
-          revision={calendar.data.calendar.revision}
-          choices
-          showErrors
-          disabled={busy}
-          onRevisionMismatch={calendar.reload}
-          onChoicesReady={(ready, valid, revision) => {
-            setDateChoicesReady(ready);
-            setDateMonthValid(valid);
-            setDateChoicesRevision(revision);
-            setDateChoicesKey(ready && valid && revision && deadlinePickerDraft
-              ? `${deadlinePickerDraft.year}:${deadlinePickerDraft.month}:${revision}`
-              : undefined);
-          }}
-          onForbidden={campaign.reloadPermissions}
-        />
-        <ActionRow justify="end">
-          <Button type="button" size="small" variant="secondary" disabled={busy} onClick={cancelDeadlinePicker}>Отмена</Button>
-          <Button type="button" size="small" disabled={busy || !canApplyDeadline} onClick={applyDeadline}>Применить срок</Button>
-        </ActionRow>
-      </section>}
-      <PartyEditor side="first" label={firstLabel} entries={parties.first} characters={available} disabled={busy} addButtonRef={firstPartyAddRef} update={updateEntry} append={append} remove={remove} />
-      <PartyEditor side="second" label={secondLabel} entries={parties.second} characters={available} disabled={busy} addButtonRef={secondPartyAddRef} update={updateEntry} append={append} remove={remove} />
+      {deadlineDialog && calendar.data?.calendar && <CampaignDateValueDialog
+        targetKey={identity}
+        openingKey={deadlineDialog.openingKey}
+        title="Выбор срока"
+        campaignId={campaignId}
+        revision={calendar.data.calendar.revision}
+        initialDate={deadlineDialog.initialDate}
+        disabled={!partyWritable}
+        dismissDisabled={busy}
+        isCurrent={() => deadlineDialogCurrent(deadlineDialog.openingKey)}
+        canApplyResult={() => deadlineApplyAllowed(deadlineDialog.openingKey, deadlineDialog.draftKey)}
+        onRevisionMismatch={calendar.reload}
+        onForbidden={campaign.reloadPermissions}
+        onApply={applyDeadline}
+        onCancel={() => cancelDeadlinePicker(deadlineDialog.openingKey)}
+      />}
+      <section ref={participantRegionRef} aria-label="Стороны записи">
+        <NamedParameters heading="Участники" ariaLabel="Участники записи" fields={[{ key: 'role', label: 'Сторона', rowHeader: true }, { key: 'value', label: 'Участники' }]} records={partyRecords} />
+      </section>
+      {partyEditor && <TextReferenceValueDialog
+        targetKey={`${partyEditor.side}:${partyEditor.targetKey ?? 'add'}`}
+        openingKey={partyEditor.openingKey}
+        title={`${partyEditor.targetKey ? 'Заменить' : 'Добавить'} участника: ${partyEditor.side === 'first' ? firstLabel : secondLabel}`}
+        mode={partyEditor.mode}
+        text={partyEditor.text}
+        selectedKey={partyEditor.characterId}
+        choices={editorChoices}
+        disabled={!partyWritable}
+        canApply={editorStillCurrent}
+        isCurrent={() => {
+          const current = partyEditorRef.current;
+          return Boolean(current?.openingKey === partyEditor.openingKey && !busy && !inspected);
+        }}
+        isResultValid={value => {
+          const current = partyEditorRef.current;
+          return Boolean(current?.openingKey === partyEditor.openingKey && !busy && !inspected
+            && partyWritable
+            && (!current.targetKey || partiesRef.current[current.side].some(entry => entry.key === current.targetKey
+              && JSON.stringify({ participant: entry.participant, displayName: entry.displayName }) === current.targetFingerprint))
+            && (value.kind === 'text'
+              ? current.mode === 'text' && Boolean(value.text.trim()) && value.text === current.text
+              : current.mode === 'reference' && value.key === current.characterId && available.some(item => item.id === value.key)));
+        }}
+        onChangeText={text => setPartyEditor(current => current?.openingKey === partyEditor.openingKey ? { ...current, text } : current)}
+        onChangeKey={characterId => setPartyEditor(current => current?.openingKey === partyEditor.openingKey ? { ...current, characterId } : current)}
+        onChangeMode={mode => setPartyEditor(current => current?.openingKey === partyEditor.openingKey ? { ...current, mode } : current)}
+        onCancel={() => setPartyEditor(current => current?.openingKey === partyEditor.openingKey ? undefined : current)}
+        onApply={(value, close) => {
+          if (!partyEditorRef.current || partyEditorRef.current.openingKey !== partyEditor.openingKey) return;
+          applyPartyValue(partyEditor.openingKey, value);
+          void close();
+        }}
+      />}
       {confirmation.dialog}
       </>
     </MaterialSearchLayout>
-  </section>;
-}
-
-function PartyEditor({
-  side, label, entries, characters, disabled, addButtonRef, update, append, remove,
-}: {
-  side: 'first' | 'second'; label: string; entries: DraftEntry[]; characters: { id: string; name: string }[]; disabled: boolean;
-  addButtonRef: React.RefObject<HTMLButtonElement | null>;
-  update: (side: 'first' | 'second', key: string, participant: JournalParticipant, displayName?: string) => void;
-  append: (side: 'first' | 'second', entry: DraftEntry) => void; remove: (side: 'first' | 'second', key: string) => void;
-}) {
-  const [editor, setEditor] = useState<{
-    openingKey: string;
-    target?: DraftEntry;
-    mode: 'name' | 'character';
-    name: string;
-    characterId: string;
-  }>();
-  const editorRef = useRef(editor);
-  editorRef.current = editor;
-  const [validationAttempted, setValidationAttempted] = useState(false);
-  const nameInputRef = useRef<HTMLInputElement>(null);
-  const characterSelectRef = useRef<HTMLSelectElement>(null);
-  const openAdd = () => { setValidationAttempted(false); setEditor({ openingKey: crypto.randomUUID(), mode: 'name', name: '', characterId: '' }); };
-  const openReplace = (entry: DraftEntry) => {
-    setValidationAttempted(false);
-    const isCharacter = 'characterId' in entry.participant;
-    let characterId = '';
-    if ('characterId' in entry.participant) {
-      const currentCharacterId = entry.participant.characterId;
-      if (characters.some(character => character.id === currentCharacterId)) characterId = currentCharacterId;
-    }
-    setEditor({
-      openingKey: crypto.randomUUID(),
-      target: entry,
-      mode: isCharacter ? 'character' : 'name',
-      name: 'name' in entry.participant ? entry.participant.name : entry.displayName ?? '',
-      characterId,
-    });
-  };
-  const selectedCharacter = characters.find(character => character.id === editor?.characterId);
-  const valid = editor && (editor.mode === 'name' ? Boolean(editor.name.trim()) : Boolean(selectedCharacter));
-  const requestExit = (_reason: CampaignPageExitReason): Promise<CampaignPageExitResult> => {
-    if (disabled || !editor || editorRef.current?.openingKey !== editor.openingKey) return Promise.resolve('stayed');
-    setEditor(undefined);
-    return Promise.resolve('left');
-  };
-  const isEligibleParticipant = (participant: JournalParticipant) => {
-    if ('characterId' in participant) {
-      const { characterId } = participant;
-      return characters.some(character => character.id === characterId);
-    }
-    return true;
-  };
-  const reportPartyResult = (result: {
-    side: 'first' | 'second'; targetKey?: string; openingKey: string;
-    participant: JournalParticipant; displayName: string;
-  }) => {
-    const liveEditor = editorRef.current;
-    if (!liveEditor || result.openingKey !== liveEditor.openingKey || result.side !== side) return;
-    if (result.targetKey ? !entries.some(entry => entry.key === result.targetKey) : Boolean(liveEditor.target)) return;
-    const participant = result.participant;
-    if (!isEligibleParticipant(participant)) return;
-    if (result.targetKey) update(result.side, result.targetKey, participant, result.displayName);
-    else append(result.side, { key: `${result.side}:new:${Math.random()}`, participant, displayName: result.displayName });
-    setEditor(undefined);
-  };
-  const entryName = (entry: DraftEntry) => 'name' in entry.participant
-    ? entry.participant.name
-    : entry.displayName || 'Персонаж';
-  const addTitle = label === 'Кто просит'
-    ? 'Добавить просителя'
-    : label === 'Исполнители'
-      ? 'Добавить исполнителя'
-      : label === 'Кто обещает'
-        ? 'Добавить обещающего'
-        : 'Добавить того, кому обещают';
-  type PartyResult = { side: 'first' | 'second'; targetKey?: string; openingKey: string; participant: JournalParticipant; displayName: string };
-  const partyState = { side, targetKey: editor?.target?.key, openingKey: editor?.openingKey, entries, characters, disabled, editor, selectedCharacter, valid, validationAttempted };
-  const partyCommands = { setEditor };
-  const partyPage = {
-    descriptor: { key: `journal-party:${side}:${editor?.target?.key ?? 'add'}`, title: `${editor?.target ? 'Заменить' : 'Добавить'} участника: ${label}` },
-    state: partyState,
-    commands: partyCommands,
-    requestExit,
-    isCurrent: () => editorRef.current?.openingKey === editor?.openingKey,
-    isResultValid: (result: PartyResult) => result.side === side && result.openingKey === editor?.openingKey
-      && (result.targetKey ? entries.some(entry => entry.key === result.targetKey) : !editor?.target)
-      && isEligibleParticipant(result.participant),
-    resultless: false as const,
-    bindBody: ({ state: boundState, commands: boundCommands, requestExit: boundExit, reportResult }: {
-      state: Readonly<typeof partyState>;
-      commands: typeof partyCommands;
-      requestExit: (reason: CampaignPageExitReason) => Promise<CampaignPageExitResult>;
-      reportResult: (result: PartyResult) => boolean;
-    }) => {
-      const { side: boundSide, characters: eligibleCharacters, disabled: isDisabled, editor: currentEditor, selectedCharacter: currentCharacter, valid: isValid } = boundState;
-      const { setEditor: updateEditor } = boundCommands;
-      if (!currentEditor) return null;
-      const applyBound = () => {
-        if (!isValid) {
-          setValidationAttempted(true);
-          if (currentEditor.mode === 'name') nameInputRef.current?.focus();
-          else characterSelectRef.current?.focus();
-          return;
-        }
-        if (currentEditor.mode === 'name') {
-          reportResult({ side: boundSide, targetKey: currentEditor.target?.key, openingKey: currentEditor.openingKey,
-            participant: { name: currentEditor.name }, displayName: currentEditor.name });
-        } else if (currentCharacter) {
-          reportResult({ side: boundSide, targetKey: currentEditor.target?.key, openingKey: currentEditor.openingKey,
-            participant: { characterId: currentCharacter.id }, displayName: currentCharacter.name });
-        }
-      };
-      return <>
-        <Field label="Вид участника" htmlFor={`journal-party-mode-${boundSide}`}>
-          <Select id={`journal-party-mode-${boundSide}`} value={currentEditor.mode} disabled={isDisabled}
-            onChange={event => updateEditor(current => current ? { ...current, mode: event.target.value as 'name' | 'character' } : current)}>
-            <option value="name">Имя</option>
-            <option value="character">Персонаж</option>
-          </Select>
-        </Field>
-        {currentEditor.mode === 'name'
-          ? <Field label="Имя" htmlFor={`journal-party-name-${boundSide}`} getError={() => validationAttempted && !currentEditor.name.trim() ? 'Введите имя участника.' : undefined}>
-            {props => <Input ref={nameInputRef} id={props.id} value={currentEditor.name} disabled={isDisabled} aria-describedby={props['aria-describedby']} aria-invalid={props['aria-invalid']}
-              onChange={event => updateEditor(current => current ? { ...current, name: event.target.value } : current)} />}
-          </Field>
-          : <Field label="Персонаж" htmlFor={`journal-party-character-${boundSide}`} getError={() => validationAttempted && !currentCharacter ? 'Выберите персонажа.' : undefined}>
-            {props => <Select ref={characterSelectRef} id={props.id} value={currentEditor.characterId} disabled={isDisabled} aria-describedby={props['aria-describedby']} aria-invalid={props['aria-invalid']}
-              onChange={event => updateEditor(current => current ? { ...current, characterId: event.target.value } : current)}>
-              <option value="">Выберите персонажа</option>
-              {eligibleCharacters.map(character => <option key={character.id} value={character.id}>{character.name}</option>)}
-            </Select>}
-          </Field>}
-        <ActionRow justify="end">
-          <Button type="button" variant="secondary" disabled={isDisabled} onClick={() => { void boundExit('cancel'); }}>Отмена</Button>
-          <Button type="button" disabled={isDisabled} onClick={applyBound}>{currentEditor.target ? 'Заменить' : 'Добавить'}</Button>
-        </ActionRow>
-      </>;
-    },
-    continuation: reportPartyResult,
-  } satisfies Omit<ResultCampaignPage<typeof partyState, typeof partyCommands, PartyResult>, 'instance'>;
-
-  return <section aria-label={label} style={{ maxWidth: '40rem' }}>
-    <ActionRow>
-      <h2>{label}</h2>
-      <IconButton icon="add" title={addTitle} ariaLabel={addTitle} size="small" variant="ghost"
-        buttonRef={addButtonRef} disabled={disabled} onClick={openAdd} />
-    </ActionRow>
-    {entries.length > 0 && <List aria-label={label} layout="vertical" gap="small">
-      {entries.map(entry => <ListItem key={entry.key} density="compact" actions={<>
-        <IconButton icon="edit" title="Заменить участника" ariaLabel={`Заменить участника: ${entryName(entry)}`}
-          size="small" variant="ghost" disabled={disabled} onClick={() => openReplace(entry)} />
-        <IconButton icon="close" title="Удалить участника" ariaLabel={`Удалить участника: ${entryName(entry)}`}
-          size="small" variant="ghost" disabled={disabled} onClick={() => remove(side, entry.key)} />
-      </>}>
-        {entryName(entry)}
-      </ListItem>)}
-    </List>}
-    {editor && <CampaignModalPage isOpen size="compact" title={`${editor.target ? 'Заменить' : 'Добавить'} участника: ${label}`}
-      openingKey={`${side}:${editor.openingKey}`} dismissDisabled={disabled} page={partyPage} />}
   </section>;
 }
 

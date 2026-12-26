@@ -16,6 +16,7 @@ import {
   StatePanel as SdkStatePanel, Textarea as SdkTextarea, Toolbar as SdkToolbar, UiIcon as SdkUiIcon,
   Accordion as SdkAccordion, DropdownMenu as SdkDropdownMenu,
   DocumentView as SdkDocumentView,
+    NamedParameters as SdkNamedParameters,
     CollectionCardTools as SdkCollectionCardTools, FormattedText as SdkFormattedText, NumericStepper as SdkNumericStepper, SummaryText as SdkSummaryText,
     SearchableCardList as SdkSearchableCardList,
     ProgressBar as SdkProgressBar, Statistic as SdkStatistic, TabBar as SdkTabBar, Tooltip as SdkTooltip,
@@ -86,6 +87,11 @@ export const Toolbar = (props: Props<typeof SdkToolbar>) => <SdkToolbar {...prop
 export const UiIcon = (props: Props<typeof SdkUiIcon>) => <SdkUiIcon {...props} />;
 export const Accordion = (props: Props<typeof SdkAccordion>) => <SdkAccordion {...props} />;
 export const DocumentView = ({ sheetFocusStyle = false, ...props }: Props<typeof SdkDocumentView> & { sheetFocusStyle?: boolean }) => <SdkDocumentView
+  {...props}
+  textControlClassName={sheetFocusStyle ? styles.focusUnderline : props.textControlClassName}
+  checkboxClassName={sheetFocusStyle ? styles.checkboxFocusUnderline : props.checkboxClassName}
+/>;
+export const NamedParameters = ({ sheetFocusStyle = false, ...props }: Props<typeof SdkNamedParameters> & { sheetFocusStyle?: boolean }) => <SdkNamedParameters
   {...props}
   textControlClassName={sheetFocusStyle ? styles.focusUnderline : props.textControlClassName}
   checkboxClassName={sheetFocusStyle ? styles.checkboxFocusUnderline : props.checkboxClassName}

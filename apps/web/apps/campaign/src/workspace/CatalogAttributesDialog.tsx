@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActionRow, Button, DataTable, DataTableCell, FieldFeedback, IconButton, Input, Notification, Select, StatePanel } from '@tdn/shared';
+import { Button, NamedParameters, Notification, StatePanel } from '@tdn/shared';
+import type { CollectionCardTool, NamedParameterCellModel, NamedParameterField, NamedParameterRecord } from '@tdn/shared';
 import { useDirtyDraft, useWorkspace } from './Workspace';
 import { CampaignApiError } from './api';
 import { ApiError } from './Feedback';
@@ -39,6 +40,12 @@ const typeLabels: Record<CatalogAttributeType, string> = {
 };
 
 const schemaTypes: CatalogAttributeType[] = ['integer', 'number', 'string', 'boolean', 'singleChoice', 'multiChoice'];
+const schemaFields: NamedParameterField[] = [
+  { key: 'title', label: 'Название' },
+  { key: 'type', label: 'Тип значения' },
+  { key: 'options', label: 'Варианты' },
+];
+const optionFields: NamedParameterField[] = [{ key: 'title', label: 'Название' }];
 
 const toRows = (definitions: CatalogAttributeDefinition[]): AttributeRow[] => definitions.map(definition => ({
   clientKey: `schema-${definition.id}`,
@@ -472,18 +479,43 @@ const CatalogAttributesDialogBody: React.FC<Props> = ({
       isResultValid: isOptionsResultValid,
       resultless: false as const,
       bindBody: ({ state, commands, requestExit: exit, reportResult }) => <>
-        <DataTable aria-label={`Варианты атрибута ${state.row.title || 'новый'}`}>
-          <thead><tr><DataTableCell as="th" scope="col" sizing="editor">Название</DataTableCell><DataTableCell as="th" scope="col" sizing="control">Действия</DataTableCell></tr></thead>
-          <tbody>{state.options.map((option, index) => <tr key={option.optionKey}>
-            <DataTableCell sizing="editor"><FieldFeedback getError={() => state.validationAttempted && !option.title.trim() ? 'Введите название варианта.' : undefined}>{feedback => <Input ref={element => { if (element) optionInputRefs.current.set(option.optionKey, element); else optionInputRefs.current.delete(option.optionKey); feedback.ref(element); }} variant="embedded" aria-label={`Название варианта ${index + 1}`} value={option.title} disabled={state.disabled} aria-describedby={feedback['aria-describedby']} aria-invalid={feedback['aria-invalid']} onChange={event => commands.onOptionTitleChange(option.optionKey, event.target.value)} />}</FieldFeedback></DataTableCell>
-            <DataTableCell sizing="control"><IconButton size="small" icon="delete" variant="danger" title={`Удалить вариант ${option.title || index + 1}`} ariaLabel={`Удалить вариант ${option.title || index + 1}`} disabled={state.disabled} onClick={() => commands.onRemoveOption(option.optionKey)} /></DataTableCell>
-          </tr>)}</tbody>
-        </DataTable>
-        <ActionRow><Button type="button" size="small" disabled={state.disabled} onClick={commands.onAddOption}>Добавить вариант</Button></ActionRow>
-        <ActionRow>
-          <Button type="button" disabled={state.disabled} onClick={() => commands.onApply(reportResult)}>Применить</Button>
-          <Button type="button" variant="secondary" onClick={() => { void exit('cancel'); }}>Отмена</Button>
-        </ActionRow>
+          <NamedParameters
+            heading={`Варианты атрибута ${state.row.title || 'новый'}`}
+            fields={optionFields}
+            records={state.options.map((option, index) => ({
+              key: option.optionKey,
+              values: {
+                title: {
+                  mode: 'field',
+                  kind: 'text',
+                  state: {
+                    mode: 'edit',
+                    label: `Название варианта ${index + 1}`,
+                    raw: option.title,
+                    disabled: state.disabled,
+                    validation: state.validationAttempted && !option.title.trim() ? 'Введите название варианта.' : undefined,
+                    change: (title: string) => commands.onOptionTitleChange(option.optionKey, title),
+                  },
+                },
+              },
+              tools: [{
+                id: `delete:${option.optionKey}`,
+                icon: 'delete',
+                label: `Удалить вариант ${option.title || index + 1}`,
+                variant: 'danger',
+                disabled: state.disabled,
+                onClick: () => commands.onRemoveOption(option.optionKey),
+              }],
+            }))}
+            tools={[
+              { id: 'add-option', icon: 'add', label: 'Добавить вариант', disabled: state.disabled, onClick: commands.onAddOption },
+              { id: 'apply-options', icon: 'check', label: 'Применить', variant: 'primary', disabled: state.disabled, onClick: () => commands.onApply(reportResult) },
+              { id: 'cancel-options', icon: 'close', label: 'Отмена', variant: 'secondary', onClick: () => { void exit('cancel'); } },
+            ]}
+            getInputRef={(recordKey, fieldKey) => fieldKey === 'title'
+              ? element => { if (element) optionInputRefs.current.set(recordKey, element); else optionInputRefs.current.delete(recordKey); }
+              : undefined}
+          />
       </>,
       continuation: (result: OptionsApplyResult) => {
         if (!isOptionsResultValid(result)) return;
@@ -554,23 +586,72 @@ const CatalogAttributesDialogBody: React.FC<Props> = ({
            {revoked && <p role="alert">Управление схемой недоступно.</p>}
           {rows.length === 0 && <StatePanel kind="empty">В схеме пока нет атрибутов. Добавьте атрибут, чтобы использовать типизированные поля.</StatePanel>}
           <p>При смене типа или удалении варианта существующие значения не преобразуются автоматически.</p>
-           <ActionRow><Button type="button" disabled={writesDisabled || !dirty} onClick={() => void save(reportResult)}>{busy ? 'Сохранение…' : 'Сохранить схему'}</Button><Button type="button" variant="secondary" disabled={busy || recovering} onClick={() => { void requestExit('cancel'); }}>Отмена</Button></ActionRow>
-          {!writesDisabled && <ActionRow><Button type="button" onClick={addDefinition}>Добавить атрибут</Button></ActionRow>}
-          <DataTable aria-label="Атрибуты каталога">
-            <thead><tr><DataTableCell as="th" scope="col" sizing="editor">Название</DataTableCell><DataTableCell as="th" scope="col" sizing="editor">Тип значения</DataTableCell><DataTableCell as="th" scope="col" sizing="control">Варианты</DataTableCell><DataTableCell as="th" scope="col" sizing="control">Действия</DataTableCell></tr></thead>
-            <tbody>{rows.map(row => <tr key={row.clientKey}>
-              {row.removed ? <DataTableCell colSpan={4}><strong>{row.title || 'Новая характеристика'}</strong><p>Будет удалена после сохранения</p><Button type="button" size="small" variant="secondary" disabled={writesDisabled} onClick={() => restoreDefinition(row.clientKey)}>Восстановить характеристику: {row.title || 'новая'}</Button></DataTableCell> : <>
-              <DataTableCell sizing="editor"><FieldFeedback getError={() => !row.title.trim() ? 'Введите название атрибута.' : undefined}>{feedback => <Input ref={element => { if (element) titleInputRefs.current.set(row.clientKey, element); else titleInputRefs.current.delete(row.clientKey); feedback.ref(element); }} variant="embedded" aria-label={`Название атрибута ${row.title || 'новый'}`} value={row.title} disabled={writesDisabled} aria-describedby={feedback['aria-describedby']} aria-invalid={feedback['aria-invalid']} onChange={event => changeTitle(row.clientKey, event.target.value)} />}</FieldFeedback></DataTableCell>
-              <DataTableCell sizing="editor"><Select variant="embedded" aria-label={`Тип атрибута ${row.title || 'новый'}`} value={row.typeKey} disabled={writesDisabled} onChange={event => changeType(row, event.target.value as CatalogAttributeType)}>
-                {schemaTypes.map(type => <option key={type} value={type}>{typeLabels[type]}</option>)}
-              </Select></DataTableCell>
-              <DataTableCell sizing="control">{row.typeKey === 'singleChoice' || row.typeKey === 'multiChoice'
-                  ? <Button type="button" size="small" variant="secondary" disabled={writesDisabled} onClick={() => openOptions(row)}>Варианты ({row.options.length})</Button>
-                 : '—'}</DataTableCell>
-              <DataTableCell sizing="control"><IconButton size="small" icon="delete" variant="danger" title={`Удалить характеристику: ${row.title || 'новая'}`} ariaLabel={`Удалить характеристику: ${row.title || 'новая'}`} disabled={writesDisabled} onClick={() => removeDefinition(row)} /></DataTableCell>
-              </>}
-            </tr>)}</tbody>
-          </DataTable>
+          <NamedParameters
+            heading="Атрибуты каталога"
+            fields={schemaFields}
+            records={rows.map(row => {
+              const values: Record<string, NamedParameterCellModel | undefined> = row.removed
+                ? { title: { mode: 'read', text: row.title || 'Новая характеристика', notes: ['Будет удалена после сохранения'] } }
+                : {
+                  title: {
+                    mode: 'field',
+                    kind: 'text',
+                    state: {
+                      mode: 'edit',
+                      label: `Название атрибута ${row.title || 'новый'}`,
+                      raw: row.title,
+                      disabled: writesDisabled,
+                      validation: !row.title.trim() ? 'Введите название атрибута.' : undefined,
+                      change: (title: string) => changeTitle(row.clientKey, title),
+                    },
+                  },
+                  type: {
+                    mode: 'field',
+                    kind: 'choice',
+                    state: {
+                      mode: 'edit',
+                      label: `Тип атрибута ${row.title || 'новый'}`,
+                      raw: row.typeKey,
+                      disabled: writesDisabled,
+                      change: (typeKey: string) => {
+                        const knownType = schemaTypes.find(candidate => candidate === typeKey);
+                        if (knownType) changeType(row, knownType);
+                      },
+                    },
+                    options: schemaTypes.map(type => ({ key: type, label: typeLabels[type] })),
+                  },
+                  options: row.typeKey === 'singleChoice' || row.typeKey === 'multiChoice'
+                    ? { mode: 'command', label: `Варианты (${row.options.length})`, disabled: writesDisabled, run: () => openOptions(row) }
+                    : { mode: 'read', text: '—' },
+                };
+              const tools: CollectionCardTool[] = [row.removed
+                ? {
+                  id: `restore:${row.clientKey}`,
+                  icon: 'undo',
+                  label: `Восстановить характеристику: ${row.title || 'новая'}`,
+                  variant: 'secondary',
+                  disabled: writesDisabled,
+                  onClick: () => restoreDefinition(row.clientKey),
+                }
+                : {
+                  id: `delete:${row.clientKey}`,
+                  icon: 'delete',
+                  label: `Удалить характеристику: ${row.title || 'новая'}`,
+                  variant: 'danger',
+                  disabled: writesDisabled,
+                  onClick: () => removeDefinition(row),
+                }];
+              return { key: row.clientKey, values, tools } satisfies NamedParameterRecord;
+            })}
+            tools={[
+              ...(!writesDisabled ? [{ id: 'add-attribute', icon: 'add', label: 'Добавить атрибут', onClick: addDefinition } satisfies CollectionCardTool] : []),
+              { id: 'save-schema', icon: 'check', label: busy ? 'Сохранение…' : 'Сохранить схему', variant: 'primary', disabled: writesDisabled || !dirty, onClick: () => void save(reportResult) },
+              { id: 'cancel-schema', icon: 'close', label: 'Отмена', variant: 'secondary', disabled: busy || recovering, onClick: () => { void requestExit('cancel'); } },
+            ]}
+            getInputRef={(recordKey, fieldKey) => fieldKey === 'title'
+              ? element => { if (element) titleInputRefs.current.set(recordKey, element); else titleInputRefs.current.delete(recordKey); }
+              : undefined}
+          />
           {Boolean(failure) && <ApiError error={failure} context="edit-write" />}
           {status && <Notification kind="info" eventKey={`catalog-attributes:${campaignId}:${kind}:${statusEvent}`}>{status}</Notification>}
         </> : null}

@@ -26,7 +26,7 @@ export type CollectionCardProps = {
   selected?: boolean;
   ariaBusy?: boolean;
   feedback?: { tone: 'info' | 'warning' | 'error'; message: string; retry?: { label: string; run: () => void; disabled?: boolean } };
-  value?: ParameterValueModel;
+  value?: Extract<ParameterValueModel, { mode: 'display' | 'stepper' }>;
   mode?: 'compact' | 'full';
   descriptionFallback?: string;
 };
@@ -37,7 +37,7 @@ type CollectionCardFrameProps = HTMLAttributes<HTMLElement> & {
   mode: 'compact' | 'full';
   selected?: boolean;
   ariaBusy?: boolean;
-  value?: ParameterValueModel;
+  value?: Extract<ParameterValueModel, { mode: 'display' | 'stepper' }>;
   descriptionFallback?: string;
   descriptionMaxLength?: number;
   children?: ReactNode;

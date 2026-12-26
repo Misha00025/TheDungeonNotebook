@@ -1,15 +1,14 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ActionRow, Button, Field } from './CampaignSheetUI';
+import { ActionRow, Button, Field, NamedParameters } from './CampaignSheetUI';
 import type { CatalogAttributeDefinition, CatalogAttributeOccurrence } from './catalogTypes';
 import { catalogAttributeField, catalogAttributeIssue, catalogValueLabel, createCatalogOccurrence, defaultTypedValue } from './catalogModel';
 import { catalogAttributeTags } from './catalogAttributeTags';
 import { stringifyJson } from './json';
 import { useDirtyDraft } from './Workspace';
-import { ValueInput } from './ValueInput';
 import { SheetSelect as Select } from './CharacterSheetControls';
-import { sheetFocusClassName } from './CharacterSheetControls';
-import { CampaignModalPage } from './CampaignModalPage';
-import type { CampaignPageExitReason, CampaignPageExitResult, ResultCampaignPage } from './CampaignPage';
+import { TypedValueChoiceDialog } from './TypedValueChoiceDialog';
+import type { CollectionCardTool, NamedParameterRecord } from '@tdn/shared';
+import { useCatalogParameterValueEditors } from './useCatalogParameterValueEditors';
 import styles from './CharacterCatalogAttributes.module.css';
 
 export type CharacterCatalogAttributesProps = {
@@ -33,7 +32,6 @@ type ChoiceDraft = {
   value: CatalogAttributeOccurrence['value'];
   error?: string;
 };
-type ChoiceResult = { openingId: string; row: CatalogAttributeOccurrence; source?: CatalogAttributeOccurrence; typeKey: string; options: CatalogAttributeDefinition['options']; value: CatalogAttributeOccurrence['value'] };
 
 function formatOccurrence(definitions: CatalogAttributeDefinition[], occurrence: CatalogAttributeOccurrence): string {
   return catalogAttributeTags(definitions, [occurrence])[0]?.values.join('; ') ?? '';
@@ -54,7 +52,6 @@ export const CharacterCatalogAttributes: React.FC<CharacterCatalogAttributesProp
   const idPrefix = useId();
   const mountedRef = useRef(false);
   const baselineRef = useRef(savedValues ?? values);
-  const [inputErrors, setInputErrors] = useState<Record<string, boolean>>({});
   const [newAttributeId, setNewAttributeId] = useState('');
   const [choiceDraft, setChoiceDraft] = useState<ChoiceDraft>();
   const choiceDraftRef = useRef(choiceDraft);
@@ -91,7 +88,6 @@ export const CharacterCatalogAttributes: React.FC<CharacterCatalogAttributesProp
   const valuesById = useMemo(() => new Map(values.map(occurrence => [occurrence.id, occurrence])), [values]);
   const effectiveById = useMemo(() => effectiveValues ? new Map(effectiveValues.map(occurrence => [occurrence.id, occurrence])) : undefined, [effectiveValues]);
   const lockedIds = useMemo(() => new Set(lockedOccurrenceIds), [lockedOccurrenceIds]);
-  const activeIds = useMemo(() => new Set(values.map(occurrence => occurrence.id)), [values]);
   const orderedIds = useMemo(() => [...new Set([...sourceValues, ...baselineValues, ...(effectiveValues ?? []), ...values].map(occurrence => occurrence.id))], [sourceValues, baselineValues, effectiveValues, values]);
   const supportedDefinitions = useMemo(() => definitions.filter(definition => catalogAttributeField(definition)
     && defaultTypedValue(definition.typeKey, definition.options) !== undefined), [definitions]);
@@ -102,7 +98,7 @@ export const CharacterCatalogAttributes: React.FC<CharacterCatalogAttributesProp
     const source = sourceById.get(occurrence.id);
     return !source || (source.editLevel === 'Character' && source.attributeId === occurrence.attributeId);
   };
-  const editableLocal = (occurrence: CatalogAttributeOccurrence) => !readOnly && !disabled
+  const editableLocal = (occurrence: CatalogAttributeOccurrence) => !readOnly
     && occurrence.editLevel === 'Character' && !lockedIds.has(occurrence.id)
     && sourceBindingValid(occurrence) && Boolean(fieldFor(occurrence));
 
@@ -122,23 +118,9 @@ export const CharacterCatalogAttributes: React.FC<CharacterCatalogAttributesProp
     if (saved && stringifyJson(saved) === stringifyJson(occurrence)) return false;
     return !sourceBindingValid(occurrence) || Boolean(catalogAttributeIssue(definitionById.get(occurrence.attributeId), occurrence));
   });
-  const hasInvalidInput = !readOnly && (changedInvalid
-    || Object.entries(inputErrors).some(([id, invalid]) => invalid && activeIds.has(id) && valuesById.has(id) && editableLocal(valuesById.get(id)!))
-    || Boolean(effectiveById && changedAttributes && [...nonEffectiveIds].some(id => valuesById.has(id))));
+  const invalidDomainState = !readOnly && (changedInvalid || Boolean(effectiveById && changedAttributes && [...nonEffectiveIds].some(id => valuesById.has(id))));
   const choiceDirty = Boolean(choiceDraft && stringifyJson(choiceDraft.value) !== stringifyJson(choiceDraft.row.value));
   useDirtyDraft(`character-catalog-attributes-choice-${idPrefix}`, choiceDirty);
-
-  useEffect(() => {
-    const prune = (current: Record<string, boolean>) => {
-      const next = Object.fromEntries(Object.entries(current).filter(([id]) => activeIds.has(id)));
-      return Object.keys(next).length === Object.keys(current).length ? current : next;
-    };
-    setInputErrors(prune);
-  }, [activeIds]);
-
-  useEffect(() => {
-    validityCallback.current?.(hasInvalidInput);
-  }, [hasInvalidInput]);
 
   useEffect(() => {
     if (!newAttributeId && supportedDefinitions.length) setNewAttributeId(supportedDefinitions[0].id);
@@ -150,7 +132,6 @@ export const CharacterCatalogAttributes: React.FC<CharacterCatalogAttributesProp
 
   const removeLocal = (id: string) => {
     onChange(values.filter(item => item.id !== id));
-    setInputErrors(current => { const next = { ...current }; delete next[id]; return next; });
   };
 
   const restoreSaved = (occurrence: CatalogAttributeOccurrence) => {
@@ -174,7 +155,6 @@ export const CharacterCatalogAttributes: React.FC<CharacterCatalogAttributesProp
     const next = [...values];
     next.splice(insertionIndex, 0, occurrence);
     onChange(next);
-    setInputErrors(current => ({ ...current, [occurrence.id]: false }));
   };
 
   const addOccurrence = () => {
@@ -184,6 +164,90 @@ export const CharacterCatalogAttributes: React.FC<CharacterCatalogAttributesProp
     if (!occurrence) return;
     onChange([...values, occurrence]);
   };
+
+  const valueEditors = useCatalogParameterValueEditors(orderedIds.flatMap(id => {
+    const local = valuesById.get(id);
+    if (!local || !editableLocal(local) || nonEffectiveIds.has(id)) return [];
+    const definition = definitionById.get(local.attributeId);
+    if (!definition || !catalogAttributeField(definition)) return [];
+    return [{
+      key: id, row: local, definition, allowed: true, disabled,
+      onChange: value => updateOccurrence(id, { ...local, value }),
+      onMultiChoice: () => setChoiceDraft({ openingId: crypto.randomUUID(), row: local, source: sourceById.get(id), schema: { typeKey: definition.typeKey, options: definition.options }, value: local.value }),
+      multiChoiceLabel: `Выбрать значения: ${definition.title}`,
+    }];
+  }));
+  const hasInvalidInput = invalidDomainState || valueEditors.hasInvalidInput;
+  useEffect(() => {
+    validityCallback.current?.(hasInvalidInput);
+  }, [hasInvalidInput]);
+  const fields = [
+    { key: 'name', label: 'Характеристика', rowHeader: true as const, sizing: 'editor' as const },
+    { key: 'value', label: 'Значение', sizing: 'editor' as const },
+  ];
+  const records: NamedParameterRecord[] = orderedIds.flatMap(id => {
+    const source = sourceById.get(id);
+    const saved = savedById.get(id);
+    const local = valuesById.get(id);
+    const effective = effectiveById?.get(id);
+    const savedNotApplied = Boolean(effectiveById && saved && nonEffectiveIds.has(id));
+    const localBindingMismatch = Boolean(local && !sourceBindingValid(local));
+    const savedPendingRemoval = Boolean(saved && !local);
+    const localApplicable = Boolean(local && !savedNotApplied && !localBindingMismatch);
+    const primary = readOnly
+      ? effectiveById ? effective : source
+      : savedPendingRemoval ? saved : localApplicable ? local : effective ?? source ?? saved ?? local;
+    const rowOccurrence = primary ?? local ?? saved ?? source;
+    if (!rowOccurrence) return [];
+    const definition = primary ? definitionById.get(primary.attributeId) : undefined;
+    const rowDefinition = definitionById.get(rowOccurrence.attributeId);
+    const title = rowDefinition?.title ?? 'Характеристика удалена';
+    const localIssue = local ? catalogAttributeIssue(definitionById.get(local.attributeId), local) : undefined;
+    const sourceIssue = source ? catalogAttributeIssue(definitionById.get(source.attributeId), source) : undefined;
+    const localChanged = Boolean(local && (!saved || stringifyJson(local) !== stringifyJson(saved)));
+    const tools: CollectionCardTool[] = [];
+    const sourceCanCopy = Boolean(source && !local && !saved && !readOnly && !disabled && source.editLevel === 'Character' && !lockedIds.has(id) && catalogAttributeField(definitionById.get(source.attributeId)));
+    if (sourceCanCopy) tools.push({ id: 'copy-source', icon: 'undo' as const, label: `Изменить: ${title}`, disabled, onClick: () => { if (!source || valuesById.has(id)) return; onChange([...values, source]); } });
+    const localDefinition = local ? definitionById.get(local.attributeId) : undefined;
+    if (local && localIssue && localDefinition && !readOnly && local.editLevel === 'Character' && !lockedIds.has(id)) {
+      tools.push({ id: 'replace-invalid', icon: 'undo', label: 'Заменить некорректное значение', disabled, onClick: () => {
+        const value = defaultTypedValue(localDefinition.typeKey, localDefinition.options);
+        if (value !== undefined) updateOccurrence(id, { ...local, value });
+      } });
+    }
+    if (savedPendingRemoval && !readOnly) tools.push({ id: 'restore', icon: 'undo' as const, label: `Отменить ${source ? 'сброс' : 'удаление'}`, disabled, onClick: () => restoreSaved(saved!) });
+    if (local && !savedPendingRemoval && !readOnly) tools.push({ id: 'remove', icon: 'delete' as const, label: source ? `Сбросить к каталогу: ${title}` : `Убрать характеристику: ${title}`, variant: 'danger' as const, disabled, onClick: () => removeLocal(id) });
+    const canRebind = Boolean(local && !source && !readOnly && !disabled && local.editLevel === 'Character' && !lockedIds.has(id));
+    const name = canRebind && local && rowDefinition
+      ? { mode: 'field' as const, kind: 'choice' as const, state: { mode: 'edit' as const, label: `Характеристика: ${title}`, raw: local.attributeId, disabled, change: (attributeId: string) => {
+        const nextDefinition = supportedDefinitions.find(item => item.id === attributeId);
+        const next = nextDefinition && createCatalogOccurrence(nextDefinition, 'Character');
+        if (next) updateOccurrence(id, { ...next, id });
+      } }, options: supportedDefinitions.map(item => ({ key: item.id, label: item.title })) }
+      : { text: title };
+    const allowed = Boolean(local && localApplicable && editableLocal(local));
+    const issue = localIssue || sourceIssue;
+    const notes = [
+      issue ? (definition ? 'Значение не соответствует текущей характеристике.' : 'Характеристика удалена или недоступна.') : undefined,
+      savedPendingRemoval ? source ? 'Сброс ожидает сохранения; значение из каталога пока не подтверждено.' : 'Характеристика будет убрана после сохранения.' : undefined,
+      localChanged ? saved ? 'Изменено' : 'Добавлено' : undefined,
+    ].filter((note): note is string => Boolean(note));
+    const value = allowed ? valueEditors.values.get(id) : undefined;
+    const readValue = definition ? catalogValueLabel(primary?.value ?? rowOccurrence.value, definition) : '—';
+    const display = readOnly && effectiveById && !effective ? 'Не применяется' : readValue || 'Не задано';
+    return [{
+      key: id,
+      values: {
+        name,
+        value: value ? { ...value, notes } : {
+          text: display,
+          ...(notes.length ? { notes } : {}),
+          ...((savedNotApplied || localBindingMismatch) && local ? { disclosure: { label: 'Собственное значение не применяется', text: formatOccurrence(definitions, local) || 'Не задано' } } : {}),
+        },
+      },
+      ...(tools.length ? { tools } : {}),
+    }];
+  });
 
   const renderChoiceModal = () => {
     if (!choiceDraft) return null;
@@ -225,136 +289,52 @@ export const CharacterCatalogAttributes: React.FC<CharacterCatalogAttributesProp
         && localIsEffective
         && !readOnlyRef.current && !disabledRef.current);
     };
-    const requestChoiceExit = (reason: CampaignPageExitReason): Promise<CampaignPageExitResult> => {
-      void reason;
-      if (!isOpeningCurrent()) return Promise.resolve('stayed');
-      choiceDraftRef.current = undefined;
-      setChoiceDraft(undefined);
-      return Promise.resolve('left');
+    const selectedKeys = Array.isArray(choiceDraft.value) ? choiceDraft.value.filter((key): key is string => typeof key === 'string') : [];
+    const isResultValid = (keys: readonly string[]) => {
+      const liveDefinition = definitionsRef.current.find(item => item.id === choiceDraft.row.attributeId);
+      const value = [...keys];
+      return isTargetApplicable()
+        && stringifyJson(value) === stringifyJson(choiceDraftRef.current?.value)
+        && !choiceDraftRef.current?.error
+        && Boolean(catalogAttributeField(liveDefinition))
+        && !catalogAttributeIssue(liveDefinition, { ...choiceDraft.row, value });
     };
-    const state = { choiceDraft, choiceDirty, canEditChoice, currentField, currentDefinition, valueIssue };
-    const commands = { setChoiceDraft };
-    const footer = (reportResult: (result: ChoiceResult) => boolean, requestExit: (reason: CampaignPageExitReason) => Promise<CampaignPageExitResult>) => <ActionRow justify="end">
-      <Button type="button" variant="secondary" onClick={() => { void requestExit('cancel'); }}>Отмена</Button>
-      <Button type="button" disabled={!canApply || Boolean(choiceDraft.error)} onClick={() => {
-        if (!canApply || !currentRow || !isTargetApplicable()) return;
-        reportResult({ openingId: choiceDraft.openingId, row: choiceDraft.row, source: choiceDraft.source, typeKey: choiceDraft.schema.typeKey, options: choiceDraft.schema.options, value: choiceDraft.value });
-      }}>Применить</Button>
-    </ActionRow>;
-    const page = {
-      descriptor: { key: targetKey, title: pageTitle },
-      state,
-      commands,
-      requestExit: requestChoiceExit,
-       isCurrent: isOpeningCurrent,
-       isResultValid: (result: ChoiceResult) => result.openingId === choiceDraft.openingId && isTargetApplicable()
-        && stringifyJson(result.row) === stringifyJson(choiceDraft.row)
-        && stringifyJson(result.source) === stringifyJson(choiceDraft.source)
-         && result.typeKey === choiceDraft.schema.typeKey
-         && stringifyJson(result.options) === stringifyJson(choiceDraft.schema.options)
-         && stringifyJson(result.value) === stringifyJson(choiceDraftRef.current?.value)
-         && !choiceDraftRef.current?.error
-         && Boolean(catalogAttributeField(definitionsRef.current.find(item => item.id === choiceDraft.row.attributeId)))
-         && !catalogAttributeIssue(definitionsRef.current.find(item => item.id === choiceDraft.row.attributeId), { ...choiceDraft.row, value: result.value }),
-      resultless: false as const,
-      continuation: (result: ChoiceResult) => {
-         if (!isTargetApplicable()) return;
-        const row = valuesRef.current.find(item => item.id === result.row.id);
-        const definition = definitionsRef.current.find(item => item.id === result.row.attributeId);
-           if (!row || stringifyJson(row) !== stringifyJson(result.row) || !definition
-          || catalogAttributeIssue(definition, { ...row, value: result.value })) return;
-        onChangeRef.current(valuesRef.current.map(item => item.id === row.id ? { ...row, value: result.value } : item));
+    const choices = choiceDraft.schema.options.map(option => ({ key: option.optionKey, label: option.title, selected: selectedKeys.includes(option.optionKey), disabled: !canEditChoice }));
+    return <TypedValueChoiceDialog
+      targetKey={targetKey}
+      openingKey={choiceDraft.openingId}
+      title={pageTitle}
+      choices={choices}
+      status={!canEditChoice ? 'Характеристика или право редактирования изменились. Черновик выбора сохранён.' : undefined}
+      selectedKeys={selectedKeys}
+      onChange={(key, checked) => setChoiceDraft(current => current ? {
+        ...current,
+        value: checked
+          ? [...new Set([...(Array.isArray(current.value) ? current.value.filter((item): item is string => typeof item === 'string') : []), key])]
+          : (Array.isArray(current.value) ? current.value.filter(item => item !== key) : []),
+      } : current)}
+      canApply={Boolean(canApply && !choiceDraft.error)}
+      isCurrent={isOpeningCurrent}
+      isResultValid={isResultValid}
+      onCancel={() => {
+        choiceDraftRef.current = undefined;
         setChoiceDraft(undefined);
-      },
-      completionKey: (result: ChoiceResult) => result.openingId,
-       bindBody: ({ state: { choiceDraft, canEditChoice, currentField, currentDefinition, valueIssue }, commands: { setChoiceDraft } }) => <>
-       {!canEditChoice && <p role="status">Характеристика или право редактирования изменились. Черновик выбора сохранён.</p>}
-       {currentField && canEditChoice
-          ? <ValueInput focusClassName={sheetFocusClassName} variant="single-line" field={currentField} value={choiceDraft.value} label={`Значение: ${currentDefinition?.title ?? 'характеристика'}`} onChange={value => setChoiceDraft(current => current ? { ...current, value } : current)} onValidityChange={error => setChoiceDraft(current => current ? { ...current, error } : current)} />
-          : <p>{currentDefinition?.typeKey === 'multiChoice' ? catalogValueLabel(choiceDraft.value, currentDefinition) : 'Выбор недоступен'}</p>}
-         {valueIssue && !(currentField && canEditChoice) && <p role="alert">{valueIssue}</p>}
-       </>,
-    } satisfies Omit<ResultCampaignPage<typeof state, typeof commands, ChoiceResult>, 'instance'>;
-    return <CampaignModalPage page={page} isOpen openingKey={choiceDraft.openingId} title={pageTitle} footer={footer} />;
+      }}
+      onApply={(keys, close) => {
+        if (!isResultValid(keys)) return;
+        const row = valuesRef.current.find(item => item.id === choiceDraft.row.id);
+        const definition = definitionsRef.current.find(item => item.id === choiceDraft.row.attributeId);
+        if (!row || stringifyJson(row) !== stringifyJson(choiceDraft.row) || !definition
+          || catalogAttributeIssue(definition, { ...row, value: [...keys] })) return;
+        onChangeRef.current(valuesRef.current.map(item => item.id === row.id ? { ...row, value: [...keys] } : item));
+        void close();
+      }}
+    />;
   };
 
   return <div className={styles.root}>
-    {orderedIds.length === 0 && <p>Характеристик пока нет.</p>}
-    {orderedIds.map(id => {
-      const source = sourceById.get(id);
-      const saved = savedById.get(id);
-      const local = valuesById.get(id);
-      const effective = effectiveById?.get(id);
-      const localDefinition = local ? definitionById.get(local.attributeId) : undefined;
-      const savedNotApplied = Boolean(effectiveById && saved && nonEffectiveIds.has(id));
-      const relationMismatch = Boolean(local && saved && savedNotApplied);
-      const localBindingMismatch = Boolean(local && !sourceBindingValid(local));
-      const localApplicable = Boolean(local && !relationMismatch && !localBindingMismatch);
-      const savedPendingRemoval = Boolean(saved && !local);
-      const primary = readOnly
-        ? effectiveById ? effective : source
-        : savedPendingRemoval
-          ? saved
-          : localApplicable
-            ? local
-            : effective ?? source ?? saved ?? local;
-      const rowDefinitionOccurrence = primary ?? local ?? saved ?? source;
-      if (!rowDefinitionOccurrence) return null;
-      const definition = primary ? definitionById.get(primary.attributeId) : undefined;
-      const rowDefinition = definitionById.get(rowDefinitionOccurrence.attributeId);
-      const title = rowDefinition?.title ?? 'Характеристика удалена';
-      const locked = lockedIds.has(id);
-      const localIssue = local ? catalogAttributeIssue(definitionById.get(local.attributeId), local) : undefined;
-      const sourceIssue = source ? catalogAttributeIssue(definitionById.get(source.attributeId), source) : undefined;
-      const localChanged = Boolean(local && (!saved || stringifyJson(local) !== stringifyJson(saved)));
-      const changeLabel = localChanged ? saved ? 'Изменено' : 'Добавлено' : undefined;
-      const localEditable = Boolean(local && localApplicable && editableLocal(local) && !localIssue);
-      const sourceCanCopy = Boolean(source && !local && !saved && !readOnly && !disabled && source.editLevel === 'Character' && !lockedIds.has(id) && catalogAttributeField(definitionById.get(source.attributeId)));
-      const canReplaceLocal = Boolean(local && localIssue && localDefinition && !readOnly && !disabled && local.editLevel === 'Character' && !locked);
-      const canRebind = Boolean(local && !source && !readOnly && !disabled && local.editLevel === 'Character' && !locked);
-      const multiChoice = Boolean(local && localEditable && localDefinition?.typeKey === 'multiChoice');
-      const valueLabel = primary ? formatOccurrence(definitions, primary) : '';
-      const localDetails = local ? formatOccurrence(definitions, local) : saved ? formatOccurrence(definitions, saved) : '';
-      const replaceLocal = () => {
-        if (!local || !localDefinition || !canReplaceLocal) return;
-        const value = defaultTypedValue(localDefinition.typeKey, localDefinition.options);
-        if (value === undefined) return;
-        updateOccurrence(id, { id: local.id, attributeId: local.attributeId, editLevel: local.editLevel, value });
-        setInputErrors(current => ({ ...current, [id]: false }));
-      };
-      const issueMessage = localIssue || sourceIssue;
-      return <div className={styles.row} key={id}>
-        <div className={styles.name}>
-          {canRebind && localDefinition && <Select variant="embedded" aria-label={`Характеристика: ${title}`} value={local!.attributeId} disabled={disabled} onChange={event => {
-            const nextDefinition = supportedDefinitions.find(item => item.id === event.target.value);
-            const next = nextDefinition && createCatalogOccurrence(nextDefinition, 'Character');
-            if (next) updateOccurrence(id, { ...next, id });
-          }}><option value={local!.attributeId}>{title}</option>{supportedDefinitions.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</Select>}
-          {!canRebind && <span>{title}</span>}
-        </div>
-        <div className={styles.value}>
-          {multiChoice && local
-             ? <><span>{valueLabel || 'Не выбрано'}</span><Button type="button" size="small" variant="secondary" disabled={disabled} onClick={() => setChoiceDraft({ openingId: crypto.randomUUID(), row: local, source, schema: { typeKey: localDefinition!.typeKey, options: localDefinition!.options }, value: local.value })}>Выбрать значения: {title}</Button></>
-            : localEditable && local && localDefinition
-               ? <ValueInput focusClassName={sheetFocusClassName} variant="embedded" field={catalogAttributeField(localDefinition)!} value={local.value} label={`Значение: ${title}`} compact inline disabled={disabled} onChange={value => updateOccurrence(id, { ...local, value })} onValidityChange={error => setInputErrors(current => current[id] === Boolean(error) ? current : { ...current, [id]: Boolean(error)})} />
-              : <span className={styles.valueText}>{valueLabel || (readOnly && effectiveById && !effective ? 'Не применяется' : 'Не задано')}</span>}
-          {issueMessage && <small className={styles.note}>{definition ? 'Значение не соответствует текущей характеристике.' : 'Характеристика удалена или недоступна.'}</small>}
-          {savedPendingRemoval && <small className={styles.note}>{source ? 'Сброс ожидает сохранения; значение из каталога пока не подтверждено.' : 'Характеристика будет убрана после сохранения.'}</small>}
-          {changeLabel && <small className={styles.note}>{changeLabel}</small>}
-          {(savedNotApplied || localBindingMismatch) && <details className={styles.unapplied}><summary>Собственное значение не применяется</summary><span>{localDetails || 'Не задано'}</span></details>}
-          {canReplaceLocal && <Button type="button" size="small" variant="secondary" disabled={disabled} onClick={replaceLocal}>Заменить некорректное значение</Button>}
-          {source && sourceIssue && !local && <small className={styles.note}>Значение не соответствует текущей характеристике.</small>}
-        </div>
-        <div className={styles.actions}>
-          {sourceCanCopy && <Button type="button" size="small" variant="secondary" disabled={disabled} onClick={() => {
-            if (!source || valuesById.has(id)) return;
-            onChange([...values, source]);
-          }}>Изменить: {title}</Button>}
-          {savedPendingRemoval && !readOnly && <Button type="button" size="small" variant="secondary" disabled={disabled} onClick={() => restoreSaved(saved!)}>Отменить {source ? 'сброс' : 'удаление'}</Button>}
-          {local && !savedPendingRemoval && !readOnly && <Button type="button" size="small" variant="secondary" disabled={disabled} onClick={() => removeLocal(id)}>{source ? `Сбросить к каталогу: ${title}` : `Убрать характеристику: ${title}`}</Button>}
-        </div>
-      </div>;
-    })}
+    {records.length === 0 && <p>Характеристик пока нет.</p>}
+    {records.length > 0 && <NamedParameters ariaLabel="Характеристики" fields={fields} records={records} sheetFocusStyle />}
     {!readOnly && <ActionRow className={styles.addRow}>
       <Field label="Новая характеристика" htmlFor={`${idPrefix}-new-attribute`}>
         <Select variant="single-line" id={`${idPrefix}-new-attribute`} value={newAttributeId} disabled={disabled || supportedDefinitions.length === 0} onChange={event => setNewAttributeId(event.target.value)}>

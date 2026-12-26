@@ -1,12 +1,15 @@
-import React from 'react';
+import React, { forwardRef } from 'react';
 import type { ButtonProps } from './Button';
 import styles from './DragHandle.module.css';
 
 export type DragHandleProps = Omit<ButtonProps, 'children' | 'aria-label' | 'type' | 'variant'> & { label: string };
 
-const DragHandle: React.FC<DragHandleProps> = ({ label, title, disabled, busy, draggable, className, ...props }) => (
-  <button
+const DragHandle = forwardRef<HTMLButtonElement, DragHandleProps>(function DragHandle(
+  { label, title, disabled, busy, draggable, className, ...props }, ref
+) {
+  return <button
     {...props}
+    ref={ref}
     type="button"
     className={[styles.handle, className].filter(Boolean).join(' ')}
     aria-label={label}
@@ -20,7 +23,7 @@ const DragHandle: React.FC<DragHandleProps> = ({ label, title, disabled, busy, d
       <circle cx="3" cy="9" r="1.25" /><circle cx="9" cy="9" r="1.25" />
       <circle cx="3" cy="15" r="1.25" /><circle cx="9" cy="15" r="1.25" />
     </svg>
-  </button>
-);
+  </button>;
+});
 
 export default DragHandle;

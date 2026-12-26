@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { ActionRow, Button, Checkbox, DataTable, DataTableActions, DataTableCell, DataTableRow, DragHandle, Field, FieldFeedback, IconButton, Input, Notification, NumberInput, Select, StatePanel, UiIcon } from '@tdn/shared';
+import { ActionRow, Button, Checkbox, Field, FieldFeedback, IconButton, NamedParameters, Notification, NumberInput, Select, StatePanel, UiIcon } from '@tdn/shared';
+import type { RecordMoveModel } from '@tdn/shared';
 import ConfirmationDialog from './ConfirmationDialog';
 import { CampaignApiError } from './api';
 import { useDirtyDraft, useWorkspace } from './Workspace';
@@ -45,14 +46,6 @@ const reorder = <T,>(items: readonly T[], from: number, to: number): T[] => {
   const [item] = result.splice(from, 1);
   result.splice(to, 0, item);
   return result;
-};
-const parseDragPayload = (raw: string): { list: 'weekdays' | 'months'; index: number } | undefined => {
-  let payload: unknown;
-  try { payload = JSON.parse(raw); } catch { return undefined; }
-  if (!payload || typeof payload !== 'object' || !('list' in payload) || !('index' in payload)) return undefined;
-  const { list, index } = payload;
-  if ((list !== 'weekdays' && list !== 'months') || typeof index !== 'number' || !Number.isInteger(index)) return undefined;
-  return { list, index };
 };
 const toRulesDraft = (rules: CalendarRules): RulesDraft => ({
   weekdays: [...rules.weekdays],
@@ -612,62 +605,99 @@ function CalendarEditor({ initial, state, value, disabled, busy, onChange, onIni
   const nextRowKey = useRef(0);
   const [weekdayKeys, setWeekdayKeys] = useState(() => value.weekdays.map(() => `weekday:${nextRowKey.current++}`));
   const [monthKeys, setMonthKeys] = useState(() => value.months.map(() => `month:${nextRowKey.current++}`));
-  const updateWeekday = (index: number, name: string) => onChange({ ...value, weekdays: value.weekdays.map((item, i) => i === index ? name : item) });
-  const updateMonthName = (index: number, name: string) => onChange({ ...value, months: value.months.map((month, i) => i === index ? { ...month, name } : month) });
-  const moveWeekday = (index: number, offset: number) => {
-    onChange({ ...value, weekdays: reorder(value.weekdays, index, index + offset) });
-    setWeekdayKeys(keys => reorder(keys, index, index + offset));
+  const valueRef = useRef(value);
+  const weekdayKeysRef = useRef(weekdayKeys);
+  const monthKeysRef = useRef(monthKeys);
+  const disabledRef = useRef(disabled);
+  valueRef.current = value;
+  weekdayKeysRef.current = weekdayKeys;
+  monthKeysRef.current = monthKeys;
+  disabledRef.current = disabled;
+  const changeWeekdays = (weekdays: string[]) => {
+    const current = valueRef.current;
+    const next = { ...current, weekdays };
+    valueRef.current = next;
+    onChange(next);
   };
-  const moveMonth = (index: number, offset: number) => {
-    onChange({ ...value, months: reorder(value.months, index, index + offset) });
-    setMonthKeys(keys => reorder(keys, index, index + offset));
+  const changeMonths = (months: MonthDraft[]) => {
+    const current = valueRef.current;
+    const next = { ...current, months };
+    valueRef.current = next;
+    onChange(next);
   };
-  const drop = (list: 'weekdays' | 'months', event: React.DragEvent, index: number) => {
-    event.preventDefault();
-    const payload = parseDragPayload(event.dataTransfer.getData('text/plain'));
-    if (!payload || payload.list !== list || payload.index === index) return;
-    if (list === 'weekdays') {
-      onChange({ ...value, weekdays: reorder(value.weekdays, payload.index, index) });
-      setWeekdayKeys(keys => reorder(keys, payload.index, index));
-    } else {
-      onChange({ ...value, months: reorder(value.months, payload.index, index) });
-      setMonthKeys(keys => reorder(keys, payload.index, index));
-    }
+  const moveRows = (list: 'weekdays' | 'months', keys: readonly string[], label: (index: number) => string): RecordMoveModel => ({
+    rows: keys.map((key, index) => ({
+      key,
+      handleLabel: label(index),
+      positionLabel: `${index + 1}`,
+      targets: keys.flatMap((targetKey, targetIndex) => targetKey === key ? [] : [{ key: targetKey, label: `Позиция ${targetIndex + 1}` }]),
+      previousKey: keys[index - 1],
+      nextKey: keys[index + 1],
+    })),
+    disabled,
+    move: (sourceKey, targetKey) => {
+      if (disabledRef.current) return;
+      const currentKeys = list === 'weekdays' ? weekdayKeysRef.current : monthKeysRef.current;
+      const sourceIndex = currentKeys.indexOf(sourceKey);
+      const targetIndex = currentKeys.indexOf(targetKey);
+      if (sourceIndex < 0 || targetIndex < 0 || sourceIndex === targetIndex) return;
+      const current = valueRef.current;
+      if (list === 'weekdays') {
+        changeWeekdays(reorder(current.weekdays, sourceIndex, targetIndex));
+        const nextKeys = reorder(currentKeys, sourceIndex, targetIndex);
+        weekdayKeysRef.current = nextKeys;
+        setWeekdayKeys(nextKeys);
+      } else {
+        changeMonths(reorder(current.months, sourceIndex, targetIndex));
+        const nextKeys = reorder(currentKeys, sourceIndex, targetIndex);
+        monthKeysRef.current = nextKeys;
+        setMonthKeys(nextKeys);
+      }
+    },
+  });
+  const weekdayMove = moveRows('weekdays', weekdayKeys, index => `Переместить день недели ${index + 1}`);
+  const monthMove = moveRows('months', monthKeys, index => `Переместить месяц ${index + 1}`);
+  const updateWeekday = (key: string, name: string) => {
+    const index = weekdayKeysRef.current.indexOf(key);
+    if (index >= 0) changeWeekdays(valueRef.current.weekdays.map((item, i) => i === index ? name : item));
   };
-  const updateLength = (index: number, key: 'ordinaryDays' | 'leapDays', raw: string) => {
-    const months = value.months.map((month, i) => i === index ? { ...month, [key]: raw } : month);
-    onChange({ ...value, months });
+  const updateMonth = (key: string, change: (month: MonthDraft) => MonthDraft) => {
+    const index = monthKeysRef.current.indexOf(key);
+    if (index >= 0) changeMonths(valueRef.current.months.map((month, i) => i === index ? change(month) : month));
   };
   const addWeekday = () => {
-    onChange({ ...value, weekdays: [...value.weekdays, ''] });
-    setWeekdayKeys(keys => [...keys, `weekday:${nextRowKey.current++}`]);
+    changeWeekdays([...valueRef.current.weekdays, '']);
+    const keys = [...weekdayKeysRef.current, `weekday:${nextRowKey.current++}`];
+    weekdayKeysRef.current = keys;
+    setWeekdayKeys(keys);
   };
   const addMonth = () => {
-    onChange({ ...value, months: [...value.months, { name: '', ordinaryDays: '30', leapDays: '', leapOnly: false }] });
-    setMonthKeys(keys => [...keys, `month:${nextRowKey.current++}`]);
+    changeMonths([...valueRef.current.months, { name: '', ordinaryDays: '30', leapDays: '', leapOnly: false }]);
+    const keys = [...monthKeysRef.current, `month:${nextRowKey.current++}`];
+    monthKeysRef.current = keys;
+    setMonthKeys(keys);
   };
-  const removeWeekday = (index: number) => {
-    onChange({ ...value, weekdays: value.weekdays.filter((_, i) => i !== index) });
-    setWeekdayKeys(keys => keys.filter((_, i) => i !== index));
+  const removeWeekday = (key: string) => {
+    const index = weekdayKeysRef.current.indexOf(key);
+    if (index < 0 || valueRef.current.weekdays.length < 2) return;
+    changeWeekdays(valueRef.current.weekdays.filter((_, i) => i !== index));
+    const keys = weekdayKeysRef.current.filter(item => item !== key);
+    weekdayKeysRef.current = keys;
+    setWeekdayKeys(keys);
   };
-  const removeMonth = (index: number) => {
-    onChange({ ...value, months: value.months.filter((_, i) => i !== index) });
-    setMonthKeys(keys => keys.filter((_, i) => i !== index));
+  const removeMonth = (key: string) => {
+    const index = monthKeysRef.current.indexOf(key);
+    if (index < 0 || valueRef.current.months.length < 2) return;
+    changeMonths(valueRef.current.months.filter((_, i) => i !== index));
+    const keys = monthKeysRef.current.filter(item => item !== key);
+    monthKeysRef.current = keys;
+    setMonthKeys(keys);
   };
   const numberError = (raw: string, label: string) => showErrors && !positiveInt(raw) ? `Введите ${label}: положительное целое число до 2 147 483 647.` : undefined;
   useEffect(() => {
     if (!showErrors) return;
     editorRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
   }, [showErrors]);
-  const onHandleKeyDown = (list: 'weekdays' | 'months', index: number) => (event: React.KeyboardEvent<HTMLButtonElement>) => {
-    if ((event.key !== 'ArrowUp' && event.key !== 'ArrowDown') || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || disabled) return;
-    const length = list === 'weekdays' ? value.weekdays.length : value.months.length;
-    const target = index + (event.key === 'ArrowUp' ? -1 : 1);
-    event.preventDefault();
-    if (target < 0 || target >= length) return;
-    if (list === 'weekdays') moveWeekday(index, target - index);
-    else moveMonth(index, target - index);
-  };
   return <section ref={editorRef} className={styles.page} aria-label={state ? 'Настройки календаря' : 'Настройка календаря'} aria-busy={busy || undefined}>
     <div className={styles.editorActions}><ActionRow>
       <Button type="button" onClick={onSave} disabled={disabled} busy={busy}>Сохранить</Button>
@@ -680,45 +710,72 @@ function CalendarEditor({ initial, state, value, disabled, busy, onChange, onIni
           <h2 id={`${id}-weekdays`}>Дни недели</h2>
           <ActionRow><Button type="button" size="small" leadingIcon={<UiIcon icon="add" />} disabled={disabled} onClick={addWeekday}>Добавить день недели</Button></ActionRow>
         </header>
-        <DataTable appearance="embedded" density="compact" minWidth="34rem" aria-label="Дни недели">
-          <thead><tr><DataTableCell as="th" scope="col" sizing="control">#</DataTableCell><DataTableCell as="th" scope="col">День недели</DataTableCell><DataTableCell as="th" scope="col" sizing="control">Действия</DataTableCell></tr></thead>
-          <tbody>{value.weekdays.map((name, i) => <DataTableRow key={weekdayKeys[i]} onDragOver={event => event.preventDefault()} onDrop={event => drop('weekdays', event, i)}>
-            <DataTableCell as="th" scope="row" sizing="control"><DataTableActions><span>{i + 1}</span><DragHandle label={`Переместить день недели ${i + 1}`} title="Перетащите или используйте стрелки вверх и вниз" draggable={!disabled} onDragStart={event => {
-              event.dataTransfer.setData('text/plain', JSON.stringify({ list: 'weekdays', index: i }));
-              event.dataTransfer.effectAllowed = 'move';
-            }} onKeyDown={onHandleKeyDown('weekdays', i)} /></DataTableActions></DataTableCell>
-            <DataTableCell sizing="editor"><FieldFeedback getError={() => showErrors && !name.trim() ? 'Введите название дня недели.' : undefined}>{feedback => <Input ref={feedback.ref} variant="embedded" value={name} aria-label={`День недели ${i + 1}`} aria-describedby={feedback['aria-describedby']} aria-invalid={feedback['aria-invalid']} disabled={disabled} onChange={e => updateWeekday(i, e.target.value)} />}</FieldFeedback></DataTableCell>
-            <DataTableCell sizing="control"><DataTableActions>
-              <IconButton icon="arrow-up" title={`Переместить день недели ${i + 1} выше`} ariaLabel={`Переместить день недели ${i + 1} выше`} size="small" disabled={disabled || i === 0} onClick={() => moveWeekday(i, -1)} />
-              <IconButton icon="arrow-down" title={`Переместить день недели ${i + 1} ниже`} ariaLabel={`Переместить день недели ${i + 1} ниже`} size="small" disabled={disabled || i === value.weekdays.length - 1} onClick={() => moveWeekday(i, 1)} />
-              <IconButton icon="delete" title={`Удалить день недели ${i + 1}`} ariaLabel={`Удалить день недели ${i + 1}`} size="small" variant="danger" disabled={disabled || value.weekdays.length < 2} onClick={() => removeWeekday(i)} />
-            </DataTableActions></DataTableCell>
-          </DataTableRow>)}</tbody>
-        </DataTable>
+        <NamedParameters ariaLabel="Дни недели" tableProps={{ appearance: 'embedded', density: 'compact', minWidth: '34rem' }}
+          fields={[{ key: 'name', label: 'День недели', sizing: 'editor' }]}
+          records={value.weekdays.map((name, i) => {
+            const key = weekdayKeys[i];
+            return {
+              key,
+              values: { name: { mode: 'field' as const, kind: 'text' as const, state: {
+                mode: 'edit' as const, label: `День недели ${i + 1}`, raw: name, disabled,
+                validation: showErrors && !name.trim() ? 'Введите название дня недели.' : undefined,
+                change: (next: string) => updateWeekday(key, next),
+              } } },
+              tools: [
+                { id: 'up', icon: 'arrow-up' as const, label: `Переместить день недели ${i + 1} выше`, disabled: disabled || i === 0, onClick: () => weekdayMove.move(key, weekdayKeysRef.current[i - 1] ?? key) },
+                { id: 'down', icon: 'arrow-down' as const, label: `Переместить день недели ${i + 1} ниже`, disabled: disabled || i === value.weekdays.length - 1, onClick: () => weekdayMove.move(key, weekdayKeysRef.current[i + 1] ?? key) },
+                { id: 'delete', icon: 'delete' as const, label: `Удалить день недели ${i + 1}`, variant: 'danger' as const, disabled: disabled || value.weekdays.length < 2, onClick: () => removeWeekday(key) },
+              ],
+            };
+          })} move={weekdayMove} />
       </section>
       <section className={styles.editorSection} aria-labelledby={`${id}-months`}>
         <header className={styles.sectionHeader}>
           <h2 id={`${id}-months`}>Месяцы</h2>
           <ActionRow><Button type="button" size="small" leadingIcon={<UiIcon icon="add" />} disabled={disabled} onClick={addMonth}>Добавить месяц</Button></ActionRow>
         </header>
-        <DataTable appearance="embedded" density="compact" minWidth="68rem" aria-label="Месяцы">
-          <thead><tr><DataTableCell as="th" scope="col" sizing="control">#</DataTableCell><DataTableCell as="th" scope="col">Название</DataTableCell><DataTableCell as="th" scope="col">Только в високосном году</DataTableCell><DataTableCell as="th" scope="col">Обычных дней</DataTableCell><DataTableCell as="th" scope="col">Дней в високосном году</DataTableCell><DataTableCell as="th" scope="col" sizing="control">Действия</DataTableCell></tr></thead>
-          <tbody>{value.months.map((month, i) => <DataTableRow key={monthKeys[i]} onDragOver={event => event.preventDefault()} onDrop={event => drop('months', event, i)}>
-            <DataTableCell as="th" scope="row" sizing="control"><DataTableActions><span>{i + 1}</span><DragHandle label={`Переместить месяц ${i + 1}`} title="Перетащите или используйте стрелки вверх и вниз" draggable={!disabled} onDragStart={event => {
-              event.dataTransfer.setData('text/plain', JSON.stringify({ list: 'months', index: i }));
-              event.dataTransfer.effectAllowed = 'move';
-            }} onKeyDown={onHandleKeyDown('months', i)} /></DataTableActions></DataTableCell>
-            <DataTableCell sizing="editor"><FieldFeedback getError={() => showErrors && !month.name.trim() ? 'Введите название месяца.' : undefined}>{feedback => <Input ref={feedback.ref} variant="embedded" value={month.name} aria-label={`Название месяца ${i + 1}`} aria-describedby={feedback['aria-describedby']} aria-invalid={feedback['aria-invalid']} disabled={disabled} onChange={e => updateMonthName(i, e.target.value)} />}</FieldFeedback></DataTableCell>
-            <DataTableCell><Checkbox label={`Только в високосном году: ${month.name || `месяц ${i + 1}`}`} checked={month.leapOnly} disabled={disabled || !value.cycleEnabled} onChange={event => onChange({ ...value, months: value.months.map((item, index) => index === i ? { ...item, leapOnly: event.target.checked } : item) })} /></DataTableCell>
-            <DataTableCell sizing="editor">{!month.leapOnly && <FieldFeedback getError={() => numberError(month.ordinaryDays, 'положительное количество обычных дней')}>{feedback => <NumberInput ref={feedback.ref} variant="embedded" value={month.ordinaryDays} aria-label={`Обычных дней: ${month.name || `месяц ${i + 1}`}`} aria-describedby={feedback['aria-describedby']} aria-invalid={feedback['aria-invalid']} disabled={disabled} onValueChange={v => updateLength(i, 'ordinaryDays', v)} />}</FieldFeedback>}</DataTableCell>
-            <DataTableCell sizing="editor"><FieldFeedback getError={() => month.leapOnly && showErrors && !positiveInt(month.leapDays) ? 'Для месяца, существующего только в високосном году, укажите положительную длину.' : month.leapDays !== '' ? numberError(month.leapDays, 'положительную длину високосного месяца') : undefined}>{feedback => <NumberInput ref={feedback.ref} variant="embedded" value={month.leapDays} aria-label={`Дней в високосном году: ${month.name || `месяц ${i + 1}`}`} aria-describedby={feedback['aria-describedby']} aria-invalid={feedback['aria-invalid']} disabled={disabled} onValueChange={v => updateLength(i, 'leapDays', v)} />}</FieldFeedback></DataTableCell>
-            <DataTableCell sizing="control"><DataTableActions>
-              <IconButton icon="arrow-up" title={`Переместить месяц ${i + 1} выше`} ariaLabel={`Переместить месяц ${i + 1} выше`} size="small" disabled={disabled || i === 0} onClick={() => moveMonth(i, -1)} />
-              <IconButton icon="arrow-down" title={`Переместить месяц ${i + 1} ниже`} ariaLabel={`Переместить месяц ${i + 1} ниже`} size="small" disabled={disabled || i === value.months.length - 1} onClick={() => moveMonth(i, 1)} />
-              <IconButton icon="delete" title={`Удалить месяц ${i + 1}`} ariaLabel={`Удалить месяц ${i + 1}`} size="small" variant="danger" disabled={disabled || value.months.length < 2} onClick={() => removeMonth(i)} />
-            </DataTableActions></DataTableCell>
-          </DataTableRow>)}</tbody>
-        </DataTable>
+        <NamedParameters ariaLabel="Месяцы" tableProps={{ appearance: 'embedded', density: 'compact', minWidth: '68rem' }}
+          fields={[
+            { key: 'name', label: 'Название', sizing: 'editor' },
+            { key: 'leapOnly', label: 'Только в високосном году' },
+            { key: 'ordinaryDays', label: 'Обычных дней', sizing: 'editor' },
+            { key: 'leapDays', label: 'Дней в високосном году', sizing: 'editor' },
+          ]}
+          records={value.months.map((month, i) => {
+            const key = monthKeys[i];
+            const monthLabel = month.name || `месяц ${i + 1}`;
+            return {
+              key,
+              values: {
+                name: { mode: 'field' as const, kind: 'text' as const, state: {
+                  mode: 'edit' as const, label: `Название месяца ${i + 1}`, raw: month.name, disabled,
+                  validation: showErrors && !month.name.trim() ? 'Введите название месяца.' : undefined,
+                  change: (next: string) => updateMonth(key, current => ({ ...current, name: next })),
+                } },
+                leapOnly: { mode: 'field' as const, kind: 'checked' as const, state: {
+                  mode: 'edit' as const, label: `Только в високосном году: ${monthLabel}`, raw: month.leapOnly, disabled: disabled || !value.cycleEnabled,
+                  change: (checked: boolean) => updateMonth(key, current => ({ ...current, leapOnly: checked })),
+                } },
+                ordinaryDays: !month.leapOnly ? { mode: 'field' as const, kind: 'number' as const, inputMode: 'numeric' as const, state: {
+                  mode: 'edit' as const, label: `Обычных дней: ${monthLabel}`, raw: month.ordinaryDays, disabled,
+                  validation: numberError(month.ordinaryDays, 'положительное количество обычных дней'),
+                  change: (raw: string) => updateMonth(key, current => ({ ...current, ordinaryDays: raw })),
+                } } : undefined,
+                leapDays: { mode: 'field' as const, kind: 'number' as const, inputMode: 'numeric' as const, state: {
+                  mode: 'edit' as const, label: `Дней в високосном году: ${monthLabel}`, raw: month.leapDays, disabled,
+                  validation: month.leapOnly && showErrors && !positiveInt(month.leapDays)
+                    ? 'Для месяца, существующего только в високосном году, укажите положительную длину.'
+                    : month.leapDays !== '' ? numberError(month.leapDays, 'положительную длину високосного месяца') : undefined,
+                  change: (raw: string) => updateMonth(key, current => ({ ...current, leapDays: raw })),
+                } },
+              },
+              tools: [
+                { id: 'up', icon: 'arrow-up' as const, label: `Переместить месяц ${i + 1} выше`, disabled: disabled || i === 0, onClick: () => monthMove.move(key, monthKeysRef.current[i - 1] ?? key) },
+                { id: 'down', icon: 'arrow-down' as const, label: `Переместить месяц ${i + 1} ниже`, disabled: disabled || i === value.months.length - 1, onClick: () => monthMove.move(key, monthKeysRef.current[i + 1] ?? key) },
+                { id: 'delete', icon: 'delete' as const, label: `Удалить месяц ${i + 1}`, variant: 'danger' as const, disabled: disabled || value.months.length < 2, onClick: () => removeMonth(key) },
+              ],
+            };
+          })} move={monthMove} />
       </section>
       <div className={styles.compactSections}>
         <section className={styles.editorSection} aria-labelledby={`${id}-cycle`}><h2 id={`${id}-cycle`}>Високосный цикл</h2><FieldFeedback getError={() => showErrors && !value.cycleEnabled && value.months.some(month => month.leapOnly || month.leapDays !== '') ? 'Указаны длины или месяцы для високосного года. Включите цикл или исправьте черновик.' : undefined}>{feedback => <Checkbox ref={feedback.ref} label="Использовать цикл" checked={value.cycleEnabled} aria-describedby={feedback['aria-describedby']} aria-invalid={feedback['aria-invalid']} disabled={disabled} onChange={e => onChange({ ...value, cycleEnabled: e.target.checked })} />}</FieldFeedback>

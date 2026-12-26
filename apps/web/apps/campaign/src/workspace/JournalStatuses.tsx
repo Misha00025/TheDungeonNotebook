@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ActionRow, Button, DataTable, DataTableCell, DataTableRow, IconButton, Input, Notification, StatePanel, Tooltip } from './CampaignSheetUI';
+import { ActionRow, Button, IconButton, NamedParameters, Notification, StatePanel } from './CampaignSheetUI';
 import { CampaignApiError } from './api';
 import { useConfirmation } from './useConfirmation';
 import { useDirtyDraft } from './Workspace';
@@ -50,6 +50,8 @@ export function JournalStatusesDialog({
   const { api, sessionKey } = useWorkspace();
   const scope = `${sessionKey}:${campaignId}`;
   const allowed = canManage && !permissionsLoading;
+  const allowedRef = useRef(allowed);
+  allowedRef.current = allowed;
   const resource = useResource<JournalStatus[]>(
     `${scope}:journal-statuses`,
     () => api.listJournalStatuses(campaignId),
@@ -65,6 +67,7 @@ export function JournalStatusesDialog({
   const [uncertainName, setUncertainName] = useState(() => uncertainCreates.get(scope));
   const [invalidKeys, setInvalidKeys] = useState<Set<string>>(new Set());
   const [focusKey, setFocusKey] = useState<string>();
+  const inputRefs = useRef(new Map<string, HTMLInputElement>());
   const [feedback, setFeedback] = useState<Feedback>();
   const feedbackId = useRef(0);
   const confirmation = useConfirmation();
@@ -152,6 +155,29 @@ export function JournalStatusesDialog({
     }
     updateRow(key, item => ({ ...item, deleted: true }));
   };
+  const requestDelete = (key: string) => {
+    const row = modelRef.current?.rows.find(item => item.key === key);
+    if (!allowed || savingRef.current || !row?.id || row.deleted || row.missing) return;
+    confirmation.confirm({
+      title: 'Удалить статус?',
+      message: 'Все задания и обещания потеряют этот статус после сохранения изменений. Их открытость и закрытость не изменится.',
+      confirmLabel: 'Удалить',
+      confirmVariant: 'danger',
+      isCurrent: () => active.current && liveScope.current === scope && allowedRef.current && !savingRef.current
+        && modelRef.current?.rows.some(item => item.key === key && item.id === row.id && !item.deleted && !item.missing) === true,
+      onConfirm: () => {
+        if (active.current && liveScope.current === scope && allowedRef.current && !savingRef.current
+          && modelRef.current?.rows.some(item => item.key === key && item.id === row.id && !item.deleted && !item.missing)) {
+          deleteRow(key);
+        }
+      },
+    });
+  };
+  useLayoutEffect(() => {
+    if (!focusKey) return;
+    inputRefs.current.get(focusKey)?.focus();
+    setFocusKey(current => current === focusKey ? undefined : current);
+  }, [focusKey, model]);
   const reread = async () => {
     if (savingRef.current || !allowed) return;
     savingRef.current = true;
@@ -329,8 +355,8 @@ export function JournalStatusesDialog({
     isResultValid: (result: StatusSaveResult) => result.campaignId === campaignId && result.scope === scope,
     resultless: false as const,
     bindBody: ({ state: boundState, commands: boundCommands, requestExit: boundExit, reportResult }) => {
-      const { permissionsLoading: checkingPermissions, canManage: mayManage, feedback: currentFeedback, model: currentModel, saving: isSaving, reconcile: needsReconcile, missing: hasMissing, dirty: hasChanges, invalidKeys: invalidRows, focusKey: focusedKey, resourceLoading, resourceError } = boundState;
-      const { addRow: add, saveAll: save, reread: refresh, changeName: rename, deleteRow: remove, updateRow: update, setFocusKey: setFocused } = boundCommands;
+      const { permissionsLoading: checkingPermissions, canManage: mayManage, feedback: currentFeedback, model: currentModel, saving: isSaving, reconcile: needsReconcile, missing: hasMissing, dirty: hasChanges, invalidKeys: invalidRows, resourceLoading, resourceError } = boundState;
+      const { addRow: add, saveAll: save, reread: refresh, changeName: rename, deleteRow: remove, updateRow: update } = boundCommands;
       return <>
     {checkingPermissions
       ? <StatePanel kind="loading">Проверка прав управления статусами…</StatePanel>
@@ -354,18 +380,41 @@ export function JournalStatusesDialog({
             <Button type="button" size="small" variant="secondary" disabled={isSaving} onClick={() => void refresh()}>Перечитать</Button>
           </>}
           {currentModel && !currentModel.rows.length && <StatePanel kind="empty">Статусов ещё нет.</StatePanel>}
-          {currentModel && currentModel.rows.length > 0 && <DataTable aria-label="Статусы кампании">
-            <thead><tr>
-              <DataTableCell as="th" scope="col" sizing="editor">Название</DataTableCell>
-              <DataTableCell as="th" scope="col" sizing="control">Действия</DataTableCell>
-            </tr></thead>
-            <tbody>{currentModel.rows.map(row => <StatusDraftRow key={row.key} row={row}
-              disabled={!boundState.allowed || isSaving} invalid={invalidRows.has(row.key)} autoFocus={focusedKey === row.key}
-              onFocused={() => setFocused(current => current === row.key ? undefined : current)}
-              onChange={name => rename(row.key, name)}
-              onDelete={() => remove(row.key)}
-              onRestore={() => update(row.key, item => ({ ...item, deleted: false }))} />)}</tbody>
-          </DataTable>}
+          {currentModel && currentModel.rows.length > 0 && <NamedParameters
+            ariaLabel="Статусы кампании"
+            fields={[{ key: 'name', label: 'Название', sizing: 'editor' }]}
+            records={currentModel.rows.map(row => ({
+              key: row.key,
+              values: {
+                name: {
+                  mode: 'field' as const,
+                  kind: 'text' as const,
+                  state: {
+                    mode: 'edit' as const,
+                    label: `Название статуса ${row.name || 'новый'}`,
+                    raw: row.name,
+                    disabled: !boundState.allowed || isSaving || Boolean(row.deleted) || Boolean(row.missing),
+                    validation: invalidRows.has(row.key) ? 'Укажите название статуса.' : undefined,
+                    change: (name: string) => rename(row.key, name),
+                  },
+                  notes: [
+                    ...(row.deleted ? ['Будет удалён после сохранения'] : []),
+                    ...(row.missing ? ['Статус больше недоступен'] : []),
+                  ],
+                },
+              },
+              tools: row.deleted
+                ? [{ id: 'restore', icon: 'undo' as const, label: `Отменить удаление статуса ${row.name}`,
+                    disabled: !boundState.allowed || isSaving,
+                    onClick: () => update(row.key, item => ({ ...item, deleted: false })) }]
+                : [{ id: 'delete', icon: 'delete' as const, label: `Удалить статус ${row.name || 'новый'}`,
+                    variant: 'danger' as const, disabled: !boundState.allowed || isSaving || Boolean(row.missing),
+                    onClick: () => row.id ? requestDelete(row.key) : remove(row.key) }],
+            }))}
+            getInputRef={(recordKey, fieldKey) => fieldKey === 'name'
+              ? element => { if (element) inputRefs.current.set(recordKey, element); else inputRefs.current.delete(recordKey); }
+              : undefined}
+          />}
         </>}
     {confirmation.dialog}
     </>;
@@ -374,56 +423,4 @@ export function JournalStatusesDialog({
     completionKey: (result: StatusSaveResult) => result.completionKey,
   } satisfies Omit<ResultCampaignPage<typeof pageState, typeof pageCommands, StatusSaveResult>, 'instance'>;
   return <CampaignModalPage isOpen page={page} openingKey={`${scope}:${openingKey}`} title="Управление статусами" size="wide" dismissDisabled={saving || confirmation.pending} />;
-}
-
-function StatusDraftRow({
-  row, disabled, invalid, autoFocus, onFocused, onChange, onDelete, onRestore,
-}: {
-  row: StatusDraft; disabled: boolean; invalid: boolean; autoFocus: boolean;
-  onFocused: () => void; onChange: (name: string) => void;
-  onDelete: () => void; onRestore: () => void;
-}) {
-  const inputRef = useRef<HTMLInputElement>(null);
-  const confirmation = useConfirmation();
-  useLayoutEffect(() => {
-    if (!autoFocus || disabled) return;
-    inputRef.current?.focus();
-    onFocused();
-  }, [autoFocus, disabled, onFocused]);
-  const input = <Input ref={inputRef} variant="embedded"
-    aria-label={`Название статуса ${row.name || 'новый'}`} aria-invalid={invalid || undefined}
-    value={row.name} disabled={disabled || Boolean(row.deleted) || Boolean(row.missing)}
-    onChange={event => onChange(event.target.value)} />;
-  return <>
-    <DataTableRow>
-      <DataTableCell sizing="editor">
-        {invalid
-          ? <Tooltip text="Укажите название статуса.">{props =>
-            <span ref={props.ref}><Input ref={inputRef} variant="embedded"
-              aria-label={`Название статуса ${row.name || 'новый'}`} aria-describedby={props['aria-describedby']}
-              aria-invalid value={row.name} disabled={disabled || Boolean(row.deleted) || Boolean(row.missing)}
-              onChange={event => onChange(event.target.value)} /></span>}</Tooltip>
-          : input}
-        {row.deleted && <span>Будет удалён после сохранения</span>}
-        {row.missing && <span>Статус больше недоступен</span>}
-      </DataTableCell>
-      <DataTableCell sizing="control">
-        {row.deleted
-          ? <IconButton icon="undo" title={`Отменить удаление статуса ${row.name}`} ariaLabel={`Отменить удаление статуса ${row.name}`}
-            size="small" variant="ghost" disabled={disabled} onClick={onRestore} />
-          : <IconButton icon="delete" title={`Удалить статус ${row.name || 'новый'}`} ariaLabel={`Удалить статус ${row.name || 'новый'}`}
-            size="small" variant="danger" disabled={disabled || Boolean(row.missing)} onClick={() => {
-              if (!row.id) { onDelete(); return; }
-              confirmation.confirm({
-                title: 'Удалить статус?',
-                message: 'Все задания и обещания потеряют этот статус после сохранения изменений. Их открытость и закрытость не изменится.',
-                confirmLabel: 'Удалить',
-                confirmVariant: 'danger',
-                onConfirm: onDelete,
-              });
-            }} />}
-      </DataTableCell>
-    </DataTableRow>
-    {confirmation.dialog}
-  </>;
 }

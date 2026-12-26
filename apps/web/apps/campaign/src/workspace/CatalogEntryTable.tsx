@@ -1,5 +1,5 @@
 import React from 'react';
-import { Badge, DataTable, DataTableActions, DataTableCell, DataTableControl, DataTableNote, DataTableRow, DataTableRowAction, IconButton } from './CampaignSheetUI';
+import { Badge, DataTable, DataTableActions, DataTableCell, DataTableControl, DataTableNote, DataTableRow, DataTableRowAction, IconButton, ParameterValue } from './CampaignSheetUI';
 import type { ReactNode } from 'react';
 import type { CatalogAttributeDefinition, CatalogAttributeOccurrence } from './catalogTypes';
 import { catalogAttributeTags } from './catalogAttributeTags';
@@ -52,12 +52,12 @@ export const CatalogEntryTableRow: React.FC<CatalogEntryTableRowProps> = ({ name
       const tag = allTags.find(item => item.attributeId === definition.id);
       return <DataTableCell key={definition.id} {...getCatalogAttributeCellProps(definition)}>{attributesLoading ? <DataTableNote>Загрузка атрибутов…</DataTableNote>
         : attributesError ? <><DataTableNote>Атрибуты недоступны</DataTableNote>{onRetryAttributes && <DataTableControl><IconButton icon="undo" size="small" variant="secondary" title={`Повторить загрузку атрибутов ${name}`} ariaLabel={`Повторить загрузку атрибутов ${name}`} onClick={onRetryAttributes} /></DataTableControl>}</>
-          : tag ? tag.values.join('; ') : definitions ? '—' : null}</DataTableCell>;
+        : <ParameterValue value={{ mode: 'read', text: tag ? tag.values.join('; ') : definitions ? '—' : '' }} />}</DataTableCell>;
     }) :
     <DataTableCell>
       {attributesLoading ? <DataTableNote>Загрузка атрибутов…</DataTableNote>
         : attributesError ? <><DataTableNote>Атрибуты недоступны</DataTableNote>{onRetryAttributes && <DataTableControl><IconButton icon="undo" size="small" variant="secondary" title={`Повторить загрузку атрибутов ${name}`} ariaLabel={`Повторить загрузку атрибутов ${name}`} onClick={onRetryAttributes} /></DataTableControl>}</>
-          : tags.length ? <DataTableActions wrap>{tags.map(tag => <Badge key={tag.attributeId}>{`${tag.title}: ${tag.values.join('; ')}`}</Badge>)}</DataTableActions>
+          : tags.length ? <DataTableActions wrap>{tags.map(tag => <Badge key={tag.attributeId}>{tag.title}: <ParameterValue value={{ mode: 'read', text: tag.values.join('; ') }} /></Badge>)}</DataTableActions>
             : definitions && values ? '—' : null}
     </DataTableCell>
     }
