@@ -9,6 +9,7 @@ import { CampaignModalPage } from './CampaignModalPage';
 import type { CampaignPageExitReason, CampaignPageExitResult, ResultCampaignPage } from './CampaignPage';
 import { publishJournalChanged } from './journalEvents';
 import type { JournalStatus } from './types';
+import { requestGuardedPageExit } from './CampaignPageExit';
 
 type Feedback = { id: number; kind: 'error' | 'warning' | 'info'; message: string };
 type StatusDraft = { key: string; id?: string; name: string; deleted?: boolean; missing?: boolean };
@@ -59,6 +60,8 @@ export function JournalStatusesDialog({
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   const [reconcile, setReconcile] = useState(() => reconcileScopes.has(scope));
+  const reconcileRef = useRef(reconcile);
+  reconcileRef.current = reconcile;
   const [uncertainName, setUncertainName] = useState(() => uncertainCreates.get(scope));
   const [invalidKeys, setInvalidKeys] = useState<Set<string>>(new Set());
   const [focusKey, setFocusKey] = useState<string>();
@@ -98,42 +101,38 @@ export function JournalStatusesDialog({
     commitModel({ ...current, rows: current.rows.map(row => row.key === key ? change(row) : row) });
   };
   const requestExit = (reason: CampaignPageExitReason): Promise<CampaignPageExitResult> => {
-    if (!active.current || liveScope.current !== scope || savingRef.current) return Promise.resolve('stayed');
     if (reason === 'cancel') {
-      if (!isDirty(model)) return Promise.resolve('stayed');
-      return new Promise(resolve => {
-        const accepted = confirmation.confirm({
+      return requestGuardedPageExit(confirmation, {
+        isCurrent: () => active.current && liveScope.current === scope,
+        isDirty: () => isDirty(modelRef.current),
+        canLeave: () => !savingRef.current,
+        leave: () => {
+          if (!active.current || liveScope.current !== scope || !cancelDraft()) return 'stayed';
+          return 'stayed';
+        },
+        decision: {
           title: 'Отменить изменения статусов?',
           message: 'Отменить все изменения статусов?',
           confirmLabel: 'Отменить изменения',
-          onConfirm: () => {
-            if (!active.current || liveScope.current !== scope || !cancelDraft()) { resolve('stayed'); return; }
-            resolve('stayed');
-          },
-          onCancel: () => resolve('stayed'),
-        });
-        if (!accepted) resolve('stayed');
+        },
       });
     }
-    if (isDirty(model) || reconcile) {
-      return new Promise(resolve => {
-        const accepted = confirmation.confirm({
+    const promptReconcile = reconcile;
+    return requestGuardedPageExit(confirmation, {
+      isCurrent: () => active.current && liveScope.current === scope && reconcileRef.current === promptReconcile,
+      isDirty: () => isDirty(modelRef.current) || reconcileRef.current,
+      canLeave: () => !savingRef.current,
+      leave: () => {
+        if (!active.current || liveScope.current !== scope || savingRef.current) return false;
+        onClose();
+        return true;
+      },
+      decision: {
           title: 'Закрыть управление статусами?',
           message: 'Есть несохранённые изменения или операция требует перечитывания. Закрыть и потерять черновик?',
           confirmLabel: 'Закрыть без сохранения',
-          onConfirm: () => {
-            if (!active.current || liveScope.current !== scope || savingRef.current) { resolve('stayed'); return; }
-            onClose();
-            resolve('left');
-          },
-          onCancel: () => resolve('stayed'),
-        });
-        if (!accepted) resolve('stayed');
-      });
-    }
-    if (!active.current || liveScope.current !== scope) return Promise.resolve('stayed');
-    onClose();
-    return Promise.resolve('left');
+      },
+    });
   };
   const addRow = () => {
     const current = modelRef.current;
@@ -320,7 +319,7 @@ export function JournalStatusesDialog({
   const missing = Boolean(model?.rows.some(row => row.missing));
 
   const pageState = { campaignId, scope, model, saving, reconcile, allowed, permissionsLoading, canManage, feedback, invalidKeys, focusKey, resourceLoading: resource.loading, resourceError: resource.error, dirty, missing };
-  const pageCommands = { requestExit, addRow, saveAll, reread, changeName, deleteRow, updateRow, setFocusKey };
+  const pageCommands = { addRow, saveAll, reread, changeName, deleteRow, updateRow, setFocusKey };
   const page = {
     descriptor: { key: `journal-statuses:${scope}`, title: 'Управление статусами' },
     state: pageState,

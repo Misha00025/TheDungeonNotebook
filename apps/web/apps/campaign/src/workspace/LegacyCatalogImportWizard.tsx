@@ -10,6 +10,7 @@ import { catalogImportOccurrences, discoverCatalogAttributes, discoverCatalogCho
 import { useWorkspace, useDirtyDraft } from './Workspace';
 import { useCampaignWorkspace } from './Shell';
 import { useConfirmation } from './useConfirmation';
+import { requestGuardedPageExit } from './CampaignPageExit';
 
 type Props = { items: LegacyObject[]; skills: LegacyObject[]; skillAttributes: LegacyObject[]; campaignId: number; onClose: () => void };
 type Kind = CatalogKind;
@@ -22,7 +23,7 @@ const label = (kind: Kind) => kind === 'Item' ? 'предмет' : 'навык';
 
 const LegacyCatalogImportWizard: React.FC<Props> = ({ items, skills, skillAttributes, campaignId, onClose }) => {
   const confirmation = useConfirmation();
-  useEffect(() => { confirmation.cancel(); }, [campaignId, items, skills, skillAttributes]);
+  useEffect(() => { confirmation.invalidate(); }, [campaignId, items, skills, skillAttributes]);
   const { api, sessionKey } = useWorkspace();
   const { mode, permissions, permissionsLoading, reloadPermissions } = useCampaignWorkspace();
   const canWrite = mode === 'gm' && permissions.canWrite && !permissionsLoading;
@@ -43,6 +44,8 @@ const LegacyCatalogImportWizard: React.FC<Props> = ({ items, skills, skillAttrib
   const busyRef = useRef(false);
   const operationSequence = useRef(0);
   const activeOperation = useRef('');
+  const identityRef = useRef({ campaignId, items, skills, skillAttributes });
+  identityRef.current = { campaignId, items, skills, skillAttributes };
   const selectedRef = useRef(selected);
   const outcomesRef = useRef(outcomes);
   selectedRef.current = selected;
@@ -187,20 +190,24 @@ const LegacyCatalogImportWizard: React.FC<Props> = ({ items, skills, skillAttrib
     return 'left';
   };
   const close = async (_reason: CampaignPageExitReason): Promise<CampaignPageExitResult> => {
-    if (busyRef.current) return 'stayed';
-    if (!dirty) return finishClose();
     const targetSelection = selectedRef.current;
     const targetOutcomes = outcomesRef.current;
     const targetOperation = activeOperation.current;
-    return new Promise(resolve => {
-      const accepted = confirmation.confirm({
+    const targetIdentity = identityRef.current;
+    return requestGuardedPageExit(confirmation, {
+      isCurrent: () => active.current && identityRef.current.campaignId === targetIdentity.campaignId
+        && identityRef.current.items === targetIdentity.items && identityRef.current.skills === targetIdentity.skills
+        && identityRef.current.skillAttributes === targetIdentity.skillAttributes
+        && selectedRef.current === targetSelection && outcomesRef.current === targetOutcomes
+        && activeOperation.current === targetOperation,
+      canLeave: () => !busyRef.current,
+      isDirty: () => Object.values(selectedRef.current).some(value => value.size > 0) && outcomesRef.current.length === 0,
+      decision: {
         title: 'Отказаться от выбора определений?',
         message: 'Выбранные определения ещё не импортированы. Отказаться от выбора?',
         confirmLabel: 'Отказаться',
-        onConfirm: () => resolve(active.current && !busyRef.current && selectedRef.current === targetSelection && outcomesRef.current === targetOutcomes && activeOperation.current === targetOperation && outcomesRef.current.length === 0 ? finishClose() : 'stayed'),
-        onCancel: () => resolve('stayed'),
-      });
-      if (!accepted) resolve('stayed');
+      },
+      leave: finishClose,
     });
   };
 
@@ -209,7 +216,7 @@ const LegacyCatalogImportWizard: React.FC<Props> = ({ items, skills, skillAttrib
   useEffect(() => { stepHeading.current?.focus(); }, [step]);
   const pageKey = `legacy-catalog-import:${sessionKey}:${campaignId}`;
   const state = { step, loading, loadError, failure, outcomes, busy, blocked, selected, choices, selectedCount, canWrite };
-  const commands = { requestExit: close, read, setStep, importSelected, updateSelection, updateChoice };
+  const commands = { read, setStep, importSelected, updateSelection, updateChoice };
   const page = {
     descriptor: { key: pageKey, title: 'Импорт определений каталога' },
     state,

@@ -228,3 +228,87 @@ review only after the following checks, without starting Phase B:
   assertions or schedule browser/integration checks. Retain one user
   acceptance after the full agreed migration. Separate static evidence,
   build results and unverified runtime behavior in the handoff.
+
+## Follow-up review — `d1a9118`, 2026-12-26
+
+The correction removed the duplicate creation binding, separated choice
+dismissal from Apply, and restored the desktop detail container and calendar
+entry path. Keep those changes. The five remaining corrections below use
+line numbers from `d1a9118`. This was a static review, not a runtime check.
+
+### R6. Complete saved-view creation despite a pending busy-state render
+
+`Views.tsx:68–70,102,139–143` checks `mutation.busy` before `completed.current`.
+`hooks.ts:52–70` schedules the busy reset before resolving the mutation,
+but React may not have committed that reset when `WorkspacePage.tsx:240–243`
+opens the created view and requests exit. The result is already consumed;
+the original modal can remain open with no second close attempt.
+
+- [ ] Check the live opening and campaign first. For a confirmed completion,
+  delegate to `hostExit` before the ordinary busy check. Keep busy protection
+  for user dismissal and prevent resubmission after confirmation.
+
+**Done when:** even if the last committed render is busy, confirmed creation
+updates the directory once, opens the selected surface and closes the
+originating task. A stale completion cannot close a replacement.
+
+### R7. Restore focus only on an explicit return
+
+`WorkspaceDisplay.tsx:219–230` falls back to the main surface even when
+there is no pending restore request. Opening a detail or resolving its
+title can therefore move focus away from the active control.
+
+- [ ] Return immediately when `focusRestoreRef.current` is empty. Consume
+  a real request once, restore scroll and focus the original control or a
+  usable fallback in the same surface.
+
+**Done when:** opening or updating a detail never triggers return focus.
+Closing it restores focus even when the opener has disappeared.
+
+### R8. Use the bound exit for every dismissal
+
+`CreateCharacter.tsx:140–175`, `CreateBestiaryCreature.tsx:61–68`,
+`Members.tsx:241–256` and `Formulas.tsx:118` take `requestExit` from
+`commands`. Their Cancel buttons bypass the opening check used by the
+modal chrome.
+
+- [ ] Remove the duplicate exit from task commands. Bind Cancel and Back
+  to the top-level `requestExit` supplied by `bindBody` or the bound footer.
+  Keep the local exit implementation on the Page itself. Check all migrated
+  callers for the same bypass.
+
+**Done when:** body, footer, Escape and chrome use the same opening guard
+and preserve their exit reasons. A stale callback cannot close a new task.
+
+### R9. Settle every pending exit when its owner disappears
+
+`useConfirmation.tsx` invalidates pending decisions on teardown. Local
+promises that handle only acceptance and decline can remain pending.
+Examples include `Views.tsx:77–92`, `CreateCharacter.tsx:114–136`,
+`Calendar.tsx:368–376`, `JournalStatuses.tsx`, `CharacterCatalogAddDialog.tsx`
+and `CharacterCatalogEntryDialog.tsx`.
+
+- [ ] Reuse `requestGuardedPageExit` for matching flows. Where the task
+  needs different decision semantics, share the settlement logic rather
+  than repeating promise wrappers. Handle invalidation and refusal to
+  enqueue a second decision. Preserve existing prompts and task-specific
+  guards; do not turn invalidation into ordinary cancellation.
+
+**Done when:** every pending exit settles exactly once. Teardown or
+replacement resolves `stayed` without a stale write, close or rollback.
+
+### R10. Keep React hook order stable
+
+`WorkspacePage.tsx:84` calls `useState` only when `suppliedInstance` is
+absent. Changing the source of the instance on a mounted component would
+change its hook order.
+
+- [ ] Initialize the fallback unconditionally, then select the supplied
+  instance when present. Do not generate a new identity on each render.
+
+**Done when:** hook order is identical for every host, a supplied instance
+retains precedence and the fallback remains stable for the opening.
+
+Apply the verification rules above to R6–R10. `Workspace.test.tsx:68–93`
+spies on `window.confirm`; those assertions do not establish that the
+bound confirmation dialog or Hub handoff works.

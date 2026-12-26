@@ -8,6 +8,7 @@ import { useConfirmation } from './useConfirmation';
 import type { CatalogAttributeDefinition, CatalogAttributeInput, CatalogAttributeSchemaEnvelope, CatalogAttributeType, CatalogKind } from './catalogTypes';
 import { CampaignModalPage } from './CampaignModalPage';
 import type { CampaignPageExitReason, CampaignPageExitResult, ResultCampaignPage } from './CampaignPage';
+import { requestGuardedPageExit } from './CampaignPageExit';
 
 type AttributeRow = {
   clientKey: string;
@@ -71,7 +72,7 @@ const CatalogAttributesDialogBody: React.FC<Props> = ({
 }) => {
   const { api, sessionKey } = useWorkspace();
   const confirmation = useConfirmation();
-  useEffect(() => { confirmation.cancel(); }, [sessionKey, campaignId, kind]);
+  useEffect(() => { confirmation.invalidate(); }, [sessionKey, campaignId, kind]);
   const mountedRef = useRef(false);
   const loadGeneration = useRef(0);
   const busyRef = useRef(false);
@@ -114,6 +115,7 @@ const CatalogAttributesDialogBody: React.FC<Props> = ({
   const optionsOpeningKeyRef = useRef(optionsOpeningKey);
   const optionsDraftRef = useRef(optionsDraft);
   const blockedRef = useRef(blocked);
+  const exitStateRef = useRef({ dirty: false, optionsDraftDirty: false, blocked: false, recovering: false });
   const writesDisabledRef = useRef(false);
   baselineRef.current = baseline;
   rowsRef.current = rows;
@@ -130,6 +132,7 @@ const CatalogAttributesDialogBody: React.FC<Props> = ({
   const invalid = rows.some(row => !row.removed && (!row.title.trim() || row.options.some(option => !option.title.trim())));
   const optionsDraftDirty = Boolean(optionsRowKey && rows.some(row => row.clientKey === optionsRowKey)
     && stringifyJson(optionsDraft) !== stringifyJson(rows.find(row => row.clientKey === optionsRowKey)?.options ?? []));
+  exitStateRef.current = { dirty, optionsDraftDirty, blocked, recovering };
   useDirtyDraft(`catalog-attributes-${sessionKey}-${campaignId}-${kind}`, dirty || blocked || optionsDraftDirty);
 
   const reportForbidden = () => {
@@ -171,18 +174,16 @@ const CatalogAttributesDialogBody: React.FC<Props> = ({
     return 'left';
   };
   const close = (): Promise<CampaignPageExitResult> => {
-    if (busyRef.current || recoveryBusyRef.current || recovering) return Promise.resolve('stayed');
-    if (!dirty && !optionsDraftDirty && !blocked) return Promise.resolve(finishClose());
-    return new Promise(resolve => {
-      const accepted = confirmation.confirm({
+    return requestGuardedPageExit(confirmation, {
+      isCurrent: () => mountedRef.current,
+      canLeave: () => !busyRef.current && !recoveryBusyRef.current && !exitStateRef.current.recovering,
+      isDirty: () => exitStateRef.current.dirty || exitStateRef.current.optionsDraftDirty || exitStateRef.current.blocked,
+      decision: {
         title: 'Закрыть схему атрибутов?',
         message: 'Есть несохранённые изменения. Закрыть и потерять их?',
         confirmLabel: 'Закрыть без сохранения',
-        onConfirm: () => resolve(finishClose()),
-        onCancel: () => resolve('stayed'),
-        onInvalidate: () => resolve('stayed'),
-      });
-      if (!accepted) resolve('stayed');
+      },
+      leave: finishClose,
     });
   };
 
@@ -505,6 +506,9 @@ const CatalogAttributesDialogBody: React.FC<Props> = ({
     loading, loadError, baseline, rows, permissionsPending, revoked, writesDisabled, dirty, busy, recovering,
     failure, status, statusEvent, optionsDialog, confirmationDialog: confirmation.dialog,
   };
+  const requestExit = (reason: CampaignPageExitReason) => reason === 'close' && confirmation.pending
+    ? Promise.resolve('stayed' as const)
+    : close();
   const commands = {
     loadSchema,
     addDefinition,
@@ -512,9 +516,6 @@ const CatalogAttributesDialogBody: React.FC<Props> = ({
     save,
     reread,
     resolveRecovery,
-    requestExit: (reason: CampaignPageExitReason) => reason === 'close' && confirmation.pending
-      ? Promise.resolve('stayed' as const)
-      : close(),
     restoreDefinition: (clientKey: string) => setRows(current => current.map(item => item.clientKey === clientKey ? { ...item, removed: false } : item)),
     changeTitle: (clientKey: string, title: string) => setRows(current => current.map(item => item.clientKey === clientKey ? { ...item, title } : item)),
     openOptions: (row: AttributeRow) => {
@@ -536,7 +537,7 @@ const CatalogAttributesDialogBody: React.FC<Props> = ({
     descriptor: { key: targetKey, title: 'Схема атрибутов каталога' },
     state,
     commands,
-    requestExit: (reason: CampaignPageExitReason) => commands.requestExit(reason),
+    requestExit,
     isResultValid: (result: SchemaSaveResult) => Boolean(result.operationKey && result.schema.campaignId === campaignId),
     resultless: false as const,
     bindBody: ({ state, commands, requestExit, reportResult }) => {

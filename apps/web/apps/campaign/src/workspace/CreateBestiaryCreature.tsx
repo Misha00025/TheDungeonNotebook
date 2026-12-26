@@ -49,7 +49,7 @@ const CreateBestiaryCreature: React.FC<{
     return 'left';
   };
   const state = { name, nameSubmitted, busy: mutation.busy, failure, retry };
-  const commands = { requestExit, submit, setName };
+  const commands = { submit, setName };
   const page = {
     descriptor: { key: targetKey, title: 'Создать существо' },
     state,
@@ -58,7 +58,7 @@ const CreateBestiaryCreature: React.FC<{
     isCurrent: () => active.current && currentTarget.current === targetKey,
     isResultValid: (result: { id: string; name: string }) => Boolean(result.id),
     resultless: false as const,
-    bindBody: ({ state: { name, nameSubmitted, busy, failure, retry }, commands: { requestExit, submit, setName }, reportResult }) => <form onSubmit={event => { void submit(event, reportResult); }}>
+    bindBody: ({ state: { name, nameSubmitted, busy, failure, retry }, commands: { submit, setName }, requestExit, reportResult }) => <form onSubmit={event => { void submit(event, reportResult); }}>
       <Field label="Имя" htmlFor="bestiary-creature-name" getError={() => nameSubmitted && !name.trim() ? 'Введите имя существа.' : undefined}>
         {props => <Input ref={nameInputRef} id={props.id} variant="single-line" autoFocus value={name} disabled={busy || Boolean(retry)} aria-describedby={props['aria-describedby']} aria-invalid={props['aria-invalid']} onChange={event => setName(event.target.value)} />}
       </Field>

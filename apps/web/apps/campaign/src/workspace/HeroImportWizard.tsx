@@ -5,6 +5,7 @@ import type { CampaignPageExitReason, CampaignPageExitResult, ResultCampaignPage
 import { useWorkspace, useDirtyDraft } from './Workspace';
 import { useCampaignWorkspace } from './Shell';
 import { useConfirmation } from './useConfirmation';
+import { requestGuardedPageExit } from './CampaignPageExit';
 import { useResource } from './hooks';
 import { ApiError } from './Feedback';
 import { CampaignApiError } from './api';
@@ -67,7 +68,7 @@ export const HeroImportSummary: React.FC<SummaryProps> = ({ plan, run, openPage 
 
 const HeroImportWizard: React.FC<WizardProps> = ({ sources, characters = sources, items = [], skills = [], characterItems = [], characterSkills = [], campaignId, onClose, onResult, openPage }) => {
   const confirmation = useConfirmation();
-  useEffect(() => { confirmation.cancel(); }, [campaignId, sources, characters, items, skills, characterItems, characterSkills]);
+  useEffect(() => { confirmation.invalidate(); }, [campaignId, sources, characters, items, skills, characterItems, characterSkills]);
   const { api, sessionKey } = useWorkspace();
   const { mode, permissions, permissionsLoading, reloadPermissions } = useCampaignWorkspace();
   const canWrite = mode === 'gm' && permissions.canWrite && !permissionsLoading;
@@ -96,6 +97,8 @@ const HeroImportWizard: React.FC<WizardProps> = ({ sources, characters = sources
   const stopRef = useRef(false);
   const reportSequence = useRef(0);
   const activeOperation = useRef('');
+  const identityRef = useRef({ campaignId, sources, characters, items, skills, characterItems, characterSkills });
+  identityRef.current = { campaignId, sources, characters, items, skills, characterItems, characterSkills };
   const draftsRef = useRef(drafts);
   draftsRef.current = drafts;
   const catalogMappingsSeeded = useRef(false);
@@ -259,38 +262,52 @@ const HeroImportWizard: React.FC<WizardProps> = ({ sources, characters = sources
     return 'left';
   };
   const requestClose = async (_reason: CampaignPageExitReason): Promise<CampaignPageExitResult> => {
-    if (busyRef.current) return 'stayed';
     if (run?.needsCheck || (run?.attempted && !complete)) {
       const targetRun = run;
       const targetOperation = activeOperation.current;
-      return new Promise(resolve => {
-        const accepted = confirmation.confirm({
+      const currentIdentity = identityRef.current;
+      return requestGuardedPageExit(confirmation, {
+        isCurrent: () => activeRef.current && identityRef.current.campaignId === currentIdentity.campaignId
+          && identityRef.current.sources === currentIdentity.sources && identityRef.current.characters === currentIdentity.characters
+          && identityRef.current.items === currentIdentity.items && identityRef.current.skills === currentIdentity.skills
+          && identityRef.current.characterItems === currentIdentity.characterItems && identityRef.current.characterSkills === currentIdentity.characterSkills
+          && runRef.current === targetRun && activeOperation.current === targetOperation,
+        canLeave: () => !busyRef.current,
+        isDirty: () => {
+          const currentRun = runRef.current;
+          return Boolean(currentRun?.needsCheck || currentRun?.attempted && !completeRef.current);
+        },
+        decision: {
           title: 'Закрыть мастер импорта?',
           message: 'Часть данных уже могла измениться. Отмена не откатит сохранённые изменения и не выяснит неизвестный результат. Закрыть мастер?',
           confirmLabel: 'Закрыть мастер',
-          onConfirm: () => {
-          const currentRun = runRef.current;
-            if (busyRef.current || !activeRef.current || !targetRun || currentRun !== targetRun || activeOperation.current !== targetOperation || !(currentRun.needsCheck || currentRun.attempted && !completeRef.current)) { resolve('stayed'); return; }
-            resolve(finishClose());
-          },
-          onCancel: () => resolve('stayed'),
-        });
-        if (!accepted) resolve('stayed');
+        },
+        leave: finishClose,
       });
     }
-    if (!dirty) return finishClose();
     const targetDrafts = draftsRef.current;
     const targetRun = runRef.current;
     const targetOperation = activeOperation.current;
-    return new Promise(resolve => {
-      const accepted = confirmation.confirm({
+    const currentIdentity = identityRef.current;
+    return requestGuardedPageExit(confirmation, {
+      isCurrent: () => activeRef.current && identityRef.current.campaignId === currentIdentity.campaignId
+        && identityRef.current.sources === currentIdentity.sources && identityRef.current.characters === currentIdentity.characters
+        && identityRef.current.items === currentIdentity.items && identityRef.current.skills === currentIdentity.skills
+        && identityRef.current.characterItems === currentIdentity.characterItems && identityRef.current.characterSkills === currentIdentity.characterSkills
+        && draftsRef.current === targetDrafts && runRef.current === targetRun
+        && activeOperation.current === targetOperation,
+      canLeave: () => !busyRef.current,
+      isDirty: () => {
+        const currentRun = runRef.current;
+        if (currentRun?.needsCheck || currentRun?.attempted && !completeRef.current) return true;
+        return draftsRef.current.filter(draft => draft.selected).length > 0 && !completeRef.current;
+      },
+      decision: {
         title: 'Отказаться от выбора данных?',
         message: 'Выбранные данные не импортированы. Отказаться от текущего выбора?',
         confirmLabel: 'Отказаться',
-        onConfirm: () => resolve(!busyRef.current && activeRef.current && draftsRef.current === targetDrafts && runRef.current === targetRun && activeOperation.current === targetOperation ? finishClose() : 'stayed'),
-        onCancel: () => resolve('stayed'),
-      });
-      if (!accepted) resolve('stayed');
+      },
+      leave: finishClose,
     });
   };
 
@@ -411,7 +428,7 @@ const HeroImportWizard: React.FC<WizardProps> = ({ sources, characters = sources
 
   const pageKey = `hero-import:${sessionKey}:${campaignId}`;
   const state = { step, stepDescription, busy, run, plan, reportPlan, planErrors, stopRequested, notice, genericError, selected, selectedDraft, selectedSourceValue, existingTargets, resourceBusy, resourceError, controlsDisabled, frozenPlan, confirmDisabled, targetNextDisabled, allComplete, runIncomplete, locked, canWrite, mode, permissions, permissionsLoading };
-  const commands = { requestExit: requestClose, selectSource, setTarget, updateDraft, updateField, prepare, proceed, proceedFromTarget, goBack, stop, execute, recheck };
+  const commands = { selectSource, setTarget, updateDraft, updateField, prepare, proceed, proceedFromTarget, goBack, stop, execute, recheck };
   const page = {
     descriptor: { key: pageKey, title: 'Импорт персонажа' },
     state,

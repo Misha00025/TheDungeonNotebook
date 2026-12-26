@@ -767,7 +767,7 @@ function PartyEditor({
         : 'Добавить того, кому обещают';
   type PartyResult = { side: 'first' | 'second'; targetKey?: string; openingKey: string; participant: JournalParticipant; displayName: string };
   const partyState = { side, targetKey: editor?.target?.key, openingKey: editor?.openingKey, entries, characters, disabled, editor, selectedCharacter, valid, validationAttempted };
-  const partyCommands = { requestExit, setEditor };
+  const partyCommands = { setEditor };
   const partyPage = {
     descriptor: { key: `journal-party:${side}:${editor?.target?.key ?? 'add'}`, title: `${editor?.target ? 'Заменить' : 'Добавить'} участника: ${label}` },
     state: partyState,

@@ -11,6 +11,7 @@ import { ApiError } from './Feedback';
 import ViewEditor from './ViewEditor';
 import CampaignPagesEditor from './CampaignPagesEditor';
 import { useConfirmation } from './useConfirmation';
+import { requestGuardedPageExit } from './CampaignPageExit';
 import { CampaignModalChrome } from './CampaignModalPage';
 import { CampaignPageBinding } from './CampaignPageBinding';
 import type { CampaignPageDescriptor, CampaignPageExitReason, CampaignPageExitResult, CampaignPageInstance, ResultCampaignPage } from './CampaignPage';
@@ -49,13 +50,15 @@ const CreateView: React.FC<{
   const retryPayload = useRef<Parameters<typeof api.createView>[1] | undefined>(undefined);
   const mounted = useRef(true);
   const campaignRef = useRef(campaignId);
+  const mutation = useMutation((payload: Parameters<typeof api.createView>[1]) => api.createView(campaignId, payload));
+  const busyRef = useRef(mutation.busy);
   const completed = useRef(false);
   campaignRef.current = campaignId;
+  busyRef.current = mutation.busy;
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const clearDirty = useDirtyDraft(`view-create-${campaignId}-${requestId}`, Boolean(name) || surface !== 'page');
-  const mutation = useMutation((payload: Parameters<typeof api.createView>[1]) => api.createView(campaignId, payload));
   const check = async (reportResult: (result: { requestId: string; created: DefinitionCreate; surface: PresentationSurface }) => void) => {
-    if (!canWrite || forbidden || mutation.busy || !blocked || !retryPayload.current) return;
+    if (completed.current || !canWrite || forbidden || mutation.busy || !blocked || !retryPayload.current) return;
     setError(undefined);
     setCheckError(undefined);
     try {
@@ -66,38 +69,34 @@ const CreateView: React.FC<{
     }
   };
   const requestExit = (reason: CampaignPageExitReason): Promise<CampaignPageExitResult> => {
-    if (!mounted.current || campaignRef.current !== campaignId || !isCurrent() || mutation.busy) return Promise.resolve('stayed');
+    const current = () => mounted.current && campaignRef.current === campaignId && isCurrent();
+    if (!current()) return Promise.resolve('stayed');
     if (completed.current) return hostExit(reason);
-    const finish = () => {
-      if (!mounted.current || campaignRef.current !== campaignId || !isCurrent() || mutation.busy) return false;
-      clearDirty();
-      return true;
-    };
-    if (blocked || name || surface !== 'page') {
-      return new Promise(resolve => {
-        const accepted = confirmation.confirm(blocked ? {
+    return requestGuardedPageExit(confirmation, {
+      isCurrent: current,
+      isDirty: () => blocked || Boolean(name) || surface !== 'page',
+      canLeave: () => !busyRef.current,
+      leave: () => {
+        if (!current() || busyRef.current) return false;
+        clearDirty();
+        return hostExit(reason);
+      },
+      decision: blocked ? {
           title: 'Отказаться от проверки создания?',
           message: 'Результат создания неизвестен. Отказаться от проверки и оставить созданное отображение в списке?',
           confirmLabel: 'Отказаться от проверки',
-          onConfirm: () => resolve(finish() ? hostExit(reason) : 'stayed'),
-          onCancel: () => resolve('stayed'),
         } : {
           title: 'Отказаться от черновика отображения?',
           message: 'Отказаться от черновика отображения?',
           confirmLabel: 'Отказаться',
-          onConfirm: () => resolve(finish() ? hostExit(reason) : 'stayed'),
-          onCancel: () => resolve('stayed'),
-        });
-        if (!accepted) resolve('stayed');
-      });
-    }
-    return finish() ? hostExit(reason) : Promise.resolve('stayed');
+        },
+    });
   };
   type ViewCreateResult = { requestId: string; created: DefinitionCreate; surface: PresentationSurface };
   const create = (reportResult: (result: ViewCreateResult) => boolean, event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!name.trim()) { setNameSubmitted(true); nameInputRef.current?.focus(); return; }
-    if (!canWrite || forbidden || blocked || mutation.busy) return;
+    if (completed.current || !canWrite || forbidden || blocked || mutation.busy) return;
     const payload = retryPayload.current ?? { requestId, name: name.trim(), roots: [] };
     void mutation.run(payload).then(result => { if (result && mounted.current) reportResult({ requestId, created: result, surface }); }).catch(failure => {
       if (mounted.current) {
@@ -108,7 +107,7 @@ const CreateView: React.FC<{
     });
   };
   const pageState = { campaignId, requestId, name, surface, canWrite, forbidden, busy: mutation.busy, blocked, error, checkError, nameSubmitted };
-  const pageCommands = { requestExit, setName, setSurface, check, create };
+  const pageCommands = { setName, setSurface, check, create };
   const page = {
     descriptor,
     instance,

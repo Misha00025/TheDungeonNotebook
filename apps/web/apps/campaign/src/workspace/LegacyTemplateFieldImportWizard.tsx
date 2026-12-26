@@ -12,6 +12,7 @@ import { validateFieldValue } from './ValueInput';
 import type { BaseField, BaseFieldInput, JsonValue, ValueType } from './types';
 import type { LegacyField, LegacyObject } from './legacyDiscovery';
 import { useConfirmation } from './useConfirmation';
+import { requestGuardedPageExit } from './CampaignPageExit';
 
 type ImportRow = { field: LegacyField; sourceIndex: number; valueType?: ValueType; value?: JsonValue; reason?: string };
 type ClassifiedImportRow = Omit<ImportRow, 'sourceIndex'>;
@@ -54,7 +55,7 @@ const projectBaseField = (field: BaseField): BaseFieldInput => ({
 
 const LegacyTemplateFieldImportWizard: React.FC<Props> = ({ sources, campaignId, onClose }) => {
   const confirmation = useConfirmation();
-  useEffect(() => { confirmation.cancel(); }, [campaignId, sources]);
+  useEffect(() => { confirmation.invalidate(); }, [campaignId, sources]);
   const { api, sessionKey } = useWorkspace();
   const { mode, permissions, permissionsLoading, reloadPermissions } = useCampaignWorkspace();
   const canWrite = mode === 'gm' && permissions.canWrite && !permissionsLoading;
@@ -72,6 +73,8 @@ const LegacyTemplateFieldImportWizard: React.FC<Props> = ({ sources, campaignId,
   const busyRef = useRef(false);
   const operationSequence = useRef(0);
   const activeOperation = useRef('');
+  const identityRef = useRef({ campaignId, sources });
+  identityRef.current = { campaignId, sources };
   const selectedRef = useRef(selected);
   selectedRef.current = selected;
   const draggingKeyRef = useRef<string | undefined>(undefined);
@@ -240,25 +243,28 @@ const LegacyTemplateFieldImportWizard: React.FC<Props> = ({ sources, campaignId,
     return 'left';
   };
   const requestClose = async (_reason: CampaignPageExitReason): Promise<CampaignPageExitResult> => {
-    if (busyRef.current) return 'stayed';
-    if (!dirty) return finishClose();
     const targetSelection = selectedRef.current;
-    return new Promise(resolve => {
-      const accepted = confirmation.confirm({
+    const targetIdentity = identityRef.current;
+    const targetOperation = activeOperation.current;
+    return requestGuardedPageExit(confirmation, {
+      isCurrent: () => active.current && identityRef.current.campaignId === targetIdentity.campaignId
+        && identityRef.current.sources === targetIdentity.sources && selectedRef.current === targetSelection
+        && activeOperation.current === targetOperation,
+      canLeave: () => !busyRef.current,
+      isDirty: () => selectedRef.current.size > 0 && addedCount === undefined,
+      decision: {
         title: 'Отказаться от выбора полей?',
         message: 'Выбранные поля не импортированы. Отказаться от текущего выбора?',
         confirmLabel: 'Отказаться',
-        onConfirm: () => resolve(active.current && !busyRef.current && selectedRef.current === targetSelection ? finishClose() : 'stayed'),
-        onCancel: () => resolve('stayed'),
-      });
-      if (!accepted) resolve('stayed');
+      },
+      leave: finishClose,
     });
   };
 
   useEffect(() => { if (!canWrite) void requestClose('close'); }, [canWrite, onClose]);
   const pageKey = `legacy-template-import:${sessionKey}:${campaignId}`;
   const state = { sourceIndex, selected, order, step, content, loadError, writeError, busy, blocked, addedCount, canWrite, source, rows, targetKeys, selectableRows, selectedRows, orderedRows };
-  const commands = { requestExit: requestClose, read, changeSource, toggle, moveOrderedRow, onHandleKeyDown, onHandleDragStart, onRowDrop, clearDrag, goToOrder, goBack, importSelected };
+  const commands = { read, changeSource, toggle, moveOrderedRow, onHandleKeyDown, onHandleDragStart, onRowDrop, clearDrag, goToOrder, goBack, importSelected };
   const page = {
     descriptor: { key: pageKey, title: 'Импорт базовых полей шаблона' },
     state,

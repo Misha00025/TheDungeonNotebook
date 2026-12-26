@@ -10,6 +10,7 @@ import { useConfirmation } from './useConfirmation';
 import { useBestiaryDirectory } from './BestiaryDirectory';
 import { CampaignModalPage } from './CampaignModalPage';
 import type { CampaignPageExitReason, CampaignPageExitResult, ResultCampaignPage } from './CampaignPage';
+import { requestGuardedPageExit } from './CampaignPageExit';
 
 const isUncertain = (error: unknown) => error instanceof CampaignApiError && (error.unknownOutcome || ['already_published', 'content_already_prepared', 'publication_outcome_unknown'].includes(error.problem.code));
 
@@ -20,9 +21,10 @@ const CreateCharacter: React.FC<{ campaignId: number; onClose: () => void; onCre
   const currentTarget = useRef(targetKey);
   currentTarget.current = targetKey;
   const bestiary = useBestiaryDirectory();
-  useEffect(() => { confirmation.cancel(); }, [sessionKey, campaignId]);
   const confirmation = useConfirmation();
+  useEffect(() => { confirmation.invalidate(); }, [sessionKey, campaignId]);
   const { permissions, lastKnownPermissions, permissionsLoading, mode } = useCampaignWorkspace();
+  const exitState = useRef({ mode, canWrite: lastKnownPermissions.canWrite, uncertain: false });
   const writable = permissions.canWrite && !permissionsLoading;
   const [requestId] = useState(() => crypto.randomUUID());
   const [name, setName] = useState('');
@@ -35,6 +37,7 @@ const CreateCharacter: React.FC<{ campaignId: number; onClose: () => void; onCre
   const [createError, setCreateError] = useState<unknown>();
   const [retryPayload, setRetryPayload] = useState<CreatePayload>();
   const [uncertain, setUncertain] = useState(false);
+  exitState.current = { mode, canWrite: lastKnownPermissions.canWrite, uncertain };
   const nameId = React.useId();
   const importanceId = React.useId();
   const active = useRef(true);
@@ -43,6 +46,8 @@ const CreateCharacter: React.FC<{ campaignId: number; onClose: () => void; onCre
   const creation = useMutation((payload: CreatePayload) => 'command' in payload
     ? api.createCharacterFromCreature(campaignId, payload)
     : api.createCharacter(campaignId, payload));
+  const busyRef = useRef(creation.busy);
+  busyRef.current = creation.busy;
   const finish = (characterId: string, reportResult: (result: { characterId: string; title: string }) => void) => {
     if (!active.current || currentTarget.current !== targetKey) return;
     clearDirty();
@@ -110,34 +115,32 @@ const CreateCharacter: React.FC<{ campaignId: number; onClose: () => void; onCre
   };
   const close = () => { clearDirty(); onClose(); };
   const requestExit = (_reason: CampaignPageExitReason): Promise<CampaignPageExitResult> => {
-    if (!active.current || currentTarget.current !== targetKey || creation.busy) return Promise.resolve('stayed');
-    if (uncertain) return new Promise(resolve => {
-      const accepted = confirmation.confirm({
-      title: 'Отказаться от операции с неизвестным результатом?',
-      message: 'Отказаться от операции с неизвестным результатом?',
-      confirmLabel: 'Отказаться от операции',
-      onConfirm: () => {
-        if (!active.current || currentTarget.current !== targetKey || creation.busy || !uncertain) { resolve('stayed'); return; }
+    const promptUncertain = uncertain;
+    const current = () => active.current && currentTarget.current === targetKey
+      && exitState.current.mode === 'gm' && exitState.current.canWrite && exitState.current.uncertain === promptUncertain;
+    return requestGuardedPageExit(confirmation, {
+      isCurrent: current,
+      isDirty: () => uncertain || Boolean(name || importance || creatureId),
+      canLeave: () => !busyRef.current,
+      leave: () => {
+        if (!current() || busyRef.current) return false;
         close();
-        resolve('left');
+        return true;
       },
-      onCancel: () => resolve('stayed'),
-    });
-      if (!accepted) resolve('stayed');
-    });
-    if (!name && !importance && !creatureId) { close(); return Promise.resolve('left'); }
-    return new Promise(resolve => {
-      const accepted = confirmation.confirm({ title: 'Отказаться от черновика персонажа?', message: 'Отказаться от черновика персонажа?', confirmLabel: 'Отказаться', onConfirm: () => {
-        if (!active.current || currentTarget.current !== targetKey || creation.busy || uncertain) { resolve('stayed'); return; }
-        close();
-        resolve('left');
-      }, onCancel: () => resolve('stayed') });
-      if (!accepted) resolve('stayed');
+      decision: uncertain ? {
+        title: 'Отказаться от операции с неизвестным результатом?',
+        message: 'Отказаться от операции с неизвестным результатом?',
+        confirmLabel: 'Отказаться от операции',
+      } : {
+        title: 'Отказаться от черновика персонажа?',
+        message: 'Отказаться от черновика персонажа?',
+        confirmLabel: 'Отказаться',
+      },
     });
   };
   if (mode !== 'gm' || !lastKnownPermissions.canWrite) return null;
   const state = { initialCreatureId, writable, permissionsLoading, busy: creation.busy, uncertain, name, nameSubmitted, importance, creatureId, bestiary, createError, confirmationPending: confirmation.pending, confirmationDialog: confirmation.dialog };
-  const commands = { requestExit, submit, setCreatureId, setName, setImportance };
+  const commands = { submit, setCreatureId, setName, setImportance };
   const page = {
     descriptor: { key: targetKey, title: 'Создать персонажа' },
     state,
@@ -146,7 +149,7 @@ const CreateCharacter: React.FC<{ campaignId: number; onClose: () => void; onCre
     isCurrent: () => active.current && currentTarget.current === targetKey,
     isResultValid: (result: { characterId: string; title: string }) => Boolean(result.characterId),
     resultless: false as const,
-    bindBody: ({ state: { initialCreatureId, writable, permissionsLoading, busy, uncertain, name, nameSubmitted, importance, creatureId, bestiary, createError, confirmationPending, confirmationDialog }, commands: { requestExit, submit, setCreatureId, setName, setImportance }, reportResult }) => <>
+    bindBody: ({ state: { initialCreatureId, writable, permissionsLoading, busy, uncertain, name, nameSubmitted, importance, creatureId, bestiary, createError, confirmationPending, confirmationDialog }, commands: { submit, setCreatureId, setName, setImportance }, requestExit, reportResult }) => <>
         <form aria-busy={permissionsLoading || busy || undefined} onSubmit={event => { void submit(event, reportResult); }}>
          <List layout="vertical" stretch>
            <>

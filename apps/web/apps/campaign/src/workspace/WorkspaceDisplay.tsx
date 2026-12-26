@@ -218,6 +218,7 @@ const WorkspaceDisplayController: React.FC<WorkspaceDisplayProviderProps & { res
   const returnSurfaceRef = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => {
     const restore = focusRestoreRef.current;
+    if (!restore) return;
     focusRestoreRef.current = null;
     if (restore?.scroll?.element.isConnected) {
       restore.scroll.element.scrollTop = restore.scroll.top;

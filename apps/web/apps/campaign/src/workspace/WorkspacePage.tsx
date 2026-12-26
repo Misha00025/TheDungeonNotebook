@@ -81,7 +81,8 @@ export function WorkspacePage({
   const campaign = useCampaignWorkspace();
   const { publishMaterialCreated } = useMaterialMetadataChanges();
   const canWrite = mode === 'gm' && campaign.permissions.canWrite && !campaign.permissionsLoading;
-  const instance = suppliedInstance ?? React.useState(createCampaignPageInstance)[0];
+  const [fallbackInstance] = React.useState(createCampaignPageInstance);
+  const instance = suppliedInstance ?? fallbackInstance;
 
   if (!isWorkspacePageRequestAllowed(request, mode)) return null;
 

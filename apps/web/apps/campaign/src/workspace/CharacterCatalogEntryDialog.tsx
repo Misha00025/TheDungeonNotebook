@@ -20,6 +20,7 @@ import { useBestiaryDirectory } from './BestiaryDirectory';
 import styles from './CharacterCatalogDialog.module.css';
 import { CampaignModalPage } from './CampaignModalPage';
 import type { CampaignPageExitReason, CampaignPageExitResult, ResultCampaignPage } from './CampaignPage';
+import { requestGuardedPageExit } from './CampaignPageExit';
 
 type QuantityBaseline = { value: JsonNumber | null; revision: CharacterCatalogEntryEnvelope['record']['metadataRevision'] };
 type AttributesBaseline = { values: CatalogAttributeOccurrence[]; revision: CharacterCatalogEntryEnvelope['localContentRevision'] };
@@ -116,6 +117,8 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
   const quantityBaselineRef = useRef<QuantityBaseline | undefined>(undefined);
   const [editing, setEditing] = useState(false);
   const [definitionDialogOpen, setDefinitionDialogOpen] = useState(false);
+  const definitionDialogOpenRef = useRef(false);
+  definitionDialogOpenRef.current = definitionDialogOpen;
   const definitionChangedRef = useRef(false);
 
   const quantityPolicy = useMemo(() => entry ? ({
@@ -174,7 +177,7 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
     idleWaiters.current.splice(0).forEach(resolve => resolve());
   };
   const deleteScope = `${sessionKey}:${catalog.campaignId}:${catalog.kind}:${catalog.characterId}:${entryId}`;
-  useEffect(() => { confirmation.cancel(); }, [deleteScope]);
+  useEffect(() => { confirmation.invalidate(); }, [targetKey]);
   useDirtyDraft(owner, dirty || invalid || writeBlocked || missingDraft);
 
   const lockedOccurrenceIds = useMemo(() => {
@@ -769,29 +772,24 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
   const visible = catalog.canRead && !notFound;
   const requestExit = (reason: CampaignPageExitReason): Promise<CampaignPageExitResult> => {
     void reason;
-    if (liveTarget.current !== targetKey || busyRef.current || recoveryBusyRef.current || recovering || deleting || definitionDialogOpen) return Promise.resolve('stayed');
-    if (!exitStateRef.current.dirty && !exitStateRef.current.invalid && exitStateRef.current.blockedDomains.size === 0
-      && !exitStateRef.current.deleteBlocked && !exitStateRef.current.missingDraft) {
-      onCloseRef.current();
-      return Promise.resolve('left');
-    }
-    return new Promise(resolve => {
-      let settled = false;
-      const finish = (result: CampaignPageExitResult) => { if (!settled) { settled = true; resolve(result); } };
-      const accepted = confirmation.confirm({
+    const needsConfirmation = exitStateRef.current.dirty || exitStateRef.current.invalid
+      || exitStateRef.current.blockedDomains.size > 0 || exitStateRef.current.deleteBlocked || exitStateRef.current.missingDraft;
+    const isDirty = () => exitStateRef.current.dirty || exitStateRef.current.invalid
+      || exitStateRef.current.blockedDomains.size > 0 || exitStateRef.current.deleteBlocked || exitStateRef.current.missingDraft;
+    return requestGuardedPageExit(confirmation, {
+      isCurrent: () => mountedRef.current && liveTarget.current === targetKey,
+      canLeave: () => !busyRef.current && !recoveryBusyRef.current && !definitionDialogOpenRef.current,
+      isDirty,
+      decision: {
         title: 'Закрыть запись персонажа?',
         message: 'Есть несохранённые изменения или незавершённое восстановление. Закрыть и потерять их?',
         confirmLabel: 'Закрыть без сохранения',
-        onConfirm: () => {
-          if (liveTarget.current !== targetKey || busyRef.current || recoveryBusyRef.current || recovering || deleting || definitionDialogOpen
-            || !exitStateRef.current.dirty && !exitStateRef.current.invalid && exitStateRef.current.blockedDomains.size === 0
-              && !exitStateRef.current.deleteBlocked && !exitStateRef.current.missingDraft) { finish('stayed'); return; }
-          onCloseRef.current();
-          finish('left');
-        },
-        onCancel: () => finish('stayed'),
-      });
-      if (!accepted) finish('stayed');
+      },
+      leave: () => {
+        if (needsConfirmation && !isDirty()) return false;
+        onCloseRef.current();
+        return true;
+      },
     });
   };
 

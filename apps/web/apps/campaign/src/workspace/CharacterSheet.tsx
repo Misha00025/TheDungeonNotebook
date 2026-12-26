@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { ActionRow, Badge, Button, Field, FieldFeedback, FieldSet, IconButton, List, Notification, StatePanel } from './CampaignSheetUI';
 import ConfirmationDialog from './ConfirmationDialog';
 import { useConfirmation } from './useConfirmation';
+import { requestGuardedPageExit } from './CampaignPageExit';
 import type { NotificationKind } from '@tdn/shared';
 import { useWorkspace, useDirtyDraft, useDirtyScope } from './Workspace';
 import { CampaignNavigatorContext, useOptionalCampaignWorkspace } from './Shell';
@@ -87,7 +88,7 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
   const isInternalContentDirty = useDirtyScope(internalContentScope);
   const scopeRef = useRef(scope);
   scopeRef.current = scope;
-  useEffect(() => { confirmation.cancel(); }, [scope]);
+  useEffect(() => { confirmation.invalidate(); }, [scope]);
   const playerScreenMode = variant === 'sheet' && mode === 'player' && !contentPage;
   const isPlayerMainSheet = playerMainSheet && mode === 'player' && variant === 'sheet';
   const playerScreenResource = useResource<PlayerCharacterScreen>(`${scope}:player-screen`, () => api.getPlayerCharacterScreen(campaignId, characterId), playerScreenMode);
@@ -1168,31 +1169,29 @@ const CharacterSheet: React.FC<CharacterSheetProps> = ({ campaignId, characterId
   }
   const descriptionFormDirty = Boolean(descriptionDraft !== undefined && sheet && descriptionDraft !== sheet.description);
   const characterEditorDirty = metadataDirty || descriptionFormDirty;
+  const characterEditorDirtyRef = useRef(characterEditorDirty);
+  characterEditorDirtyRef.current = characterEditorDirty;
   const editorBusy = characterEditorBusy || metadataMutation.busy || contentBusy || contentChecking || computedReadBusy || snapshotBusy || metadataResource.loading || permissionResource.loading || Boolean(characterDeletion?.busyFor(characterDeletionRef)) || processorBusyRef.current || pendingFieldWritesRef.current.size > 0;
   const editorWriteDisabled = !editorCanWrite || permissionPending || !metadataConfirmed || !editorSheetReady || editorBusy || metadataBlocked || sheetBlocked || snapshotError !== undefined || !metadataDraft || descriptionDraft === undefined;
   const requestCharacterEditorExit = (_reason: CampaignPageExitReason): Promise<CampaignPageExitResult> => {
     const expectedScope = scope;
     const expectedOpening = characterEditorOpening;
     const isCurrent = () => activeRef.current && scopeRef.current === expectedScope
-      && Boolean(expectedOpening) && characterEditorOpeningRef.current === expectedOpening;
+      && Boolean(expectedOpening) && characterEditorOpeningRef.current === expectedOpening && characterEditorOpen;
     const isBusy = () => characterEditorBusyRef.current || metadataBusyRef.current || contentBusyRef.current
       || contentCheckBusyRef.current || computedReadBusyRef.current || snapshotBusyRef.current
       || processorBusyRef.current || pendingFieldWritesRef.current.size > 0
       || Boolean(characterDeletion?.busyFor(characterDeletionRef));
-    if (!isCurrent() || isBusy()) return Promise.resolve('stayed');
-    if (!characterEditorDirty) return Promise.resolve(finishCloseCharacterEditor() ? 'left' : 'stayed');
-    return new Promise(resolve => {
-      const accepted = confirmation.confirm({
+    return requestGuardedPageExit(confirmation, {
+      isCurrent,
+      canLeave: () => !isBusy(),
+      isDirty: () => characterEditorDirtyRef.current,
+      decision: {
         title: 'Отменить изменения персонажа?',
         message: 'Отменить несохранённые изменения персонажа?',
         confirmLabel: 'Отменить изменения',
-        onConfirm: () => {
-          if (!isCurrent() || isBusy()) { resolve('stayed'); return; }
-          resolve(finishCloseCharacterEditor() ? 'left' : 'stayed');
-        },
-        onCancel: () => resolve('stayed'),
-      });
-      if (!accepted) resolve('stayed');
+      },
+      leave: finishCloseCharacterEditor,
     });
   };
   const finishCloseCharacterEditor = () => {

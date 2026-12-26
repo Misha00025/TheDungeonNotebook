@@ -13,6 +13,7 @@ import { assignConfirmedIds, createGroupDraftRow, groupDraftHierarchyError, grou
 import type { CatalogGroupDraftRow } from './catalogGroupDraft';
 import { CampaignModalPage } from './CampaignModalPage';
 import type { CampaignPageExitReason, CampaignPageExitResult, ResultCampaignPage } from './CampaignPage';
+import { requestGuardedPageExit } from './CampaignPageExit';
 
 type RecoverySnapshot = {
   configuration: CatalogGroupConfigurationEnvelope;
@@ -62,7 +63,7 @@ const CatalogGroupsDialogBody: React.FC<Props> = ({
 }) => {
   const { api, sessionKey } = useWorkspace();
   const confirmation = useConfirmation();
-  useEffect(() => { confirmation.cancel(); }, [sessionKey, campaignId, kind]);
+  useEffect(() => { confirmation.invalidate(); }, [sessionKey, campaignId, kind]);
   const mountedRef = useRef(false);
   const loadGeneration = useRef(0);
   const busyRef = useRef(false);
@@ -103,11 +104,13 @@ const CatalogGroupsDialogBody: React.FC<Props> = ({
   };
   const [draftError, setDraftError] = useState<string>();
   const [validationEvent, setValidationEvent] = useState(0);
+  const exitStateRef = useRef({ dirty: false, blocked: false, recovering: false });
 
   canWriteRef.current = canManage && !permissionsPending && !revoked;
   const dirty = groupDraftIsDirty(rows, baseline);
   const invalidTitles = rows.some(row => !row.title.trim());
   const hierarchyError = groupDraftHierarchyError(rows);
+  exitStateRef.current = { dirty, blocked, recovering };
   useDirtyDraft(`catalog-groups-${sessionKey}-${campaignId}-${kind}`, dirty || blocked);
 
   useEffect(() => {
@@ -191,18 +194,16 @@ const CatalogGroupsDialogBody: React.FC<Props> = ({
     return 'left';
   };
   const close = (): Promise<CampaignPageExitResult> => {
-    if (busyRef.current || recoveryBusyRef.current || recovering) return Promise.resolve('stayed');
-    if (!dirty && !blocked) return Promise.resolve(finishClose());
-    return new Promise(resolve => {
-      const accepted = confirmation.confirm({
+    return requestGuardedPageExit(confirmation, {
+      isCurrent: () => mountedRef.current,
+      canLeave: () => !busyRef.current && !recoveryBusyRef.current && !exitStateRef.current.recovering,
+      isDirty: () => exitStateRef.current.dirty || exitStateRef.current.blocked,
+      decision: {
         title: 'Закрыть редактор групп?',
         message: 'Есть несохранённые изменения. Закрыть и потерять их?',
         confirmLabel: 'Закрыть без сохранения',
-        onConfirm: () => resolve(finishClose()),
-        onCancel: () => resolve('stayed'),
-        onInvalidate: () => resolve('stayed'),
-      });
-      if (!accepted) resolve('stayed');
+      },
+      leave: finishClose,
     });
   };
 
@@ -539,21 +540,21 @@ const CatalogGroupsDialogBody: React.FC<Props> = ({
     controlsDisabled, dirty, busy, recovering, rows, activeEditor, catalogEntries, definitions,
     failure, status, statusEvent, confirmationDialog: confirmation.dialog,
   };
+  const requestExit = (reason: CampaignPageExitReason) => reason === 'close' && confirmation.pending
+    ? Promise.resolve('stayed' as const)
+    : close();
   const commands = {
     loadConfiguration,
     save: (reportResult: (result: GroupSaveResult) => boolean) => save(reportResult),
     reread: (reportResult: (result: GroupSaveResult) => boolean) => reread(reportResult),
     resolveRecovery: (action: 'accept' | 'keep', reportResult: (result: GroupSaveResult) => boolean) => resolveRecovery(action, reportResult),
-    requestExit: (reason: CampaignPageExitReason) => reason === 'close' && confirmation.pending
-      ? Promise.resolve('stayed' as const)
-      : close(),
   };
   const targetKey = JSON.stringify([sessionKey, campaignId, kind, 'catalog-groups']);
   const page = {
     descriptor: { key: targetKey, title: 'Группы каталога' },
     state,
     commands,
-    requestExit: (reason: CampaignPageExitReason) => commands.requestExit(reason),
+    requestExit,
     isResultValid: (result: GroupSaveResult) => Boolean(result.operationKey && result.configuration.campaignId === campaignId),
     resultless: false as const,
     bindBody: ({ state, commands, requestExit, reportResult }) => {

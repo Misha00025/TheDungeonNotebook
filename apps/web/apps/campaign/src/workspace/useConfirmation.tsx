@@ -9,6 +9,7 @@ export type ConfirmationOptions = {
   onConfirm: () => void;
   onCancel?: () => void;
   onInvalidate?: () => void;
+  isCurrent?: () => boolean;
   confirmVariant?: 'danger' | 'primary' | 'secondary';
 };
 
@@ -19,28 +20,35 @@ export const useConfirmation = () => {
   const pendingRef = useRef<PendingConfirmation | undefined>(undefined);
   const liveRef = useRef(false);
 
-  const finish = useCallback((expected: PendingConfirmation | undefined, outcome: 'accepted' | 'declined') => {
-    if (!liveRef.current || !expected || pendingRef.current !== expected) return;
-    pendingRef.current = undefined;
-    setPending(undefined);
-    if (outcome === 'accepted') expected.onConfirm();
-    else expected.onCancel?.();
-  }, []);
-
-  const invalidate = useCallback(() => {
-    const expected = pendingRef.current;
-    if (!expected) return;
+  const invalidateExpected = useCallback((expected: PendingConfirmation | undefined) => {
+    if (!expected || pendingRef.current !== expected) return;
     pendingRef.current = undefined;
     if (liveRef.current) setPending(undefined);
     expected.onInvalidate?.();
   }, []);
+
+  const finish = useCallback((expected: PendingConfirmation | undefined, outcome: 'accepted' | 'declined') => {
+    if (!liveRef.current || !expected || pendingRef.current !== expected) return;
+    if (expected.isCurrent && !expected.isCurrent()) {
+      invalidateExpected(expected);
+      return;
+    }
+    pendingRef.current = undefined;
+    setPending(undefined);
+    if (outcome === 'accepted') expected.onConfirm();
+    else expected.onCancel?.();
+  }, [invalidateExpected]);
+
+  const invalidate = useCallback(() => {
+    invalidateExpected(pendingRef.current);
+  }, [invalidateExpected]);
 
   const cancel = useCallback(() => {
     finish(pendingRef.current, 'declined');
   }, [finish]);
 
   const confirm = useCallback((options: ConfirmationOptions) => {
-    if (pendingRef.current) return false;
+    if (!liveRef.current || pendingRef.current) return false;
     pendingRef.current = options;
     setPending(options);
     return true;
@@ -53,6 +61,11 @@ export const useConfirmation = () => {
       invalidate();
     };
   }, [invalidate]);
+
+  useEffect(() => {
+    const expected = pendingRef.current;
+    if (expected?.isCurrent && !expected.isCurrent()) invalidateExpected(expected);
+  });
 
   const dialog = <ConfirmationDialog
     isOpen={Boolean(pending)}

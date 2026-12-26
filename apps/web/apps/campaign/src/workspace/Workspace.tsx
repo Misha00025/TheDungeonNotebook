@@ -182,7 +182,6 @@ export const DirtyProvider: React.FC<React.PropsWithChildren<{ onNavigationGuard
   hostCallbackRef.current = onNavigationGuardChange;
   const localPopRef = useRef<{ key: string; token: object } | undefined>(undefined);
   const pendingRequestRef = useRef<{ token: object; originKey: string } | undefined>(undefined);
-  const replacingPendingRef = useRef(false);
   const setDirty = useCallback((owner: string, dirty: boolean) => {
     const current = ownersRef.current;
     if (current[owner] === dirty) return;
@@ -235,12 +234,7 @@ export const DirtyProvider: React.FC<React.PropsWithChildren<{ onNavigationGuard
   const request = useCallback((resume: () => boolean, cancel: () => void, replacePending = false, release: () => void = cancel) => {
     if (pendingRequestRef.current) {
       if (!replacePending) return;
-      replacingPendingRef.current = true;
-      try {
-        confirmation.cancel();
-      } finally {
-        replacingPendingRef.current = false;
-      }
+      confirmation.invalidate();
     }
     const token = {};
     const originKey = locationRef.current.key;
@@ -288,7 +282,7 @@ export const DirtyProvider: React.FC<React.PropsWithChildren<{ onNavigationGuard
         resume();
         return true;
       }, () => {
-        if (!replacingPendingRef.current && locationRef.current.key === originKey) bypassPath.current = currentPath.current;
+        if (locationRef.current.key === originKey) bypassPath.current = currentPath.current;
         cancel();
       }, true);
     },

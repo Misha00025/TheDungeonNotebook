@@ -202,7 +202,7 @@ const BestiaryGroups: React.FC<Props> = ({ kind }) => {
   const requestSelectionExit = (_reason: CampaignPageExitReason): Promise<CampaignPageExitResult> =>
     Promise.resolve(closeSelection() ? 'left' : 'stayed');
   const selectionState = { kind, campaignId: catalog.campaignId, characterId: catalog.characterId, busy, blocked, canWrite: catalog.canWrite, target: selectionTarget };
-  const selectionCommands = { requestSelectionExit, selectionTargetIsApplicable: (target: NonNullable<typeof selectionTarget>) => selectionTargetIsApplicable(target) };
+  const selectionCommands = { selectionTargetIsApplicable: (target: NonNullable<typeof selectionTarget>) => selectionTargetIsApplicable(target) };
   const selectionPage = selectionTarget && {
     descriptor: {
       key: `bestiary-group-choice:${catalog.characterId}:${kind}:${selectionTarget.groupIndex}:${selectionTarget.alternativeIndex}`,

@@ -11,6 +11,7 @@ import CharacterPresentation from './CharacterPresentation';
 import { readPages, surfaceContextKeys } from './presentationModel';
 import NameField from './NameField';
 import { useConfirmation } from './useConfirmation';
+import { requestGuardedPageExit } from './CampaignPageExit';
 import { PresentationCatalogProvider } from './PresentationCatalog';
 import CharacterCatalogPanel from './CharacterCatalogPanel';
 import { CharacterCatalogScope } from './CharacterCatalogContext';
@@ -102,6 +103,7 @@ const BestiaryCreatureSheet: React.FC<Props> = ({ campaignId, creatureId, onTitl
   const [rangeDraft, setRangeDraft] = useState<{ min: string; max: string }>();
   const [rangeOpening, setRangeOpening] = useState<string>();
   const rangeOpeningRef = useRef<string | undefined>(undefined);
+  const rangeFieldIdRef = useRef<string | undefined>(undefined);
   const pendingContentWrite = useRef<Promise<boolean> | undefined>(undefined);
   const pendingFieldWrite = useRef<Promise<boolean> | undefined>(undefined);
   const saveRangeRef = useRef<() => Promise<unknown>>(async () => true);
@@ -114,11 +116,14 @@ const BestiaryCreatureSheet: React.FC<Props> = ({ campaignId, creatureId, onTitl
     metadataDirty: boolean;
     metadataInvalid: boolean;
     metadataBlocked: boolean;
+    rangeDirty: boolean;
   } | undefined>(undefined);
   const fieldDraftsRef = useRef(fieldDrafts);
   const revisionRef = useRef<Revision | undefined>(undefined);
   const scopeRef = useRef(scope);
   scopeRef.current = scope;
+  const sheetDataRef = useRef(sheet.data);
+  sheetDataRef.current = sheet.data;
   const metadataDraftRef = useRef(metadataDraft);
   const metadataOpenRef = useRef(metadataOpen);
   const metadataBlockedRef = useRef(false);
@@ -129,6 +134,7 @@ const BestiaryCreatureSheet: React.FC<Props> = ({ campaignId, creatureId, onTitl
   metadataOpenRef.current = metadataOpen;
   metadataOpeningRef.current = metadataOpening;
   rangeOpeningRef.current = rangeOpening;
+  rangeFieldIdRef.current = rangeFieldId;
   metadataBlockedRef.current = metadataBlocked;
   contentBlockedRef.current = contentBlocked;
   const metadataDirty = Boolean(metadata.data && metadataOpen && metadataDraft !== metadata.data.name);
@@ -147,6 +153,7 @@ const BestiaryCreatureSheet: React.FC<Props> = ({ campaignId, creatureId, onTitl
     metadataDirty,
     metadataInvalid,
     metadataBlocked,
+    rangeDirty,
   };
   useDirtyDraft(
     `bestiary-sheet-${scope}`,
@@ -519,17 +526,16 @@ const BestiaryCreatureSheet: React.FC<Props> = ({ campaignId, creatureId, onTitl
   const metadataPageCurrent = (opening: string, targetScope: string) =>
     scopeRef.current === targetScope && metadataOpeningRef.current === opening && metadataOpenRef.current;
   const requestMetadataExit = (opening: string, targetScope: string, _reason: CampaignPageExitReason): Promise<CampaignPageExitResult> => {
-    if (!metadataPageCurrent(opening, targetScope) || metadataBusyRef.current || pendingMetadataWrite.current) return Promise.resolve('stayed');
-    if (!metadataDirty && !metadataBlocked) return Promise.resolve(finishMetadataClose() ? 'left' : 'stayed');
-    return new Promise(resolve => {
-      const accepted = confirmation.confirm({
+    return requestGuardedPageExit(confirmation, {
+      isCurrent: () => metadataPageCurrent(opening, targetScope),
+      canLeave: () => !metadataBusyRef.current && !pendingMetadataWrite.current,
+      isDirty: () => Boolean(editorStateRef.current?.metadataDirty || editorStateRef.current?.metadataBlocked),
+      decision: {
         title: 'Отменить переименование?',
         message: 'Отменить несохранённое имя существа?',
         confirmLabel: 'Отменить изменения',
-        onConfirm: () => resolve(metadataPageCurrent(opening, targetScope) && finishMetadataClose() ? 'left' : 'stayed'),
-        onCancel: () => resolve('stayed'),
-      });
-      if (!accepted) resolve('stayed');
+      },
+      leave: finishMetadataClose,
     });
   };
   const finishRangeClose = () => {
@@ -540,19 +546,19 @@ const BestiaryCreatureSheet: React.FC<Props> = ({ campaignId, creatureId, onTitl
     return true;
   };
   const rangePageCurrent = (opening: string, targetScope: string, fieldId: string) =>
-    scopeRef.current === targetScope && rangeOpeningRef.current === opening && rangeFieldId === fieldId;
+    scopeRef.current === targetScope && rangeOpeningRef.current === opening && rangeFieldIdRef.current === fieldId
+      && sheetDataRef.current?.baseFields.some(field => field.id === fieldId) === true;
   const requestRangeExit = (opening: string, targetScope: string, fieldId: string, _reason: CampaignPageExitReason): Promise<CampaignPageExitResult> => {
-    if (!rangePageCurrent(opening, targetScope, fieldId) || fieldBusyRef.current) return Promise.resolve('stayed');
-    if (!rangeDirty) return Promise.resolve(finishRangeClose() ? 'left' : 'stayed');
-    return new Promise(resolve => {
-      const accepted = confirmation.confirm({
+    return requestGuardedPageExit(confirmation, {
+      isCurrent: () => rangePageCurrent(opening, targetScope, fieldId),
+      canLeave: () => !fieldBusyRef.current,
+      isDirty: () => Boolean(editorStateRef.current?.rangeDirty),
+      decision: {
         title: 'Отменить диапазон?',
         message: 'Отменить несохранённый диапазон?',
         confirmLabel: 'Отменить изменения',
-        onConfirm: () => resolve(rangePageCurrent(opening, targetScope, fieldId) && finishRangeClose() ? 'left' : 'stayed'),
-        onCancel: () => resolve('stayed'),
-      });
-      if (!accepted) resolve('stayed');
+      },
+      leave: finishRangeClose,
     });
   };
   const saveRange = async (): Promise<{ fieldId: string; opening: string; sheet: import('./types').CreatureSheetEnvelope } | undefined> => {

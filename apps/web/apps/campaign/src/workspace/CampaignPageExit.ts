@@ -11,8 +11,8 @@ type GuardedPageExitRequest = {
   isCurrent: () => boolean;
   isDirty: () => boolean;
   canLeave?: () => boolean;
-  leave: () => boolean;
-  decision: Omit<ConfirmationOptions, 'onConfirm' | 'onCancel'>;
+  leave: () => boolean | CampaignPageExitResult | Promise<boolean | CampaignPageExitResult>;
+  decision: Omit<ConfirmationOptions, 'onConfirm' | 'onCancel' | 'onInvalidate' | 'isCurrent'>;
   onStay?: () => void;
   onInvalidate?: () => void;
 };
@@ -21,7 +21,7 @@ export function requestGuardedPageExit(
   confirmation: ConfirmationSink,
   request: GuardedPageExitRequest,
 ): Promise<CampaignPageExitResult> {
-  return new Promise(resolve => {
+  return new Promise((resolve, reject) => {
     let settled = false;
     const invalidate = () => {
       if (settled) return;
@@ -36,8 +36,8 @@ export function requestGuardedPageExit(
         return;
       }
       settled = true;
-      request.onStay?.();
       resolve('stayed');
+      request.onStay?.();
     };
     const leave = () => {
       if (settled) return;
@@ -49,12 +49,30 @@ export function requestGuardedPageExit(
         stay();
         return;
       }
-      if (!request.leave()) {
-        invalidate();
+      let result: ReturnType<GuardedPageExitRequest['leave']>;
+      try {
+        result = request.leave();
+      } catch (error) {
+        settled = true;
+        reject(error);
         return;
       }
-      settled = true;
-      resolve('left');
+      const finish = (value: boolean | CampaignPageExitResult) => {
+        if (settled) return;
+        if (value === false) {
+          invalidate();
+          return;
+        }
+        settled = true;
+        resolve(value === true ? 'left' : value);
+      };
+      const fail = (error: unknown) => {
+        if (settled) return;
+        settled = true;
+        reject(error);
+      };
+      if (result instanceof Promise) result.then(finish, fail);
+      else finish(result);
     };
     if (!request.isCurrent()) {
       invalidate();
@@ -74,6 +92,7 @@ export function requestGuardedPageExit(
     }
     if (!confirmation.confirm({
       ...request.decision,
+      isCurrent: request.isCurrent,
       onConfirm: leave,
       onCancel: stay,
       onInvalidate: invalidate,

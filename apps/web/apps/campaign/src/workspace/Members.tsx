@@ -230,7 +230,7 @@ const AssignmentDialog: React.FC<{ campaignId: number; sessionKey: string; membe
     if (result && mounted.current && isCurrent() && activeRef.current.memberId === originalMemberId) onClose();
   };
   const state = { member, memberName, participantsLoading, busy: access.isBusy, access, assignedIds, currentMemberPresent, available, selected, addOp, pendingAssignmentBlocked, characterId, canWrite };
-  const commands = { requestExit, submit, setCharacterId, setCanWrite };
+  const commands = { submit, setCharacterId, setCanWrite };
   const page = {
     descriptor: { key: JSON.stringify([sessionKey, campaignId, member.userId]), title: `Назначить персонажа ${memberName}` },
     state,
@@ -238,7 +238,7 @@ const AssignmentDialog: React.FC<{ campaignId: number; sessionKey: string; membe
     requestExit,
     isCurrent,
     resultless: true as const,
-    bindBody: ({ state: { member, memberName, participantsLoading, busy, access, assignedIds, currentMemberPresent, available, selected, addOp, pendingAssignmentBlocked, characterId, canWrite }, commands: { requestExit, submit, setCharacterId, setCanWrite } }) => <>
+    bindBody: ({ state: { member, memberName, participantsLoading, busy, access, assignedIds, currentMemberPresent, available, selected, addOp, pendingAssignmentBlocked, characterId, canWrite }, commands: { submit, setCharacterId, setCanWrite }, requestExit }) => <>
     {access.pendingAssignmentAdds.map(([key, op]) => <PendingAdd key={key} op={op} access={access} memberName={op.userId === member.userId ? memberName : 'Участник'} characterName={access.characters.find(entry => entry.character.id === op.characterId)?.character.name} />)}
     <Field label="Персонаж" htmlFor={selectId} getError={() => characterId && assignedIds.has(characterId) ? 'Участнику уже назначен этот персонаж.' : undefined}>
       {({ id, 'aria-describedby': describedBy, 'aria-invalid': invalid }) => <Select variant="single-line" id={id} aria-describedby={describedBy} aria-invalid={invalid} value={characterId} disabled={busy || Boolean(addOp?.blocked)} onChange={event => setCharacterId(event.target.value)}>

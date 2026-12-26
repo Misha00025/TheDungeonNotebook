@@ -24,6 +24,7 @@ import type { CatalogAttributeOccurrence, CatalogKind, CatalogMetadata, CatalogC
 import type { JsonNumber } from './types';
 import { CampaignModalPage } from './CampaignModalPage';
 import type { CampaignPageExitReason, CampaignPageExitResult, ResultCampaignPage } from './CampaignPage';
+import { requestGuardedPageExit } from './CampaignPageExit';
 
 type Mode = 'catalog' | 'own';
 export type CharacterCatalogAddDialogProps = {
@@ -83,7 +84,9 @@ const CharacterCatalogAddDialog: React.FC<CharacterCatalogAddDialogProps> = ({
   const kind = catalog.kind;
   const identity = `${sessionKey}:${catalog.campaignId}:${catalog.resourceKind}:${catalog.characterId}:${kind}`;
   const [openingKey] = useState(() => crypto.randomUUID());
-  useEffect(() => { confirmation.cancel(); }, [identity]);
+  const liveOpeningKey = useRef(openingKey);
+  liveOpeningKey.current = openingKey;
+  useEffect(() => { confirmation.invalidate(); }, [identity]);
   const mountedRef = useRef(false);
   const busyRef = useRef(false);
   const sourceReadGeneration = useRef(0);
@@ -451,30 +454,22 @@ const CharacterCatalogAddDialog: React.FC<CharacterCatalogAddDialogProps> = ({
   const title = kind === 'Item' ? 'Добавить предмет' : 'Добавить навык';
   const requestExit = (reason: CampaignPageExitReason): Promise<CampaignPageExitResult> => {
     void reason;
-    if (busyRef.current || liveTarget.current !== identity) return Promise.resolve('stayed');
-    if (!exitStateRef.current.dirty && !exitStateRef.current.blocked) {
-      onCloseRef.current();
-      return Promise.resolve('left');
-    }
-    return new Promise(resolve => {
-      let settled = false;
-      const finish = (result: CampaignPageExitResult) => {
-        if (settled) return;
-        settled = true;
-        resolve(result);
-      };
-      const accepted = confirmation.confirm({
-        title: exitStateRef.current.blocked ? 'Закрыть операцию с неизвестным результатом?' : 'Закрыть добавление?',
-        message: exitStateRef.current.blocked ? 'Результат добавления неизвестен. Закрыть операцию?' : 'Закрыть и потерять несохранённые изменения?',
-        confirmLabel: exitStateRef.current.blocked ? 'Закрыть операцию' : 'Закрыть без сохранения',
-        onConfirm: () => {
-          if (busyRef.current || liveTarget.current !== identity || !exitStateRef.current.dirty && !exitStateRef.current.blocked) { finish('stayed'); return; }
-          onCloseRef.current();
-          finish('left');
-        },
-        onCancel: () => finish('stayed'),
-      });
-      if (!accepted) finish('stayed');
+    const needsConfirmation = exitStateRef.current.dirty || exitStateRef.current.blocked;
+    const wasBlocked = exitStateRef.current.blocked;
+    return requestGuardedPageExit(confirmation, {
+      isCurrent: () => mountedRef.current && liveTarget.current === identity && liveOpeningKey.current === openingKey,
+      canLeave: () => !busyRef.current,
+      isDirty: () => exitStateRef.current.dirty || exitStateRef.current.blocked,
+      decision: {
+        title: wasBlocked ? 'Закрыть операцию с неизвестным результатом?' : 'Закрыть добавление?',
+        message: wasBlocked ? 'Результат добавления неизвестен. Закрыть операцию?' : 'Закрыть и потерять несохранённые изменения?',
+        confirmLabel: wasBlocked ? 'Закрыть операцию' : 'Закрыть без сохранения',
+      },
+      leave: () => {
+        if (needsConfirmation && !exitStateRef.current.dirty && !exitStateRef.current.blocked) return false;
+        onCloseRef.current();
+        return true;
+      },
     });
   };
   const state = {

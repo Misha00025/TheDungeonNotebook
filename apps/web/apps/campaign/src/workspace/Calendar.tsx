@@ -12,6 +12,7 @@ import type { DateDraft } from './CalendarDateFields';
 import type { CalendarDate, CalendarMonthView, CalendarRules, CalendarState } from './types';
 import type { WorkspaceMode } from './WorkspacePageRequest';
 import styles from './Calendar.module.css';
+import { requestGuardedPageExit } from './CampaignPageExit';
 
 export type CalendarMonthContext = { year: number; month: number; revision: CalendarState['revision'] };
 export type CalendarDayContentContext = CalendarMonthContext & { day: number; monthName: string };
@@ -138,7 +139,12 @@ export function CalendarPage({
   const notify = (kind: 'success' | 'warning', text: string) => setNotice({ kind, text, event: ++noticeSequence.current });
   const confirmation = useConfirmation();
   const draftBaseline = useRef('');
-  const exactBaseline = useRef<string | undefined>(undefined);
+  const exactBaseline = useRef<{ value?: string; generation: number; scope: string; open: boolean; busy: boolean; mounted: boolean; dirty: boolean }>({
+    generation: 0, scope: scopeKey, open: false, busy: false, mounted: false, dirty: false,
+  });
+  exactBaseline.current.scope = scopeKey;
+  exactBaseline.current.open = exactOpen;
+  exactBaseline.current.busy = busy;
   const shiftLock = useRef(false);
   const shiftBaseline = useRef('');
   const pendingScrollRevision = useRef<string | undefined>(undefined);
@@ -147,6 +153,7 @@ export function CalendarPage({
   campaignRef.current = campaignId;
   const requestId = useRef(0);
   const active = useRef(true);
+  exactBaseline.current.mounted = active.current && !editor && state !== undefined && loadedScope === scopeKey;
   useEffect(() => { active.current = true; return () => { active.current = false; requestId.current++; }; }, []);
   const load = async (targetCampaign = campaignId, preserveView = false, retry = 0): Promise<boolean> => {
     const id = ++requestId.current;
@@ -185,13 +192,13 @@ export function CalendarPage({
       setLoadedScope(`${sessionKey}:${targetCampaign}`);
       setView(nextMonthView);
       setViewed(nextView);
-      if (saved && (!exact || JSON.stringify(exact) === exactBaseline.current)) {
+      if (saved && (!exact || JSON.stringify(exact) === exactBaseline.current.value)) {
         const savedDateDraft = dateDraft(saved.currentDate);
         setExact(savedDateDraft);
-        exactBaseline.current = JSON.stringify(savedDateDraft);
+        exactBaseline.current.value = JSON.stringify(savedDateDraft);
         setExactSubmitted(false);
       } else if (!saved) {
-        exactBaseline.current = undefined;
+        exactBaseline.current.value = undefined;
       }
       setLoading(false);
       return true;
@@ -204,7 +211,7 @@ export function CalendarPage({
     }
   };
   useEffect(() => {
-    setState(undefined); setLoadedScope(undefined); setViewed(undefined); setView(undefined); setError(undefined); exactBaseline.current = undefined;
+    setState(undefined); setLoadedScope(undefined); setViewed(undefined); setView(undefined); setError(undefined); exactBaseline.current.value = undefined;
     setEditor(false); setDraft(undefined); setExact(undefined); setExactOpen(false);
     void load();
   }, [campaignId, sessionKey]);
@@ -253,7 +260,8 @@ export function CalendarPage({
     pendingScrollRevision.current = undefined;
   }, [state, view, viewed]);
   const draftDirty = editor && Boolean(draft) && JSON.stringify({ draft, initial }) !== draftBaseline.current;
-  const exactDraftDirty = exactOpen && Boolean(state && exact && exactBaseline.current && JSON.stringify(exact) !== exactBaseline.current);
+  const exactDraftDirty = exactOpen && Boolean(state && exact && exactBaseline.current.value && JSON.stringify(exact) !== exactBaseline.current.value);
+  exactBaseline.current.dirty = exactDraftDirty;
   const shiftDraftDirty = shiftOpen && shiftDays !== shiftBaseline.current;
   const clearDirty = useDirtyDraft(`calendar-${sessionKey}:${campaignId}`, draftDirty || exactDraftDirty || shiftDraftDirty);
 
@@ -264,7 +272,7 @@ export function CalendarPage({
       setExactOpen(false);
     setShiftOpen(false); setShiftStart(undefined); setShiftDays(''); setShiftSubmitted(false); shiftBaseline.current = '';
     const savedDateDraft = dateDraft(saved.currentDate);
-    setExact(savedDateDraft); exactBaseline.current = JSON.stringify(savedDateDraft); setExactSubmitted(false);
+    setExact(savedDateDraft); exactBaseline.current.value = JSON.stringify(savedDateDraft); setExactSubmitted(false);
     setViewed({ year: saved.currentDate.year, month: saved.currentDate.month });
     if (scrollToday) pendingScrollRevision.current = String(saved.revision);
   };
@@ -345,35 +353,40 @@ export function CalendarPage({
     if (!state || busy || reconcile) return;
     const savedDate = dateDraft(state.currentDate);
     setExact(savedDate);
-    exactBaseline.current = JSON.stringify(savedDate);
+    exactBaseline.current.generation++;
+    exactBaseline.current.value = JSON.stringify(savedDate);
     setExactSubmitted(false);
     setExactOpen(true);
   };
-  const exactOpeningKey = `${scopeKey}:exact:${exactOpen ? exactBaseline.current ?? '' : ''}`;
+  const exactOpeningKey = `${scopeKey}:exact:${exactBaseline.current.generation}`;
   const requestExactExit = (_reason: CampaignPageExitReason): Promise<CampaignPageExitResult> => {
-    if (busy || !active.current || campaignRef.current !== campaignId || !exactOpen) return Promise.resolve('stayed');
+    const generation = exactBaseline.current.generation;
+    const promptDirty = exactBaseline.current.dirty;
+    const current = () => active.current && campaignRef.current === campaignId && exactBaseline.current.scope === scopeKey
+      && exactBaseline.current.open && exactBaseline.current.generation === generation
+      && exactBaseline.current.mounted && exactBaseline.current.dirty === promptDirty;
     const finish = () => {
-      if (!active.current || campaignRef.current !== campaignId || !exactOpen) return false;
+      if (!current() || exactBaseline.current.busy) return false;
       if (state) {
         const savedDate = dateDraft(state.currentDate);
         setExact(savedDate);
-        exactBaseline.current = JSON.stringify(savedDate);
+        exactBaseline.current.value = JSON.stringify(savedDate);
       }
       setExactSubmitted(false);
       setExactOpen(false);
       clearDirty();
       return true;
     };
-    if (!exactDraftDirty) return Promise.resolve(finish() ? 'left' : 'stayed');
-    return new Promise(resolve => {
-      const accepted = confirmation.confirm({
+    return requestGuardedPageExit(confirmation, {
+      isCurrent: current,
+      isDirty: () => exactBaseline.current.dirty,
+      canLeave: () => !exactBaseline.current.busy,
+      leave: () => finish(),
+      decision: {
         title: 'Отказаться от изменения даты?',
         message: 'Отказаться от черновика точной даты?',
         confirmLabel: 'Отказаться',
-        onConfirm: () => resolve(finish() ? 'left' : 'stayed'),
-        onCancel: () => resolve('stayed'),
-      });
-      if (!accepted) resolve('stayed');
+      },
     });
   };
   const submitShift = async (rawDays: string) => {
@@ -400,7 +413,7 @@ export function CalendarPage({
     setPendingDelete(false); setBusy(true);
     try {
       await api.deleteCalendar(campaignId, state.revision);
-      if (active.current && campaignRef.current === campaignId) { onWriteSuccess?.(); notify('success', 'Календарь удалён.'); clearDirty(); setState(null); setView(undefined); setViewed(undefined); setEditor(false); setDraft(undefined); setExact(undefined); exactBaseline.current = undefined; }
+      if (active.current && campaignRef.current === campaignId) { onWriteSuccess?.(); notify('success', 'Календарь удалён.'); clearDirty(); setState(null); setView(undefined); setViewed(undefined); setEditor(false); setDraft(undefined); setExact(undefined); exactBaseline.current.value = undefined; }
     } catch (reason) { if (active.current && campaignRef.current === campaignId) writeError(reason); }
     finally { setBusy(false); }
   };
@@ -459,7 +472,6 @@ export function CalendarPage({
   const weekday = state.rules.weekdays[state.currentWeekday - 1] ?? '';
   const exactPageState = { campaignId, revision: state.revision, currentDate: state.currentDate, busy, reconcile, editable, exact, exactSubmitted, exactMonthsReady, exactMonthValid, exactChoicesRevision };
   const exactPageCommands = {
-    requestExit: requestExactExit,
     setExact,
     setExactMonthsReady,
     setExactMonthValid,
@@ -469,12 +481,15 @@ export function CalendarPage({
     setToday,
     readFresh: () => void readFresh(),
   };
+  const exactOpeningGeneration = exactBaseline.current.generation;
   const exactPage = {
     descriptor: { key: `${scopeKey}:exact-date`, title: 'Установить точную дату' },
     state: exactPageState,
     commands: exactPageCommands,
     requestExit: requestExactExit,
-    isCurrent: () => active.current && campaignRef.current === campaignId && exactOpen,
+    isCurrent: () => active.current && campaignRef.current === campaignId && exactBaseline.current.open
+      && exactBaseline.current.generation === exactOpeningGeneration
+      && exactBaseline.current.scope === scopeKey && exactBaseline.current.mounted,
     isResultValid: (result: CalendarDateSaveResult) => result.campaignId === campaignId && result.openingKey === exactOpeningKey
       && String(result.revision) === String(state.revision),
     resultless: false as const,
@@ -489,7 +504,8 @@ export function CalendarPage({
         onRevisionMismatch={mismatch} onForbidden={forbidden} />;
     },
     continuation: (result: CalendarDateSaveResult) => {
-      if (active.current && campaignRef.current === result.campaignId && exactOpen
+      if (active.current && campaignRef.current === result.campaignId && exactBaseline.current.open
+        && exactBaseline.current.scope === scopeKey && exactBaseline.current.mounted
         && String(state.revision) === String(result.revision)) refreshAfterWrite(result.saved);
     },
   } satisfies Omit<ResultCampaignPage<typeof exactPageState, typeof exactPageCommands, CalendarDateSaveResult>, 'instance'>;

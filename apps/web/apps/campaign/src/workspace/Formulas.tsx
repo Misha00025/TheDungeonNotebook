@@ -13,6 +13,7 @@ import { useConfirmation } from './useConfirmation';
 import styles from './Formulas.module.css';
 import { CampaignModalPage } from './CampaignModalPage';
 import type { CampaignPageExitReason, CampaignPageExitResult, ResultCampaignPage } from './CampaignPage';
+import { requestGuardedPageExit } from './CampaignPageExit';
 
 const parametersFrom = (text: string) => text.split('\n').filter((item, index, values) => index < values.length - 1 || item.length > 0);
 const isUncertain = (failure: unknown) => failure instanceof CampaignApiError && (failure.unknownOutcome || ['already_published', 'content_already_prepared', 'creation_already_published'].includes(failure.problem.code));
@@ -39,10 +40,14 @@ export const CreateFormula: React.FC<{ campaignId: number; onCreated: (formula: 
   const [nameSubmitted, setNameSubmitted] = useState(false);
   const nameInputRef = React.useRef<HTMLInputElement>(null);
   const [uncertain, setUncertain] = useState(false);
+  const uncertainRef = React.useRef(uncertain);
+  uncertainRef.current = uncertain;
   const retryPayload = React.useRef<Parameters<typeof api.createFormula>[1] | undefined>(undefined);
   const dirty = Boolean(name || expression || parametersText);
   const clearDirty = useDirtyDraft(`formula-create-${campaignId}-${requestId}`, dirty);
   const mutation = useMutation((payload: Parameters<typeof api.createFormula>[1]) => api.createFormula(campaignId, payload));
+  const busyRef = React.useRef(mutation.busy);
+  busyRef.current = mutation.busy;
   const create = async (event: React.FormEvent, reportResult: (result: DefinitionCreate) => void) => {
     event.preventDefault();
     if (!name.trim()) { setNameSubmitted(true); nameInputRef.current?.focus(); return; }
@@ -73,40 +78,31 @@ export const CreateFormula: React.FC<{ campaignId: number; onCreated: (formula: 
     catch (failure) { if (active.current) setCheckError(failure); }
   };
   const requestExit = (_reason: CampaignPageExitReason): Promise<CampaignPageExitResult> => {
-    if (!active.current || currentTarget.current !== targetKey || mutation.busy) return Promise.resolve('stayed');
-    if (uncertain) {
-      return new Promise(resolve => {
-        const accepted = confirmation.confirm({
+    const promptUncertain = uncertain;
+    const current = () => active.current && currentTarget.current === targetKey && uncertainRef.current === promptUncertain;
+    return requestGuardedPageExit(confirmation, {
+      isCurrent: current,
+      isDirty: () => uncertain || dirty,
+      canLeave: () => !busyRef.current,
+      leave: () => {
+        if (!current() || busyRef.current) return false;
+        clearDirty();
+        onCancel();
+        return true;
+      },
+      decision: uncertain ? {
         title: 'Отказаться от проверки создания?',
         message: 'Результат создания формулы неизвестен. Отказаться от проверки? Формула может существовать.',
         confirmLabel: 'Отказаться от проверки',
-        onConfirm: () => {
-          if (!active.current || currentTarget.current !== targetKey || mutation.busy || !uncertain) { resolve('stayed'); return; }
-          clearDirty();
-          onCancel();
-          resolve('left');
-        },
-        onCancel: () => resolve('stayed'),
-      });
-        if (!accepted) resolve('stayed');
-      });
-    } else if (dirty) {
-      return new Promise(resolve => {
-        const accepted = confirmation.confirm({ title: 'Отказаться от черновика формулы?', message: 'Отказаться от черновика формулы?', confirmLabel: 'Отказаться', onConfirm: () => {
-        if (!active.current || currentTarget.current !== targetKey || mutation.busy || uncertain) { resolve('stayed'); return; }
-        clearDirty();
-        onCancel();
-        resolve('left');
-      }, onCancel: () => resolve('stayed') });
-        if (!accepted) resolve('stayed');
-      });
-    }
-    clearDirty();
-    onCancel();
-    return Promise.resolve('left');
+      } : {
+        title: 'Отказаться от черновика формулы?',
+        message: 'Отказаться от черновика формулы?',
+        confirmLabel: 'Отказаться',
+      },
+    });
   };
   const state = { name, expression, parametersText, writable, busy: mutation.busy, uncertain, error, checkError, nameSubmitted, confirmation: confirmation.dialog };
-  const commands = { requestExit, create, check, setName, setExpression, setParametersText };
+  const commands = { create, check, setName, setExpression, setParametersText };
   const page = {
     descriptor: { key: targetKey, title: 'Создать формулу' },
     state,
@@ -115,7 +111,7 @@ export const CreateFormula: React.FC<{ campaignId: number; onCreated: (formula: 
     isCurrent: () => active.current && currentTarget.current === targetKey,
     isResultValid: (result: DefinitionCreate) => result.campaignId === campaignId,
     resultless: false as const,
-    bindBody: ({ state: { name, expression, parametersText, writable, busy, uncertain, error, checkError, nameSubmitted, confirmation: confirmationDialog }, commands: { requestExit, create, check, setName, setExpression, setParametersText }, reportResult }) => <>
+    bindBody: ({ state: { name, expression, parametersText, writable, busy, uncertain, error, checkError, nameSubmitted, confirmation: confirmationDialog }, commands: { create, check, setName, setExpression, setParametersText }, requestExit, reportResult }) => <>
     <form onSubmit={event => { void create(event, reportResult); }}>
       <Field label="Название" htmlFor={nameId} getError={() => nameSubmitted && !name.trim() ? 'Введите название формулы.' : undefined}>
         {props => <Input ref={nameInputRef} variant="single-line" id={nameId} autoFocus value={name} aria-describedby={props['aria-describedby']} aria-invalid={props['aria-invalid']} disabled={!writable || uncertain || busy} onChange={event => setName(event.target.value)} />}
@@ -141,7 +137,7 @@ const FormulaTableEditor: React.FC<{ campaignId: number }> = ({ campaignId }) =>
   const { sessionKey } = useWorkspace();
   const [creating, setCreating] = useState(false);
   const identity = `${sessionKey}:${campaignId}`;
-  useEffect(() => { confirmation.cancel(); }, [identity]);
+  useEffect(() => { confirmation.invalidate(); }, [identity]);
   const [pendingDelete, setPendingDelete] = useState<{ identity: string; id: string; revision: Revision; label: string; warning: string }>();
   const mountedRef = React.useRef(false);
   useEffect(() => {

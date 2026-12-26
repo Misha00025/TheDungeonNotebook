@@ -19,6 +19,7 @@ import type { WorkspaceEditIntent } from './WorkspacePageRequest';
 import { MaterialDetailPage } from './MaterialDetailPage';
 import type { MaterialDetailHost } from './MaterialDetailPage';
 import type { CampaignPageExitReason, CampaignPageExitResult } from './CampaignPage';
+import { requestGuardedPageExit } from './CampaignPageExit';
 
 type Domain = 'metadata' | 'content';
 type RecoverySnapshot = { metadata: CatalogMetadata; content: CatalogContentEnvelope; schema: CatalogAttributeSchemaEnvelope };
@@ -131,7 +132,7 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
   const { publishMetadataChanged } = useMaterialMetadataChanges();
   const catalogDeletion = useOptionalCatalogDeletion();
   const confirmation = useConfirmation();
-  useEffect(() => { confirmation.cancel(); }, [sessionKey, campaignId, entryId, initialKind]);
+  useEffect(() => { confirmation.invalidate(); }, [sessionKey, campaignId, entryId, initialKind]);
   const auth = useAuth();
   const requestIdRef = useRef<string | null>(null);
   const requestId = requestIdRef.current ?? (requestIdRef.current = crypto.randomUUID());
@@ -139,6 +140,9 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
   const busyRef = useRef(false);
   const recoveryBusyRef = useRef(false);
   const mountedRef = useRef(false);
+  const liveTarget = useRef('');
+  const targetKey = JSON.stringify([sessionKey, campaignId, initialKind, entryId ?? `new-${requestId}`]);
+  liveTarget.current = targetKey;
   const readGeneration = useRef(0);
   const recoveryGeneration = useRef(0);
   const onCloseRef = useRef(onClose);
@@ -202,6 +206,12 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
   const dirty = entryId
     ? metadataDirty || contentDirty || invalid
     : creationDirty || (invalid && draft.attributes.length > 0) || creationBlocked;
+  const dirtyRef = useRef(dirty);
+  const recoveringRef = useRef(recovering);
+  const creationBlockedRef = useRef(creationBlocked);
+  dirtyRef.current = dirty;
+  recoveringRef.current = recovering;
+  creationBlockedRef.current = creationBlocked;
   const deletionSafeRef = useRef(false);
   deletionSafeRef.current = !dirty
     && blockedDomains.size === 0
@@ -331,17 +341,21 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
     return 'left';
   };
   const close = (): Promise<CampaignPageExitResult> => {
-    if (busyRef.current || recoveryBusyRef.current || recovering) return Promise.resolve('stayed');
-    if (!dirty && blockedDomains.size === 0 && !creationBlocked) return Promise.resolve(finishClose());
-    return new Promise(resolve => {
-      const accepted = confirmation.confirm({
+    const needsConfirmation = dirty || blockedDomains.size > 0 || creationBlocked;
+    const isDirty = () => dirtyRef.current || blockedDomainsRef.current.size > 0 || creationBlockedRef.current;
+    return requestGuardedPageExit(confirmation, {
+      isCurrent: () => mountedRef.current && liveTarget.current === targetKey,
+      canLeave: () => !busyRef.current && !recoveryBusyRef.current && !recoveringRef.current,
+      isDirty,
+      decision: {
         title: 'Закрыть редактор?',
         message: 'Закрыть и потерять несохранённые изменения и состояние восстановления?',
         confirmLabel: 'Закрыть без сохранения',
-        onConfirm: () => resolve(finishClose()),
-        onCancel: () => resolve('stayed'),
-      });
-      if (!accepted) resolve('stayed');
+      },
+      leave: () => {
+        if (needsConfirmation && !isDirty()) return false;
+        return finishClose();
+      },
     });
   };
   const closeRef = useRef(close);
