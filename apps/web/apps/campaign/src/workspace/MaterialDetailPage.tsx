@@ -1,5 +1,6 @@
 import React from 'react';
-import { PageHeader, Text } from './CampaignSheetUI';
+import type { Tools } from '@tdn/shared';
+import { ActionRow, PageHeader, Text, ToolBar } from './CampaignSheetUI';
 import styles from './MaterialDetailPage.module.css';
 
 export type MaterialDetailParts = {
@@ -7,6 +8,7 @@ export type MaterialDetailParts = {
   typeLabel?: string;
   titleAside?: React.ReactNode;
   actions?: React.ReactNode;
+  tools?: Tools;
   children: React.ReactNode;
   footer?: React.ReactNode;
   closeDisabled?: boolean;
@@ -22,15 +24,20 @@ export function MaterialDetailHeading({ title, typeLabel, titleAside, actions }:
   </div>;
 }
 
-export function MaterialDetailPage({ title, typeLabel, titleAside, actions, children, footer, closeDisabled, onDismiss, renderHost }: MaterialDetailParts & {
+export function MaterialDetailPage({ title, typeLabel, titleAside, actions, tools, children, footer, closeDisabled, onDismiss, renderHost }: MaterialDetailParts & {
   renderHost?: MaterialDetailHost;
 }) {
+  const headerActions = tools?.length
+    ? actions
+      ? <ActionRow justify="end"><ToolBar tools={tools} />{actions}</ActionRow>
+      : <ToolBar tools={tools} />
+    : actions;
   const content = <div className={styles.sections}>{children}{footer}</div>;
-  const parts = { title, typeLabel, titleAside, actions, children: content, footer, closeDisabled, onDismiss };
+  const parts = { title, typeLabel, titleAside, actions: headerActions, children: content, footer, closeDisabled, onDismiss };
   if (renderHost) return <>{renderHost(parts)}</>;
 
   return <article className={styles.page}>
-    <MaterialDetailHeading title={title} typeLabel={typeLabel} titleAside={titleAside} actions={actions} />
+    <MaterialDetailHeading title={title} typeLabel={typeLabel} titleAside={titleAside} actions={headerActions} />
     {content}
   </article>;
 }

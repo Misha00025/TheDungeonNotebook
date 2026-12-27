@@ -59,6 +59,7 @@ export type WorkspacePageProps = {
   renderMaterialHost?: MaterialDetailHost;
   playerMainSheet?: boolean;
   onDefinitionSaved?: (operationKey?: string) => void;
+  journalToolTarget?: HTMLElement;
 };
 
 export function WorkspacePage({
@@ -78,6 +79,7 @@ export function WorkspacePage({
   renderMaterialHost,
   playerMainSheet = false,
   onDefinitionSaved,
+  journalToolTarget,
 }: WorkspacePageProps) {
   const { sessionKey } = useWorkspace();
   const campaign = useCampaignWorkspace();
@@ -215,6 +217,7 @@ export function WorkspacePage({
           openPage={openPage}
           closePage={() => { void requestExit('back'); }}
           onTitleResolved={onTitleResolved}
+          headerToolTarget={journalToolTarget}
         />;
       case 'journal-record':
         return <JournalRecordPage

@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { PropsWithChildren } from 'react';
 import { createPortal } from 'react-dom';
-import { IconButton, NavigationIcon, OpenMaterialsList, PageHeader, StatePanel } from '@tdn/shared';
+import { ActionRow, IconButton, NavigationIcon, OpenMaterialsList, PageHeader, StatePanel } from '@tdn/shared';
 import type { DockPlacement } from '@tdn/shared';
 import { WorkTabs } from './WorkTabs';
 import type { WorkTabsCommand, WorkTabsState } from './WorkTabs';
@@ -854,6 +854,7 @@ export function WorkspacePlayerLinkedDetail({ isMobile }: { isMobile: boolean })
   const [definitionRefresh, setDefinitionRefresh] = useState<{ key: string; operationKey: string }>();
   const contentRef = useRef<HTMLDivElement>(null);
   const { target: portalTarget, attach: attachTarget } = useCampaignPortalTarget(styles.playerDetailHost, true, contentRef);
+  const { target: journalToolsTarget, attach: attachJournalToolsTarget } = useCampaignPortalTarget(styles.playerDetailAttachment);
   const desktopCloseRef = useRef<HTMLButtonElement>(null);
   const desktopHostRef = useRef<HTMLElement>(null);
   const mobileHostRef = useRef<HTMLDivElement>(null);
@@ -978,6 +979,7 @@ export function WorkspacePlayerLinkedDetail({ isMobile }: { isMobile: boolean })
                   setDefinitionRefresh({ key: parent.key, operationKey: operationKey ?? `${parent.key}:confirmed` });
                 }
               }}
+              journalToolTarget={active && request.type === 'journal' && request.recordId ? journalToolsTarget : undefined}
               hidePageBack
               renderMaterialHost={renderMaterialHost}
             />}
@@ -990,15 +992,18 @@ export function WorkspacePlayerLinkedDetail({ isMobile }: { isMobile: boolean })
     portalTarget,
   );
   const attachment = <div ref={attachTarget} className={styles.playerDetailAttachment} />;
+  const headerTools = detail.request.type === 'journal' && detail.request.recordId
+    ? <div ref={attachJournalToolsTarget} className={styles.playerDetailAttachment} />
+    : undefined;
   const host = isMobile
     ? <CampaignModalChrome isOpen requestExit={requestDetailExit} title={playerDetailTitle(detail.request)}
-        showTitle={detail.request.type === 'journal'} mobilePresentation="fullscreen">
+        showTitle={detail.request.type === 'journal'} mobilePresentation="fullscreen" headerActions={headerTools}>
         <div ref={mobileHostRef} className={styles.playerDetailAttachment}>{attachment}</div>
       </CampaignModalChrome>
     : <aside ref={desktopHostRef} className={styles.playerDetail}>
         {detail.request.type === 'journal'
           ? <PageHeader title={playerDetailTitle(detail.request)} headingLevel={2} inset="none"
-              actions={<IconButton buttonRef={desktopCloseRef} icon="close" title="Закрыть" ariaLabel="Закрыть" onClick={closeDetail} />}
+              actions={<ActionRow justify="end">{headerTools}<IconButton buttonRef={desktopCloseRef} icon="close" title="Закрыть" ariaLabel="Закрыть" onClick={closeDetail} /></ActionRow>}
           />
           : <header><IconButton buttonRef={desktopCloseRef} icon="close" title="Закрыть" ariaLabel="Закрыть" onClick={closeDetail} /></header>}
         {attachment}

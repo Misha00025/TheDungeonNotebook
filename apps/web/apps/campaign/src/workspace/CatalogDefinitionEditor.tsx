@@ -760,6 +760,54 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
     : undefined;
   const canShowForm = !loading && !loadingError && schema && (!entryId || Boolean(metadataBaseline && contentBaseline));
 
+  const mode = entryId ? editing ? 'edit' : 'read' : 'create';
+  const definitionDocument = canShowForm
+    ? catalogDefinitionDocument(mode === 'read'
+      ? {
+        mode,
+        draft: metadataBaseline && contentBaseline ? catalogDefinitionDraftFromServer(metadataBaseline, contentBaseline) : draft,
+        definitions: schema.data.definitions,
+        canEdit: canStartEdit,
+        showSettings: audience === 'gm',
+        showVisibility: audience === 'gm',
+        showEditRules: audience === 'gm',
+        onEdit: startEditing,
+      }
+      : {
+        mode,
+        draft,
+        definitions: schema.data.definitions,
+        canEdit,
+        canPublish,
+        readOnly: fieldReadOnly,
+        disabled: fieldDisabled || Boolean(activationOpening),
+        busy,
+        recovering,
+        dirty,
+        blocked: blockedDomains.size > 0 || creationBlocked || invalid,
+        onChange: {
+          name: name => setDraft(current => ({ ...current, name })),
+          description: description => setDraft(current => ({ ...current, description })),
+          isHidden: isHidden => setDraft(current => ({ ...current, isHidden })),
+          quantityUnit: quantityUnit => setDraft(current => ({ ...current, quantityUnit })),
+          allowNegative: allowNegative => setDraft(current => ({ ...current, allowNegative })),
+        },
+        onSave: save,
+        onCreate: save,
+        onCancel: entryId ? cancelEditing : () => { void requestClose(); },
+        ...(initialKind === 'Skill' && activationAllowed
+          ? { extraWriteTools: [{ id: 'configure-skill-activation', icon: 'settings' as const, label: 'Настроить активацию', onClick: () => {
+            const active = document.activeElement;
+            const opener = active instanceof HTMLElement && active.getAttribute('aria-label') === 'Настроить активацию' ? active : undefined;
+            openActivation(opener);
+          }, disabled: fieldDisabled || Boolean(activationOpening) }] }
+          : {}),
+        ...(activationOpening ? { blocked: true } : {}),
+      })
+    : undefined;
+  const definitionTools = definitionDocument?.summary.tools ?? [];
+  const embeddedDocument = definitionDocument && { ...definitionDocument, summary: { ...definitionDocument.summary, tools: [] } };
+
   const body = <>
     {loading && <StatePanel kind="loading">Загрузка {kindGenitive}…</StatePanel>}
     {!loading && Boolean(loadingError) && <>
@@ -774,53 +822,10 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
     {!loading && !loadingError && schema && (!entryId || Boolean(metadataBaseline && contentBaseline)) ? <>
       {permissionsPending && <p role="status">Проверка прав. До её завершения доступно только чтение.</p>}
       {revoked && <p role="alert">Запись заблокирована после отказа сервера. Проверьте права кампании.</p>}
-      {canShowForm && (() => {
-        const mode = entryId ? editing ? 'edit' : 'read' : 'create';
-        const definitionDocument = catalogDefinitionDocument(mode === 'read'
-          ? {
-            mode,
-            draft: metadataBaseline && contentBaseline ? catalogDefinitionDraftFromServer(metadataBaseline, contentBaseline) : draft,
-            definitions: schema.data.definitions,
-            canEdit: canStartEdit,
-            showSettings: audience === 'gm',
-            showVisibility: audience === 'gm',
-            showEditRules: audience === 'gm',
-            onEdit: startEditing,
-          }
-          : {
-            mode,
-            draft,
-            definitions: schema.data.definitions,
-            canEdit,
-            canPublish,
-            readOnly: fieldReadOnly,
-             disabled: fieldDisabled || Boolean(activationOpening),
-            busy,
-            recovering,
-            dirty,
-            blocked: blockedDomains.size > 0 || creationBlocked || invalid,
-             onChange: {
-              name: name => setDraft(current => ({ ...current, name })),
-              description: description => setDraft(current => ({ ...current, description })),
-              isHidden: isHidden => setDraft(current => ({ ...current, isHidden })),
-              quantityUnit: quantityUnit => setDraft(current => ({ ...current, quantityUnit })),
-              allowNegative: allowNegative => setDraft(current => ({ ...current, allowNegative })),
-            },
-             onSave: save,
-             onCreate: save,
-             onCancel: entryId ? cancelEditing : () => { void requestClose(); },
-             ...(initialKind === 'Skill' && activationAllowed
-               ? { extraWriteTools: [{ id: 'configure-skill-activation', icon: 'settings' as const, label: 'Настроить активацию', onClick: () => {
-                 const active = document.activeElement;
-                 openActivation(active instanceof HTMLButtonElement && fieldsRef.current?.contains(active) ? active : undefined);
-               }, disabled: fieldDisabled || Boolean(activationOpening) }] }
-               : {}),
-             ...(activationOpening ? { blocked: true } : {}),
-           });
-        return <>
-          {entryId && editing && isOwner && !canAdmin && <p>Изменения затрагивают {entryKind === 'Item' ? 'предмет' : 'навык'} в каталоге, а не только запись у персонажа.</p>}
-          <div ref={fieldsRef}>
-             <DocumentView document={definitionDocument} readTitle="host" autoFocusTitle={autoFocusName} sheetFocusStyle={sheetFocusStyle} />
+      {embeddedDocument && <>
+           {entryId && editing && isOwner && !canAdmin && <p>Изменения затрагивают {entryKind === 'Item' ? 'предмет' : 'навык'} в каталоге, а не только запись у персонажа.</p>}
+           <div ref={fieldsRef}>
+              <DocumentView document={embeddedDocument} readTitle="host" autoFocusTitle={autoFocusName} sheetFocusStyle={sheetFocusStyle} />
             {mode !== 'read' && <>
               <FieldSet legend="Характеристики">
                 <CatalogAttributeValuesEditor
@@ -836,9 +841,8 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
                 />
               </FieldSet>
             </>}
-          </div>
-        </>;
-      })()}
+           </div>
+      </>}
       {Boolean(failure) && <>
         {!status && <ApiError error={failure} context="edit-write" />}
       </>}
@@ -883,6 +887,7 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
     title={title}
     typeLabel={subtitle}
     actions={headerActions}
+    tools={definitionTools}
     onDismiss={presentation === 'modal' ? close : undefined}
     closeDisabled={busy || recovering || confirmation.pending}
     renderHost={renderMaterialHost}

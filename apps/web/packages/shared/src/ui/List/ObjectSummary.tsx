@@ -29,6 +29,9 @@ export function ObjectSummaryInternal({
   summary, mode = 'full', titleContent, descriptionFallback, readTitle = 'show', titleAutoFocus = false, titleInputRef, textControlClassName, checkboxClassName, descriptionId, tagsId, descriptionMaxLength,
 }: ObjectSummaryInternalProps) {
   const { title, description, tags, tools } = summary;
+  const hasTitle = titleContent != null || title.mode === 'edit' || readTitle !== 'host';
+  const hasTags = tags?.mode === 'edit' || (tags?.mode === 'read' && tags.items.length > 0);
+  if (!hasTitle && !description && !descriptionFallback && !hasTags && tools.length === 0 && !descriptionId && !tagsId) return null;
   return <div className={styles.summary}>
     <div className={styles.summaryText}>
       {titleContent ?? (title.mode === 'read'

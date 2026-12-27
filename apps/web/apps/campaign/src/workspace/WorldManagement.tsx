@@ -945,11 +945,12 @@ export const WorldMaterialDetail: React.FC<{
   const backAction = hidePageBack || (campaignNavigatorActive && (kind !== 'rules' || mobileCampaignNavigatorActive)) ? null : <Button type="button" size="small" variant="secondary" onClick={onBack}>К списку</Button>;
   const canShare = Boolean(shareAction && item && !metadata.loading && !metadata.error && !body.loading && !body.error
     && !forbidden && !unavailableToPlayer);
-  const renderPage = (title: string, children: React.ReactNode, titleAside?: React.ReactNode, actions?: React.ReactNode, closeDisabled = false) => <MaterialDetailPage
+  const renderPage = (title: string, children: React.ReactNode, titleAside?: React.ReactNode, actions?: React.ReactNode, closeDisabled = false, tools?: readonly Tool[]) => <MaterialDetailPage
     title={title}
     typeLabel={materialLabels[kind].createLabel}
     titleAside={titleAside}
     actions={actions}
+    tools={tools}
     closeDisabled={closeDisabled}
     renderHost={renderMaterialHost}
   >{children}</MaterialDetailPage>;
@@ -1008,7 +1009,7 @@ export const WorldMaterialDetail: React.FC<{
           },
         }
         : { mode: 'read', items: item.tags.map((tag, index) => ({ key: `${index}:${tag}`, label: tag })) },
-      tools: documentTools,
+      tools: [],
     },
     parameterGroups: editing && metadataDraft ? [{
       key: 'publication',
@@ -1089,5 +1090,5 @@ export const WorldMaterialDetail: React.FC<{
       {deleteFailure && !isWorldMaterialNotFound(deleteFailure) && <WorldErrorPanel error={deleteFailure} />}
     {confirmation.dialog}
   </>;
-  return renderPage(item.title, detail, titleAside, headerActions, materialSaving || metadataSaving || bodySaving || privateBusyRef.current || deleteBusy);
+  return renderPage(item.title, detail, titleAside, headerActions, materialSaving || metadataSaving || bodySaving || privateBusyRef.current || deleteBusy, documentTools);
 };

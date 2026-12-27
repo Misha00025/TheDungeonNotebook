@@ -18,7 +18,13 @@ export class CampaignApiError extends Error {
 
 type Id = string;
 type RevisionPayload = { expectedRevision: number | import('lossless-json').LosslessNumber };
+type JournalWireKind = JournalKind | 'Quest' | 'Promise';
+type JournalWireRecord<T extends JournalRecordSummary> = Omit<T, 'kind'> & { kind: JournalWireKind };
 const enc = (v: string | number) => encodeURIComponent(String(v));
+const normalizeJournalRecord = <T extends JournalRecordSummary>(record: JournalWireRecord<T>): T => ({
+  ...record,
+  kind: record.kind === 'Quest' ? 'quest' : record.kind === 'Promise' ? 'promise' : record.kind,
+}) as T;
 
 export function createCampaignApi(request: AuthenticatedRequest) {
   const root = '/api/campaigns';
@@ -271,14 +277,17 @@ export function createCampaignApi(request: AuthenticatedRequest) {
     deleteWorldMaterial: (id: number, kind: WorldKind, materialId: Id, expectedRevision: RevisionPayload['expectedRevision']) => deleteMaterial(id, kind, materialId, expectedRevision),
     deleteWorldSecrets: (id: number, kind: WorldKind, materialId: Id, expectedVersion: string) => deleteMaterialSecrets(id, kind, materialId, expectedVersion),
     getCalendar: (id: number) => send<{ calendar: CalendarState | null }>(`${chronology(id)}/calendar`),
-    listJournalRecords: (id: number, scope?: { characterId?: Id }, filters?: { kind?: JournalKind; closed?: boolean }) => send<JournalRecordSummary[]>(
+    listJournalRecords: async (id: number, scope?: { characterId?: Id }, filters?: { kind?: JournalKind; closed?: boolean }) => (await send<JournalWireRecord<JournalRecordSummary>[]>(
       journalRecords(id), 'GET', undefined,
       { ...(scope?.characterId === undefined ? {} : journalScope(scope.characterId)), ...(filters?.kind === undefined ? {} : { kind: filters.kind }), ...(filters?.closed === undefined ? {} : { closed: String(filters.closed) }) },
       true,
-    ),
-    getJournalRecord: (id: number, recordId: Id, scope?: { characterId?: Id }) => send<JournalRecord>(`${journalRecords(id)}/${enc(recordId)}`, 'GET', undefined, journalScope(scope?.characterId), true),
-    createJournalRecord: (id: number, body: JournalCreateRecord, scope?: { characterId?: Id }) => send<JournalRecord>(journalRecords(id), 'POST', body, journalScope(scope?.characterId)),
-    changeJournalRecord: (id: number, recordId: Id, body: JournalChangeRecord, scope?: { characterId?: Id }) => send<JournalRecord | undefined>(`${journalRecords(id)}/${enc(recordId)}`, 'PATCH', body, journalScope(scope?.characterId)),
+    )).map(normalizeJournalRecord),
+    getJournalRecord: async (id: number, recordId: Id, scope?: { characterId?: Id }) => normalizeJournalRecord(await send<JournalWireRecord<JournalRecord>>(`${journalRecords(id)}/${enc(recordId)}`, 'GET', undefined, journalScope(scope?.characterId), true)),
+    createJournalRecord: async (id: number, body: JournalCreateRecord, scope?: { characterId?: Id }) => normalizeJournalRecord(await send<JournalWireRecord<JournalRecord>>(journalRecords(id), 'POST', body, journalScope(scope?.characterId))),
+    changeJournalRecord: async (id: number, recordId: Id, body: JournalChangeRecord, scope?: { characterId?: Id }) => {
+      const record = await send<JournalWireRecord<JournalRecord> | undefined>(`${journalRecords(id)}/${enc(recordId)}`, 'PATCH', body, journalScope(scope?.characterId));
+      return record === undefined ? undefined : normalizeJournalRecord(record);
+    },
     deleteJournalRecord: (id: number, recordId: Id, expectedRevision: RevisionPayload['expectedRevision'], scope?: { characterId?: Id }) => send<void>(`${journalRecords(id)}/${enc(recordId)}`, 'DELETE', undefined, { ...revQuery(expectedRevision), ...(scope?.characterId === undefined ? {} : journalScope(scope.characterId)) }),
     listJournalDue: (id: number, year: number, month: number, calendarRevision: RevisionPayload['expectedRevision'], scope?: { characterId?: Id }) => send<CalendarDueResponse>(
       `${journalRecords(id)}/due`, 'GET', undefined,

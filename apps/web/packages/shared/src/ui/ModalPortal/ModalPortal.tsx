@@ -18,12 +18,13 @@ export type ModalPortalProps = {
   presentation?: 'dialog' | 'bottom-sheet' | 'fullscreen' | 'drawer';
   drawerSide?: 'start' | 'end';
   headerLeading?: React.ReactNode;
+  headerActions?: React.ReactNode;
   dismissDisabled?: boolean;
   showCloseButton?: boolean;
   swipeToDismiss?: boolean;
 };
 
-function NativeModal({ title, showTitle = true, 'aria-label': ariaLabel, subtitle, footer, size = 'default', mobilePresentation, presentation = 'dialog', drawerSide = 'end', headerLeading, dismissDisabled = false, showCloseButton = true, swipeToDismiss = false, onClose, children }: Omit<ModalPortalProps, 'isOpen'>) {
+function NativeModal({ title, showTitle = true, 'aria-label': ariaLabel, subtitle, footer, size = 'default', mobilePresentation, presentation = 'dialog', drawerSide = 'end', headerLeading, headerActions, dismissDisabled = false, showCloseButton = true, swipeToDismiss = false, onClose, children }: Omit<ModalPortalProps, 'isOpen'>) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -119,9 +120,10 @@ function NativeModal({ title, showTitle = true, 'aria-label': ariaLabel, subtitl
               onLostPointerCapture={clearSwipe}
             />
           )}
-          {(showTitle || subtitle != null || headerLeading != null || (showCloseButton && !dismissDisabled)) && <header className={styles.header}>
+          {(showTitle || subtitle != null || headerLeading != null || headerActions != null || (showCloseButton && !dismissDisabled)) && <header className={styles.header}>
             {headerLeading != null && <div className={styles.headerLeading}>{headerLeading}</div>}
             <div className={styles.heading}>{showTitle && <h2 ref={titleRef} id={titleId} className={styles.title} tabIndex={-1}>{title}</h2>}{subtitle != null && <div className={styles.subtitle}>{subtitle}</div>}</div>
+            {headerActions != null && <div className={styles.headerActions}>{headerActions}</div>}
             {showCloseButton && !dismissDisabled && <span data-modal-dismiss style={{ display: 'contents' }}><IconButton icon="close" title="Закрыть" ariaLabel="Закрыть" size="small" onClick={requestClose} /></span>}
           </header>}
           <div ref={bodyRef} className={styles.body} tabIndex={-1}>{children}</div>
@@ -135,9 +137,9 @@ function NativeModal({ title, showTitle = true, 'aria-label': ariaLabel, subtitl
   );
 }
 
-const ModalPortal: React.FC<ModalPortalProps> = ({ isOpen, onClose, children, title, showTitle, 'aria-label': ariaLabel, subtitle, footer, size, mobilePresentation, presentation, drawerSide, headerLeading, dismissDisabled, showCloseButton, swipeToDismiss }) => {
+const ModalPortal: React.FC<ModalPortalProps> = ({ isOpen, onClose, children, title, showTitle, 'aria-label': ariaLabel, subtitle, footer, size, mobilePresentation, presentation, drawerSide, headerLeading, headerActions, dismissDisabled, showCloseButton, swipeToDismiss }) => {
   if (!isOpen) return null;
-  return <NativeModal title={title} showTitle={showTitle} aria-label={ariaLabel} subtitle={subtitle} footer={footer} size={size} mobilePresentation={mobilePresentation} presentation={presentation} drawerSide={drawerSide} headerLeading={headerLeading} dismissDisabled={dismissDisabled} showCloseButton={showCloseButton} swipeToDismiss={swipeToDismiss} onClose={onClose}>{children}</NativeModal>;
+  return <NativeModal title={title} showTitle={showTitle} aria-label={ariaLabel} subtitle={subtitle} footer={footer} size={size} mobilePresentation={mobilePresentation} presentation={presentation} drawerSide={drawerSide} headerLeading={headerLeading} headerActions={headerActions} dismissDisabled={dismissDisabled} showCloseButton={showCloseButton} swipeToDismiss={swipeToDismiss} onClose={onClose}>{children}</NativeModal>;
 };
 
 export default ModalPortal;

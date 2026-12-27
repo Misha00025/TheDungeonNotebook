@@ -24,6 +24,7 @@ import MaterialSearchLayout from './MaterialSearchLayout';
 import { TextReferenceValueDialog } from './TextReferenceValueDialog';
 import type { TextReferenceValueResult } from './TextReferenceValueDialog';
 import { useCollectionGroupSearch } from './useCollectionGroupSearch';
+import { JournalHeaderTools } from './JournalHeaderTools';
 
 const kindLabel: Record<JournalKind, string> = { quest: 'Задание', promise: 'Обещание' };
 type JournalCollectionRoot = 'quests' | 'promises' | 'closed';
@@ -61,11 +62,12 @@ function JournalDirectory({ campaignId, sessionKey, mode, children }: PropsWithC
 }
 
 export function JournalPage({
-  campaignId, mode, characterId, characterName, recordId, openPage, closePage, onTitleResolved, collectionRoot,
+  campaignId, mode, characterId, characterName, recordId, openPage, closePage, onTitleResolved, collectionRoot, headerToolTarget,
 }: {
   campaignId: number; mode: 'gm' | 'player'; characterId?: string; characterName?: string; recordId?: string;
   openPage: WorkspacePageOpen; closePage: () => void; onTitleResolved?: (title: string) => void;
   collectionRoot?: JournalCollectionRoot;
+  headerToolTarget?: HTMLElement;
 }) {
   const { sessionKey } = useWorkspace();
   const campaign = useCampaignWorkspace();
@@ -78,12 +80,14 @@ export function JournalPage({
   }
   if (mode === 'player' && !characterId) {
     return <PlayableJournalPage campaignId={campaignId} sessionKey={sessionKey} recordId={recordId}
-      openPage={openPage} closePage={closePage} onTitleResolved={onTitleResolved} collectionRoot={collectionRoot} />;
+      openPage={openPage} closePage={closePage} onTitleResolved={onTitleResolved} collectionRoot={collectionRoot}
+      headerToolTarget={headerToolTarget} />;
   }
   return <JournalDirectory campaignId={campaignId} sessionKey={sessionKey} mode={mode}>
     <JournalList campaignId={campaignId} sessionKey={sessionKey} mode={mode}
       characterId={characterId} characterName={characterName} inspected={Boolean(characterId)}
       recordId={recordId} openPage={openPage} closePage={closePage} onTitleResolved={onTitleResolved}
+      headerToolTarget={headerToolTarget}
       canCreate={mode === 'gm' && permissions.canWrite && !permissionsLoading} collectionRoot={collectionRoot} />
   </JournalDirectory>;
 }
@@ -108,10 +112,11 @@ export function JournalCreatePage({ campaignId, kind, onCancel, onCreated }: {
   </JournalDirectory>;
 }
 
-function PlayableJournalPage({ campaignId, sessionKey, recordId, openPage, closePage, onTitleResolved, collectionRoot }: {
+function PlayableJournalPage({ campaignId, sessionKey, recordId, openPage, closePage, onTitleResolved, collectionRoot, headerToolTarget }: {
   campaignId: number; sessionKey: string; recordId?: string; openPage: WorkspacePageOpen; closePage: () => void;
   onTitleResolved?: (title: string) => void;
   collectionRoot?: JournalCollectionRoot;
+  headerToolTarget?: HTMLElement;
 }) {
   const playable = usePlayableCharacter(campaignId);
   if (playable.loading && !playable.data) return <StatePanel kind="loading">Загрузка персонажей…</StatePanel>;
@@ -121,18 +126,20 @@ function PlayableJournalPage({ campaignId, sessionKey, recordId, openPage, close
   return <JournalDirectory campaignId={campaignId} sessionKey={sessionKey} mode="player">
     <JournalList campaignId={campaignId} sessionKey={sessionKey} mode="player" characterId={playable.selected.id}
       characterName={playable.selected.name} recordId={recordId} openPage={openPage} closePage={closePage}
-      onTitleResolved={onTitleResolved} canCreate collectionRoot={collectionRoot} />
+      onTitleResolved={onTitleResolved} canCreate collectionRoot={collectionRoot} headerToolTarget={headerToolTarget} />
   </JournalDirectory>;
 }
 
 function JournalList({
   campaignId, sessionKey, mode, characterId, characterName, inspected = false, recordId, openPage, closePage,
   onTitleResolved, canCreate = false, collectionRoot,
+  headerToolTarget,
 }: {
   campaignId: number; sessionKey: string; mode: 'gm' | 'player'; characterId?: string; characterName?: string;
   inspected?: boolean; recordId?: string; openPage: WorkspacePageOpen; closePage?: () => void;
   onTitleResolved?: (title: string) => void; canCreate?: boolean;
   collectionRoot?: JournalCollectionRoot;
+  headerToolTarget?: HTMLElement;
 }) {
   const { api } = useWorkspace();
   const [creating, setCreating] = useState(false);
@@ -284,13 +291,15 @@ function JournalList({
       </MaterialSearchLayout>
     </section>
     {recordId && <JournalRecordPage campaignId={campaignId} sessionKey={sessionKey} mode={mode} characterId={characterId}
-      inspected={inspected} recordId={recordId} onClose={closePage} onTitleResolved={onTitleResolved} />}
+       inspected={inspected} recordId={recordId} onClose={closePage} onTitleResolved={onTitleResolved}
+       headerToolTarget={headerToolTarget} />}
   </>;
 }
 
 export function JournalRecordPage(props: {
   campaignId: number; sessionKey: string; mode: 'gm' | 'player'; characterId?: string; inspected?: boolean;
   recordId: string; onClose?: () => void; onTitleResolved?: (title: string) => void;
+  headerToolTarget?: HTMLElement;
 }) {
   return <JournalDirectory campaignId={props.campaignId} sessionKey={props.sessionKey} mode={props.mode}>
     <JournalRecordPageContent {...props} />
@@ -298,10 +307,11 @@ export function JournalRecordPage(props: {
 }
 
 function JournalRecordPageContent({
-  campaignId, sessionKey, mode, characterId, inspected = false, recordId, onClose, onTitleResolved,
+  campaignId, sessionKey, mode, characterId, inspected = false, recordId, onClose, onTitleResolved, headerToolTarget,
 }: {
   campaignId: number; sessionKey: string; mode: 'gm' | 'player'; characterId?: string; inspected?: boolean;
   recordId: string; onClose?: () => void; onTitleResolved?: (title: string) => void;
+  headerToolTarget?: HTMLElement;
 }) {
   const { api } = useWorkspace();
   const { permissions, permissionsLoading } = useCampaignWorkspace();
@@ -335,6 +345,7 @@ function JournalRecordPageContent({
     return <JournalEditor key={`${sessionKey}:${campaignId}:${mode}:${characterId ?? 'campaign'}:${resource.data.id}`}
       campaignId={campaignId} mode={mode} characterId={characterId}
       inspected={false} record={resource.data} onCancel={() => setEditing(false)}
+      headerToolTarget={headerToolTarget}
       onAccessLost={() => { setEditing(false); onClose?.(); }}
       onSaved={updated => { setEditing(false); if (updated) resource.setData(updated); else onClose?.(); }} />;
   }
@@ -352,7 +363,7 @@ function JournalRecordPageContent({
   const firstLabel = resource.data.kind === 'quest' ? 'Кто просит' : 'Кто обещает';
   const secondLabel = resource.data.kind === 'quest' ? 'Исполнители' : 'Кому обещают';
   const document: DocumentModel = {
-    summary: { title: { mode: 'read', value: resource.data.title }, tools: readTools },
+    summary: { title: { mode: 'read', value: resource.data.title }, tools: [] },
     parameterGroups: [
       {
         key: 'record-details',
@@ -380,6 +391,7 @@ function JournalRecordPageContent({
   return <article aria-label={`Запись ${resource.data.title}`}>
     <MaterialSearchLayout>
       <>
+      <JournalHeaderTools tools={readTools} target={headerToolTarget} title={resource.data.title} />
       {resource.error && <Notification kind="warning" eventKey={resource.error}>Не удалось обновить запись. Показаны последние загруженные данные.</Notification>}
       {lifecycle.error && <Notification kind="error" eventKey={lifecycle.error}>{lifecycle.error}</Notification>}
       <DocumentView document={document} readTitle="host" />
@@ -403,12 +415,13 @@ const makeDraft = (record?: JournalRecord) => ({
 
 function JournalEditor({
   campaignId, mode, characterId, activeCharacterId, inspected, record, onCancel, onSaved,
-  onAccessLost, onRereadList, fixedKind,
+  onAccessLost, onRereadList, fixedKind, headerToolTarget,
 }: {
   campaignId: number; mode: 'gm' | 'player'; characterId?: string; activeCharacterId?: string; inspected: boolean;
   record?: JournalRecord; onCancel: () => void; onSaved: (record?: JournalRecord) => void; onAccessLost: () => void;
   onRereadList?: () => Promise<void>;
   fixedKind?: JournalKind;
+  headerToolTarget?: HTMLElement;
 }) {
   const { api, sessionKey } = useWorkspace();
   const campaign = useCampaignWorkspace();
@@ -901,7 +914,7 @@ function JournalEditor({
         validation: fieldError && !title.trim() ? fieldError : undefined,
         change: setTitle,
       },
-      tools,
+      tools: [],
     },
     parameterGroups: [{ key: 'record-details', kind: 'service', fields: serviceFields }],
     body: { mode: 'edit', text: description, change: setDescription, label: 'Описание', disabled: busy },
@@ -911,6 +924,7 @@ function JournalEditor({
   return <section ref={deadlineRegionRef} aria-label={record ? 'Редактирование записи' : 'Создание записи'}>
     <MaterialSearchLayout>
       <>
+      <JournalHeaderTools tools={tools} target={headerToolTarget} />
       {fieldError && <Notification kind="error" eventKey={`${identity}:field:${fieldErrorEvent}`}>{fieldError}</Notification>}
       {errorText && <Notification kind="error" eventKey={`${identity}:operation:${errorEvent}`}>{errorText}</Notification>}
       {record && statuses.error && <Notification kind="warning" eventKey={statuses.error}>Список статусов недоступен. Остальные изменения записи можно сохранить.</Notification>}

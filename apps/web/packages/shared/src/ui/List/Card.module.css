@@ -16,7 +16,8 @@
 .selected { outline: 2px solid var(--accent-color); }
 .content { display: flex; flex: 1 1 12rem; flex-direction: column; gap: var(--tdn-space-2); min-width: 0; }
 .mainRow { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--tdn-space-2); min-width: 0; }
-.summary { display: flex; flex: 1 1 12rem; flex-wrap: wrap; align-items: flex-start; gap: var(--tdn-space-2); min-width: 0; }
+.summary { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--tdn-space-2); min-width: 0; }
+.mainRow > .summary { flex: 1 1 12rem; }
 .summaryText { display: flex; flex: 1 1 10rem; flex-direction: column; gap: var(--tdn-space-2); min-width: 0; }
 .title { min-width: 0; color: var(--text-primary); font-weight: 600; }
 .primary { display: block; width: 100%; margin: 0; padding: 0; border: 0; color: inherit; background: transparent; font: inherit; font-weight: 600; text-align: start; overflow-wrap: anywhere; cursor: pointer; }
