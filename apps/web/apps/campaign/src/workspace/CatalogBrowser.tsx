@@ -10,7 +10,7 @@ import CatalogAttributesDialog from './CatalogAttributesDialog';
 import CatalogDefinitionDialog from './CatalogDefinitionDialog';
 import CatalogGroupsDialog from './CatalogGroupsDialog';
 import CatalogSections from './CatalogSections';
-import { buildCatalogBrowseModel } from './catalogBrowseModel';
+import { buildCatalogBrowseModel, catalogSectionAtPath } from './catalogBrowseModel';
 import type { CatalogAttributeSchemaEnvelope, CatalogContentEnvelope, CatalogGroupConfigurationEnvelope, CatalogKind, CatalogMetadata } from './catalogTypes';
 import type { DefinitionDialogState } from './CatalogDialogState';
 import { useCatalogCreateDialog } from './CatalogCreate';
@@ -43,6 +43,7 @@ export type CatalogBrowserProps = {
   selectionDisabled?: boolean;
   sheetFocusStyle?: boolean;
   searchLabel?: string;
+  collectionRoot?: string[];
 };
 
 function collectSectionEntries(sections: ReturnType<typeof buildCatalogBrowseModel>['sections']): CatalogMetadata[] {
@@ -67,6 +68,7 @@ const CatalogBrowser: React.FC<CatalogBrowserProps> = ({
   selectionDisabled = false,
   sheetFocusStyle = false,
   searchLabel = 'Поиск по названию',
+  collectionRoot,
 }) => {
   const { sessionKey } = useWorkspace();
   const auth = useAuth();
@@ -74,6 +76,9 @@ const CatalogBrowser: React.FC<CatalogBrowserProps> = ({
   const directoryScope = `${sessionKey}:${campaignId}:${audience}:${kind}`;
   const isReference = Boolean(onOpenDefinition);
   const { searchFor } = useCollectionGroupSearch(`${directoryScope}:${isReference ? 'reference' : 'directory'}`);
+  const standaloneSearch = collectionRoot
+    ? searchFor(JSON.stringify(collectionRoot), searchLabel, searchLabel)
+    : undefined;
   const canManage = audience === 'gm' && !permissionsPending && canManageProp;
   const canKeepManagementDialogs = audience === 'gm' && (permissionsPending || canManage) && !onSelectEntry && !onOpenDefinition;
   const createDialog = useCatalogCreateDialog();
@@ -111,17 +116,23 @@ const CatalogBrowser: React.FC<CatalogBrowserProps> = ({
       groups,
       memberships: memberships.data ?? [],
       kind,
-      search,
+      search: collectionRoot ? '' : search,
       summariesReady: Boolean(summaries.data) && !summaries.error,
       membershipsReady: Boolean(memberships.data) && !memberships.error && !summaries.error,
+      preserveEmptyPath: collectionRoot,
     })
     : undefined,
-  [rootCatalog.data, rootCatalogForbidden, groups, memberships.data, memberships.error, kind, search, summaries.data, summaries.error]);
+  [rootCatalog.data, rootCatalogForbidden, groups, memberships.data, memberships.error, kind, search, summaries.data, summaries.error, collectionRoot]);
 
   const contentKey = useCallback((entry: CatalogMetadata) =>
     `${directoryScope}:${schemaRevision}:${entry.id}:${String(entry.metadataRevision)}:${previewVersions[entry.id] ?? 0}`,
   [directoryScope, schemaRevision, previewVersions]);
-  const referenceEntries = useMemo(() => model ? collectSectionEntries(model.sections) : [], [model]);
+  const selectedSection = collectionRoot && model
+    ? catalogSectionAtPath(model.sections, collectionRoot)
+    : undefined;
+  const referenceSections = collectionRoot ? selectedSection ? [selectedSection] : [] : model?.sections ?? [];
+  const referenceQuery = standaloneSearch?.query ?? search;
+  const referenceEntries = useMemo(() => collectSectionEntries(referenceSections), [referenceSections]);
   const contentTargets = useMemo(() => isReference
     ? referenceEntries.map(entry => ({ entry, key: contentKey(entry) }))
     : [], [contentKey, isReference, referenceEntries]);
@@ -142,10 +153,11 @@ const CatalogBrowser: React.FC<CatalogBrowserProps> = ({
   const retryMembership = () => directory.invalidateMemberships();
   const definitions = schemaForbidden ? undefined : schema.data?.data.definitions;
   const attributeSchemaLoading = schema.loading && !schema.data && !schema.error;
-  const referenceSearch = { label: searchLabel, placeholder: searchLabel, query: search, change: setSearch };
-  const referenceGroups: CollectionViewModel[] = model?.sections.map(section => catalogSectionCollectionView(section, {
-    searchFor,
+  const referenceSearch = standaloneSearch ?? { label: searchLabel, placeholder: searchLabel, query: search, change: setSearch };
+  const referenceGroups: CollectionViewModel[] = referenceSections.map(section => catalogSectionCollectionView(section, {
+    rootQuery: collectionRoot ? referenceQuery : '',
     searchLabel,
+    searchFor,
     contentValues: browseContent.values,
     contentKey,
     definitions,
@@ -159,7 +171,16 @@ const CatalogBrowser: React.FC<CatalogBrowserProps> = ({
     selectionDisabled,
     retryContent: entry => browseContent.retry({ entry, key: contentKey(entry) }),
     retryMembership: retryMembership,
-  })) ?? [];
+  }, collectionRoot?.slice(0, -1)));
+  const selectedHasEntries = selectedSection ? collectSectionEntries([selectedSection]).length > 0 : false;
+  const selectedHasUnresolved = selectedSection
+    ? (() => {
+        const unresolved = (section: NonNullable<typeof selectedSection>): boolean => section.state !== 'ready' || section.children.some(unresolved);
+        return unresolved(selectedSection);
+      })()
+    : !summaries.data && !summaries.error || Boolean(memberships.loading);
+  const selectedNoMatches = Boolean(collectionRoot && selectedSection && selectedHasEntries
+    && referenceQuery.trim() && referenceGroups[0]?.state.kind === 'noMatches' && !selectedHasUnresolved);
   const referenceState = rootCatalogForbidden
     ? {
         kind: 'failed' as const,
@@ -182,6 +203,24 @@ const CatalogBrowser: React.FC<CatalogBrowserProps> = ({
         }
       : rootCatalog.loading && !rootCatalog.data
         ? { kind: 'loading' as const, message: 'Загрузка каталога…' }
+      : collectionRoot
+        ? selectedNoMatches
+          ? { kind: 'noMatches' as const, message: 'Ничего не найдено.', refreshing: rootCatalog.loading || summaries.loading || memberships.loading }
+          : selectedSection && !selectedHasEntries && !selectedHasUnresolved
+            ? { kind: 'empty' as const, message: 'В этой группе нет записей.', refreshing: rootCatalog.loading || summaries.loading || memberships.loading }
+            : selectedSection
+              ? { kind: 'ready' as const, refreshing: rootCatalog.loading || summaries.loading || memberships.loading }
+              : summaries.error && !summaries.data
+                ? {
+                    kind: 'failed' as const,
+                    failure: {
+                      id: 'catalog-groups-failure',
+                      tone: 'error' as const,
+                      message: 'Не удалось загрузить группы каталога.',
+                      retry: { id: 'retry-catalog-groups', icon: 'undo' as const, label: 'Повторить загрузку групп', onClick: summaries.reload },
+                    },
+                  }
+              : { kind: 'loading' as const, message: 'Загрузка группы каталога…' }
       : model?.noMatches
         ? {
             kind: search.trim() ? 'noMatches' as const : 'empty' as const,
@@ -246,6 +285,24 @@ const CatalogBrowser: React.FC<CatalogBrowserProps> = ({
       onClick: onCreateDefinition,
     }] : []),
   ];
+  const referenceCollection: CollectionViewModel = collectionRoot && selectedSection && referenceGroups[0]
+    ? {
+        ...referenceGroups[0],
+        search: referenceSearch,
+        tools: managementTools,
+        state: referenceState,
+        feedback: [...(referenceGroups[0].feedback ?? []), ...referenceFeedback],
+      }
+    : {
+        id: `catalog-reference:${directoryScope}`,
+        title: kind === 'Item' ? 'Предметы' : 'Навыки',
+        search: referenceSearch,
+        tools: managementTools,
+        state: referenceState,
+        feedback: referenceFeedback,
+        entries: [],
+        groups: referenceGroups,
+      };
   const selectionToolbar = onSelectEntry
     ? <CampaignSearchToolbar
         sticky={false}
@@ -257,16 +314,7 @@ const CatalogBrowser: React.FC<CatalogBrowserProps> = ({
 
   return <>
     {isReference ? <MaterialSearchLayout>
-      <SearchableCardList collection={{
-        id: `catalog-reference:${directoryScope}`,
-        title: kind === 'Item' ? 'Предметы' : 'Навыки',
-        search: referenceSearch,
-         tools: managementTools,
-        state: referenceState,
-        feedback: referenceFeedback,
-        entries: [],
-        groups: referenceGroups,
-      }} />
+      <SearchableCardList collection={referenceCollection} />
     </MaterialSearchLayout> : <>
       <MaterialSearchLayout>
         {selectionToolbar}

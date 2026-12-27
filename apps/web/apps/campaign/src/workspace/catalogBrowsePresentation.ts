@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { CollectionEntry, CollectionViewModel, CollectionViewState, FeedbackModel, SearchModel } from '@tdn/shared';
+import type { CollectionEntry, CollectionViewModel, CollectionViewState, FeedbackModel } from '@tdn/shared';
 import { CampaignApiError } from './api';
 import { catalogAttributeTags } from './catalogAttributeTags';
 import type { CatalogBrowseSection } from './catalogBrowseModel';
@@ -274,8 +274,9 @@ export function catalogGroupState(section: CatalogBrowseSection, retry: () => vo
 export function catalogSectionCollectionView(
   section: CatalogBrowseSection,
   options: {
-    searchFor: (key: string, label: string, placeholder?: string) => SearchModel;
+    rootQuery?: string;
     searchLabel: string;
+    searchFor: (key: string, label: string, placeholder?: string) => CollectionViewModel['search'];
     contentValues: Map<string, CatalogContentValue>;
     contentKey: (entry: CatalogMetadata) => string;
     definitions?: CatalogAttributeDefinition[];
@@ -291,12 +292,10 @@ export function catalogSectionCollectionView(
     addDefinitionBusyId?: string;
   },
   parentPath: string[] = [],
-  inheritedQueries: string[] = [],
 ): CollectionViewModel {
   const path = [...parentPath, section.key];
-  const localSearch = options.searchFor(JSON.stringify(path), options.searchLabel, options.searchLabel);
-  const queries = [...inheritedQueries, localSearch.query].filter(query => query.trim());
-  const entries = section.ownEntries.filter(entry => queries.every(query => matchesCollectionSearch(entry.name, query))).map(entry => {
+  const query = options.rootQuery ?? '';
+  const entries = section.ownEntries.filter(entry => matchesCollectionSearch(entry.name, query)).map(entry => {
     const key = options.contentKey(entry);
     const value = options.contentValues.get(entry.id);
     const current = value?.key === key ? value : undefined;
@@ -328,19 +327,19 @@ export function catalogSectionCollectionView(
     child,
     options,
     path,
-    queries,
   ));
   const subtreeHasEntries = entries.length > 0 || groups.some(group =>
     Boolean(group.entries?.length) || Boolean(group.groups?.some(hasVisibleEntries)));
+  const subtreeHasBaselineEntries = section.ownEntries.length > 0 || section.children.some(hasBaselineEntries);
   const hasUnresolvedResults = section.state !== 'ready' || groups.some(group =>
     group.state.kind === 'loading' || group.state.kind === 'failed' || Boolean(group.groups?.some(hasUnresolvedState)));
   const state = catalogGroupState(section, () => options.retryMembership(section));
   return {
     id: section.key,
     title: section.title,
-    search: localSearch,
+    search: options.searchFor(JSON.stringify(path), options.searchLabel, options.searchLabel),
     tools: [],
-    state: state.kind === 'ready' && queries.length > 0 && !subtreeHasEntries && !hasUnresolvedResults
+    state: state.kind === 'ready' && query.trim() && subtreeHasBaselineEntries && !subtreeHasEntries && !hasUnresolvedResults
       ? { kind: 'noMatches', message: 'По запросу записи не найдены.', refreshing: false }
       : state,
     feedback: catalogGroupFeedback(section),
@@ -351,6 +350,10 @@ export function catalogSectionCollectionView(
 
 function hasVisibleEntries(group: CollectionViewModel): boolean {
   return Boolean(group.entries?.length) || Boolean(group.groups?.some(hasVisibleEntries));
+}
+
+function hasBaselineEntries(section: CatalogBrowseSection): boolean {
+  return section.ownEntries.length > 0 || section.children.some(hasBaselineEntries);
 }
 
 function hasUnresolvedState(group: CollectionViewModel): boolean {

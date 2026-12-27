@@ -2,8 +2,9 @@ import React from 'react';
 import Text from './Text';
 import FormattedText from '../Markdown/FormattedText';
 import type { EditableFieldState } from '../Document/EditableField';
+import type { ReadObjectSummaryField } from './ObjectSummaryModel';
 
-export type SummaryFieldState = EditableFieldState<string> & { readonly format?: 'plain' | 'markdown' };
+export type SummaryFieldState = ReadObjectSummaryField | Extract<EditableFieldState<string>, { readonly mode: 'edit' }>;
 
 type SummaryFieldProps = {
   state: SummaryFieldState;

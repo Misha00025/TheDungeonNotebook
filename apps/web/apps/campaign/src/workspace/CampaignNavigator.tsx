@@ -151,11 +151,14 @@ const CatalogCreationHost: React.FC<{ campaignId: number; mode: 'gm' | 'player';
 };
 
 type NavigatorSearchValue = { draft: string; query: string };
-type NavigatorSearchState = { scope: string; values: Partial<Record<CampaignSectionId, NavigatorSearchValue>> };
+type WorldCollectionRoot = WorldKind | 'characters';
+type NavigatorSearchKey = CampaignSectionId | `world:world-kind:${WorldKind}` | 'world:characters';
+type NavigatorSearchState = { scope: string; values: Partial<Record<NavigatorSearchKey, NavigatorSearchValue>> };
 
 const CampaignNavigatorView: React.FC<{
   campaignId: number;
   mode: 'gm';
+  worldCollectionRoot?: WorldCollectionRoot;
   canWrite: boolean;
   permissionsLoading: boolean;
   sections: CampaignSection[];
@@ -172,7 +175,7 @@ const CampaignNavigatorView: React.FC<{
   onCollapsedChange: (value: boolean) => void;
   children: React.ReactNode;
 }> = ({
-  campaignId, mode, canWrite, permissionsLoading, sections, selectedSection, navigationSnapshot,
+  campaignId, mode, worldCollectionRoot, canWrite, permissionsLoading, sections, selectedSection, navigationSnapshot,
   isMobile, mobileNavigatorOpen, mobileModeSwitcher, width, collapsed, onWidthChange,
   onCollapsedChange, children,
 }) => {
@@ -252,50 +255,57 @@ const CampaignNavigatorView: React.FC<{
     values: {},
   });
   const scopedSearchValues = navigatorSearches.scope === expansionScope ? navigatorSearches.values : {};
-  const activeSearch = scopedSearchValues[selectedSection] ?? { draft: '', query: '' };
+  const activeSearchKey: NavigatorSearchKey = selectedSection === 'world' && worldCollectionRoot
+    ? worldCollectionRoot === 'characters' ? 'world:characters' : `world:world-kind:${worldCollectionRoot}`
+    : selectedSection;
+  const activeSearch = scopedSearchValues[activeSearchKey] ?? { draft: '', query: '' };
   const searchQuery = activeSearch.query.trim();
   const normalizedSearchQuery = searchQuery.toLocaleLowerCase();
-  const worldSearchQuery = selectedSection === 'world' ? searchQuery : '';
+  const groupedWorldSearchQuery = selectedSection === 'world' && !worldCollectionRoot ? searchQuery : '';
+  const worldListSearchQuery = (kind: WorldKind) => selectedSection === 'world'
+    && (!worldCollectionRoot || worldCollectionRoot === kind) ? searchQuery : '';
+  const worldCharacterSearchQuery = selectedSection === 'world'
+    && (!worldCollectionRoot || worldCollectionRoot === 'characters') ? searchQuery : '';
   const navigatorSearchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const updateSearchDraft = useCallback((value: string) => {
+  const updateSearchDraft = useCallback((value: string, key: NavigatorSearchKey = activeSearchKey) => {
     if (value.trim() === '' && navigatorSearchTimer.current !== null) {
       clearTimeout(navigatorSearchTimer.current);
       navigatorSearchTimer.current = null;
     }
     setNavigatorSearches(current => {
       const values = current.scope === expansionScope ? current.values : {};
-      const currentValue = values[selectedSection] ?? { draft: '', query: '' };
+      const currentValue = values[key] ?? { draft: '', query: '' };
       return {
         scope: expansionScope,
         values: {
           ...values,
-          [selectedSection]: value.trim() === ''
+          [key]: value.trim() === ''
             ? { draft: value, query: '' }
             : { draft: value, query: currentValue.query },
         },
       };
     });
-  }, [expansionScope, selectedSection]);
-  const applySearch = useCallback((value: string) => setNavigatorSearches(current => {
+  }, [activeSearchKey, expansionScope]);
+  const applySearch = useCallback((value: string, key: NavigatorSearchKey = activeSearchKey) => setNavigatorSearches(current => {
     const values = current.scope === expansionScope ? current.values : {};
     return {
       scope: expansionScope,
-      values: { ...values, [selectedSection]: { draft: value, query: value.trim() } },
+      values: { ...values, [key]: { draft: value, query: value.trim() } },
     };
-  }), [expansionScope, selectedSection]);
-  const submitNavigatorSearch = useCallback((value: string) => {
+  }), [activeSearchKey, expansionScope]);
+  const submitNavigatorSearch = useCallback((value: string, key: NavigatorSearchKey = activeSearchKey) => {
     if (navigatorSearchTimer.current !== null) {
       clearTimeout(navigatorSearchTimer.current);
       navigatorSearchTimer.current = null;
     }
-    applySearch(value);
+    applySearch(value, key);
   }, [applySearch]);
   useEffect(() => {
     if ((selectedSection !== 'world' && selectedSection !== 'journal' && selectedSection !== 'characters' && selectedSection !== 'catalog' && selectedSection !== 'system')
       || activeSearch.draft.trim() === '') return;
     navigatorSearchTimer.current = setTimeout(() => {
       navigatorSearchTimer.current = null;
-      applySearch(activeSearch.draft);
+      applySearch(activeSearch.draft, activeSearchKey);
     }, 250);
     return () => {
       if (navigatorSearchTimer.current !== null) {
@@ -303,7 +313,7 @@ const CampaignNavigatorView: React.FC<{
         navigatorSearchTimer.current = null;
       }
     };
-  }, [activeSearch.draft, applySearch, expansionScope, selectedSection]);
+  }, [activeSearch.draft, activeSearchKey, applySearch, expansionScope, selectedSection]);
   const [expansions, setExpansions] = useState<ExpansionState>({
     scope: expansionScope,
     values: navigationSnapshot.expansions,
@@ -346,9 +356,9 @@ const CampaignNavigatorView: React.FC<{
     }
   }, [selectedSection, expansionScope, expandedValues, activateCatalogKind]);
   const worldLists = {
-    lore: useWorldMaterialList({ campaignId, kind: 'lore', mode, scope: `${worldScope}:lore`, search: worldSearchQuery, refreshKey: refreshKeys.lore ?? '', enabled: selectedSection === 'world' && (requestedMaterialKinds.has('lore') || Boolean(worldSearchQuery)) }),
-    locations: useWorldMaterialList({ campaignId, kind: 'locations', mode, scope: `${worldScope}:locations`, search: worldSearchQuery, refreshKey: refreshKeys.locations ?? '', enabled: selectedSection === 'world' && (requestedMaterialKinds.has('locations') || Boolean(worldSearchQuery)) }),
-    organizations: useWorldMaterialList({ campaignId, kind: 'organizations', mode, scope: `${worldScope}:organizations`, search: worldSearchQuery, refreshKey: refreshKeys.organizations ?? '', enabled: selectedSection === 'world' && (requestedMaterialKinds.has('organizations') || Boolean(worldSearchQuery)) }),
+    lore: useWorldMaterialList({ campaignId, kind: 'lore', mode, scope: `${worldScope}:lore`, search: worldListSearchQuery('lore'), refreshKey: refreshKeys.lore ?? '', enabled: selectedSection === 'world' && (requestedMaterialKinds.has('lore') || Boolean(worldListSearchQuery('lore'))) }),
+    locations: useWorldMaterialList({ campaignId, kind: 'locations', mode, scope: `${worldScope}:locations`, search: worldListSearchQuery('locations'), refreshKey: refreshKeys.locations ?? '', enabled: selectedSection === 'world' && (requestedMaterialKinds.has('locations') || Boolean(worldListSearchQuery('locations'))) }),
+    organizations: useWorldMaterialList({ campaignId, kind: 'organizations', mode, scope: `${worldScope}:organizations`, search: worldListSearchQuery('organizations'), refreshKey: refreshKeys.organizations ?? '', enabled: selectedSection === 'world' && (requestedMaterialKinds.has('organizations') || Boolean(worldListSearchQuery('organizations'))) }),
   };
   const rulesList = useWorldMaterialList({
     campaignId,
@@ -374,12 +384,12 @@ const CampaignNavigatorView: React.FC<{
     }
   }, [expandedMaterialRequestKey, expansionScope, expansions.scope, requestMaterialList, selectedSection]);
   useEffect(() => {
-    if (selectedSection === 'world' && worldSearchQuery) {
+    if (selectedSection === 'world' && groupedWorldSearchQuery) {
       worldKinds.forEach(requestMaterialList);
     } else if (selectedSection === 'system' && searchQuery) {
       requestMaterialList('rules');
     }
-  }, [requestMaterialList, searchQuery, selectedSection, worldSearchQuery]);
+  }, [groupedWorldSearchQuery, requestMaterialList, searchQuery, selectedSection]);
   const journalEnabled = selectedSection === 'journal'
     && !permissionsLoading && (permissions.canRead || permissions.canWrite);
   const questRecords = useResource<JournalRecordSummary[]>(
@@ -882,20 +892,28 @@ const CampaignNavigatorView: React.FC<{
   };
 
   const worldCollection: CollectionViewModel = (() => {
-    const search: SearchModel = {
-      label: 'Поиск по миру',
-      placeholder: 'Поиск по миру',
-      query: activeSearch.draft,
-      change: updateSearchDraft,
-      submit: {
-        id: 'apply-world-search',
-        icon: 'search',
-        label: 'Применить поиск',
-        onClick: () => submitNavigatorSearch(activeSearch.draft),
-      },
+    const rootSearchKey: NavigatorSearchKey = worldCollectionRoot
+      ? worldCollectionRoot === 'characters' ? 'world:characters' : `world:world-kind:${worldCollectionRoot}`
+      : 'world';
+    const buildSearch = (key: NavigatorSearchKey): SearchModel => {
+      const value = scopedSearchValues[key] ?? { draft: '', query: '' };
+      return {
+        label: 'Поиск по миру',
+        placeholder: 'Поиск по миру',
+        query: value.draft,
+        change: query => updateSearchDraft(query, key),
+        submit: {
+          id: 'apply-world-search',
+          icon: 'search',
+          label: 'Применить поиск',
+          onClick: () => submitNavigatorSearch(value.draft, key),
+        },
+      };
     };
+    const search = buildSearch(rootSearchKey);
     const materialGroup = (kind: WorldKind): CollectionViewModel => {
       const source = worldLists[kind];
+      const groupQuery = worldListSearchQuery(kind);
       const groupId = `world-kind:${kind}`;
     const tools: Tool[] = [];
       if (canWrite && !permissionsLoading) tools.push({
@@ -930,7 +948,7 @@ const CampaignNavigatorView: React.FC<{
               message: `Не удалось загрузить ${materialLabels[kind].listLabel}.`,
             } }
             : !entries.length
-              ? searchQuery
+              ? groupQuery
                 ? { kind: 'noMatches' as const, message: 'Совпадений нет.', refreshing: source.loading }
                 : { kind: 'empty' as const, message: 'Пусто.', refreshing: source.loading }
               : { kind: 'ready' as const, refreshing: source.loading };
@@ -951,7 +969,7 @@ const CampaignNavigatorView: React.FC<{
     const characterErrors = characterRecords.filter(record => record.access.status === 'error');
     const characterEntries = characterPermitted
       ? permittedCharacters
-        .filter(record => !normalizedSearchQuery || record.character.name.toLocaleLowerCase().includes(normalizedSearchQuery))
+        .filter(record => !worldCharacterSearchQuery || record.character.name.toLocaleLowerCase().includes(worldCharacterSearchQuery.toLocaleLowerCase()))
         .map(characterCollectionEntry)
       : [];
     const characterFeedback = characterErrors.length || directory && directory.error ? [{
@@ -992,11 +1010,11 @@ const CampaignNavigatorView: React.FC<{
                   message: 'Не удалось проверить доступ к персонажам.',
                 } }
                 : !characterEntries.length
-                  ? searchQuery
+                  ? worldCharacterSearchQuery
                     ? { kind: 'noMatches' as const, message: 'Совпадений нет.', refreshing: Boolean(directory.loading) }
                     : { kind: 'empty' as const, message: 'Пусто.', refreshing: Boolean(directory.loading) }
                   : { kind: 'ready' as const, refreshing: Boolean(directory.loading) };
-    const calendarEntry: CollectionEntry[] = !searchQuery || 'Календарь'.toLocaleLowerCase().includes(normalizedSearchQuery)
+    const calendarEntry: CollectionEntry[] = !groupedWorldSearchQuery || 'Календарь'.toLocaleLowerCase().includes(groupedWorldSearchQuery.toLocaleLowerCase())
       ? [{
         id: 'campaign-calendar',
         summary: { title: { mode: 'read', value: 'Календарь' }, tools: [] },
@@ -1004,9 +1022,7 @@ const CampaignNavigatorView: React.FC<{
       }]
       : [];
     workspaceRequests.set('campaign-calendar', { type: 'calendar' });
-    const groups = [
-      ...worldKinds.map(materialGroup),
-      {
+    const characterGroup: CollectionViewModel = {
         id: characterGroupId,
         title: 'Персонажи',
         search,
@@ -1015,9 +1031,11 @@ const CampaignNavigatorView: React.FC<{
         feedback: characterFeedback,
         entries: characterEntries,
         groups: [],
-      },
-    ];
-    const noMatches = Boolean(searchQuery)
+      };
+    if (worldCollectionRoot === 'characters') return characterGroup;
+    if (worldCollectionRoot) return materialGroup(worldCollectionRoot);
+    const groups = [...worldKinds.map(materialGroup), characterGroup];
+    const noMatches = Boolean(groupedWorldSearchQuery)
       && !calendarEntry.length
       && groups.every(group => group.state.kind === 'empty' || group.state.kind === 'noMatches')
       && groups.every(group => group.feedback.length === 0);
@@ -1556,22 +1574,12 @@ const CampaignNavigatorView: React.FC<{
     })()
     : undefined;
   useEffect(() => {
-    if (selectedSection === 'world' && searchQuery && !permissionsLoading
+    if (selectedSection === 'world' && worldCharacterSearchQuery && !permissionsLoading
       && (permissions.canRead || permissions.canWrite)) activateCharacterDirectory();
-  }, [activateCharacterDirectory, mode, permissions.canRead, permissions.canWrite, permissionsLoading, searchQuery, selectedSection]);
+  }, [activateCharacterDirectory, mode, permissions.canRead, permissions.canWrite, permissionsLoading, selectedSection, worldCharacterSearchQuery]);
 
-  const worldSearchLoading = worldKinds.some(kind => worldLists[kind].loading && !worldLists[kind].data);
-  const navigatorSearchLoading = selectedSection === 'world'
-    ? worldSearchLoading
-                : selectedSection === 'characters'
-        ? Boolean(directory?.loading || directory?.records.some(record => record.access.status === 'checking') || assignmentResource.loading)
-      : selectedSection === 'bestiary'
-          ? Boolean(bestiaryEnabled && bestiaryDirectory?.loading)
-      : selectedSection === 'system' && searchQuery
-          ? rulesList.loading || viewDirectory.loading
-          : selectedSection === 'system' && expandedSet.has('system-views')
-            ? viewDirectory.loading
-          : false;
+  const navigatorSearchLoading = selectedSection === 'bestiary'
+    && Boolean(bestiaryEnabled && bestiaryDirectory?.loading);
   const sdkSearchTreeSection = selectedSection === 'world' || selectedSection === 'journal'
     || selectedSection === 'characters' || selectedSection === 'catalog' || selectedSection === 'system';
   const navigatorFilter = selectedSection === 'overview' || sdkSearchTreeSection
@@ -1605,7 +1613,7 @@ const CampaignNavigatorView: React.FC<{
             ? characterCollection
             : undefined;
   const appliedQuery = selectedSection === 'world'
-    ? worldSearchQuery
+    ? searchQuery
     : selectedSection === 'journal'
       ? journalSearchQuery
       : selectedSection === 'catalog'
@@ -1849,6 +1857,7 @@ const CampaignNavigatorView: React.FC<{
                 onOpen={openNode}
               />}
             <ViewDeletionFeedback origin="navigator" />
+            {selectedSection === 'journal' && navigatorStatus}
             {!sdkSearchTreeSection && (navigatorStatus ?? searchEmptyState)}
           </>
         </NavigatorPanel>
@@ -1939,6 +1948,7 @@ export const CampaignMobileNavigation: React.FC<{
 const CampaignNavigator: React.FC<{
   campaignId: number;
   mode: 'gm';
+  worldCollectionRoot?: WorldCollectionRoot;
   sections: CampaignSection[];
   selectedSection: CampaignSectionId;
   onSelectSection: (section: CampaignSectionId) => void;

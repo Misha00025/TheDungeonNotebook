@@ -7,12 +7,14 @@ export type ToolMenuProps = {
   tools: Tools;
   label: string;
   hideTooltip?: boolean;
+  ariaLabelledBy?: string;
 };
 
-export default function ToolMenu({ tools, label, hideTooltip = false }: ToolMenuProps) {
+export default function ToolMenu({ tools, label, hideTooltip = false, ariaLabelledBy }: ToolMenuProps) {
   if (!tools.length) return null;
   return <DropdownMenu
     buttonTitle={`Действия: ${label}`}
+    ariaLabelledBy={ariaLabelledBy}
     hideTooltip={hideTooltip}
     stopPropagation
     items={tools.map(tool => ({

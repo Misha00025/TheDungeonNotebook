@@ -18,6 +18,7 @@ export type CatalogBrowseInput = {
   search: string;
   summariesReady: boolean;
   membershipsReady: boolean;
+  preserveEmptyPath?: string[];
 };
 
 export type CatalogBrowseSection = {
@@ -41,6 +42,20 @@ export type CatalogBrowseModel = {
 
 const sectionKey = (id: string) => `group:${id}`;
 
+export function catalogSectionAtPath(
+  sections: CatalogBrowseSection[],
+  path: string[],
+): CatalogBrowseSection | undefined {
+  let current = sections;
+  let selected: CatalogBrowseSection | undefined;
+  for (const key of path) {
+    selected = current.find(section => section.key === key);
+    if (!selected) return undefined;
+    current = selected.children;
+  }
+  return selected;
+}
+
 function collectEntryIds(section: CatalogBrowseSection, ids: Set<string>): void {
   section.ownEntries.forEach(entry => ids.add(entry.id));
   section.children.forEach(child => collectEntryIds(child, ids));
@@ -58,7 +73,7 @@ export function buildCatalogBrowseModel(input: CatalogBrowseInput): CatalogBrows
   }
   const built = new Map<string, CatalogBrowseSection>();
   const building = new Set<string>();
-  const buildGroup = (group: CatalogGroupSummary): CatalogBrowseSection | undefined => {
+  const buildGroup = (group: CatalogGroupSummary, path: string[]): CatalogBrowseSection | undefined => {
     if (building.has(group.id)) return undefined;
     const membership = membershipById.get(group.id);
     const membershipEntries = membership?.entries;
@@ -71,7 +86,8 @@ export function buildCatalogBrowseModel(input: CatalogBrowseInput): CatalogBrows
       : [];
     building.add(group.id);
     const children = (groupChildren.get(group.id) ?? []).flatMap(child => {
-      const section = buildGroup(child);
+      const childPath = [...path, sectionKey(child.id)];
+      const section = buildGroup(child, childPath);
       return section ? [section] : [];
     });
     const descendantEntryIds = new Set<string>();
@@ -79,7 +95,8 @@ export function buildCatalogBrowseModel(input: CatalogBrowseInput): CatalogBrows
     ownEntries = ownEntries.filter(entry => !descendantEntryIds.has(entry.id));
     building.delete(group.id);
     const diagnostics = membership?.diagnostics ?? [];
-    if (state === 'ready' && ownEntries.length === 0 && children.length === 0 && diagnostics.length === 0) return undefined;
+    if (state === 'ready' && ownEntries.length === 0 && children.length === 0 && diagnostics.length === 0
+      && JSON.stringify(path) !== JSON.stringify(input.preserveEmptyPath)) return undefined;
     const section = {
       key: sectionKey(group.id), title: group.title, ownEntries, children, state,
       diagnostics, error: membership?.error,
@@ -88,12 +105,12 @@ export function buildCatalogBrowseModel(input: CatalogBrowseInput): CatalogBrows
     return section;
   };
   const sections = (groupChildren.get(null) ?? []).flatMap(group => {
-    const section = buildGroup(group);
+    const section = buildGroup(group, [sectionKey(group.id)]);
     return section ? [section] : [];
   });
   for (const group of input.groups) {
     if (!built.has(group.id) && !building.has(group.id)) {
-      const section = buildGroup(group);
+      const section = buildGroup(group, [sectionKey(group.id)]);
       if (section) sections.push(section);
     }
   }

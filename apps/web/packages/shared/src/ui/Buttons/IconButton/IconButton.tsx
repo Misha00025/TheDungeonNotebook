@@ -23,6 +23,7 @@ type IconButtonVisualProps = {
   'aria-pressed'?: boolean;
   'aria-expanded'?: boolean;
   'aria-controls'?: string;
+  'aria-labelledby'?: string;
   onKeyDown?: React.KeyboardEventHandler<HTMLButtonElement>;
 };
 
@@ -78,7 +79,8 @@ const IconButton: React.FC<IconButtonProps> = (props) => {
     busy = false,
     className,
     selected = false,
-    hideTooltip = false
+    hideTooltip = false,
+    ['aria-labelledby']: ariaLabelledBy
   } = props;
   const classes = `${buttonStyles.control} ${buttonStyles[variant]} ${styles.iconButton} ${styles[size]}${selected ? ` ${styles.selected}` : ''}${className ? ` ${className}` : ''}`;
   const iconContent = <span className={styles.iconContent} data-busy={busy || undefined}><UiIcon icon={icon} /></span>;
@@ -87,10 +89,10 @@ const IconButton: React.FC<IconButtonProps> = (props) => {
   const renderControl = (tooltipProps: { 'aria-describedby'?: string }) => {
     if ('to' in props && props.to !== undefined) {
       if (disabled || busy) {
-        return <span className={classes} aria-label={accessibleName} aria-describedby={tooltipProps['aria-describedby']} aria-disabled="true" aria-busy={busy || undefined}>{iconContent}{busy && <Spinner size={16} className={styles.busySpinner} />}</span>;
+        return <span className={classes} aria-label={accessibleName} aria-labelledby={ariaLabelledBy} aria-describedby={tooltipProps['aria-describedby']} aria-disabled="true" aria-busy={busy || undefined}>{iconContent}{busy && <Spinner size={16} className={styles.busySpinner} />}</span>;
       }
 
-      return <Link to={props.to} className={classes} aria-label={accessibleName} aria-describedby={tooltipProps['aria-describedby']}>{iconContent}</Link>;
+      return <Link to={props.to} className={classes} aria-label={accessibleName} aria-labelledby={ariaLabelledBy} aria-describedby={tooltipProps['aria-describedby']}>{iconContent}</Link>;
     }
 
     return (
@@ -106,6 +108,7 @@ const IconButton: React.FC<IconButtonProps> = (props) => {
         aria-pressed={props['aria-pressed']}
         aria-expanded={props['aria-expanded']}
         aria-controls={props['aria-controls']}
+        aria-labelledby={ariaLabelledBy}
         disabled={disabled || busy}
       >
         {iconContent}

@@ -5,9 +5,18 @@
 and [inventory](inventory.md). B-R11 incorporates the agreed visual correction
 after inspection of the supplied current catalog and earlier character trees.
 
-**Verdict:** retain the implementation. Do not accept B yet. Resolve B-R01–06
-and B-R09–12 before C. B-R07 belongs to C7 and B-R08 to C3. Do not move
-the entire domain migration into the correction pass.
+**Follow-up review:** `ad8f997..a5d0e6e`, 2026-12-27. Retain the implementation.
+Resolve four findings before accepting B and starting C:
+
+| Status at `a5d0e6e` | Findings |
+|---|---|
+| Partially resolved | B-R03 (search ownership), B-R06 (navigator cleanup), B-R12 (text format) |
+| New | B-R13 (empty groups without a query) |
+| Resolved by source inspection | B-R01, B-R02, B-R04, B-R05, B-R09, B-R10, B-R11 |
+| Scheduled for domain migration | B-R07 in C7, B-R08 in C3 |
+
+For partially resolved findings, only the follow-up paragraphs describe
+remaining work. B-R11 still needs visual confirmation during final acceptance.
 
 The shared card list, document, parameter rows, movement interaction,
 activation child Page and calendar have live consumers. Both roles use
@@ -16,8 +25,9 @@ not a separate editor. Keep these compositions and the agreed exclusions.
 The main gap is that a common collection type does not yet guarantee that
 the same producer works with either presentation.
 
-Locations below refer to `apps/web/apps/campaign/src/workspace/` at
-`ad8f997`; `SDK/` means `apps/web/packages/shared/src/ui/`. Findings are
+Locations refer to `apps/web/apps/campaign/src/workspace/` at `ad8f997`
+for the initial review and `a5d0e6e` for follow-ups and B-R13.
+`SDK/` means `apps/web/packages/shared/src/ui/`. Findings are
 based on source, test inspection and the two supplied screenshots. No
 application build, test run or browser reproduction was performed for
 this review. The checks below describe expected outcomes, not passed checks.
@@ -58,6 +68,22 @@ parent query without adding search rows. When the child is a root, its
 query must update, filter and clear independently without changing siblings.
 Use the same producer and recursive contract in both roles.
 
+**Follow-up — partially resolved.** `useCollectionGroupSearch.ts` now
+tracks editable queries by key. However, GM World still gives its root
+and children the same `search` object (`CampaignNavigator.tsx:884–895,
+937–945,1010–1027`). Presenting Locations alone would still change the
+World query. Conversely, `Journal.tsx:148–157,186–192`, `Characters.tsx:222–225`
+and `catalogBrowsePresentation.ts:293–299,327–332` apply local filters to
+results already scoped by a parent. A hidden child query can suppress
+matches even after the visible root query is cleared.
+
+Use one effective query per source. A grouped child uses the root query;
+a standalone child uses its own query over its authorized source, not a
+parent-filtered subset. Check that searching Locations independently leaves
+World and its siblings unchanged. In grouped World, search all four groups,
+including collapsed ones, then clear the query. No hidden child filter may
+remain active. Repeat with the same producer under cards and tree.
+
 ## B-R04. B3 — Key occurrences, not only definitions
 
 `catalogBrowsePresentation.ts:194,290–316` uses `catalog:<entry.id>` in
@@ -96,6 +122,20 @@ once. Preserve the System section's extra navigation, static destinations,
 excluded branches and player tabs. Keep domain read and command extraction
 in C. Check that no retired builder, import or style survives solely for
 the removed branches.
+
+**Follow-up — partially resolved.** The player-only builders are gone and
+`CampaignNavigator.tsx:1824–1838` binds `SearchableTree` once. Lines
+1563–1588 still compute loading for World, Characters and System only to
+pass it to a search bar excluded for those sections. Lines 1589–1595
+prepare a journal access denial that line 1852 suppresses. When access
+is denied, lines 1038–1041 also prevent the journal collection from
+being created.
+
+Remove unused loading branches from the fallback search bar. Show the
+journal denial once at the task boundary when permissions have resolved
+and neither read nor write is available. Check that pending permissions
+do not show a denial, authorized users see one searchable tree, and the
+bestiary retains its own loading and retry behavior.
 
 ## B-R07. C7 — Give owned interactions one scoped state owner
 
@@ -196,3 +236,33 @@ bind plain text directly. Use the same format-based choice of `Text` or
 composition. Verify that plain `**text**` stays literal in either role and
 that explicitly formatted content retains its formatting in either role.
 Do not change stored formats or add a user-facing format switch.
+
+**Follow-up — partially resolved.** The public names are correct, including
+`CardPanel` and `ToolbarLayout`. `SDK/List/SummaryField.tsx` now selects
+the renderer by format. However, `SDK/List/ObjectSummaryModel.ts:5–21`
+declares `format` only on the read-only card field. The document summary
+uses `EditableFieldState<string>` without that property.
+`SDK/NavigatorPanel/Tree.tsx:39–50` takes the raw title value for both the
+node and its menu label, discarding the format.
+
+Share one format-aware read value across summary fields in cards and
+documents. Honor that format in tree titles and derive a readable accessible
+name for the menu. Check the same title as a card, document and tree entry:
+plain `**text**` retains its literal characters; formatted `**text**`
+renders emphasis without exposing the delimiters as the menu target.
+Apply the same distinction to descriptions wherever shown.
+
+## B-R13. B3 — Distinguish empty groups from unsuccessful searches
+
+`Journal.tsx:186–200` assigns `noMatches` to every group without records
+when at least one sibling has records. With one open quest, no promises,
+no closed records and a blank search, both empty groups report that a
+query found nothing. `Characters.tsx:222–235` also falls back to `noMatches`
+for zero rows outside its special empty-group case.
+
+Use `empty` for confirmed absence without a filter. Use `noMatches` only
+when an effective query or filter excludes results. Preserve pending,
+failed and denied states; do not infer absence from incomplete data.
+Check the journal example before searching, after a query matches only
+the quest, and after clearing. Clearing must restore the original empty
+states and record order. Check the same distinction in character groups.

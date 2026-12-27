@@ -3,12 +3,15 @@ import type { KeyboardEvent, ReactNode } from 'react';
 import Button from '../Buttons/Button';
 import LinkButton from '../Buttons/LinkButton';
 import IconButton from '../Buttons/IconButton/IconButton';
+import SummaryField from '../List/SummaryField';
 import buttonStyles from '../../styles/components/Button.module.css';
 import styles from './NavigationTree.module.css';
 
 export type NavigationTreeNode = {
   id: string;
   label: string;
+  labelFormat?: 'plain' | 'markdown';
+  labelId?: string;
   state?: 'loading' | 'empty' | 'info';
   icon?: ReactNode;
   indicator?: ReactNode;
@@ -137,6 +140,9 @@ export function NavigationTree({
                 {node.label}
               </div>
             ) : <div className={styles.row} style={{ '--tree-depth': depth } as React.CSSProperties}>
+              {node.labelFormat === 'markdown' && node.actions != null && (
+                <span className={styles.visuallyHidden} id={`${node.labelId}-actions-prefix`}>Действия:</span>
+              )}
               {hasChildren ? (
                 <IconButton
                   icon={isExpanded ? 'chevron-down' : 'chevron-right'}
@@ -168,7 +174,9 @@ export function NavigationTree({
                   onKeyDown={event => handleKeyDown(event, node, parentId)}
                 >
                   {node.icon != null && <span className={styles.icon} aria-hidden="true">{node.icon}</span>}
-                  <span className={styles.label} title={hideTooltips ? undefined : node.label}>{node.label}</span>
+                  {node.labelFormat === 'markdown'
+                    ? <SummaryField as="span" mode="compact" state={{ mode: 'read', value: node.label, format: 'markdown' }} id={node.labelId} className={styles.label} />
+                    : <span className={styles.label} title={hideTooltips ? undefined : node.label}>{node.label}</span>}
                   {node.indicator != null && <span className={styles.indicator}>{node.indicator}</span>}
                 </LinkButton>
                 : node.href !== undefined && !node.disabled
@@ -186,7 +194,9 @@ export function NavigationTree({
                     onKeyDown={event => handleKeyDown(event, node, parentId)}
                   >
                     {node.icon != null && <span className={styles.icon} aria-hidden="true">{node.icon}</span>}
-                    <span className={styles.label} title={hideTooltips ? undefined : node.label}>{node.label}</span>
+                    {node.labelFormat === 'markdown'
+                      ? <SummaryField as="span" mode="compact" state={{ mode: 'read', value: node.label, format: 'markdown' }} id={node.labelId} className={styles.label} />
+                      : <span className={styles.label} title={hideTooltips ? undefined : node.label}>{node.label}</span>}
                     {node.indicator != null && <span className={styles.indicator}>{node.indicator}</span>}
                   </a>
                   : <Button
@@ -205,7 +215,9 @@ export function NavigationTree({
                     onKeyDown={event => handleKeyDown(event, node, parentId)}
                   >
                     {node.icon != null && <span className={styles.icon} aria-hidden="true">{node.icon}</span>}
-                    <span className={styles.label} title={hideTooltips ? undefined : node.label}>{node.label}</span>
+                    {node.labelFormat === 'markdown'
+                      ? <SummaryField as="span" mode="compact" state={{ mode: 'read', value: node.label, format: 'markdown' }} id={node.labelId} className={styles.label} />
+                      : <span className={styles.label} title={hideTooltips ? undefined : node.label}>{node.label}</span>}
                     {node.indicator != null && <span className={styles.indicator}>{node.indicator}</span>}
                   </Button>}
               {node.actions != null && <div className={styles.actions}>{node.actions}</div>}

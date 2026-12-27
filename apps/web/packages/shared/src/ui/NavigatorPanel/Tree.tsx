@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo } from 'react';
+import React, { useCallback, useEffect, useId, useMemo } from 'react';
 import ToolMenu from '../List/Tools/ToolMenu';
 import ParameterValue from '../List/ParameterValue';
 import type { CollectionViewModel } from '../List/CollectionViewModel';
@@ -36,10 +36,14 @@ const stateNode = (collection: CollectionViewModel): NavigationTreeNode[] => {
   return [];
 };
 
-function collectionNodes(collection: CollectionViewModel): NavigationTreeNode[] {
+function collectionNodes(collection: CollectionViewModel, idPrefix: string): NavigationTreeNode[] {
   const entries = collection.entries.map(entry => ({
     id: entry.id,
     label: entry.summary.title.value,
+    ...(entry.summary.title.format === 'markdown' ? {
+      labelFormat: entry.summary.title.format,
+      labelId: `${idPrefix}-${encodeURIComponent(entry.id)}-title`,
+    } : {}),
     ...(entry.open.kind === 'link' && entry.open.to !== undefined ? { to: entry.open.to } : {}),
     ...(entry.open.kind === 'link' && entry.open.href !== undefined ? { href: entry.open.href } : {}),
     disabled: entry.open.kind === 'command' && entry.open.disabled,
@@ -47,7 +51,9 @@ function collectionNodes(collection: CollectionViewModel): NavigationTreeNode[] 
       ? <>
         {entry.value && <ParameterValue value={entry.value} />}
         {entry.feedback && <span role={entry.feedback.tone === 'error' ? 'alert' : 'status'}>{entry.feedback.message}</span>}
-        <ToolMenu label={entry.summary.title.value} tools={[
+        <ToolMenu label={entry.summary.title.format === 'markdown' ? 'элемента' : entry.summary.title.value}
+          ariaLabelledBy={entry.summary.title.format === 'markdown' ? `${idPrefix}-${encodeURIComponent(entry.id)}-actions-prefix ${idPrefix}-${encodeURIComponent(entry.id)}-title` : undefined}
+          tools={[
           ...entry.summary.tools,
           ...(entry.feedback?.retry ? [entry.feedback.retry] : []),
         ]} />
@@ -65,7 +71,7 @@ function collectionNodes(collection: CollectionViewModel): NavigationTreeNode[] 
       id: group.id,
       label: group.title,
       actions: tools.length ? <ToolMenu label={group.title} tools={tools} /> : undefined,
-      children: collectionNodes(group),
+      children: collectionNodes(group, idPrefix),
     };
   });
   return [...stateNode(collection), ...entries, ...groups];
@@ -82,9 +88,10 @@ export default function Tree({
   className,
   hideTooltips,
 }: TreeProps) {
+  const idPrefix = useId();
   const nodes = useMemo(
-    () => [...collectionNodes(collection), ...trailingNavigationNodes],
-    [collection, trailingNavigationNodes],
+    () => [...collectionNodes(collection, idPrefix), ...trailingNavigationNodes],
+    [collection, idPrefix, trailingNavigationNodes],
   );
   const groups = useMemo(() => {
     const result = new Map<string, CollectionViewModel>();

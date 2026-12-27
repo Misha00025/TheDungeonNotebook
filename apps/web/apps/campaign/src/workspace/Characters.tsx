@@ -89,17 +89,19 @@ const CharacterRow: React.FC<{ character: CharacterMetadata; mode: 'gm' | 'playe
   );
 };
 
-export const CharactersPage: React.FC<{ campaignId: number; compact?: boolean; worldTab?: boolean; onOpenCharacter?: (characterId: string, title: string) => void }> = ({ campaignId, compact = false, worldTab = false, onOpenCharacter }) => {
+type CharacterCollectionRoot = 'key' | 'secondary' | 'background' | 'can-manage' | 'can-view';
+
+export const CharactersPage: React.FC<{ campaignId: number; compact?: boolean; worldTab?: boolean; collectionRoot?: CharacterCollectionRoot; onOpenCharacter?: (characterId: string, title: string) => void }> = ({ campaignId, compact = false, worldTab = false, collectionRoot, onOpenCharacter }) => {
   const { sessionKey } = useWorkspace();
   const { campaign, mode, permissions, permissionsLoading } = useCampaignWorkspace();
   const key = `${sessionKey}:${campaign.id}:characters`;
   const directory = useCharacterDirectory();
   if (!directory || directory.scope !== key || directory.campaignId !== campaignId || directory.mode !== mode) {
     return <CharacterDirectoryProvider scope={key} campaignId={campaignId} mode={mode}>
-      <CharactersContent compact={compact} worldTab={worldTab} campaignId={campaignId} directoryScope={key} onOpenCharacter={onOpenCharacter} />
+      <CharactersContent compact={compact} worldTab={worldTab} collectionRoot={collectionRoot} campaignId={campaignId} directoryScope={key} onOpenCharacter={onOpenCharacter} />
     </CharacterDirectoryProvider>;
   }
-  return <CharactersContent compact={compact} worldTab={worldTab} campaignId={campaignId} directoryScope={key} onOpenCharacter={onOpenCharacter} />;
+  return <CharactersContent compact={compact} worldTab={worldTab} collectionRoot={collectionRoot} campaignId={campaignId} directoryScope={key} onOpenCharacter={onOpenCharacter} />;
 };
 
 const Characters: React.FC<{ compact?: boolean; worldTab?: boolean }> = ({ compact = false, worldTab = false }) => {
@@ -107,7 +109,7 @@ const Characters: React.FC<{ compact?: boolean; worldTab?: boolean }> = ({ compa
   return <CharactersPage campaignId={Number(groupId)} compact={compact} worldTab={worldTab} />;
 };
 
-const CharactersContent: React.FC<{ compact: boolean; worldTab: boolean; campaignId: number; directoryScope: string; onOpenCharacter?: (characterId: string, title: string) => void }> = ({ compact, worldTab, campaignId, directoryScope, onOpenCharacter }) => {
+const CharactersContent: React.FC<{ compact: boolean; worldTab: boolean; collectionRoot?: CharacterCollectionRoot; campaignId: number; directoryScope: string; onOpenCharacter?: (characterId: string, title: string) => void }> = ({ compact, worldTab, collectionRoot, campaignId, directoryScope, onOpenCharacter }) => {
   const { api, sessionKey } = useWorkspace();
   const { campaign, mode, permissions, permissionsLoading } = useCampaignWorkspace();
   const key = directoryScope;
@@ -123,6 +125,8 @@ const CharactersContent: React.FC<{ compact: boolean; worldTab: boolean; campaig
   if (cardStatesRef.current.key !== key) cardStatesRef.current = { key, values: {} };
   const [search, setSearch] = useState('');
   const { searchFor } = useCollectionGroupSearch(`${key}:${worldTab ? 'world-tab' : 'directory'}`);
+  const groupRootSearch = collectionRoot ? searchFor(collectionRoot, 'Поиск персонажей') : undefined;
+  const effectiveSearch = groupRootSearch ?? { query: search, change: setSearch };
   const [createOpen, setCreateOpen] = useState(false);
   const accessMap = Object.fromEntries(directory.records.map(({ character, access }) => [character.id, access]));
   const cardStateMap = cardStates.key === key ? cardStates.values : {};
@@ -150,6 +154,9 @@ const CharactersContent: React.FC<{ compact: boolean; worldTab: boolean; campaig
     const status = accessMap[item.id]?.status;
     return status === 'allowed' || status === 'denied' || status === 'error';
   });
+  const standardSettled = worldTab || directory.records.every(({ access }) =>
+    access.status === 'allowed' || access.status === 'denied' || access.status === 'error');
+  const standardFailed = worldTab ? [] : directory.records.filter(({ access }) => access.status === 'error');
   const groups = mode === 'player' && !worldTab ? [
     ['Могу вести', allowed.filter(item => {
       const access = accessMap[item.id];
@@ -199,45 +206,72 @@ const CharactersContent: React.FC<{ compact: boolean; worldTab: boolean; campaig
       },
     }] : [];
   });
-  const standardGroups: { id: string; title: string; characters: CharacterMetadata[]; emptyMessage?: string }[] = [];
+  const standardGroups: { id: CharacterCollectionRoot; title: string; characters: CharacterMetadata[]; emptyMessage?: string }[] = [];
   if (mode === 'gm' || worldTab) {
+    const baseline = directory.records.map(({ character, access }) => ({ character, access })).filter(({ access }) => worldTab || access.status === 'allowed');
     const grouped = { Key: [] as CharacterMetadata[], Secondary: [] as CharacterMetadata[], Background: [] as CharacterMetadata[] };
-    for (const character of allowed) grouped[character.importance].push(character);
+    for (const { character } of baseline) grouped[character.importance].push(character);
     for (const importance of ['Key', 'Secondary', 'Background'] as const) {
-      if (grouped[importance].length > 0) standardGroups.push({
-        id: importance.toLowerCase(),
+      if (grouped[importance].length > 0 || !collectionRoot || collectionRoot === importance.toLowerCase()) standardGroups.push({
+        id: importance.toLowerCase() as CharacterCollectionRoot,
         title: importance === 'Key' ? 'Ключевые' : importance === 'Secondary' ? 'Второстепенные' : 'Фоновые',
         characters: grouped[importance],
       });
     }
-  } else if (allowed.length > 0) {
-    groups.forEach(([title, characters], index) => standardGroups.push({
-      id: index === 0 ? 'can-manage' : 'can-view',
+  } else {
+    groups.forEach(([title], index) => {
+      const id = index === 0 ? 'can-manage' : 'can-view';
+      const characters = directory.records.flatMap(({ character, access }) =>
+        access.status === 'allowed' && (index === 0 ? access.permissions.canWrite : !access.permissions.canWrite) ? [character] : []);
+      if (characters.length > 0 || !collectionRoot || collectionRoot === id) standardGroups.push({
+      id,
       title,
       characters,
       emptyMessage: index === 0 ? 'Нет персонажей для ведения.' : 'Нет персонажей только для просмотра.',
-    }));
+    });
+    });
   }
-  const showEmptyPlayerGroup = filtered.length > 0 && settled && failed.length === 0 && !resource.loading && !resource.error;
-  const collectionGroups: CollectionViewModel[] = standardGroups.map(group => {
+  const selectedGroups = collectionRoot ? standardGroups.filter(group => group.id === collectionRoot) : standardGroups;
+  const query = effectiveSearch.query.trim();
+  const collectionGroups: CollectionViewModel[] = selectedGroups.map(group => {
     const groupSearch = searchFor(group.id, 'Поиск персонажей');
-    const characters = group.characters.filter(character => matchesCollectionSearch(character.name, groupSearch.query));
+    const characters = collectionRoot
+      ? group.characters.filter(character => matchesCollectionSearch(character.name, groupSearch.query))
+      : group.characters.filter(character => matchesCollectionSearch(character.name, query));
+    const pendingAccess = !standardSettled;
+    const accessFailure = standardFailed.length > 0;
+    const groupState = characters.length > 0
+      ? { kind: 'ready' as const, refreshing: resource.loading || pendingAccess }
+      : pendingAccess
+        ? { kind: 'loading' as const, message: 'Проверка доступа к персонажам…' }
+        : accessFailure
+          ? { kind: 'failed' as const, failure: {
+              id: `character-group-access-failure:${group.id}`,
+              tone: 'error' as const,
+              message: 'Не удалось проверить доступ к персонажам.',
+            } }
+        : group.characters.length === 0
+          ? { kind: 'empty' as const, message: group.emptyMessage ?? 'В этой группе пока нет персонажей.', refreshing: resource.loading }
+          : { kind: 'noMatches' as const, message: 'Совпадений нет.', refreshing: resource.loading };
     return {
       id: group.id,
       title: group.title,
       search: groupSearch,
       tools: [],
-      state: group.characters.length === 0 && group.emptyMessage && showEmptyPlayerGroup
-        ? { kind: 'empty', message: group.emptyMessage, refreshing: false }
-        : characters.length > 0
-          ? { kind: 'ready', refreshing: resource.loading || !settled }
-          : { kind: 'noMatches', message: 'Совпадений нет.', refreshing: resource.loading || !settled },
+      state: groupState,
       feedback: [],
       entries: characters.map(makeCollectionEntry),
       groups: [],
     };
   });
   const inaccessible = !worldTab && filtered.length > 0 && allowed.length === 0 && failed.length === 0 && settled;
+  const selectedBaseCount = collectionRoot
+    ? standardGroups.find(group => group.id === collectionRoot)?.characters.length ?? 0
+    : directory.records.filter(({ access }) => worldTab || access.status === 'allowed').length;
+  const selectedMatchCount = collectionRoot
+    ? collectionGroups.reduce((count, group) => count + group.entries.length, 0)
+    : directory.records.filter(({ character, access }) =>
+        (worldTab || access.status === 'allowed') && matchesCollectionSearch(character.name, query)).length;
   const collectionState = resource.error && !resource.data
     ? {
         kind: 'failed' as const,
@@ -252,11 +286,25 @@ const CharactersContent: React.FC<{ compact: boolean; worldTab: boolean; campaig
       ? { kind: 'loading' as const, message: 'Загрузка персонажей…' }
       : !resource.data
         ? { kind: 'loading' as const, message: 'Загрузка персонажей…' }
-        : allowed.length > 0
-          ? { kind: 'ready' as const, refreshing: resource.loading || !settled }
-          : !settled
+        : collectionRoot
+          ? selectedMatchCount > 0
+            ? { kind: 'ready' as const, refreshing: resource.loading || !settled }
+            : !standardSettled
+              ? { kind: 'loading' as const, message: 'Проверка доступа к персонажам…' }
+              : standardFailed.length > 0
+                ? { kind: 'failed' as const, failure: {
+                    id: 'character-access-failure',
+                    tone: 'error' as const,
+                    message: 'Не удалось проверить доступ к персонажам.',
+                  } }
+                : selectedBaseCount === 0
+                  ? { kind: 'empty' as const, message: standardGroups.find(group => group.id === collectionRoot)?.emptyMessage ?? 'В этой группе пока нет персонажей.', refreshing: resource.loading }
+                  : { kind: 'noMatches' as const, message: 'Совпадений нет.', refreshing: resource.loading }
+        : selectedMatchCount > 0
+          ? { kind: 'ready' as const, refreshing: resource.loading || !standardSettled }
+          : !standardSettled
             ? { kind: 'loading' as const, message: 'Проверка доступа к персонажам…' }
-            : failed.length > 0
+            : standardFailed.length > 0
               ? { kind: 'failed' as const, failure: {
                   id: 'character-access-failure',
                   tone: 'error' as const,
@@ -265,8 +313,8 @@ const CharactersContent: React.FC<{ compact: boolean; worldTab: boolean; campaig
               : inaccessible
                 ? { kind: 'empty' as const, message: 'Нет доступных персонажей.', refreshing: resource.loading }
                 : {
-                    kind: search ? 'noMatches' as const : 'empty' as const,
-                    message: emptyText,
+                    kind: query && selectedBaseCount > selectedMatchCount ? 'noMatches' as const : 'empty' as const,
+                    message: query && selectedBaseCount > selectedMatchCount ? 'Совпадений нет.' : 'Персонажей пока нет.',
                     refreshing: resource.loading,
                   };
   const collectionFeedback: FeedbackModel[] = [
@@ -302,7 +350,7 @@ const CharactersContent: React.FC<{ compact: boolean; worldTab: boolean; campaig
     <SearchableCardList collection={{
       id: `${key}:${worldTab ? 'world-tab' : 'directory'}`,
       title: mode === 'gm' ? 'Персонажи кампании' : worldTab ? 'Персонажи' : 'Мои персонажи',
-      search: { label: 'Поиск персонажей', placeholder: 'Поиск…', query: search, change: setSearch },
+      search: { label: 'Поиск персонажей', placeholder: 'Поиск…', query: effectiveSearch.query, change: effectiveSearch.change },
       tools: mode === 'gm' ? [{
         id: 'create-character',
         icon: 'add',

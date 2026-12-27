@@ -2,15 +2,17 @@ import type { EditableFieldState } from '../Document/EditableField';
 import type { Tools } from './ToolModel';
 import type { TagSet } from './Tags';
 
-export type ObjectSummaryModel = {
-  readonly title: EditableFieldState<string>;
-  readonly description?: EditableFieldState<string>;
-  readonly tags?: TagSet;
-  readonly tools: Tools;
-};
-
 export type ReadObjectSummaryField = Extract<EditableFieldState<string>, { readonly mode: 'read' }> & {
   readonly format?: 'plain' | 'markdown';
+};
+
+type EditableObjectSummaryField = Extract<EditableFieldState<string>, { readonly mode: 'edit' }> | ReadObjectSummaryField;
+
+export type ObjectSummaryModel = {
+  readonly title: EditableObjectSummaryField;
+  readonly description?: EditableObjectSummaryField;
+  readonly tags?: TagSet;
+  readonly tools: Tools;
 };
 
 export type ReadObjectSummaryModel = {

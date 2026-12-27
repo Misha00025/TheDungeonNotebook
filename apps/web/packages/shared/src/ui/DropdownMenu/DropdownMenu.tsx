@@ -25,6 +25,7 @@ export interface DropdownMenuProps {
   items: MenuItem[];
   buttonContent?: React.ReactNode;
   buttonTitle?: string;
+  ariaLabelledBy?: string;
   align?: 'left' | 'right';
   position?: 'bottom' | 'top';
   className?: string;
@@ -125,6 +126,7 @@ const DropdownMenu: React.FC<DropdownMenuProps> = ({
   items,
   buttonContent,
   buttonTitle = 'Действия',
+  ariaLabelledBy,
   align = 'right',
   position = 'bottom',
   className = '',
@@ -163,6 +165,7 @@ const DropdownMenu: React.FC<DropdownMenuProps> = ({
           onKeyDown={stopEventPropagation}
           className={`${styles.menuButton} ${buttonClassName}`}
           aria-label={buttonTitle}
+          aria-labelledby={ariaLabelledBy}
         >
           {buttonContent}
         </button>
@@ -171,6 +174,7 @@ const DropdownMenu: React.FC<DropdownMenuProps> = ({
           {...triggerProps}
           buttonRef={buttonRef}
           title={buttonTitle}
+          aria-labelledby={ariaLabelledBy}
           icon="more"
           onClick={handleButtonClick}
           onKeyDown={stopEventPropagation}
