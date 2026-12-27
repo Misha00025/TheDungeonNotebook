@@ -805,6 +805,9 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
         ...(activationOpening ? { blocked: true } : {}),
       })
     : undefined;
+  const pageTitle = mode === 'read' && definitionDocument?.summary.title.mode === 'read'
+    ? definitionDocument.summary.title
+    : { mode: 'read' as const, value: title };
   const beforeDocument = <>
     {loading && <StatePanel kind="loading">Загрузка {kindGenitive}…</StatePanel>}
     {!loading && Boolean(loadingError) && <>
@@ -876,7 +879,7 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
   </>;
 
   return <DocumentPage
-    fallbackTitle={{ mode: 'read', value: title }}
+    title={pageTitle}
     subtitle={subtitle}
     actions={headerActions}
     document={definitionDocument}

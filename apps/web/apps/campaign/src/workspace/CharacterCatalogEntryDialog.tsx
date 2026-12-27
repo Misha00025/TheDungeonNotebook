@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ActionRow, Button, Field, Input, Notification, StatePanel } from './CampaignSheetUI';
 import { DeleteTool, EditTool, SaveTool, CancelTool, useAuth } from '@tdn/shared';
-import type { Tool, DocumentModel, DocumentServiceField } from '@tdn/shared';
+import type { Tool, DocumentModel, DocumentServiceField, ReadObjectSummaryField } from '@tdn/shared';
 import { compareNumber } from 'lossless-json';
 import type { JsonNumber } from './types';
 import type { CatalogAttributeDefinition, CatalogAttributeOccurrence, CatalogKind, CharacterCatalogEntryEnvelope } from './catalogTypes';
@@ -75,7 +75,8 @@ function characterOccurrenceDocument(
   editing: boolean,
   supportsLocalAttributes: boolean,
   tools: Tool[],
-): DocumentModel {
+  title: ReadObjectSummaryField,
+) {
   const serviceFields: DocumentServiceField[] = [];
   if (!editing && entry.definition.kind === 'Item') {
     serviceFields.push({
@@ -91,7 +92,7 @@ function characterOccurrenceDocument(
   const tags = catalogAttributeTags(definitions, entry.effectiveAttributes);
   return {
     summary: {
-      title: { mode: 'read', value: entry.definition.name },
+      title,
       description: { mode: 'read', value: entry.definitionDescription || 'Описание отсутствует.' },
       tags: { mode: 'read', items: tags.map(tag => ({ key: tag.attributeId, label: `${tag.title}: ${tag.values.join('; ')}` })) },
       tools,
@@ -101,7 +102,7 @@ function characterOccurrenceDocument(
       ...(!editing || !supportsLocalAttributes ? [catalogAttributeNamedGroup(definitions, entry.effectiveAttributes)] : []),
     ],
     documents: [],
-  };
+  } satisfies DocumentModel;
 }
 
 const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = ({ entryId, readOnly = false, preview = false, characterName, audience = 'player', canAdminDefinition = false, definitionPermissionsPending = false, onDefinitionForbidden = noop, onCompleted, onClose, linkedHost }) => {
@@ -838,6 +839,11 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
   const characterSubtitle = catalog.canRead && !notFound ? subtitle : undefined;
   const header = catalog.canRead && !notFound ? definition?.name ?? 'Личная запись' : 'Личная запись';
   const visible = catalog.canRead && !notFound;
+  const visibleCharacterEntry = catalog.resourceKind === 'character' && !loading && !readError && !notFound && entry && visible
+    ? entry
+    : undefined;
+  const characterTitle: ReadObjectSummaryField = { mode: 'read', value: visibleCharacterEntry?.definition.name ?? 'Личная запись' };
+  const visibleCharacterSubtitle = visibleCharacterEntry ? characterSubtitle : undefined;
   const requestExit = (reason: CampaignPageExitReason): Promise<CampaignPageExitResult> => {
     void reason;
     const needsConfirmation = exitStateRef.current.dirty || exitStateRef.current.invalid
@@ -898,7 +904,7 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
       </ActionRow>
     </div>;
   const page = {
-     descriptor: { key: targetKey, title: catalog.resourceKind === 'character' ? header : entry?.definition.name ?? 'Личная запись' },
+     descriptor: { key: targetKey, title: catalog.resourceKind === 'character' ? characterTitle.value : entry?.definition.name ?? 'Личная запись' },
     state,
     commands,
     requestExit: linkedHost
@@ -951,8 +957,8 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
         }));
       }
     }
-    const characterDocument = catalog.resourceKind === 'character' && entry
-      ? characterOccurrenceDocument(entry, definitions, editing, supportsLocalAttributes, characterTools)
+    const characterDocument = visibleCharacterEntry
+      ? characterOccurrenceDocument(visibleCharacterEntry, definitions, editing, supportsLocalAttributes, characterTools, characterTitle)
       : undefined;
     const beforeDocument = <>
       {loading && <StatePanel kind="loading">Загрузка личной записи…</StatePanel>}
@@ -1082,10 +1088,10 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
     {confirmation.dialog}
     </>;
     if (catalog.resourceKind === 'character') return <DocumentPage
-      fallbackTitle={{ mode: 'read', value: header }}
-      subtitle={characterSubtitle}
-      document={!loading && !readError && !notFound && entry && visible ? characterDocument : undefined}
-      fields={!loading && !readError && !notFound && entry && visible ? { ref: contentRef, className: styles.content, after: characterFields } : undefined}
+      title={characterDocument?.summary.title ?? characterTitle}
+      subtitle={characterDocument ? visibleCharacterSubtitle : undefined}
+      document={characterDocument}
+      fields={characterDocument ? { ref: contentRef, className: styles.content, after: characterFields } : undefined}
       beforeDocument={beforeDocument}
       renderHost={linkedHost?.renderDocumentHost}
       closeDisabled={busy || recovering || deleting || definitionDialogOpen || Boolean(pendingDelete) || confirmation.pending}
@@ -1107,7 +1113,7 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
     page={page}
     isOpen
     openingKey={targetKey}
-    title={header}
+    title={catalog.resourceKind === 'character' ? characterTitle.value : header}
     showTitle={catalog.resourceKind !== 'character'}
     subtitle={catalog.resourceKind === 'character' ? undefined : subtitle}
     size="wide"

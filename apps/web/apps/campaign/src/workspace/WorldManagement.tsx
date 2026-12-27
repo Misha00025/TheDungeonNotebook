@@ -1,6 +1,6 @@
 import React, { useContext, useEffect, useRef, useState } from 'react';
 import { ActionRow, Badge, Button, Notification, StatePanel } from '@tdn/shared';
-import type { Tool, DocumentModel } from '@tdn/shared';
+import type { Tool, DocumentModel, ReadObjectSummaryField } from '@tdn/shared';
 import { useDirtyDraft, useWorkspace } from './Workspace';
 import { CampaignMobileNavigatorContext, CampaignNavigatorContext, useCampaignWorkspace } from './Shell';
 import { useResource } from './hooks';
@@ -318,7 +318,7 @@ export const CreateWorldMaterialPage: React.FC<{
     body: { mode: 'edit', text: body, change: setBody, disabled, label: `Текст: ${materialLabels[kind].createLabel}` },
     documents: [],
   };
-  return <DocumentPage fallbackTitle={{ mode: 'read', value: materialLabels[kind].createTitle }} document={document}>
+  return <DocumentPage title={{ mode: 'read', value: materialLabels[kind].createTitle }} document={document}>
     <>
         {!writeAllowed && <StatePanel kind="info">{permissionsLoading ? 'Проверяются права записи. Команды временно заблокированы.' : 'Право записи недоступно. Черновик сохранён.'}</StatePanel>}
         {blocked && <StatePanel kind="info" actions={<ActionRow><Button type="button" size="small" disabled={!writeAllowed || busy} onClick={() => void checkCreation()}>Повторить проверку создания</Button></ActionRow>}>
@@ -944,8 +944,9 @@ export const WorldMaterialDetail: React.FC<{
   const backAction = hidePageBack || (campaignNavigatorActive && (kind !== 'rules' || mobileCampaignNavigatorActive)) ? null : <Button type="button" size="small" variant="secondary" onClick={onBack}>К списку</Button>;
   const canShare = Boolean(shareAction && item && !metadata.loading && !metadata.error && !body.loading && !body.error
     && !forbidden && !unavailableToPlayer);
-  const renderPage = (title: string, children: React.ReactNode, titleAside?: React.ReactNode, actions?: React.ReactNode, closeDisabled = false) => <DocumentPage
-    fallbackTitle={{ mode: 'read', value: title }}
+  const createTitle: ReadObjectSummaryField = { mode: 'read', value: materialLabels[kind].createLabel };
+  const renderPage = (title: ReadObjectSummaryField, children: React.ReactNode, titleAside?: React.ReactNode, actions?: React.ReactNode, closeDisabled = false) => <DocumentPage
+    title={title}
     subtitle={materialLabels[kind].createLabel}
     titleAside={titleAside}
     actions={actions}
@@ -953,13 +954,13 @@ export const WorldMaterialDetail: React.FC<{
     renderHost={renderDocumentHost}
   >{children}</DocumentPage>;
   if (metadata.loading && !item) {
-    return renderPage(materialLabels[kind].createLabel, <StatePanel kind="loading">Загрузка {materialLabels[kind].entityLabel}…</StatePanel>, undefined, backAction, metadataSaving || bodySaving);
+    return renderPage(createTitle, <StatePanel kind="loading">Загрузка {materialLabels[kind].entityLabel}…</StatePanel>, undefined, backAction, metadataSaving || bodySaving);
   }
   if (metadata.error && !item) {
-    return renderPage(materialLabels[kind].createLabel, <WorldErrorPanel error={metadata.error} onRetry={metadata.reload} />, undefined, backAction, metadataSaving || bodySaving);
+    return renderPage(createTitle, <WorldErrorPanel error={metadata.error} onRetry={metadata.reload} />, undefined, backAction, metadataSaving || bodySaving);
   }
   if (!item || unavailableToPlayer) {
-    return renderPage(materialLabels[kind].createLabel, <StatePanel kind="empty">{materialLabels[kind].createLabel} недоступно или не найдено</StatePanel>, undefined, backAction, metadataSaving || bodySaving);
+    return renderPage(createTitle, <StatePanel kind="empty">{materialLabels[kind].createLabel} недоступно или не найдено</StatePanel>, undefined, backAction, metadataSaving || bodySaving);
   }
 
   const titleAside = mode === 'gm' ? <ActionRow><Badge>{item.isPublished ? 'Открыт игрокам' : 'Закрыт'}</Badge></ActionRow> : undefined;
@@ -978,11 +979,12 @@ export const WorldMaterialDetail: React.FC<{
         { id: 'delete', icon: 'delete', label: `Удалить ${materialLabels[kind].entityLabel}`, variant: 'danger', disabled: !writeAllowed || deleteBusy || deleteBlocked || materialSaving || privateBusyRef.current, onClick: openDeleteConfirmation },
       ]
       : [];
+  const itemTitle: ReadObjectSummaryField = { mode: 'read', value: item.title };
   const document: DocumentModel = {
     summary: {
       title: editing && metadataDraft
         ? { mode: 'edit', label: 'Название', raw: metadataDraft.title, disabled: materialSaving || metadataSaving || !writeAllowed, validation: metadataTitleError || undefined, change: title => { setMetadataDraft(current => current ? { ...current, title } : current); setMetadataTitleError(''); } }
-        : { mode: 'read', value: item.title },
+        : itemTitle,
       description: editing && metadataDraft
         ? { mode: 'edit', label: 'Описание', raw: metadataDraft.description, disabled: materialSaving || metadataSaving || !writeAllowed, change: description => setMetadataDraft(current => current ? { ...current, description } : current) }
         : { mode: 'read', value: item.description || (bodyData && !bodyData.body.trim() ? 'Описание отсутствует.' : '') },
@@ -1088,7 +1090,7 @@ export const WorldMaterialDetail: React.FC<{
     {confirmation.dialog}
   </>;
   return <DocumentPage
-    fallbackTitle={{ mode: 'read', value: item.title }}
+    title={itemTitle}
     subtitle={materialLabels[kind].createLabel}
     titleAside={titleAside}
     actions={headerActions}

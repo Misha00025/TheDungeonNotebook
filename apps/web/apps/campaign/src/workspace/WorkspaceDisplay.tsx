@@ -868,7 +868,7 @@ export function WorkspacePlayerLinkedDetail({ isMobile }: { isMobile: boolean })
       >
         <DirtyScopeProvider scope={tabDirtyScope(display.sessionKey, display.campaignId, display.mode, itemKey)}>
           {protectedState && protectedState !== 'ready'
-            ? <DocumentPage fallbackTitle={{ mode: 'read', value: 'Личная запись' }} renderHost={renderDocumentHost}>
+             ? <DocumentPage title={{ mode: 'read', value: 'Личная запись' }} renderHost={renderDocumentHost}>
                 <StatePanel kind={protectedState === 'pending' ? 'loading' : 'error'}>
                   {protectedState === 'pending' ? 'Загрузка личной записи…' : 'Личная запись недоступна.'}
                 </StatePanel>
@@ -1011,7 +1011,7 @@ function LinkedOwnedOccurrence({
   React.useEffect(() => {
     if (access.state === 'denied' && isCurrent()) void requestExit('close');
   }, [access.state, isCurrent, requestExit]);
-  if (access.state !== 'ready') return <DocumentPage fallbackTitle={{ mode: 'read', value: 'Личная запись' }} renderHost={renderDocumentHost}>
+  if (access.state !== 'ready') return <DocumentPage title={{ mode: 'read', value: 'Личная запись' }} renderHost={renderDocumentHost}>
     <StatePanel kind={access.state === 'pending' ? 'loading' : 'error'}>
       {access.state === 'pending' ? 'Загрузка личной записи…' : 'Личная запись недоступна.'}
     </StatePanel>

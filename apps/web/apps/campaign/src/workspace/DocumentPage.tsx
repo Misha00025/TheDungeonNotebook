@@ -23,7 +23,7 @@ type RenderHeadingOptions = {
 };
 
 export type DocumentPageProps = {
-  fallbackTitle: ReadObjectSummaryField;
+  title: ReadObjectSummaryField;
   subtitle?: string;
   titleAside?: ReactNode;
   actions?: ReactNode;
@@ -37,9 +37,8 @@ export type DocumentPageProps = {
 };
 
 export function DocumentPage({
-  fallbackTitle, subtitle, titleAside, actions, document, documentViewProps, beforeDocument, fields, children, closeDisabled, renderHost,
+  title, subtitle, titleAside, actions, document, documentViewProps, beforeDocument, fields, children, closeDisabled, renderHost,
 }: DocumentPageProps) {
-  const displayTitle = document?.summary.title.mode === 'read' ? document.summary.title : fallbackTitle;
   const renderHeading = ({ leadingAction, trailingAction, actionsPlacement }: RenderHeadingOptions = {}) => {
     const tools = document?.summary.tools;
     const headerActions = leadingAction || trailingAction || actions || tools?.length
@@ -51,7 +50,7 @@ export function DocumentPage({
       </ActionRow>
       : undefined;
     return <PageHeader
-      title={<SummaryField as="span" mode="full" state={displayTitle} />}
+      title={<SummaryField as="span" mode="full" state={title} />}
       subtitle={subtitle ? <Text text={subtitle} mode="compact" /> : undefined}
       titleAside={titleAside}
       actions={headerActions}
@@ -68,7 +67,7 @@ export function DocumentPage({
     </div>}
     {children}
   </div>;
-  const parts = { title: displayTitle.value, renderHeading, body, closeDisabled };
+  const parts = { title: title.value, renderHeading, body, closeDisabled };
   if (renderHost) return <>{renderHost(parts)}</>;
   return <article className={styles.page}>
     {renderHeading()}

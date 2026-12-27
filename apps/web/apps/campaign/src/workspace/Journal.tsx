@@ -1,7 +1,7 @@
 import type { PropsWithChildren, ReactElement, ReactNode } from 'react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { DocumentView, Field, Input, NamedParameters, Notification, SearchableCardList, Select, StatePanel } from './CampaignSheetUI';
-import type { CollectionEntry, CollectionViewModel, Tool, DocumentModel, DocumentServiceField, FeedbackModel } from '@tdn/shared';
+import type { CollectionEntry, CollectionViewModel, Tool, DocumentModel, DocumentServiceField, FeedbackModel, ReadObjectSummaryField } from '@tdn/shared';
 import { DeleteTool, EditTool, SaveTool, CancelTool } from '@tdn/shared';
 import { ApiError } from './Feedback';
 import { CampaignApiError } from './api';
@@ -76,11 +76,11 @@ export function JournalPage({
   const { permissions, permissionsLoading } = campaign;
   if (mode === 'gm' && permissionsLoading) {
     const state = <StatePanel kind="loading">Проверка доступа к журналу…</StatePanel>;
-    return recordId ? <DocumentPage fallbackTitle={{ mode: 'read', value: 'Запись журнала' }} renderHost={renderHost}>{state}</DocumentPage> : state;
+      return recordId ? <DocumentPage title={{ mode: 'read', value: 'Запись журнала' }} renderHost={renderHost}>{state}</DocumentPage> : state;
   }
   if (mode === 'gm' && !permissions.canRead && !permissions.canWrite) {
     const state = <StatePanel kind="error" title="Нет доступа к журналу кампании." />;
-    return recordId ? <DocumentPage fallbackTitle={{ mode: 'read', value: 'Запись журнала' }} renderHost={renderHost}>{state}</DocumentPage> : state;
+    return recordId ? <DocumentPage title={{ mode: 'read', value: 'Запись журнала' }} renderHost={renderHost}>{state}</DocumentPage> : state;
   }
   if (mode === 'gm' && !recordId) {
     return <StatePanel kind="empty">Выберите задание или обещание в дереве кампании.</StatePanel>;
@@ -108,10 +108,11 @@ export function JournalCreatePage({ campaignId, kind, onCancel, onCreated, rende
 }) {
   const { sessionKey } = useWorkspace();
   const { permissions, permissionsLoading } = useCampaignWorkspace();
-  if (permissionsLoading) return <DocumentPage fallbackTitle={{ mode: 'read', value: workspacePageTitle({ type: 'journal-create', kind }) }} renderHost={renderHost}>
+  const title: ReadObjectSummaryField = { mode: 'read', value: workspacePageTitle({ type: 'journal-create', kind }) };
+  if (permissionsLoading) return <DocumentPage title={title} renderHost={renderHost}>
     <StatePanel kind="loading">Проверка доступа…</StatePanel>
   </DocumentPage>;
-  if (!permissions.canWrite) return <DocumentPage fallbackTitle={{ mode: 'read', value: workspacePageTitle({ type: 'journal-create', kind }) }} renderHost={renderHost}>
+  if (!permissions.canWrite) return <DocumentPage title={title} renderHost={renderHost}>
     <StatePanel kind="error">Нет доступа к созданию записей журнала.</StatePanel>
   </DocumentPage>;
   return <JournalDirectory campaignId={campaignId} sessionKey={sessionKey} mode="gm">
@@ -120,7 +121,7 @@ export function JournalCreatePage({ campaignId, kind, onCancel, onCreated, rende
       mode="gm"
       inspected={false}
       fixedKind={kind}
-      pageTitle={workspacePageTitle({ type: 'journal-create', kind })}
+      pageTitle={title}
       renderHost={renderHost}
        onCancel={onCancel}
        onAccessLost={onCancel}
@@ -137,7 +138,7 @@ function PlayableJournalPage({ campaignId, sessionKey, recordId, openPage, close
 }) {
   const playable = usePlayableCharacter(campaignId);
   const statePage = (state: ReactElement) => recordId
-    ? <DocumentPage fallbackTitle={{ mode: 'read', value: 'Запись журнала' }} renderHost={renderHost}>{state}</DocumentPage>
+    ? <DocumentPage title={{ mode: 'read', value: 'Запись журнала' }} renderHost={renderHost}>{state}</DocumentPage>
     : state;
   if (playable.loading && !playable.data) return statePage(<StatePanel kind="loading">Загрузка персонажей…</StatePanel>);
   if (playable.error && !playable.data) return statePage(<ApiError error={playable.error} onRetry={playable.reload} />);
@@ -352,8 +353,8 @@ function JournalRecordPageContent({
   }, [campaignId, resource.reload, sessionKey]);
   const readOnly = inspected || (mode === 'gm' && (!permissions.canWrite || permissionsLoading));
   const canManage = Boolean(!readOnly && resource.data?.canManage);
-  const pageTitle = resource.error && isDenied(resource.error) ? 'Запись журнала' : resource.data?.title || 'Запись журнала';
-  const statePage = (state: ReactNode) => <DocumentPage fallbackTitle={{ mode: 'read', value: pageTitle }} renderHost={renderHost}>{state}</DocumentPage>;
+  const pageTitle: ReadObjectSummaryField = { mode: 'read', value: resource.error && isDenied(resource.error) ? 'Запись журнала' : resource.data?.title || 'Запись журнала' };
+  const statePage = (state: ReactNode) => <DocumentPage title={pageTitle} renderHost={renderHost}>{state}</DocumentPage>;
   if (resource.error && isDenied(resource.error)) return statePage(denial());
   if (resource.error && !resource.data) return statePage(<ApiError error={resource.error} onRetry={resource.reload} />);
   if (resource.loading && !resource.data) return statePage(<StatePanel kind="loading">Загрузка записи…</StatePanel>);
@@ -380,7 +381,7 @@ function JournalRecordPageContent({
   const firstLabel = resource.data.kind === 'quest' ? 'Кто просит' : 'Кто обещает';
   const secondLabel = resource.data.kind === 'quest' ? 'Исполнители' : 'Кому обещают';
   const document: DocumentModel = {
-    summary: { title: { mode: 'read', value: resource.data.title }, tools: readTools },
+    summary: { title: pageTitle, tools: readTools },
     parameterGroups: [
       {
         key: 'record-details',
@@ -406,7 +407,7 @@ function JournalRecordPageContent({
     documents: [],
   };
   return <DocumentPage
-    fallbackTitle={{ mode: 'read', value: pageTitle }}
+    title={pageTitle}
     document={document}
     renderHost={renderHost}
     beforeDocument={<>
@@ -438,7 +439,7 @@ function JournalEditor({
   record?: JournalRecord; onCancel: () => void; onSaved: (record?: JournalRecord) => void; onAccessLost: () => void;
   onRereadList?: () => Promise<void>;
   fixedKind?: JournalKind;
-  pageTitle?: string;
+  pageTitle?: ReadObjectSummaryField;
   renderHost?: DocumentPageHost;
 }) {
   const { api, sessionKey } = useWorkspace();
@@ -1005,7 +1006,7 @@ function JournalEditor({
   </>;
   const content = pageTitle
     ? <DocumentPage
-      fallbackTitle={{ mode: 'read', value: pageTitle }}
+      title={pageTitle}
       document={document}
       documentViewProps={{ titleInputRef }}
       beforeDocument={feedback}
