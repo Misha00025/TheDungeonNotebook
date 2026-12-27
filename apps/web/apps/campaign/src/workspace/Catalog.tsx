@@ -50,14 +50,14 @@ export const CatalogEntryPage: React.FC<{
   mode: 'gm' | 'player';
   shareAction?: React.ReactNode;
   hidePageBack?: boolean;
-  renderMaterialHost?: DocumentPageHost;
+  renderDocumentHost?: DocumentPageHost;
   initialMode: 'view' | 'edit';
   editIntent?: WorkspaceEditIntent;
   onEditIntentConsumed?: (intent: WorkspaceEditIntent) => void;
   onClose: () => void;
   onTitleResolved?: (title: string) => void;
   onDefinitionSaved?: (operationKey?: string) => void;
-}> = ({ campaignId, entryId, kind, mode, shareAction, hidePageBack = false, renderMaterialHost, initialMode, editIntent, onEditIntentConsumed, onClose, onTitleResolved, onDefinitionSaved }) => {
+}> = ({ campaignId, entryId, kind, mode, shareAction, hidePageBack = false, renderDocumentHost, initialMode, editIntent, onEditIntentConsumed, onClose, onTitleResolved, onDefinitionSaved }) => {
   const { sessionKey } = useWorkspace();
   const { permissions, permissionsLoading, reloadPermissions } = useCampaignWorkspace();
   const mobileNavigatorHidesPageBack = React.useContext(CampaignMobileNavigatorContext);
@@ -78,7 +78,7 @@ export const CatalogEntryPage: React.FC<{
     permissionsPending={permissionsLoading}
     presentation="page"
     hidePageBack={pageBackHidden}
-    renderMaterialHost={renderMaterialHost}
+    renderDocumentHost={renderDocumentHost}
     onClose={onClose}
     onSaved={(metadata, content, operationKey) => {
       directory.acceptMetadata(metadata, content);

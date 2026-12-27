@@ -11,7 +11,7 @@ import { DirtyScopeProvider, useAcceptedLocation, useDirtyScopeLookup, useWorksp
 import { useConfirmation } from './useConfirmation';
 import { requestGuardedPageExit } from './CampaignPageExit';
 import { WorkspacePage } from './WorkspacePage';
-import { PlayerMaterialDetailFrame } from './PlayerMaterialDetailFrame';
+import { PlayerDocumentFrame } from './PlayerDocumentFrame';
 import { useCampaignHostFocus, useCampaignPortalTarget } from './CampaignPortalTarget';
 import { DocumentPage } from './DocumentPage';
 import type { DocumentPageHost } from './DocumentPage';
@@ -45,11 +45,8 @@ type PlayerDetail = {
   request: PlayerDetailRequest;
   instance: CampaignPageInstance;
   returnFocus?: HTMLElement | null;
-  contentReturnFocus?: HTMLElement | null;
   returnSurface?: HTMLElement | null;
   returnScroll?: LinkedScrollSnapshot;
-  contentReturnSurface?: HTMLElement | null;
-  contentReturnScroll?: LinkedScrollSnapshot;
 };
 type OwnedOccurrenceOrigin = {
   request: Extract<PlayerDetailRequest, { type: 'owned-catalog-entry' }>;
@@ -414,33 +411,7 @@ const WorkspaceDisplayController: React.FC<WorkspaceDisplayProviderProps & { res
     }
     const key = playerDetailKey(campaignId, request);
     if (current?.key === key) {
-      const opensJournalRecord = current.request.type === 'journal' && !current.request.recordId
-        && request.type === 'journal' && Boolean(request.recordId);
-      const returnsToJournalList = current.request.type === 'journal' && Boolean(current.request.recordId)
-        && request.type === 'journal' && !request.recordId;
-      if (returnsToJournalList) {
-        focusRestoreRef.current = {
-          target: current.contentReturnFocus ?? null,
-          fallback: current.contentReturnSurface,
-          scroll: current.contentReturnScroll,
-        };
-      }
-      const activeElement = document.activeElement instanceof HTMLElement && document.activeElement !== document.body
-        ? document.activeElement
-        : null;
-      const next = [...stack.slice(0, -1), {
-        ...current,
-        request,
-        contentReturnFocus: opensJournalRecord && document.activeElement instanceof HTMLElement
-          && document.activeElement !== document.body
-          ? document.activeElement
-          : returnsToJournalList ? undefined : current.contentReturnFocus,
-        contentReturnSurface: opensJournalRecord
-          ? activeElement?.closest<HTMLElement>('[data-player-linked-surface]') ?? null
-          : returnsToJournalList ? undefined : current.contentReturnSurface,
-        contentReturnScroll: opensJournalRecord ? captureLinkedScroll(activeElement)
-          : returnsToJournalList ? undefined : current.contentReturnScroll,
-      }];
+      const next = [...stack.slice(0, -1), { ...current, request }];
       playerDetailsRef.current = next;
       setPlayerDetails(next);
       return;
@@ -457,8 +428,11 @@ const WorkspaceDisplayController: React.FC<WorkspaceDisplayProviderProps & { res
       returnSurface: originSurface,
       returnScroll: captureLinkedScroll(activeElement),
     };
-    const next = request.type === 'journal' && request.characterId && current?.request.type === 'character'
+    const next = request.type === 'journal' && !request.recordId && request.characterId && current?.request.type === 'character'
       || origin !== undefined && request.type === 'catalog-entry' && current?.request.type === 'owned-catalog-entry'
+      || request.type === 'journal' && Boolean(request.recordId) && !request.returnToCalendar
+        && current?.request.type === 'journal' && !current.request.recordId
+        && current.request.characterId === request.characterId
       ? [...stack, nextDetail]
       : [nextDetail];
     playerDetailsRef.current = next;
@@ -483,7 +457,7 @@ const WorkspaceDisplayController: React.FC<WorkspaceDisplayProviderProps & { res
   const isPlayerDetailCurrent = useCallback((request: PlayerDetailRequest, instance: CampaignPageInstance) => {
     const top = playerDetailsRef.current[playerDetailsRef.current.length - 1];
     return hostLive.current && Boolean(top && top.instance === instance
-      && samePlayerDetailTarget(campaignId, top.request, request));
+      && top.key === playerDetailKey(campaignId, request));
   }, [campaignId]);
   const requestPlayerDetailExit = useCallback((
     request: PlayerDetailRequest,
@@ -499,32 +473,10 @@ const WorkspaceDisplayController: React.FC<WorkspaceDisplayProviderProps & { res
       const stack = playerDetailsRef.current;
       const top = stack[stack.length - 1];
       if (!top) return false;
-      if (request.type === 'journal' && request.recordId && request.characterId && !request.returnToCalendar) {
-        focusRestoreRef.current = {
-          target: top.contentReturnFocus ?? null,
-          fallback: top.contentReturnSurface,
-          scroll: top.contentReturnScroll,
-        };
-        const listRequest: WorkspacePageRequest = {
-          type: 'journal',
-          characterId: request.characterId,
-          ...(request.characterName === undefined ? {} : { characterName: request.characterName }),
-        };
-        const next = [...stack.slice(0, -1), {
-          ...top,
-          request: listRequest,
-          contentReturnFocus: undefined,
-          contentReturnSurface: undefined,
-          contentReturnScroll: undefined,
-        }];
-        playerDetailsRef.current = next;
-        setPlayerDetails(next);
-      } else {
-        focusRestoreRef.current = { target: top.returnFocus ?? null, fallback: top.returnSurface, scroll: top.returnScroll };
-        const next = stack.slice(0, -1);
-        playerDetailsRef.current = next;
-        setPlayerDetails(next);
-      }
+      focusRestoreRef.current = { target: top.returnFocus ?? null, fallback: top.returnSurface, scroll: top.returnScroll };
+      const next = stack.slice(0, -1);
+      playerDetailsRef.current = next;
+      setPlayerDetails(next);
       return true;
     },
     decision: {
@@ -899,8 +851,8 @@ export function WorkspacePlayerLinkedDetail({ isMobile }: { isMobile: boolean })
       && request.entryId !== ownedAccess.entry.definition.id
       ? 'denied'
       : ownedAccess?.state;
-    const renderMaterialHost: DocumentPageHost | undefined = isDocumentDestination(request)
-      ? parts => <PlayerMaterialDetailFrame
+    const renderDocumentHost: DocumentPageHost | undefined = isDocumentDestination(request)
+      ? parts => <PlayerDocumentFrame
           parts={parts}
           mobile={isMobile}
           requestExit={(reason, canLeave) => linked.requestExit(item.request, item.instance, reason, canLeave)}
@@ -916,7 +868,7 @@ export function WorkspacePlayerLinkedDetail({ isMobile }: { isMobile: boolean })
       >
         <DirtyScopeProvider scope={tabDirtyScope(display.sessionKey, display.campaignId, display.mode, itemKey)}>
           {protectedState && protectedState !== 'ready'
-            ? <DocumentPage title="Личная запись" renderHost={renderMaterialHost}>
+            ? <DocumentPage fallbackTitle={{ mode: 'read', value: 'Личная запись' }} renderHost={renderDocumentHost}>
                 <StatePanel kind={protectedState === 'pending' ? 'loading' : 'error'}>
                   {protectedState === 'pending' ? 'Загрузка личной записи…' : 'Личная запись недоступна.'}
                 </StatePanel>
@@ -928,7 +880,7 @@ export function WorkspacePlayerLinkedDetail({ isMobile }: { isMobile: boolean })
                 instance={item.instance}
                 isCurrent={() => linked.isCurrent(request, item.instance)}
                 requestExit={(reason, canLeave) => linked.requestExit(request, item.instance, reason, canLeave)}
-                renderMaterialHost={renderMaterialHost!}
+                renderDocumentHost={renderDocumentHost!}
                 openDefinition={entry => {
                   const access = ownedOccurrenceAccess(display.campaignId, request, catalog);
                   if (!linked.isCurrent(request, item.instance) || !catalog || !catalog.canRead || catalog.permissionsPending
@@ -978,7 +930,7 @@ export function WorkspacePlayerLinkedDetail({ isMobile }: { isMobile: boolean })
                   }
                 }}
                 hidePageBack
-                renderMaterialHost={renderMaterialHost}
+                renderDocumentHost={renderDocumentHost}
               />}
         </DirtyScopeProvider>
       </div>;
@@ -1006,20 +958,6 @@ export function WorkspacePlayerLinkedDetail({ isMobile }: { isMobile: boolean })
     {host}
     {content}
   </>;
-}
-
-function samePlayerDetailTarget(campaignId: number, current: PlayerDetailRequest, requested: PlayerDetailRequest) {
-  if (current.type !== requested.type) return false;
-  if (current.type === 'owned-catalog-entry' && requested.type === 'owned-catalog-entry') {
-    return playerDetailKey(campaignId, current) === playerDetailKey(campaignId, requested);
-  }
-  if (current.type === 'owned-catalog-entry' || requested.type === 'owned-catalog-entry') return false;
-  if (current.type === 'journal' && requested.type === 'journal') {
-    return workspacePageKey(campaignId, current) === workspacePageKey(campaignId, requested)
-      && current.recordId === requested.recordId
-      && current.returnToCalendar === requested.returnToCalendar;
-  }
-  return workspacePageKey(campaignId, current) === workspacePageKey(campaignId, requested);
 }
 
 type OwnedOccurrenceAccess =
@@ -1053,7 +991,7 @@ function LinkedOwnedOccurrence({
   instance,
   isCurrent,
   requestExit,
-  renderMaterialHost,
+  renderDocumentHost,
   openDefinition,
   refreshKey,
   onClose,
@@ -1063,7 +1001,7 @@ function LinkedOwnedOccurrence({
   instance: CampaignPageInstance;
   isCurrent: () => boolean;
   requestExit: (reason: CampaignPageExitReason, canLeave?: () => boolean) => Promise<'stayed' | 'left'>;
-  renderMaterialHost: DocumentPageHost;
+  renderDocumentHost: DocumentPageHost;
   openDefinition: (entry: CharacterCatalogEntryEnvelope) => void;
   refreshKey?: string;
   onClose: () => void;
@@ -1073,7 +1011,7 @@ function LinkedOwnedOccurrence({
   React.useEffect(() => {
     if (access.state === 'denied' && isCurrent()) void requestExit('close');
   }, [access.state, isCurrent, requestExit]);
-  if (access.state !== 'ready') return <DocumentPage title={playerDetailTitle(request)} renderHost={renderMaterialHost}>
+  if (access.state !== 'ready') return <DocumentPage fallbackTitle={{ mode: 'read', value: 'Личная запись' }} renderHost={renderDocumentHost}>
     <StatePanel kind={access.state === 'pending' ? 'loading' : 'error'}>
       {access.state === 'pending' ? 'Загрузка личной записи…' : 'Личная запись недоступна.'}
     </StatePanel>
@@ -1087,7 +1025,7 @@ function LinkedOwnedOccurrence({
       instance,
       isCurrent,
       requestExit,
-      renderMaterialHost,
+      renderDocumentHost,
       openDefinition,
       definitionRefreshKey: refreshKey,
     }}

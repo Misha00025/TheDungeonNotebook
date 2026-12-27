@@ -8,7 +8,7 @@ import { useWorkspace } from './Workspace';
 
 export type CatalogDefinitionDialogProps = Omit<
   CatalogDefinitionEditorProps,
-  'presentation' | 'onSaved' | 'renderMaterialHost' | 'onExitRequestChange' | 'onModalRequestExit' | 'onModalChromeStateChange'
+  'presentation' | 'onSaved' | 'renderDocumentHost' | 'onExitRequestChange' | 'onModalRequestExit' | 'onModalChromeStateChange'
 > & {
   onSaved: NonNullable<CatalogDefinitionEditorProps['onSaved']>;
 };

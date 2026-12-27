@@ -5,9 +5,9 @@ import type { DocumentPageHost } from './DocumentPage';
 import { useCampaignHostFocus, useCampaignPortalTarget } from './CampaignPortalTarget';
 import { CampaignModalChrome } from './CampaignModalPage';
 import type { CampaignPageExitReason, CampaignPageExitResult } from './CampaignPage';
-import styles from './PlayerMaterialDetailFrame.module.css';
+import styles from './PlayerDocumentFrame.module.css';
 
-export function PlayerMaterialDetailFrame({
+export function PlayerDocumentFrame({
   parts,
   mobile,
   requestExit,

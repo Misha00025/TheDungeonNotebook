@@ -48,7 +48,7 @@ export type CatalogDefinitionEditorProps = {
   onModalChromeStateChange?: (state: { title: string; closeDisabled: boolean }) => void;
   presentation?: 'modal' | 'page';
   hidePageBack?: boolean;
-  renderMaterialHost?: DocumentPageHost;
+  renderDocumentHost?: DocumentPageHost;
   sheetFocusStyle?: boolean;
 };
 
@@ -113,7 +113,7 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
   onModalChromeStateChange,
   presentation = 'modal',
   hidePageBack = false,
-  renderMaterialHost,
+  renderDocumentHost,
   sheetFocusStyle = false,
 }) => {
   const { api, sessionKey } = useWorkspace();
@@ -876,14 +876,14 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
   </>;
 
   return <DocumentPage
-    title={title}
+    fallbackTitle={{ mode: 'read', value: title }}
     subtitle={subtitle}
     actions={headerActions}
     document={definitionDocument}
     documentViewProps={{ autoFocusTitle: autoFocusName, sheetFocusStyle }}
     beforeDocument={beforeDocument}
     fields={definitionDocument ? { ref: fieldsRef, after: fieldsAfter } : undefined}
-    renderHost={renderMaterialHost}
+    renderHost={renderDocumentHost}
     closeDisabled={busy || recovering || confirmation.pending}
   >
     {afterDocument}

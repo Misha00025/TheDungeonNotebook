@@ -15,6 +15,8 @@ export type PlayerDetailRequest = WorkspacePageRequest | PlayerOwnedOccurrenceRe
 export function playerDetailKey(campaignId: number, request: PlayerDetailRequest): string {
   return request.type === 'owned-catalog-entry'
     ? JSON.stringify([campaignId, request.type, request.characterId, request.kind, request.recordId])
+    : request.type === 'journal'
+      ? JSON.stringify([campaignId, request.type, request.characterId ?? null, request.recordId ?? null, Boolean(request.returnToCalendar)])
     : workspacePageKey(campaignId, request);
 }
 

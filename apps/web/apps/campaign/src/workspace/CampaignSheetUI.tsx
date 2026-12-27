@@ -14,7 +14,7 @@ import {
   ModalPortal as SdkModalPortal, Notification as SdkNotification, PageHeader as SdkPageHeader,
   Panel as SdkPanel, SearchBar as SdkSearchBar, Section as SdkSection, Select as SdkSelect,
   StatePanel as SdkStatePanel, Textarea as SdkTextarea, ToolbarLayout as SdkToolbarLayout, UiIcon as SdkUiIcon,
-  Accordion as SdkAccordion, DropdownMenu as SdkDropdownMenu,
+  Accordion as SdkAccordion, DropdownMenu as SdkDropdownMenu, SummaryField as SdkSummaryField,
   DocumentView as SdkDocumentView,
     NamedParameters as SdkNamedParameters,
     ToolBar as SdkToolBar, FormattedText as SdkFormattedText, NumericStepper as SdkNumericStepper, Text as SdkText,
@@ -61,6 +61,7 @@ export const ParameterValue = (props: Props<typeof SdkParameterValue>) => <SdkPa
 export const ObjectSummary = (props: Props<typeof SdkObjectSummary>) => <SdkObjectSummary {...props} />;
 export const ToolBar = (props: Props<typeof SdkToolBar>) => <SdkToolBar {...props} />;
 export const Text = (props: Props<typeof SdkText>) => <SdkText {...props} />;
+export const SummaryField = (props: Props<typeof SdkSummaryField>) => <SdkSummaryField {...props} />;
 export const Field = (props: Props<typeof SdkField>) => <SdkField {...props} />;
 export const FieldFeedback = (props: Props<typeof SdkFieldFeedback>) => <SdkFieldFeedback {...props} />;
 export const FieldSet = forwardRef<HTMLFieldSetElement, React.ComponentPropsWithoutRef<typeof SdkFieldSet>>(

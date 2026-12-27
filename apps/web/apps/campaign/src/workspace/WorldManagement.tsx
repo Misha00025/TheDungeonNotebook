@@ -318,7 +318,7 @@ export const CreateWorldMaterialPage: React.FC<{
     body: { mode: 'edit', text: body, change: setBody, disabled, label: `Текст: ${materialLabels[kind].createLabel}` },
     documents: [],
   };
-  return <DocumentPage title={materialLabels[kind].createTitle} document={document}>
+  return <DocumentPage fallbackTitle={{ mode: 'read', value: materialLabels[kind].createTitle }} document={document}>
     <>
         {!writeAllowed && <StatePanel kind="info">{permissionsLoading ? 'Проверяются права записи. Команды временно заблокированы.' : 'Право записи недоступно. Черновик сохранён.'}</StatePanel>}
         {blocked && <StatePanel kind="info" actions={<ActionRow><Button type="button" size="small" disabled={!writeAllowed || busy} onClick={() => void checkCreation()}>Повторить проверку создания</Button></ActionRow>}>
@@ -347,14 +347,14 @@ export const WorldMaterialDetail: React.FC<{
   permissionsLoading: boolean;
   onBack: () => void;
   hidePageBack?: boolean;
-  renderMaterialHost?: DocumentPageHost;
+  renderDocumentHost?: DocumentPageHost;
   initialMaterial?: WorldMaterial;
   initialBody?: WorldMaterialBody;
   initialEditRequested?: boolean;
   editIntent?: WorkspaceEditIntent;
   onEditIntentConsumed?: (intent: WorkspaceEditIntent) => void;
   onTitleResolved?: (title: string) => void;
-}> = ({ material, shareAction, mode, scope, canWrite, permissionsLoading, onBack, hidePageBack = false, renderMaterialHost, initialMaterial, initialBody, initialEditRequested = false, editIntent, onEditIntentConsumed, onTitleResolved }) => {
+}> = ({ material, shareAction, mode, scope, canWrite, permissionsLoading, onBack, hidePageBack = false, renderDocumentHost, initialMaterial, initialBody, initialEditRequested = false, editIntent, onEditIntentConsumed, onTitleResolved }) => {
   const { campaignId, kind, materialId } = material;
   const campaignNavigatorActive = useContext(CampaignNavigatorContext);
   const mobileCampaignNavigatorActive = useContext(CampaignMobileNavigatorContext);
@@ -945,12 +945,12 @@ export const WorldMaterialDetail: React.FC<{
   const canShare = Boolean(shareAction && item && !metadata.loading && !metadata.error && !body.loading && !body.error
     && !forbidden && !unavailableToPlayer);
   const renderPage = (title: string, children: React.ReactNode, titleAside?: React.ReactNode, actions?: React.ReactNode, closeDisabled = false) => <DocumentPage
-    title={title}
+    fallbackTitle={{ mode: 'read', value: title }}
     subtitle={materialLabels[kind].createLabel}
     titleAside={titleAside}
     actions={actions}
     closeDisabled={closeDisabled}
-    renderHost={renderMaterialHost}
+    renderHost={renderDocumentHost}
   >{children}</DocumentPage>;
   if (metadata.loading && !item) {
     return renderPage(materialLabels[kind].createLabel, <StatePanel kind="loading">Загрузка {materialLabels[kind].entityLabel}…</StatePanel>, undefined, backAction, metadataSaving || bodySaving);
@@ -1088,12 +1088,12 @@ export const WorldMaterialDetail: React.FC<{
     {confirmation.dialog}
   </>;
   return <DocumentPage
-    title={item.title}
+    fallbackTitle={{ mode: 'read', value: item.title }}
     subtitle={materialLabels[kind].createLabel}
     titleAside={titleAside}
     actions={headerActions}
     closeDisabled={materialSaving || metadataSaving || bodySaving || privateBusyRef.current || deleteBusy}
-    renderHost={renderMaterialHost}
+    renderHost={renderDocumentHost}
     document={document}
     documentViewProps={{ bodyHeight: editing ? 500 : 400, bodyClassName: styles.markdown }}
     beforeDocument={beforeDocument}

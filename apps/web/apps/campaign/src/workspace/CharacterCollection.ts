@@ -181,18 +181,21 @@ export function useStandardCharacterCollection({
   const matches = (character: CharacterMetadata) => !query || character.name.toLocaleLowerCase().includes(query);
   const isImportanceRoot = collectionRoot === 'key' || collectionRoot === 'secondary' || collectionRoot === 'background';
   const isPlayerGroupRoot = collectionRoot === 'can-manage' || collectionRoot === 'can-view';
+  const sourceRecords = dataAvailable ? records : [];
   const groupSpecs: {
     id: CharacterCollectionRoot;
     title: string;
     records: CharacterDirectoryRecord[];
     emptyMessage?: string;
-  }[] = mode === 'gm' || worldTab
+  }[] = !dataAvailable
+    ? []
+    : mode === 'gm' || worldTab
       ? (['Key', 'Secondary', 'Background'] as const)
         .filter(importance => !isImportanceRoot || importance.toLocaleLowerCase() === collectionRoot)
         .map(importance => ({
           id: importance.toLocaleLowerCase() as CharacterCollectionRoot,
           title: importance === 'Key' ? 'Ключевые' : importance === 'Secondary' ? 'Второстепенные' : 'Фоновые',
-          records: records.filter(record => record.character.importance === importance
+          records: sourceRecords.filter(record => record.character.importance === importance
             && (worldTab || record.access.status === 'allowed')),
         }))
     : ([
@@ -204,11 +207,11 @@ export function useStandardCharacterCollection({
           id: group.id,
           title: group.title,
           emptyMessage: group.emptyMessage,
-          records: records.filter(record => record.access.status === 'allowed'
+          records: sourceRecords.filter(record => record.access.status === 'allowed'
             && record.access.permissions.canWrite === group.canWrite),
         }));
   const allowedGroupRecords = new Set(groupSpecs.flatMap(group => group.records));
-  const scopeRecords = records.filter(record => {
+  const scopeRecords = sourceRecords.filter(record => {
     if (isImportanceRoot && record.character.importance.toLocaleLowerCase() !== collectionRoot) return false;
     if (!isPlayerGroupRoot || mode !== 'player' || worldTab) return true;
     return allowedGroupRecords.has(record) || record.access.status === 'checking' || record.access.status === 'error';
@@ -223,8 +226,12 @@ export function useStandardCharacterCollection({
   const descriptions = useCharacterDescriptions(descriptionScope, campaignId, descriptionTargets, descriptionTargets);
   const groupModels: CollectionViewModel[] = groupSpecs.map((group, index) => {
     const recordsForGroup = groupEntryRecords[index];
-    const checking = !worldTab && matchedScope.some(record => record.access.status === 'checking'
-      && (mode !== 'gm' || record.character.importance.toLocaleLowerCase() === group.id));
+    const matchesGroupScope = (record: CharacterDirectoryRecord) =>
+      mode !== 'gm' || record.character.importance.toLocaleLowerCase() === group.id;
+    const checking = !worldTab && matchedScope.some(record =>
+      record.access.status === 'checking' && matchesGroupScope(record));
+    const failed = !worldTab && matchedScope.some(record =>
+      record.access.status === 'error' && matchesGroupScope(record));
     return {
       id: group.id,
       title: group.title,
@@ -234,9 +241,18 @@ export function useStandardCharacterCollection({
         ? { kind: 'ready' as const, refreshing: loading || checking }
         : checking
           ? { kind: 'loading' as const, message: 'Проверка доступа к персонажам…' }
-          : group.records.length === 0
-            ? { kind: 'empty' as const, message: group.emptyMessage ?? 'В этой группе пока нет персонажей.', refreshing: loading }
-            : { kind: 'noMatches' as const, message: 'Совпадений нет.', refreshing: loading },
+          : failed
+            ? {
+                kind: 'failed' as const,
+                failure: {
+                  id: `character-group-membership:${group.id}`,
+                  tone: 'error' as const,
+                  message: 'Состав группы не удалось определить.',
+                },
+              }
+            : group.records.length === 0
+              ? { kind: 'empty' as const, message: group.emptyMessage ?? 'В этой группе пока нет персонажей.', refreshing: loading }
+              : { kind: 'noMatches' as const, message: 'Совпадений нет.', refreshing: loading },
       feedback: [],
       entries: recordsForGroup.map(record => makeEntry(record)),
       groups: [],
@@ -264,9 +280,9 @@ export function useStandardCharacterCollection({
     : 'Персонажей пока нет.';
   const inaccessible = !worldTab && !collectionRoot && matchedScope.length > 0
     && !entryRecords.length && !failed.length && !checking;
-  const state = error && !dataAvailable
+  const state = !dataAvailable && error
     ? { kind: 'failed' as const, failure: { id: 'character-directory-failure', tone: 'error' as const, message: 'Не удалось загрузить список персонажей.', retry: { id: 'retry-character-directory', icon: 'undo' as const, label: 'Повторить загрузку', onClick: retry } } }
-    : loading && !dataAvailable
+    : !dataAvailable
       ? { kind: 'loading' as const, message: 'Загрузка персонажей…' }
       : entryRecords.length
         ? { kind: 'ready' as const, refreshing: loading || checking }

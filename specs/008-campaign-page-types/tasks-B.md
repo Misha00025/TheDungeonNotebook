@@ -27,6 +27,28 @@ repeat the historical B1–B8 checklist or treat its checks as new evidence.
   source. Record the actual technical checks for these changes separately.
   Leave domain producer migration to C and final user acceptance to D.
 
+### Follow-up review corrections
+
+- [x] B-R19: keep the inspected journal list mounted below its record in the
+  linked stack. Pop back to the same list and restore its scroll and focus;
+  a record opened directly from the calendar does not create a list parent.
+- [x] B-R20: withhold groups until the source is available. Preserve known
+  entries during refresh, and report unconfirmed group membership rather
+  than absence. Keep the retry for each failed access check at the root.
+- [x] B-R21 and B-R22: render the read title and confirmed fallback through
+  the same format-aware SDK field; honor the caller's focus style. Use
+  `PlayerDocumentFrame` and `renderDocumentHost` for the shared host.
+
+Verification from `apps/web`: `npm run typecheck --workspaces --if-present`,
+`npm run build:campaign`, `npm run build:hub`, `npm run build:profile`, and
+`npm run build:login` passed.
+The existing partial-save scenario in `WorldMaterialSave.test.tsx` passed
+after updating its host prop name; its assertions were unchanged.
+`git diff --check` passed from the repository root.
+No new unit tests were added because no new domain capability was introduced.
+Browser checks for width changes, focus, scroll and formatting remain
+unverified; final acceptance is in Phase D.
+
 ## Rules for each iteration
 
 - Keep the A hosts, Page instances, stored keys, permissions, API contracts,
@@ -303,7 +325,7 @@ repeat the historical B1–B8 checklist or treat its checks as new evidence.
 
 | Responsibility | Live ownership after Phase B |
 |---|---|
-| Standard cards, list sections, search and GM navigation | SDK `ObjectSummary`, `CollectionCard`, `SearchableCardList`, `SearchToolbar` and `SearchableTree`. The current root requests its unloaded collection in both list and tree; only expanded child groups trigger lazy tree loads. The standard character producer supplies entries, matching description targets and access recovery. `CatalogSections` keeps real expandable previews outside Reference; `OwnedCharacterCatalogCollection` serves both player and dedicated GM tabs. |
+| Standard cards, list sections, search and GM navigation | SDK `ObjectSummary`, `Card`, `SearchableCardList`, `SearchToolbar` and `SearchableTree`. The current root requests its unloaded collection in both list and tree; only expanded child groups trigger lazy tree loads. The standard character producer supplies entries, matching description targets and access recovery. `CatalogSections` keeps real expandable previews outside Reference; `OwnedCharacterCatalogCollection` serves both player and dedicated GM tabs. |
 | Material, catalog and journal documents | Campaign `DocumentPage` uses SDK `PageHeader` and the page-body `DocumentView`. `WorldManagement`, `CatalogDefinitionEditor`, `CharacterCatalogEntryDialog` and `Journal` supply the document and its commands to the same page in the workspace, dialogs and linked details. The player frame places the page heading outside the scroll body and supplies Back or Close. Protected text, direct catalog Add, inline journal creation and calendar settings keep the embedded `DocumentView`. |
 | Parameter and hierarchy editing | SDK `NamedParameters`, `HierarchicalParameters`, `ParameterValue` and `useRecordMove`. Catalog groups and both condition-editor consumers share hierarchy; the old group membership and move dialogs no longer have destinations. |
 | Skill configuration and date tasks | `SkillActivationPage` is the definition editor's child. `WorkspacePage` routes both calendar roles through `JournalCalendarPage` and `CalendarView`; calendar settings use `DocumentView`, and the date picker prepares validated choices for exact dates and journal deadlines. |

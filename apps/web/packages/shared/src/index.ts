@@ -176,6 +176,8 @@ export type { ServiceParametersProps, ServiceParameterField } from './ui/Documen
 export { default as DocumentView } from './ui/Document/DocumentView';
 export type { DocumentModel, DocumentParameterGroup, DocumentServiceField, DocumentViewProps, FormattedTextModel } from './ui/Document/DocumentView';
 export type { ObjectSummaryModel, ReadObjectSummaryModel, ReadObjectSummaryField } from './ui/List/ObjectSummaryModel';
+export { default as SummaryField } from './ui/List/SummaryField';
+export type { SummaryFieldProps, SummaryFieldState } from './ui/List/SummaryField';
 export { default as Card } from './ui/List/Card';
 export type { CardProps } from './ui/List/Card';
 export { default as CardList } from './ui/List/CardList';

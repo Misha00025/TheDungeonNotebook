@@ -9,7 +9,7 @@ Preserve the current recent-campaign links, not an earlier version of Home.
 ## Sequence and scope
 
 **Resume at [B corrections](#b-corrections-before-domain-migration).**
-Use the [open checklist](tasks-B.md#remaining-phase-b-work). A and the
+Use the [Phase B correction checklist](tasks-B.md#phase-b-corrections-before-domain-migration). A and the
 original B iterations below describe contracts to preserve, not work to
 repeat. Source status is distinct from final user acceptance.
 

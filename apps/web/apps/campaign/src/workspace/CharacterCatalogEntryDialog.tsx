@@ -50,7 +50,7 @@ export type CharacterCatalogEntryDialogProps = {
     instance: CampaignPageInstance;
     isCurrent: () => boolean;
     requestExit: (reason: CampaignPageExitReason, canLeave?: () => boolean) => Promise<CampaignPageExitResult>;
-    renderMaterialHost: DocumentPageHost;
+    renderDocumentHost: DocumentPageHost;
     openDefinition: (entry: CharacterCatalogEntryEnvelope) => void;
     definitionRefreshKey?: string;
   };
@@ -1082,12 +1082,12 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
     {confirmation.dialog}
     </>;
     if (catalog.resourceKind === 'character') return <DocumentPage
-      title={header}
+      fallbackTitle={{ mode: 'read', value: header }}
       subtitle={characterSubtitle}
       document={!loading && !readError && !notFound && entry && visible ? characterDocument : undefined}
       fields={!loading && !readError && !notFound && entry && visible ? { ref: contentRef, className: styles.content, after: characterFields } : undefined}
       beforeDocument={beforeDocument}
-      renderHost={linkedHost?.renderMaterialHost}
+      renderHost={linkedHost?.renderDocumentHost}
       closeDisabled={busy || recovering || deleting || definitionDialogOpen || Boolean(pendingDelete) || confirmation.pending}
     >
       {afterDocument}

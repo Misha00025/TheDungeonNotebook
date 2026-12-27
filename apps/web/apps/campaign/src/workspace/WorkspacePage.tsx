@@ -56,7 +56,7 @@ export type WorkspacePageProps = {
   onEditIntentConsumed?: (request: WorkspaceEditIntentRequest) => void;
   disableMountAutoSelection?: boolean;
   hidePageBack?: boolean;
-  renderMaterialHost?: DocumentPageHost;
+  renderDocumentHost?: DocumentPageHost;
   playerMainSheet?: boolean;
   onDefinitionSaved?: (operationKey?: string) => void;
 };
@@ -75,7 +75,7 @@ export function WorkspacePage({
   onEditIntentConsumed,
   disableMountAutoSelection,
   hidePageBack = false,
-  renderMaterialHost,
+  renderDocumentHost,
   playerMainSheet = false,
   onDefinitionSaved,
 }: WorkspacePageProps) {
@@ -88,10 +88,10 @@ export function WorkspacePage({
 
   if (!isWorkspacePageRequestAllowed(request, mode)) return null;
 
-  const pageState = { campaignId, mode, request, sessionKey, canWrite, permissionsLoading: Boolean(campaign.permissionsLoading), playerMainSheet, hidePageBack, disableMountAutoSelection, renderMaterialHost };
+  const pageState = { campaignId, mode, request, sessionKey, canWrite, permissionsLoading: Boolean(campaign.permissionsLoading), playerMainSheet, hidePageBack, disableMountAutoSelection, renderDocumentHost };
   const pageCommands = { openPage, leaveCampaign, onTitleResolved, onEditIntentConsumed, reloadPermissions: campaign.reloadPermissions, onDefinitionSaved };
   const renderPage = ({ state, commands, requestExit }: { state: typeof pageState; commands: typeof pageCommands; requestExit: NonNullable<WorkspacePageProps['requestExit']> }) => {
-    const { campaignId, mode, request, sessionKey, canWrite, permissionsLoading, playerMainSheet, hidePageBack, disableMountAutoSelection, renderMaterialHost } = state;
+    const { campaignId, mode, request, sessionKey, canWrite, permissionsLoading, playerMainSheet, hidePageBack, disableMountAutoSelection, renderDocumentHost } = state;
     const { openPage, leaveCampaign, onTitleResolved, onEditIntentConsumed, reloadPermissions, onDefinitionSaved } = commands;
     const resourceLink = resourceLinkForRequest(request);
     const shareAction = resourceLink ? <CopyResourceLinkAction campaignId={campaignId} resource={resourceLink} /> : undefined;
@@ -160,7 +160,7 @@ export function WorkspacePage({
           permissionsLoading={permissionsLoading}
           onBack={() => { void requestExit('back'); }}
           hidePageBack={hidePageBack}
-          renderMaterialHost={renderMaterialHost}
+          renderDocumentHost={renderDocumentHost}
           initialMaterial={seedMaterial}
           initialBody={seedMaterial ? request.seedBody : undefined}
           editIntent={mode === 'gm' && hasWorkspaceEditIntent(request) ? request.editIntent : undefined}
@@ -179,7 +179,7 @@ export function WorkspacePage({
           kind={request.kind}
           mode={mode}
           hidePageBack={hidePageBack}
-          renderMaterialHost={renderMaterialHost}
+          renderDocumentHost={renderDocumentHost}
           initialMode="view"
           editIntent={hasWorkspaceEditIntent(request) ? request.editIntent : undefined}
           onEditIntentConsumed={consumeEditIntent(request)}
@@ -215,7 +215,7 @@ export function WorkspacePage({
           openPage={openPage}
           closePage={() => { void requestExit('back'); }}
           onTitleResolved={onTitleResolved}
-          renderHost={renderMaterialHost}
+          renderHost={renderDocumentHost}
         />;
       case 'journal-record':
         return <JournalRecordPage
@@ -225,7 +225,7 @@ export function WorkspacePage({
           recordId={request.recordId}
           onClose={() => { void requestExit('back'); }}
           onTitleResolved={onTitleResolved}
-          renderHost={renderMaterialHost}
+          renderHost={renderDocumentHost}
         />;
       case 'journal-statuses':
         return <JournalStatusesPage />;
@@ -278,7 +278,7 @@ export function WorkspacePage({
         kind={state.kind}
         onCancel={() => { void requestExit('cancel'); }}
         onCreated={reportResult}
-        renderHost={renderMaterialHost}
+        renderHost={renderDocumentHost}
       />,
       continuation: (result, boundExit) => {
         void boundExit('close').then(exit => {
@@ -300,7 +300,7 @@ export function WorkspacePage({
     || request.type === 'journal' && Boolean(request.recordId)
     || request.type === 'journal-record'
     || request.type === 'journal-create';
-  return (hostedDocument && Boolean(renderMaterialHost))
+  return (hostedDocument && Boolean(renderDocumentHost))
     ? pageBinding
     : <section className={styles.page} aria-label={request.type === 'bestiary-creature' ? 'Существо' : workspacePageTitle(request)}>{pageBinding}</section>;
 }

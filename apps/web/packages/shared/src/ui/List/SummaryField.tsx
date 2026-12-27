@@ -6,7 +6,7 @@ import type { ReadObjectSummaryField } from './ObjectSummaryModel';
 
 export type SummaryFieldState = ReadObjectSummaryField | Extract<EditableFieldState<string>, { readonly mode: 'edit' }>;
 
-type SummaryFieldProps = {
+export type SummaryFieldProps = {
   state: SummaryFieldState;
   mode: 'compact' | 'full';
   as?: 'div' | 'span';

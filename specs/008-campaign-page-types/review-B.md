@@ -5,7 +5,122 @@
 and [inventory](inventory.md). B-R11 incorporates the agreed visual correction
 after inspection of the supplied current catalog and earlier character trees.
 
-**Current review:** through `f7fef20`, 2026-12-27.
+## Current correction plan — `5fa90bb..980f09a`, 2026-12-27
+
+Keep the `DocumentPage` architecture. Source inspection confirms B-R14–17
+and the shared page binding in B-R18. The journal-specific toolbar and
+material-only heading are gone. The checked items in [Phase B tasks](tasks-B.md#phase-b-corrections-before-domain-migration)
+cover that delivery, not the work below. Complete B-R19–22 before C.
+Locations in this section refer to `apps/web/apps/campaign/src/workspace/`
+at `980f09a`. The checks describe expected outcomes, not verification results.
+
+### B-R19. Preserve the inspected character's journal on return
+
+`CharacterSheet.tsx:1297` opens the inspected character's journal.
+`WorkspaceDisplay.tsx:415–446,502–521` replaces its list request with the
+record under the same key. `Journal.tsx:93–101,164,203–205` then unmounts
+the list that owns the query. The saved card and fallback elements no
+longer pass the connected-element check at `WorkspaceDisplay.tsx:238–249`.
+
+1. In the linked host, retain the mounted journal list as the parent and
+   open the selected record as a child, following the existing occurrence
+   → definition stack behavior. Distinguish list and record in transient
+   linked identity: `PlayerOwnedOccurrenceRequest.ts` delegates to
+   `WorkspacePageRequest.ts:90`, whose journal key omits `recordId`.
+   Keep saved workspace keys and external routes unchanged.
+2. Keep the parent in its original host region while the child is active
+   (`WorkspaceDisplay.tsx:985–1008`). Only the active task supplies visible
+   commands. Do not mount a second list inside `JournalRecordPage`.
+3. On successful Back or Close, pop the child and return to the same list
+   instance. Use the existing focus and scroll snapshot. If the record
+   disappeared, focus a surviving list target. Remove the superseded
+   same-key replacement and return branches for this transition. A direct
+   calendar opening must return to the calendar, not create a list parent.
+
+**Check:** open a character's journal, search, scroll, open a matching
+record and return. The character, query, matching order, scroll position
+and focus on the opening card survive. The next Back returns to the
+character. Check desktop Close, mobile Back and a width change while the
+record is open. A declined exit must leave the child active.
+
+### B-R20. Do not report empty character groups before membership is known
+
+`CharacterCollection.ts:224–245,260–294` derives group states before
+accounting for source failure and unresolved access. SDK `List/CardList.tsx:51–79`
+also renders supplied groups while the root is loading or failed.
+
+1. In `useStandardCharacterCollection`, return no child groups during an
+   initial load or source failure without usable data. Keep the root status
+   and retry. Preserve usable same-context records during refresh.
+2. Derive each group's membership state from the same scope as B-R15.
+   Keep confirmed entries visible. For a group with no confirmed matches,
+   report pending checks as loading and failed checks as unresolved, not
+   `empty` or `noMatches`. GM importance is known before permission checks;
+   player write access is not. Do not guess which player group owns a failure.
+3. Keep one retry per failed check using B-R16's identity-based handling.
+   When several groups share an unresolved check, expose its recovery once
+   at their common owner. A confirmed denial is not a retryable failure.
+
+**Check:** initial loading and initial failure show no empty groups. With
+one visible key character and a failed check for a secondary character,
+the key entry stays available and the secondary group does not claim
+absence. Retry only the failed check. After resolution, distinguish a
+confirmed empty group from a query with no matches; clearing the query
+preserves source order. Keep the single-failure retry from B-R16.
+
+### B-R21. Use one format-aware display title
+
+`DocumentPage.tsx:25–28,53–56` accepts `titleFormat` independently of
+`document.summary.title`. No current caller supplies the separate format.
+
+Use the read field itself when available. For an editable title or absent
+document, supply the confirmed name, creation label or safe task label
+as one value using the same read-field contract. Remove the parallel
+`titleFormat` input. Bind the existing text renderer by format, not by
+field role. Keep the host's accessible name derived from the same display
+value, never from an unsaved draft. Update every B-R18 caller, including
+loading and denied paths. Do not change stored formats.
+
+**Check:** the same plain `**text**` remains literal in an embedded
+document and an opened page; the formatted value renders emphasis in
+both. Editing, clearing the draft and a rejected save retain the confirmed
+heading. A confirmed rename updates the heading and task name together.
+
+### B-R22. Honor the selected field focus style
+
+`DocumentPage.tsx:68` forces `sheetFocusStyle` after spreading the caller's
+props, overriding `CatalogDefinitionEditor.tsx:883`. Unless a uniform
+sheet style is explicitly agreed, remove the override and let
+`CampaignSheetUI.tsx:89–93` apply its default. Request the sheet style
+explicitly at sheet consumers that need it. If a uniform style is agreed,
+remove the ineffective choice from the page binding instead.
+
+**Check:** explicit `false` and the default retain standard field focus;
+explicit `true` applies the sheet treatment. Check keyboard focus and
+invalid fields in the sheet dialog and a standalone editor.
+
+### Reconciliation and deferred work
+
+- **B documentation:** point `plan.md` to `tasks-B.md#phase-b-corrections-before-domain-migration`
+  and name `Card`, not `CollectionCard`, in the current ownership table
+  (`tasks-B.md:306`). Preserve historical checklist names as history.
+- **Non-blocking naming:** when updating the shared host callers, rename
+  `PlayerMaterialDetailFrame` to `PlayerDocumentFrame` and `renderMaterialHost`
+  to `renderDocumentHost` consistently, without compatibility wrappers.
+- **C2 and C7:** move supported characteristics, quantity and other document
+  fields from `fields.after` in `CatalogDefinitionEditor.tsx:825–888` and
+  `CharacterCatalogEntryDialog.tsx:968–1093` into the existing parameter
+  models. Keep notifications, confirmations, child tasks and focus handling
+  outside the model. Remove unused insertion points after migrating their
+  callers. Do not move JSX into ViewModels or redesign `DocumentPage`.
+- Keep B-R03 producer composition, B-R07 and B-R08 in their assigned C
+  iterations. Follow the [verification plan](plan.md#constitution-check-and-verification)
+  for corrections; record actual results separately from prior checks.
+  Final visual and user acceptance remain in D.
+
+## Earlier reviews
+
+**Review through `f7fef20`, 2026-12-27.**
 See the [technical correction plan](plan.md#b-corrections-before-domain-migration)
 for ownership, affected callers and acceptance criteria. These are planned
 corrections, not verified fixes.
