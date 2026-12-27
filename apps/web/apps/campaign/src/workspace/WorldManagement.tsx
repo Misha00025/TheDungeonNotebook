@@ -1,5 +1,5 @@
 import React, { useContext, useEffect, useRef, useState } from 'react';
-import { ActionRow, Badge, Button, DocumentView, Notification, Panel, StatePanel } from '@tdn/shared';
+import { ActionRow, Badge, Button, Notification, StatePanel } from '@tdn/shared';
 import type { Tool, DocumentModel } from '@tdn/shared';
 import { useDirtyDraft, useWorkspace } from './Workspace';
 import { CampaignMobileNavigatorContext, CampaignNavigatorContext, useCampaignWorkspace } from './Shell';
@@ -14,8 +14,8 @@ import { useConfirmation } from './useConfirmation';
 import { isRecoverableWorldMaterialWrite, isWorldMaterialNotFound, useWorldMaterialDeletion } from './WorldMaterialDeletion';
 import { useMaterialMetadataChanges } from './MaterialMetadataChanges';
 import type { WorkspaceEditIntent } from './WorkspacePageRequest';
-import { MaterialDetailPage } from './MaterialDetailPage';
-import type { MaterialDetailHost } from './MaterialDetailPage';
+import { DocumentPage } from './DocumentPage';
+import type { DocumentPageHost } from './DocumentPage';
 import styles from './World.module.css';
 
 export { WorldErrorPanel };
@@ -318,9 +318,8 @@ export const CreateWorldMaterialPage: React.FC<{
     body: { mode: 'edit', text: body, change: setBody, disabled, label: `Текст: ${materialLabels[kind].createLabel}` },
     documents: [],
   };
-  return <Panel className={styles.createPage} title={materialLabels[kind].createTitle}>
-      <>
-          <DocumentView document={document} />
+  return <DocumentPage title={materialLabels[kind].createTitle} document={document}>
+    <>
         {!writeAllowed && <StatePanel kind="info">{permissionsLoading ? 'Проверяются права записи. Команды временно заблокированы.' : 'Право записи недоступно. Черновик сохранён.'}</StatePanel>}
         {blocked && <StatePanel kind="info" actions={<ActionRow><Button type="button" size="small" disabled={!writeAllowed || busy} onClick={() => void checkCreation()}>Повторить проверку создания</Button></ActionRow>}>
           Результат создания не подтверждён. Повторная команда использует исходный запрос и идентификатор операции.
@@ -335,8 +334,8 @@ export const CreateWorldMaterialPage: React.FC<{
           Создание {materialLabels[kind].entityLabel} подтверждено, но публикация ещё не подтверждена. Содержимое сохранено; повторное создание не выполняется.
         </StatePanel>}
         {publicationFailure && <WorldErrorPanel error={publicationFailure} />}
-      </>
-  </Panel>;
+    </>
+  </DocumentPage>;
 };
 
 export const WorldMaterialDetail: React.FC<{
@@ -348,7 +347,7 @@ export const WorldMaterialDetail: React.FC<{
   permissionsLoading: boolean;
   onBack: () => void;
   hidePageBack?: boolean;
-  renderMaterialHost?: MaterialDetailHost;
+  renderMaterialHost?: DocumentPageHost;
   initialMaterial?: WorldMaterial;
   initialBody?: WorldMaterialBody;
   initialEditRequested?: boolean;
@@ -945,15 +944,14 @@ export const WorldMaterialDetail: React.FC<{
   const backAction = hidePageBack || (campaignNavigatorActive && (kind !== 'rules' || mobileCampaignNavigatorActive)) ? null : <Button type="button" size="small" variant="secondary" onClick={onBack}>К списку</Button>;
   const canShare = Boolean(shareAction && item && !metadata.loading && !metadata.error && !body.loading && !body.error
     && !forbidden && !unavailableToPlayer);
-  const renderPage = (title: string, children: React.ReactNode, titleAside?: React.ReactNode, actions?: React.ReactNode, closeDisabled = false, tools?: readonly Tool[]) => <MaterialDetailPage
+  const renderPage = (title: string, children: React.ReactNode, titleAside?: React.ReactNode, actions?: React.ReactNode, closeDisabled = false) => <DocumentPage
     title={title}
-    typeLabel={materialLabels[kind].createLabel}
+    subtitle={materialLabels[kind].createLabel}
     titleAside={titleAside}
     actions={actions}
-    tools={tools}
     closeDisabled={closeDisabled}
     renderHost={renderMaterialHost}
-  >{children}</MaterialDetailPage>;
+  >{children}</DocumentPage>;
   if (metadata.loading && !item) {
     return renderPage(materialLabels[kind].createLabel, <StatePanel kind="loading">Загрузка {materialLabels[kind].entityLabel}…</StatePanel>, undefined, backAction, metadataSaving || bodySaving);
   }
@@ -965,10 +963,10 @@ export const WorldMaterialDetail: React.FC<{
   }
 
   const titleAside = mode === 'gm' ? <ActionRow><Badge>{item.isPublished ? 'Открыт игрокам' : 'Закрыт'}</Badge></ActionRow> : undefined;
-  const headerActions = <ActionRow justify="end">
+  const headerActions = <>
     {canShare ? shareAction : null}
     {backAction}
-  </ActionRow>;
+  </>;
   const documentTools: Tool[] = editing
     ? [
       { id: 'save', icon: 'check', label: 'Сохранить', variant: 'primary', busy: materialSaving, disabled: !writeAllowed || materialSaving || metadataSaving || bodySaving || privateBusyRef.current || (!metadataDirty && !bodyDirty && !secretHasDraft) || metadataBlocked || bodyBlocked || privateState?.blocked, onClick: () => void saveMaterial() },
@@ -1009,7 +1007,7 @@ export const WorldMaterialDetail: React.FC<{
           },
         }
         : { mode: 'read', items: item.tags.map((tag, index) => ({ key: `${index}:${tag}`, label: tag })) },
-      tools: [],
+      tools: documentTools,
     },
     parameterGroups: editing && metadataDraft ? [{
       key: 'publication',
@@ -1036,7 +1034,7 @@ export const WorldMaterialDetail: React.FC<{
       },
     }] : [],
   };
-  const detail = <>
+  const beforeDocument = <>
       {mode === 'gm' && permissionsLoading && <StatePanel kind="info">Проверяются права записи. Команды управления временно заблокированы.</StatePanel>}
       {mode === 'gm' && !permissionsLoading && !writeAllowed && <StatePanel kind="info">Право записи недоступно. Черновик сохранён; команды управления заблокированы.</StatePanel>}
       {metadata.error && <WorldErrorPanel error={metadata.error} onRetry={metadata.reload} />}
@@ -1076,9 +1074,8 @@ export const WorldMaterialDetail: React.FC<{
         </>
       </StatePanel>}
       {editing && privateState?.checkFailure && !privateState.blocked && <WorldErrorPanel error={privateState.checkFailure} />}
-      <div ref={metadataFieldsRef} className={styles.metadataFields}>
-        <DocumentView document={document} readTitle={editing ? 'show' : 'host'} bodyHeight={editing ? 500 : 400} bodyClassName={styles.markdown} />
-      </div>
+  </>;
+  const afterDocument = <>
       {deleteBlocked && <StatePanel kind="info" actions={<ActionRow><Button type="button" size="small" disabled={deleteChecking} onClick={() => deletion.check(material)}>Проверить данные</Button></ActionRow>}>
         <>
           Результат удаления не подтверждён. {materialLabels[kind].createLabel} не считается удалённым; повторное удаление заблокировано до проверки.
@@ -1090,5 +1087,18 @@ export const WorldMaterialDetail: React.FC<{
       {deleteFailure && !isWorldMaterialNotFound(deleteFailure) && <WorldErrorPanel error={deleteFailure} />}
     {confirmation.dialog}
   </>;
-  return renderPage(item.title, detail, titleAside, headerActions, materialSaving || metadataSaving || bodySaving || privateBusyRef.current || deleteBusy, documentTools);
+  return <DocumentPage
+    title={item.title}
+    subtitle={materialLabels[kind].createLabel}
+    titleAside={titleAside}
+    actions={headerActions}
+    closeDisabled={materialSaving || metadataSaving || bodySaving || privateBusyRef.current || deleteBusy}
+    renderHost={renderMaterialHost}
+    document={document}
+    documentViewProps={{ bodyHeight: editing ? 500 : 400, bodyClassName: styles.markdown }}
+    beforeDocument={beforeDocument}
+    fields={{ ref: metadataFieldsRef, className: styles.metadataFields }}
+  >
+    {afterDocument}
+  </DocumentPage>;
 };

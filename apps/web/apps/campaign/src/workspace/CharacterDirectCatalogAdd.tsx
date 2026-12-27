@@ -403,7 +403,7 @@ export default function CharacterDirectCatalogAdd({
         {previewEntryId && <section className={styles.section}>
           {preview.loading && <StatePanel kind="loading">Загрузка {kind === 'Item' ? 'предмета' : 'навыка'}…</StatePanel>}
           {Boolean(preview.error) && <ApiError error={preview.error} onRetry={preview.reload} />}
-          {previewDocument && <DocumentView document={previewDocument} readTitle="show" />}
+          {previewDocument && <DocumentView document={previewDocument} />}
           {!schemaReady && !catalog.schemaError && <StatePanel kind="loading">Загрузка характеристик…</StatePanel>}
           {!readyPreview && <Button type="button" size="small" variant="secondary" disabled={busy || blocked} onClick={closePreview}>Назад к каталогу</Button>}
         </section>}
@@ -436,7 +436,7 @@ export default function CharacterDirectCatalogAdd({
                 onSave: () => undefined,
                 onCreate: () => { void createAndAdd(reportResult); },
                 onCancel: returnToCatalog,
-              })} readTitle="host" />
+              })} />
               <section className={styles.section}>
                 <h3>Характеристики</h3>
                 <CatalogAttributeValuesEditor

@@ -140,7 +140,7 @@ export function NavigationTree({
                 {node.label}
               </div>
             ) : <div className={styles.row} style={{ '--tree-depth': depth } as React.CSSProperties}>
-              {node.labelFormat === 'markdown' && node.actions != null && (
+              {node.labelFormat === 'markdown' && node.labelId && node.actions != null && (
                 <span className={styles.visuallyHidden} id={`${node.labelId}-actions-prefix`}>Действия:</span>
               )}
               {hasChildren ? (

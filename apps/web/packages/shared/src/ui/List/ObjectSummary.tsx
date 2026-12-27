@@ -23,15 +23,16 @@ type ObjectSummaryInternalProps = ObjectSummaryProps & {
   descriptionId?: string;
   tagsId?: string;
   descriptionMaxLength?: number;
+  omitTools?: boolean;
 };
 
 export function ObjectSummaryInternal({
-  summary, mode = 'full', titleContent, descriptionFallback, readTitle = 'show', titleAutoFocus = false, titleInputRef, textControlClassName, checkboxClassName, descriptionId, tagsId, descriptionMaxLength,
+  summary, mode = 'full', titleContent, descriptionFallback, readTitle = 'show', titleAutoFocus = false, titleInputRef, textControlClassName, checkboxClassName, descriptionId, tagsId, descriptionMaxLength, omitTools = false,
 }: ObjectSummaryInternalProps) {
   const { title, description, tags, tools } = summary;
   const hasTitle = titleContent != null || title.mode === 'edit' || readTitle !== 'host';
   const hasTags = tags?.mode === 'edit' || (tags?.mode === 'read' && tags.items.length > 0);
-  if (!hasTitle && !description && !descriptionFallback && !hasTags && tools.length === 0 && !descriptionId && !tagsId) return null;
+  if (!hasTitle && !description && !descriptionFallback && !hasTags && (omitTools || tools.length === 0) && !descriptionId && !tagsId) return null;
   return <div className={styles.summary}>
     <div className={styles.summaryText}>
       {titleContent ?? (title.mode === 'read'
@@ -44,7 +45,7 @@ export function ObjectSummaryInternal({
           : <SummaryField state={{ mode: 'read', value: descriptionFallback ?? '' }} mode={mode} className={styles.description} id={descriptionId} maxLength={descriptionMaxLength} />)}
       {tags && <Tags value={tags} compact={mode === 'compact'} id={tagsId} />}
     </div>
-    {tools.length > 0 && <div className={styles.tools}><ToolBar tools={tools} /></div>}
+    {!omitTools && tools.length > 0 && <div className={styles.tools}><ToolBar tools={tools} /></div>}
   </div>;
 }
 

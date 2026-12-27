@@ -973,7 +973,7 @@ function CalendarEditor({ initial, state, value, disabled, busy, onChange, onIni
     documents: [],
   };
   return <section ref={editorRef} className={styles.page} aria-label={state ? 'Настройки календаря' : 'Настройка календаря'} aria-busy={busy || undefined}>
-    <DocumentView document={document} readTitle="host" />
+    <DocumentView document={document} />
     {state && <section className={styles.editorSection} aria-label="Удаление календаря"><h2>Удаление календаря</h2><p>Удаление удалит правила календаря и текущую дату.</p><ActionRow><Button type="button" variant="danger" disabled={busy || disabled} onClick={onDelete}>Удалить календарь</Button></ActionRow></section>}
   </section>;
 }

@@ -4,6 +4,7 @@ import ParameterValue from '../List/ParameterValue';
 import type { CollectionViewModel } from '../List/CollectionViewModel';
 import { NavigationTree } from './NavigationTree';
 import type { NavigationTreeNode } from './NavigationTree';
+import { useLoadUnloadedCollection } from '../List/useLoadUnloadedCollection';
 
 const noTrailingNavigationNodes: readonly NavigationTreeNode[] = [];
 
@@ -19,10 +20,10 @@ export type TreeProps = {
   hideTooltips?: boolean;
 };
 
-const stateNode = (collection: CollectionViewModel): NavigationTreeNode[] => {
+const stateNode = (collection: CollectionViewModel, root: boolean): NavigationTreeNode[] => {
   const { state } = collection;
   if (state.kind === 'unloaded') {
-    return [{ id: `${collection.id}:state`, label: 'Раскройте группу для загрузки', state: 'info', disabled: true }];
+    return [{ id: `${collection.id}:state`, label: root ? 'Загрузка…' : 'Раскройте группу для загрузки', state: root ? 'loading' : 'info', disabled: true }];
   }
   if (state.kind === 'loading') {
     return [{ id: `${collection.id}:state`, label: state.message, state: 'loading', disabled: true }];
@@ -36,31 +37,40 @@ const stateNode = (collection: CollectionViewModel): NavigationTreeNode[] => {
   return [];
 };
 
-function collectionNodes(collection: CollectionViewModel, idPrefix: string): NavigationTreeNode[] {
-  const entries = collection.entries.map(entry => ({
-    id: entry.id,
-    label: entry.summary.title.value,
-    ...(entry.summary.title.format === 'markdown' ? {
-      labelFormat: entry.summary.title.format,
-      labelId: `${idPrefix}-${encodeURIComponent(entry.id)}-title`,
-    } : {}),
-    ...(entry.open.kind === 'link' && entry.open.to !== undefined ? { to: entry.open.to } : {}),
-    ...(entry.open.kind === 'link' && entry.open.href !== undefined ? { href: entry.open.href } : {}),
-    disabled: entry.open.kind === 'command' && entry.open.disabled,
-    actions: entry.value || entry.feedback || entry.summary.tools.length
-      ? <>
-        {entry.value && <ParameterValue value={entry.value} />}
-        {entry.feedback && <span role={entry.feedback.tone === 'error' ? 'alert' : 'status'}>{entry.feedback.message}</span>}
-        <ToolMenu label={entry.summary.title.format === 'markdown' ? 'элемента' : entry.summary.title.value}
-          ariaLabelledBy={entry.summary.title.format === 'markdown' ? `${idPrefix}-${encodeURIComponent(entry.id)}-actions-prefix ${idPrefix}-${encodeURIComponent(entry.id)}-title` : undefined}
-          tools={[
-          ...entry.summary.tools,
-          ...(entry.feedback?.retry ? [entry.feedback.retry] : []),
-        ]} />
-      </>
-      : undefined,
-  }));
-  const groups = collection.groups.map(group => {
+function collectionNodes(collection: CollectionViewModel, path: string, root = false): NavigationTreeNode[] {
+  const entries = collection.entries.map((entry, index) => {
+    const labelId = `${path}-entry-${index}-title`;
+    return {
+      id: entry.id,
+      label: entry.summary.title.value,
+      ...(entry.summary.title.format === 'markdown' ? {
+        labelFormat: entry.summary.title.format,
+        labelId,
+      } : {}),
+      ...(entry.open.kind === 'link' && entry.open.to !== undefined ? { to: entry.open.to } : {}),
+      ...(entry.open.kind === 'link' && entry.open.href !== undefined ? { href: entry.open.href } : {}),
+      disabled: entry.open.kind === 'command' && entry.open.disabled,
+      actions: entry.value || entry.feedback || entry.summary.tools.length
+        ? <>
+          {entry.value && <ParameterValue value={entry.value} />}
+          {entry.feedback && (
+            <span role={entry.feedback.tone === 'error' ? 'alert' : 'status'}>
+              {entry.feedback.message}
+            </span>
+          )}
+          <ToolMenu
+            label={entry.summary.title.format === 'markdown' ? 'элемента' : entry.summary.title.value}
+            ariaLabelledBy={entry.summary.title.format === 'markdown' ? `${labelId}-actions-prefix ${labelId}` : undefined}
+            tools={[
+              ...entry.summary.tools,
+              ...(entry.feedback?.retry ? [entry.feedback.retry] : []),
+            ]}
+          />
+        </>
+        : undefined,
+    };
+  });
+  const groups = collection.groups.map((group, index) => {
     const tools = [
       ...group.tools,
       ...group.feedback.flatMap(feedback => feedback.retry ? [feedback.retry] : []),
@@ -71,10 +81,10 @@ function collectionNodes(collection: CollectionViewModel, idPrefix: string): Nav
       id: group.id,
       label: group.title,
       actions: tools.length ? <ToolMenu label={group.title} tools={tools} /> : undefined,
-      children: collectionNodes(group, idPrefix),
+      children: collectionNodes(group, `${path}-group-${index}`),
     };
   });
-  return [...stateNode(collection), ...entries, ...groups];
+  return [...stateNode(collection, root), ...entries, ...groups];
 }
 
 export default function Tree({
@@ -89,8 +99,9 @@ export default function Tree({
   hideTooltips,
 }: TreeProps) {
   const idPrefix = useId();
+  useLoadUnloadedCollection(collection);
   const nodes = useMemo(
-    () => [...collectionNodes(collection, idPrefix), ...trailingNavigationNodes],
+    () => [...collectionNodes(collection, idPrefix, true), ...trailingNavigationNodes],
     [collection, idPrefix, trailingNavigationNodes],
   );
   const groups = useMemo(() => {

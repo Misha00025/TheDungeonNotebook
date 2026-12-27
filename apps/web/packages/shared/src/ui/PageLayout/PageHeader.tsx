@@ -9,6 +9,7 @@ export interface PageHeaderProps {
   imageUrl?: string;
   imageAlt?: string;
   actions?: React.ReactNode;
+  actionsPlacement?: 'aside' | 'above';
   headingLevel?: 1 | 2 | 3 | 4;
   id?: string;
   inset?: 'default' | 'none';
@@ -22,11 +23,16 @@ const PageHeader: React.FC<PageHeaderProps> = ({
   imageUrl,
   imageAlt,
   actions,
+  actionsPlacement = 'aside',
   headingLevel = 1,
   id,
   inset = 'default',
 }) => {
   const Heading = `h${headingLevel}` as const;
+  const actionRegion = actions && <div
+    key="header-actions"
+    className={[styles.headerActions, actionsPlacement === 'above' ? styles.headerActionsAbove : ''].filter(Boolean).join(' ')}
+  >{actions}</div>;
   return (
     <header className={[styles.pageHeader, inset === 'none' ? styles.pageHeaderInsetNone : ''].filter(Boolean).join(' ')}>
       {imageUrl && (
@@ -36,7 +42,8 @@ const PageHeader: React.FC<PageHeaderProps> = ({
           className={styles.headerImage}
         />
       )}
-      <div className={styles.headerText}>
+      {actionsPlacement === 'above' && actionRegion}
+      <div key="header-title" className={styles.headerText}>
         {titleLeading != null || titleAside != null ? (
           <div className={styles.headerTitleRow}>
             {titleLeading}
@@ -48,7 +55,7 @@ const PageHeader: React.FC<PageHeaderProps> = ({
         )}
         {subtitle && <div className={styles.headerSubtitle}>{subtitle}</div>}
       </div>
-      {actions && <div className={styles.headerActions}>{actions}</div>}
+      {actionsPlacement === 'aside' && actionRegion}
     </header>
   );
 };

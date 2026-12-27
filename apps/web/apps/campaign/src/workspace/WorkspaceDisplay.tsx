@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { PropsWithChildren } from 'react';
 import { createPortal } from 'react-dom';
-import { ActionRow, IconButton, NavigationIcon, OpenMaterialsList, PageHeader, StatePanel } from '@tdn/shared';
+import { IconButton, NavigationIcon, OpenMaterialsList, StatePanel } from '@tdn/shared';
 import type { DockPlacement } from '@tdn/shared';
 import { WorkTabs } from './WorkTabs';
 import type { WorkTabsCommand, WorkTabsState } from './WorkTabs';
@@ -13,7 +13,8 @@ import { requestGuardedPageExit } from './CampaignPageExit';
 import { WorkspacePage } from './WorkspacePage';
 import { PlayerMaterialDetailFrame } from './PlayerMaterialDetailFrame';
 import { useCampaignHostFocus, useCampaignPortalTarget } from './CampaignPortalTarget';
-import type { MaterialDetailHost } from './MaterialDetailPage';
+import { DocumentPage } from './DocumentPage';
+import type { DocumentPageHost } from './DocumentPage';
 import { hasWorkspaceEditIntent, isWorkspaceEditablePageRequest, workspacePageKey, workspacePageTitle, isWorkspacePageRequestAllowed } from './WorkspacePageRequest';
 import type { WorkspaceEditIntentRequest, WorkspaceMode, WorkspacePageRequest } from './WorkspacePageRequest';
 import { WorkspaceShowProvider } from './WorkspaceShowContext';
@@ -56,6 +57,13 @@ type OwnedOccurrenceOrigin = {
 };
 type LinkedScrollSnapshot = { element: HTMLElement; top: number; left: number };
 type FocusRestore = { target: HTMLElement | null; fallback?: HTMLElement | null; scroll?: LinkedScrollSnapshot };
+const isDocumentDestination = (request: PlayerDetailRequest) =>
+  request.type === 'material'
+  || request.type === 'catalog-entry'
+  || request.type === 'owned-catalog-entry'
+  || request.type === 'journal' && Boolean(request.recordId)
+  || request.type === 'journal-record'
+  || request.type === 'journal-create';
 type PlayerLinkedDetailsValue = {
   show: (request: PlayerDetailRequest, origin?: OwnedOccurrenceOrigin) => void;
   requestExit: (request: PlayerDetailRequest, instance: CampaignPageInstance, reason: CampaignPageExitReason, canLeave?: () => boolean) => Promise<'stayed' | 'left'>;
@@ -854,15 +862,14 @@ export function WorkspacePlayerLinkedDetail({ isMobile }: { isMobile: boolean })
   const [definitionRefresh, setDefinitionRefresh] = useState<{ key: string; operationKey: string }>();
   const contentRef = useRef<HTMLDivElement>(null);
   const { target: portalTarget, attach: attachTarget } = useCampaignPortalTarget(styles.playerDetailHost, true, contentRef);
-  const { target: journalToolsTarget, attach: attachJournalToolsTarget } = useCampaignPortalTarget(styles.playerDetailAttachment);
   const desktopCloseRef = useRef<HTMLButtonElement>(null);
   const desktopHostRef = useRef<HTMLElement>(null);
   const mobileHostRef = useRef<HTMLDivElement>(null);
   const getContent = useCallback(() => contentRef.current, []);
   const topRequest = linked.details[linked.details.length - 1]?.request;
-  const isMaterialDetail = topRequest?.type === 'material' || topRequest?.type === 'catalog-entry' || topRequest?.type === 'owned-catalog-entry';
+  const topIsDocument = topRequest ? isDocumentDestination(topRequest) : false;
   useCampaignHostFocus({
-    active: !isMaterialDetail,
+    active: Boolean(topRequest && !topIsDocument),
     mobile: isMobile,
     desktopHost: desktopHostRef,
     mobileHost: mobileHostRef,
@@ -892,123 +899,113 @@ export function WorkspacePlayerLinkedDetail({ isMobile }: { isMobile: boolean })
       && request.entryId !== ownedAccess.entry.definition.id
       ? 'denied'
       : ownedAccess?.state;
-    const renderMaterialHost: MaterialDetailHost | undefined = request.type === 'material' || request.type === 'catalog-entry' || request.type === 'owned-catalog-entry'
+    const renderMaterialHost: DocumentPageHost | undefined = isDocumentDestination(request)
       ? parts => <PlayerMaterialDetailFrame
-          title={parts.title}
-          typeLabel={parts.typeLabel}
-          titleAside={parts.titleAside}
+          parts={parts}
           mobile={isMobile}
           requestExit={(reason, canLeave) => linked.requestExit(item.request, item.instance, reason, canLeave)}
-          closeDisabled={parts.closeDisabled}
-          editAction={parts.actions}
           active={active}
-        >{parts.children}</PlayerMaterialDetailFrame>
+        />
       : undefined;
-    return <div
-      key={item.key}
-      className={!isMobile ? styles.playerDetailPage : undefined}
-      hidden={!active}
-      data-player-linked-surface
-      tabIndex={-1}
-    >
-      <DirtyScopeProvider scope={tabDirtyScope(display.sessionKey, display.campaignId, display.mode, itemKey)}>
-        {protectedState && protectedState !== 'ready'
-          ? <PlayerMaterialDetailFrame
-              title="Личная запись"
-              mobile={isMobile}
-              requestExit={(reason, canLeave) => linked.requestExit(request, item.instance, reason, canLeave)}
-              active={active}
-            >
-              <StatePanel kind={protectedState === 'pending' ? 'loading' : 'error'}>
-                {protectedState === 'pending' ? 'Загрузка личной записи…' : 'Личная запись недоступна.'}
-              </StatePanel>
-            </PlayerMaterialDetailFrame>
-          : request.type === 'owned-catalog-entry'
-          ? <LinkedOwnedOccurrence
-              campaignId={display.campaignId}
-              request={request}
-              instance={item.instance}
-              isCurrent={() => linked.isCurrent(request, item.instance)}
-              requestExit={(reason, canLeave) => linked.requestExit(request, item.instance, reason, canLeave)}
-              renderMaterialHost={renderMaterialHost!}
-              openDefinition={entry => {
-                const access = ownedOccurrenceAccess(display.campaignId, request, catalog);
-                if (!linked.isCurrent(request, item.instance) || !catalog || !catalog.canRead || catalog.permissionsPending
-                  || access.state !== 'ready'
-                  || entry.record.campaignId !== display.campaignId
-                  || entry.record.characterId !== request.characterId
-                  || entry.record.id !== request.recordId
-                  || entry.record.catalogEntryId !== access.entry.record.catalogEntryId
-                  || entry.definition.kind !== request.kind
-                  || entry.definition.id !== access.entry.definition.id) return;
-                linked.show({
-                  type: 'catalog-entry',
-                  kind: access.entry.definition.kind,
-                  entryId: access.entry.definition.id,
-                  title: access.entry.definition.name,
-                }, { request, instance: item.instance });
-              }}
-              refreshKey={definitionRefresh?.key === item.key ? definitionRefresh.operationKey : undefined}
-              onClose={() => {
-                if (!linked.isCurrent(request, item.instance)) return;
-                void linked.requestExit(request, item.instance, 'close');
-              }}
-            />
-          : <WorkspacePage
-              campaignId={display.campaignId}
-              mode="player"
-              request={request}
-              instance={item.instance}
-              requestExit={reason => linked.requestExit(request, item.instance, reason)}
-              isCurrent={() => linked.isCurrent(request, item.instance)}
-              openPage={linked.show}
-              leaveCampaign={display.leaveCampaign}
-              onTitleResolved={title => linked.resolveTitle(itemKey, title)}
-              onEditIntentConsumed={display.consumeWorkspaceEditIntent}
-              onDefinitionSaved={operationKey => {
-                const parent = linked.details[linked.details.length - 2];
-                const parentRequest = parent?.request;
-                if (!parent || parentRequest?.type !== 'owned-catalog-entry' || request.type !== 'catalog-entry'
-                  || !linked.isCurrent(request, item.instance)) return;
-                const parentEntry = catalog?.entries?.find(entry => entry.record.id === parentRequest.recordId
-                  && entry.record.characterId === parentRequest.characterId
-                  && entry.definition.kind === parentRequest.kind && entry.definition.id === request.entryId);
-                if (catalog?.characterId === parentRequest.characterId && catalog.kind === parentRequest.kind
-                  && catalog.canRead && parentEntry && !operationKey?.startsWith('recovery:')) {
-                  catalog.reload();
-                  setDefinitionRefresh({ key: parent.key, operationKey: operationKey ?? `${parent.key}:confirmed` });
-                }
-              }}
-              journalToolTarget={active && request.type === 'journal' && request.recordId ? journalToolsTarget : undefined}
-              hidePageBack
-              renderMaterialHost={renderMaterialHost}
-            />}
-      </DirtyScopeProvider>
-    </div>;
+    const page = <div
+        key={item.key}
+        className={!isMobile ? styles.playerDetailPage : undefined}
+        hidden={!active}
+        data-player-linked-surface
+        tabIndex={-1}
+      >
+        <DirtyScopeProvider scope={tabDirtyScope(display.sessionKey, display.campaignId, display.mode, itemKey)}>
+          {protectedState && protectedState !== 'ready'
+            ? <DocumentPage title="Личная запись" renderHost={renderMaterialHost}>
+                <StatePanel kind={protectedState === 'pending' ? 'loading' : 'error'}>
+                  {protectedState === 'pending' ? 'Загрузка личной записи…' : 'Личная запись недоступна.'}
+                </StatePanel>
+              </DocumentPage>
+            : request.type === 'owned-catalog-entry'
+            ? <LinkedOwnedOccurrence
+                campaignId={display.campaignId}
+                request={request}
+                instance={item.instance}
+                isCurrent={() => linked.isCurrent(request, item.instance)}
+                requestExit={(reason, canLeave) => linked.requestExit(request, item.instance, reason, canLeave)}
+                renderMaterialHost={renderMaterialHost!}
+                openDefinition={entry => {
+                  const access = ownedOccurrenceAccess(display.campaignId, request, catalog);
+                  if (!linked.isCurrent(request, item.instance) || !catalog || !catalog.canRead || catalog.permissionsPending
+                    || access.state !== 'ready'
+                    || entry.record.campaignId !== display.campaignId
+                    || entry.record.characterId !== request.characterId
+                    || entry.record.id !== request.recordId
+                    || entry.record.catalogEntryId !== access.entry.record.catalogEntryId
+                    || entry.definition.kind !== request.kind
+                    || entry.definition.id !== access.entry.definition.id) return;
+                  linked.show({
+                    type: 'catalog-entry',
+                    kind: access.entry.definition.kind,
+                    entryId: access.entry.definition.id,
+                    title: access.entry.definition.name,
+                  }, { request, instance: item.instance });
+                }}
+                refreshKey={definitionRefresh?.key === item.key ? definitionRefresh.operationKey : undefined}
+                onClose={() => {
+                  if (!linked.isCurrent(request, item.instance)) return;
+                  void linked.requestExit(request, item.instance, 'close');
+                }}
+              />
+            : <WorkspacePage
+                campaignId={display.campaignId}
+                mode="player"
+                request={request}
+                instance={item.instance}
+                requestExit={reason => linked.requestExit(request, item.instance, reason)}
+                isCurrent={() => linked.isCurrent(request, item.instance)}
+                openPage={linked.show}
+                leaveCampaign={display.leaveCampaign}
+                onTitleResolved={title => linked.resolveTitle(itemKey, title)}
+                onEditIntentConsumed={display.consumeWorkspaceEditIntent}
+                onDefinitionSaved={operationKey => {
+                  const parent = linked.details[linked.details.length - 2];
+                  const parentRequest = parent?.request;
+                  if (!parent || parentRequest?.type !== 'owned-catalog-entry' || request.type !== 'catalog-entry'
+                    || !linked.isCurrent(request, item.instance)) return;
+                  const parentEntry = catalog?.entries?.find(entry => entry.record.id === parentRequest.recordId
+                    && entry.record.characterId === parentRequest.characterId
+                    && entry.definition.kind === parentRequest.kind && entry.definition.id === request.entryId);
+                  if (catalog?.characterId === parentRequest.characterId && catalog.kind === parentRequest.kind
+                    && catalog.canRead && parentEntry && !operationKey?.startsWith('recovery:')) {
+                    catalog.reload();
+                    setDefinitionRefresh({ key: parent.key, operationKey: operationKey ?? `${parent.key}:confirmed` });
+                  }
+                }}
+                hidePageBack
+                renderMaterialHost={renderMaterialHost}
+              />}
+        </DirtyScopeProvider>
+      </div>;
+    return { document: isDocumentDestination(request), page };
   });
-  if (isMaterialDetail) return <aside className={styles.playerDetail}>{pages}</aside>;
+  const documentPages = pages.filter(item => item.document).map(item => item.page);
+  const genericPages = pages.filter(item => !item.document).map(item => item.page);
   const content = createPortal(
-    <div ref={contentRef} tabIndex={-1} data-player-linked-scroll className={styles.playerDetailContent} aria-label={playerDetailTitle(detail.request)}>{pages}</div>,
+    <div ref={contentRef} tabIndex={-1} data-player-linked-scroll className={styles.playerDetailContent} aria-label={detail ? playerDetailTitle(detail.request) : undefined}>{genericPages}</div>,
     portalTarget,
   );
   const attachment = <div ref={attachTarget} className={styles.playerDetailAttachment} />;
-  const headerTools = detail.request.type === 'journal' && detail.request.recordId
-    ? <div ref={attachJournalToolsTarget} className={styles.playerDetailAttachment} />
-    : undefined;
-  const host = isMobile
-    ? <CampaignModalChrome isOpen requestExit={requestDetailExit} title={playerDetailTitle(detail.request)}
-        showTitle={detail.request.type === 'journal'} mobilePresentation="fullscreen" headerActions={headerTools}>
-        <div ref={mobileHostRef} className={styles.playerDetailAttachment}>{attachment}</div>
-      </CampaignModalChrome>
-    : <aside ref={desktopHostRef} className={styles.playerDetail}>
-        {detail.request.type === 'journal'
-          ? <PageHeader title={playerDetailTitle(detail.request)} headingLevel={2} inset="none"
-              actions={<ActionRow justify="end">{headerTools}<IconButton buttonRef={desktopCloseRef} icon="close" title="Закрыть" ariaLabel="Закрыть" onClick={closeDetail} /></ActionRow>}
-          />
-          : <header><IconButton buttonRef={desktopCloseRef} icon="close" title="Закрыть" ariaLabel="Закрыть" onClick={closeDetail} /></header>}
-        {attachment}
-      </aside>;
-  return <>{host}{content}</>;
+  const host = detail && !topIsDocument
+    ? isMobile
+      ? <CampaignModalChrome isOpen requestExit={requestDetailExit} title={playerDetailTitle(detail.request)} showTitle={false} mobilePresentation="fullscreen">
+          <div ref={mobileHostRef} className={styles.playerDetailAttachment}>{attachment}</div>
+        </CampaignModalChrome>
+      : <aside ref={desktopHostRef} className={styles.playerDetail} aria-label={playerDetailTitle(detail.request)}>
+          <header><IconButton buttonRef={desktopCloseRef} icon="close" title="Закрыть" ariaLabel="Закрыть" onClick={closeDetail} /></header>
+          {attachment}
+        </aside>
+    : null;
+  return <>
+    <aside className={styles.playerDetail} hidden={!topIsDocument}>{documentPages}</aside>
+    {host}
+    {content}
+  </>;
 }
 
 function samePlayerDetailTarget(campaignId: number, current: PlayerDetailRequest, requested: PlayerDetailRequest) {
@@ -1066,7 +1063,7 @@ function LinkedOwnedOccurrence({
   instance: CampaignPageInstance;
   isCurrent: () => boolean;
   requestExit: (reason: CampaignPageExitReason, canLeave?: () => boolean) => Promise<'stayed' | 'left'>;
-  renderMaterialHost: MaterialDetailHost;
+  renderMaterialHost: DocumentPageHost;
   openDefinition: (entry: CharacterCatalogEntryEnvelope) => void;
   refreshKey?: string;
   onClose: () => void;
@@ -1076,9 +1073,11 @@ function LinkedOwnedOccurrence({
   React.useEffect(() => {
     if (access.state === 'denied' && isCurrent()) void requestExit('close');
   }, [access.state, isCurrent, requestExit]);
-  if (access.state !== 'ready') return <StatePanel kind={access.state === 'pending' ? 'loading' : 'error'}>
-    {access.state === 'pending' ? 'Загрузка личной записи…' : 'Личная запись недоступна.'}
-  </StatePanel>;
+  if (access.state !== 'ready') return <DocumentPage title={playerDetailTitle(request)} renderHost={renderMaterialHost}>
+    <StatePanel kind={access.state === 'pending' ? 'loading' : 'error'}>
+      {access.state === 'pending' ? 'Загрузка личной записи…' : 'Личная запись недоступна.'}
+    </StatePanel>
+  </DocumentPage>;
   return <CharacterCatalogEntryDialog
     entryId={request.recordId}
     characterName={undefined}

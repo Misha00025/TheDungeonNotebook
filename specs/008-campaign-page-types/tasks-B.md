@@ -1,29 +1,29 @@
 # Phase B tasks: Campaign Views and presentation cleanup
 
-**Status at `f7fef20`:** Original B1–B8 delivered; Phase B remains open.
-Checked items and recorded technical results below refer to the original
-delivery, not the corrections or the new `DocumentPage` requirement.
+**Baseline at `f7fef20`:** Original B1–B8 delivered. The corrections and
+their verification are recorded separately below. Final user acceptance
+remains in Phase D.
 
 **Inputs:** [Phase B delivery order](plan.md#b-extract-the-agreed-views-and-remove-obsolete-ui),
 [binding and component contracts](plan.md#binding-and-component-contracts),
 [specification](spec.md), and [source inventory](inventory.md).
 
-## Remaining Phase B work
+## Phase B corrections before domain migration
 
 Follow the [correction plan](plan.md#b-corrections-before-domain-migration)
 in order. Use the existing A lifecycle and delivered B owners. Do not
 repeat the historical B1–B8 checklist or treat its checks as new evidence.
 
-- [ ] B-R14 and B-R17: load an unloaded tree root independently of group
+- [x] B-R14 and B-R17: load an unloaded tree root independently of group
   expansion and resolve both accessible menu references for formatted titles.
-- [ ] B-R15 and B-R16: derive standard character entries and description
+- [x] B-R15 and B-R16: derive standard character entries and description
   targets from the same search scope; keep each failed access check retryable.
-- [ ] B-R18: deliver the [DocumentPage specialization](plan.md#3-documentpage-specialization-b-r18)
+- [x] B-R18: deliver the [DocumentPage specialization](plan.md#3-documentpage-specialization-b-r18)
   as one change across all mapped callers. Bind the existing `PageHeader`
   and SDK `DocumentView` from one document model. Keep inline and nested
   content embedded. Preserve host navigation, task results and drafts.
   Remove replaced material-only and journal-only header mechanisms.
-- [ ] Reconcile the caller table, inventory and cleanup against the resulting
+- [x] Reconcile the caller table, inventory and cleanup against the resulting
   source. Record the actual technical checks for these changes separately.
   Leave domain producer migration to C and final user acceptance to D.
 
@@ -303,11 +303,30 @@ repeat the historical B1–B8 checklist or treat its checks as new evidence.
 
 | Responsibility | Live ownership after Phase B |
 |---|---|
-| Standard cards, list sections, search and GM navigation | SDK `ObjectSummary`, `CollectionCard`, `SearchableCardList`, `SearchToolbar` and `SearchableTree`. `CatalogSections` keeps real expandable previews outside Reference; `OwnedCharacterCatalogCollection` serves both player and dedicated GM tabs. |
-| Material, catalog and journal documents | SDK `DocumentView` and shared summary/value parts. `WorldManagement`, `CatalogDefinitionEditor`, `CharacterDirectCatalogAdd`, `CharacterCatalogEntryDialog` and `Journal` bind their own drafts; workspace hosts retain navigation and context. |
+| Standard cards, list sections, search and GM navigation | SDK `ObjectSummary`, `CollectionCard`, `SearchableCardList`, `SearchToolbar` and `SearchableTree`. The current root requests its unloaded collection in both list and tree; only expanded child groups trigger lazy tree loads. The standard character producer supplies entries, matching description targets and access recovery. `CatalogSections` keeps real expandable previews outside Reference; `OwnedCharacterCatalogCollection` serves both player and dedicated GM tabs. |
+| Material, catalog and journal documents | Campaign `DocumentPage` uses SDK `PageHeader` and the page-body `DocumentView`. `WorldManagement`, `CatalogDefinitionEditor`, `CharacterCatalogEntryDialog` and `Journal` supply the document and its commands to the same page in the workspace, dialogs and linked details. The player frame places the page heading outside the scroll body and supplies Back or Close. Protected text, direct catalog Add, inline journal creation and calendar settings keep the embedded `DocumentView`. |
 | Parameter and hierarchy editing | SDK `NamedParameters`, `HierarchicalParameters`, `ParameterValue` and `useRecordMove`. Catalog groups and both condition-editor consumers share hierarchy; the old group membership and move dialogs no longer have destinations. |
 | Skill configuration and date tasks | `SkillActivationPage` is the definition editor's child. `WorkspacePage` routes both calendar roles through `JournalCalendarPage` and `CalendarView`; calendar settings use `DocumentView`, and the date picker prepares validated choices for exact dates and journal deadlines. |
 | Identity and deliberate exclusions | Workspace calendar identity remains restorable; player owned occurrences remain transient in `WorkspaceDisplay`, with no stored tab or resource link. Configured and bestiary catalog panels stay distinct; templates, formulas and the surrounding designer are not migrated. |
+| Retired paths | Removed the material-only header, journal-only toolbar and its modal extension, the old catalog group tree, and unregistered World and Catalog route helpers. The existing document bindings, linked detail stack, navigator and supported embedded paths replace them. The public SDK `DocumentView.readTitle` prop remains compatible; Campaign no longer passes it. |
+
+### Correction checks
+
+- B-R14 and B-R17: `npm run typecheck --workspaces --if-present` and
+  `npm run build:campaign` passed from `apps/web`.
+- B-R15 and B-R16: `npm run typecheck --workspace @tdn/campaign` and
+  `npm run build:campaign` passed from `apps/web`.
+- B-R18: the Campaign production type check passed before the existing
+  `WorldMaterialSave.test.tsx` host fixture was adapted. Afterward,
+  `npm run typecheck --workspaces --if-present`,
+  `npm run test:run --workspace @tdn/campaign -- src/workspace/WorldMaterialSave.test.tsx -t 'keeps confirmed public writes and the private draft after a rejected secret, then saves only the corrected secret'`
+  (one test), `npm run build:campaign`, `npm run build:hub`,
+  `npm run build:profile` and `npm run build:login` passed from `apps/web`.
+- After removing the unused Campaign paths, `npm run typecheck --workspace
+  @tdn/campaign` and `npm run build:campaign` passed again from `apps/web`.
+  `git diff --check` passed from the repository root.
+- No new unit tests were added: these corrections fix existing behavior
+  and presentation. No browser or user acceptance checks were run.
 
 ## Technical verification
 

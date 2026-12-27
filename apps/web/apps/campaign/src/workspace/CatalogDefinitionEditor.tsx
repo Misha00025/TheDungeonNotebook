@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ActionRow, Button, DocumentView, FieldSet, Notification, StatePanel } from './CampaignSheetUI';
+import { Button, FieldSet, Notification, StatePanel } from './CampaignSheetUI';
 import { useAuth } from '@tdn/shared';
 import type { CatalogAttributeSchemaEnvelope, CatalogContentEnvelope, CatalogCreateRequest, CatalogCreateResult, CatalogKind, CatalogMetadata } from './catalogTypes';
 import type { Revision } from './types';
@@ -16,8 +16,8 @@ import { CatalogAttributeValuesEditor } from './CatalogAttributeValuesEditor';
 import { catalogDefinitionDocument, catalogDefinitionDraftFromServer } from './catalogDefinitionDocument';
 import { useConfirmation } from './useConfirmation';
 import type { WorkspaceEditIntent } from './WorkspacePageRequest';
-import { MaterialDetailPage } from './MaterialDetailPage';
-import type { MaterialDetailHost } from './MaterialDetailPage';
+import { DocumentPage } from './DocumentPage';
+import type { DocumentPageHost } from './DocumentPage';
 import type { CampaignPageExitReason, CampaignPageExitResult } from './CampaignPage';
 import { requestGuardedPageExit } from './CampaignPageExit';
 import SkillActivationPage from './SkillActivationPage';
@@ -48,7 +48,7 @@ export type CatalogDefinitionEditorProps = {
   onModalChromeStateChange?: (state: { title: string; closeDisabled: boolean }) => void;
   presentation?: 'modal' | 'page';
   hidePageBack?: boolean;
-  renderMaterialHost?: MaterialDetailHost;
+  renderMaterialHost?: DocumentPageHost;
   sheetFocusStyle?: boolean;
 };
 
@@ -756,7 +756,7 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
   const canShare = Boolean(entryId && shareAction && !loading && !loadingError && !permissionsPending && !revoked
     && metadataBaseline && contentBaseline && schema);
   const headerActions = backAction || canShare
-    ? <ActionRow justify="end">{backAction}{canShare ? shareAction : null}</ActionRow>
+    ? <>{backAction}{canShare ? shareAction : null}</>
     : undefined;
   const canShowForm = !loading && !loadingError && schema && (!entryId || Boolean(metadataBaseline && contentBaseline));
 
@@ -805,10 +805,7 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
         ...(activationOpening ? { blocked: true } : {}),
       })
     : undefined;
-  const definitionTools = definitionDocument?.summary.tools ?? [];
-  const embeddedDocument = definitionDocument && { ...definitionDocument, summary: { ...definitionDocument.summary, tools: [] } };
-
-  const body = <>
+  const beforeDocument = <>
     {loading && <StatePanel kind="loading">Загрузка {kindGenitive}…</StatePanel>}
     {!loading && Boolean(loadingError) && <>
       {presentation === 'page' && (loadingError instanceof CampaignApiError && loadingError.status === 404
@@ -819,31 +816,29 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
       {presentation === 'modal' && <ApiError error={loadingError} />}
       <Button type="button" onClick={() => void loadInitial()}>Повторить чтение</Button>
     </>}
-    {!loading && !loadingError && schema && (!entryId || Boolean(metadataBaseline && contentBaseline)) ? <>
-      {permissionsPending && <p role="status">Проверка прав. До её завершения доступно только чтение.</p>}
-      {revoked && <p role="alert">Запись заблокирована после отказа сервера. Проверьте права кампании.</p>}
-      {embeddedDocument && <>
-           {entryId && editing && isOwner && !canAdmin && <p>Изменения затрагивают {entryKind === 'Item' ? 'предмет' : 'навык'} в каталоге, а не только запись у персонажа.</p>}
-           <div ref={fieldsRef}>
-              <DocumentView document={embeddedDocument} readTitle="host" autoFocusTitle={autoFocusName} sheetFocusStyle={sheetFocusStyle} />
-            {mode !== 'read' && <>
-              <FieldSet legend="Характеристики">
-                <CatalogAttributeValuesEditor
-                  key={fieldsGeneration}
-                  definitions={schema.data.definitions}
-                  values={draft.attributes}
-                  savedValues={contentBaseline?.data.attributes ?? []}
-                  onChange={attributes => setDraft(current => ({ ...current, attributes }))}
-                  onValidityChange={setAttributesInvalid}
-                   disabled={fieldDisabled || Boolean(activationOpening)}
-                  readOnly={fieldReadOnly}
-                  sheetFocusStyle={sheetFocusStyle}
-                />
-              </FieldSet>
-            </>}
-           </div>
-      </>}
-      {Boolean(failure) && <>
+    {canShowForm && permissionsPending && <p role="status">Проверка прав. До её завершения доступно только чтение.</p>}
+    {canShowForm && revoked && <p role="alert">Запись заблокирована после отказа сервера. Проверьте права кампании.</p>}
+    {canShowForm && entryId && editing && isOwner && !canAdmin && <p>Изменения затрагивают {entryKind === 'Item' ? 'предмет' : 'навык'} в каталоге, а не только запись у персонажа.</p>}
+    {!initialEditResolved && !loading && !loadingError && <StatePanel kind="loading">Проверка прав…</StatePanel>}
+    {!loading && !loadingError && !schema && <Notification kind="error">Схема атрибутов недоступна. Сохранение невозможно.</Notification>}
+  </>;
+  const fieldsAfter = <>
+    {mode !== 'read' && schema && <FieldSet legend="Характеристики">
+      <CatalogAttributeValuesEditor
+        key={fieldsGeneration}
+        definitions={schema.data.definitions}
+        values={draft.attributes}
+        savedValues={contentBaseline?.data.attributes ?? []}
+        onChange={attributes => setDraft(current => ({ ...current, attributes }))}
+        onValidityChange={setAttributesInvalid}
+        disabled={fieldDisabled || Boolean(activationOpening)}
+        readOnly={fieldReadOnly}
+        sheetFocusStyle={sheetFocusStyle}
+      />
+    </FieldSet>}
+  </>;
+  const afterDocument = <>
+    {Boolean(failure) && <>
         {!status && <ApiError error={failure} context="edit-write" />}
       </>}
       {status && <Notification kind={failure ? 'warning' : 'info'} eventKey={`catalog-definition:${campaignId}:${initialKind}:${entryId ?? requestId}:${statusEvent}`}>{status}</Notification>}
@@ -861,9 +856,6 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
           });
         }}>Повторить проверку создания</Button>
       </section>}
-      </> : null}
-      {!initialEditResolved && !loading && !loadingError && <StatePanel kind="loading">Проверка прав…</StatePanel>}
-    {!loading && !loadingError && !schema && <Notification kind="error">Схема атрибутов недоступна. Сохранение невозможно.</Notification>}
       {confirmation.dialog}
       {activationOpening && <SkillActivationPage
         campaignId={campaignId}
@@ -883,13 +875,17 @@ export const CatalogDefinitionEditor: React.FC<CatalogDefinitionEditorProps> = (
       />}
   </>;
 
-  return <MaterialDetailPage
+  return <DocumentPage
     title={title}
-    typeLabel={subtitle}
+    subtitle={subtitle}
     actions={headerActions}
-    tools={definitionTools}
-    onDismiss={presentation === 'modal' ? close : undefined}
-    closeDisabled={busy || recovering || confirmation.pending}
+    document={definitionDocument}
+    documentViewProps={{ autoFocusTitle: autoFocusName, sheetFocusStyle }}
+    beforeDocument={beforeDocument}
+    fields={definitionDocument ? { ref: fieldsRef, after: fieldsAfter } : undefined}
     renderHost={renderMaterialHost}
-  >{body}</MaterialDetailPage>;
+    closeDisabled={busy || recovering || confirmation.pending}
+  >
+    {afterDocument}
+  </DocumentPage>;
 };

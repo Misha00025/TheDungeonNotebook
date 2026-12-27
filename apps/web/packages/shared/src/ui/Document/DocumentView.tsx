@@ -2,7 +2,7 @@ import React from 'react';
 import type { Ref } from 'react';
 import type { Tool } from '../List/ToolModel';
 import type { DataTableProps } from '../DataTable/DataTable';
-import ObjectSummary from '../List/ObjectSummary';
+import ObjectSummary, { ObjectSummaryInternal } from '../List/ObjectSummary';
 import FormattedText from '../Markdown/FormattedText';
 import type { ObjectSummaryModel } from '../List/ObjectSummaryModel';
 import NamedParameters, { type NamedParameterCellModel, type NamedParameterField, type NamedParameterRecord } from './NamedParameters';
@@ -42,6 +42,7 @@ export type DocumentModel = {
 export type DocumentViewProps = {
   readonly document: DocumentModel;
   readonly readTitle?: 'show' | 'host';
+  readonly composition?: 'embedded' | 'page-body';
   readonly bodyHeight?: number;
   readonly bodyClassName?: string;
   readonly autoFocusTitle?: boolean;
@@ -50,9 +51,12 @@ export type DocumentViewProps = {
   readonly checkboxClassName?: string;
 };
 
-export default function DocumentView({ document, readTitle = 'show', bodyHeight = 400, bodyClassName, autoFocusTitle = false, titleInputRef, textControlClassName, checkboxClassName }: DocumentViewProps) {
+export default function DocumentView({ document, readTitle = 'show', composition = 'embedded', bodyHeight = 400, bodyClassName, autoFocusTitle = false, titleInputRef, textControlClassName, checkboxClassName }: DocumentViewProps) {
+  const summaryProps = { summary: document.summary, titleAutoFocus: autoFocusTitle, titleInputRef, textControlClassName, checkboxClassName };
   return <>
-    <ObjectSummary summary={document.summary} readTitle={readTitle} titleAutoFocus={autoFocusTitle} titleInputRef={titleInputRef} textControlClassName={textControlClassName} checkboxClassName={checkboxClassName} />
+    {composition === 'page-body'
+      ? <ObjectSummaryInternal {...summaryProps} readTitle="host" omitTools />
+      : <ObjectSummary {...summaryProps} readTitle={readTitle} />}
     {document.parameterGroups.map(group => group.kind === 'service'
       ? <ServiceParameters key={group.key} heading={group.heading} fields={group.fields} textControlClassName={textControlClassName} checkboxClassName={checkboxClassName} />
       : <NamedParameters key={group.key} heading={group.heading} fields={group.fields} records={group.rows} tools={group.tools} tableProps={group.tableProps} move={group.move} />)}

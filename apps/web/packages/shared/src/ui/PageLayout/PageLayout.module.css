@@ -158,6 +158,12 @@
   gap: 0.5rem;
 }
 
+.headerActionsAbove {
+  flex-basis: 100%;
+  margin-left: 0;
+  order: -1;
+}
+
 .tabBar {
   display: flex;
   flex-direction: row;

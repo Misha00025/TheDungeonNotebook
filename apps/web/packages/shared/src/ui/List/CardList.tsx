@@ -1,10 +1,11 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import List from './List';
 import Card from './Card';
 import ToolBar from './Tools/ToolBar';
 import StatePanel from '../StatePanel/StatePanel';
 import Notification from '../Notification/Notification';
 import type { CollectionViewModel, FeedbackModel } from './CollectionViewModel';
+import { useLoadUnloadedCollection } from './useLoadUnloadedCollection';
 
 export type CardListProps = {
   collection: CollectionViewModel;
@@ -24,9 +25,7 @@ function CollectionContent({ collection, showNoResults = true }: {
   showNoResults?: boolean;
 }) {
   const { state } = collection;
-  useEffect(() => {
-    if (state.kind === 'unloaded') state.load();
-  }, [state.kind, state.kind === 'unloaded' ? state.load : undefined]);
+  useLoadUnloadedCollection(collection);
 
   const cards = collection.entries.map(entry => <Card
     key={entry.id}

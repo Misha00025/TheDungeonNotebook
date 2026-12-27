@@ -1,0 +1,41 @@
+.page {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+  min-width: 0;
+  padding-block-start: 24px;
+}
+
+.body > section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+}
+
+.body > p,
+.body > section > h3,
+.body > section > p {
+  margin: 0;
+}
+
+.body > p,
+.body > section > p {
+  line-height: 1.5;
+}
+
+.fieldRegion {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+  min-width: 0;
+}
+
+.leadingAction {
+  margin-inline-end: auto;
+}

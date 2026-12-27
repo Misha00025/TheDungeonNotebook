@@ -27,7 +27,7 @@ import { JournalCalendarPage } from './JournalCalendar';
 import { JournalCreatePage, JournalPage, JournalRecordPage } from './Journal';
 import { JournalStatusesPage } from './JournalStatuses';
 import type { WorkspaceEditIntentRequest } from './WorkspacePageRequest';
-import type { MaterialDetailHost } from './MaterialDetailPage';
+import type { DocumentPageHost } from './DocumentPage';
 import styles from './WorkspacePage.module.css';
 import { CampaignPageBinding } from './CampaignPageBinding';
 import type { CampaignPageInstance, CampaignPageExitReason, ResultCampaignPage, ResultlessCampaignPage } from './CampaignPage';
@@ -56,10 +56,9 @@ export type WorkspacePageProps = {
   onEditIntentConsumed?: (request: WorkspaceEditIntentRequest) => void;
   disableMountAutoSelection?: boolean;
   hidePageBack?: boolean;
-  renderMaterialHost?: MaterialDetailHost;
+  renderMaterialHost?: DocumentPageHost;
   playerMainSheet?: boolean;
   onDefinitionSaved?: (operationKey?: string) => void;
-  journalToolTarget?: HTMLElement;
 };
 
 export function WorkspacePage({
@@ -79,7 +78,6 @@ export function WorkspacePage({
   renderMaterialHost,
   playerMainSheet = false,
   onDefinitionSaved,
-  journalToolTarget,
 }: WorkspacePageProps) {
   const { sessionKey } = useWorkspace();
   const campaign = useCampaignWorkspace();
@@ -217,7 +215,7 @@ export function WorkspacePage({
           openPage={openPage}
           closePage={() => { void requestExit('back'); }}
           onTitleResolved={onTitleResolved}
-          headerToolTarget={journalToolTarget}
+          renderHost={renderMaterialHost}
         />;
       case 'journal-record':
         return <JournalRecordPage
@@ -227,6 +225,7 @@ export function WorkspacePage({
           recordId={request.recordId}
           onClose={() => { void requestExit('back'); }}
           onTitleResolved={onTitleResolved}
+          renderHost={renderMaterialHost}
         />;
       case 'journal-statuses':
         return <JournalStatusesPage />;
@@ -279,6 +278,7 @@ export function WorkspacePage({
         kind={state.kind}
         onCancel={() => { void requestExit('cancel'); }}
         onCreated={reportResult}
+        renderHost={renderMaterialHost}
       />,
       continuation: (result, boundExit) => {
         void boundExit('close').then(exit => {
@@ -295,7 +295,12 @@ export function WorkspacePage({
     pageBinding = <CampaignPageBinding page={page} />;
   }
 
-  return ((request.type === 'material' || request.type === 'catalog-entry') && Boolean(renderMaterialHost))
+  const hostedDocument = request.type === 'material'
+    || request.type === 'catalog-entry'
+    || request.type === 'journal' && Boolean(request.recordId)
+    || request.type === 'journal-record'
+    || request.type === 'journal-create';
+  return (hostedDocument && Boolean(renderMaterialHost))
     ? pageBinding
     : <section className={styles.page} aria-label={request.type === 'bestiary-creature' ? 'Существо' : workspacePageTitle(request)}>{pageBinding}</section>;
 }

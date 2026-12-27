@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ActionRow, Button, DocumentView, Field, Input, Notification, StatePanel } from './CampaignSheetUI';
+import { ActionRow, Button, Field, Input, Notification, StatePanel } from './CampaignSheetUI';
 import { DeleteTool, EditTool, SaveTool, CancelTool, useAuth } from '@tdn/shared';
 import type { Tool, DocumentModel, DocumentServiceField } from '@tdn/shared';
 import { compareNumber } from 'lossless-json';
@@ -25,7 +25,8 @@ import styles from './CharacterCatalogDialog.module.css';
 import { CampaignModalPage } from './CampaignModalPage';
 import type { CampaignPageExitReason, CampaignPageExitResult, CampaignPageInstance, ResultCampaignPage } from './CampaignPage';
 import { CampaignPageBinding } from './CampaignPageBinding';
-import type { MaterialDetailHost } from './MaterialDetailPage';
+import { DocumentPage } from './DocumentPage';
+import type { DocumentPageHost } from './DocumentPage';
 import { requestGuardedPageExit } from './CampaignPageExit';
 
 type QuantityBaseline = { value: JsonNumber | null; revision: CharacterCatalogEntryEnvelope['record']['metadataRevision'] };
@@ -49,7 +50,7 @@ export type CharacterCatalogEntryDialogProps = {
     instance: CampaignPageInstance;
     isCurrent: () => boolean;
     requestExit: (reason: CampaignPageExitReason, canLeave?: () => boolean) => Promise<CampaignPageExitResult>;
-    renderMaterialHost: MaterialDetailHost;
+    renderMaterialHost: DocumentPageHost;
     openDefinition: (entry: CharacterCatalogEntryEnvelope) => void;
     definitionRefreshKey?: string;
   };
@@ -834,6 +835,7 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
   const subtitle = definition
     ? `${definition.kind === 'Item' ? 'Предмет' : 'Навык'}${characterName ? ` · У персонажа «${characterName}»` : ''}`
     : undefined;
+  const characterSubtitle = catalog.canRead && !notFound ? subtitle : undefined;
   const header = catalog.canRead && !notFound ? definition?.name ?? 'Личная запись' : 'Личная запись';
   const visible = catalog.canRead && !notFound;
   const requestExit = (reason: CampaignPageExitReason): Promise<CampaignPageExitResult> => {
@@ -896,7 +898,7 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
       </ActionRow>
     </div>;
   const page = {
-    descriptor: { key: targetKey, title: entry?.definition.name ?? 'Личная запись' },
+     descriptor: { key: targetKey, title: catalog.resourceKind === 'character' ? header : entry?.definition.name ?? 'Личная запись' },
     state,
     commands,
     requestExit: linkedHost
@@ -952,86 +954,86 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
     const characterDocument = catalog.resourceKind === 'character' && entry
       ? characterOccurrenceDocument(entry, definitions, editing, supportsLocalAttributes, characterTools)
       : undefined;
-    return <>
-    {loading && <StatePanel kind="loading">Загрузка личной записи…</StatePanel>}
-    {!loading && Boolean(readError) && <>
-      <ApiError error={readError} />
-      <Button type="button" disabled={loading} onClick={() => void loadInitial()}>Повторить чтение</Button>
-    </>}
-    {!loading && notFound && <>
-      <p role="status">Личная запись удалена или больше недоступна. Остальные записи персонажа не затронуты.</p>
-      {missingDraft && <p role="alert">Черновик относится к отсутствующей записи и не может быть сохранён.</p>}
-    </>}
-    {!loading && !readError && !notFound && entry && visible ? <>
-       {catalog.resourceKind === 'character'
-         ? <div ref={contentRef} className={styles.content}>
-           {characterDocument && <DocumentView document={characterDocument} readTitle="host" />}
-           {editing && entry.definition.kind === 'Item' && <section className={styles.section}>
-             <CharacterQuantityInput
-               metadata={entry.definition}
-               raw={quantityRaw}
-               onRawChange={setQuantityRaw}
-               required
-               readOnly={!quantityEditable || readOnly || !catalog.canWrite}
-               disabled={controlsDisabled}
-               serverError={failureDomain === 'quantity' ? failure : undefined}
-             />
-           </section>}
-           {editing && supportsLocalAttributes && <section className={styles.section}>
-             <h3>Характеристики</h3>
-             <CharacterCatalogAttributes
-               key={attributesEditorGeneration}
-               definitions={definitions}
-               sourceValues={entry.effectiveAttributes}
-               values={attributesDraft}
-               savedValues={attributesBaseline?.values ?? []}
-               effectiveValues={entry.effectiveAttributes}
-               lockedOccurrenceIds={lockedOccurrenceIds}
-               readOnly={readOnly || !catalog.canWrite}
-               disabled={controlsDisabled}
-               onChange={setAttributesDraft}
-               onValidityChange={setAttributesInvalid}
-             />
-           </section>}
-         </div>
-         : <div ref={contentRef} className={styles.content}>
-           <p className={styles.description}>{entry.definitionDescription || 'Описание отсутствует.'}</p>
-           {catalog.resourceKind === 'bestiary' && <section className={styles.section}>
-             <Field label="Вероятность включения (%)" htmlFor={`${entryId}-chance`} getError={() => chanceDirty && !chanceValid ? 'Укажите процент от 0 до 100.' : undefined}>
-               {props => <Input ref={chanceInputRef} variant="single-line" id={`${entryId}-chance`} type="number" min="0" max="100" step="any" value={chanceRaw} aria-describedby={props['aria-describedby']} aria-invalid={props['aria-invalid']} disabled={!editing || readOnly || !catalog.canWrite || chanceBusy || busy} onChange={event => setChanceRaw(event.target.value)} />}
-             </Field>
-             <p>Пустое значение означает гарантированное включение.</p>
-             {editing && <Button type="button" disabled={!chanceDirty || controlsDisabled || chanceBusy || busy} busy={chanceBusy} onClick={() => void saveChance()}>Сохранить шанс</Button>}
-           </section>}
-           {entry.definition.kind === 'Item' && <section className={styles.section}>
-             <CharacterQuantityInput
-               metadata={entry.definition}
-               raw={quantityRaw}
-               onRawChange={setQuantityRaw}
-               required
-               readOnly={!editing || !quantityEditable || readOnly || !catalog.canWrite}
-               disabled={editing && controlsDisabled}
-               serverError={failureDomain === 'quantity' ? failure : undefined}
-             />
-           </section>}
-           <section className={styles.section}>
-             <h3>Характеристики</h3>
-             {supportsLocalAttributes ? <CharacterCatalogAttributes
-               key={attributesEditorGeneration}
-               definitions={definitions}
-               sourceValues={entry.effectiveAttributes}
-               values={editing ? attributesDraft : entry.explicitAttributes}
-               savedValues={editing ? attributesBaseline?.values ?? [] : entry.explicitAttributes}
-               effectiveValues={entry.effectiveAttributes}
-               lockedOccurrenceIds={lockedOccurrenceIds}
-               readOnly={!editing || readOnly || !catalog.canWrite}
-               disabled={editing && controlsDisabled}
-               onChange={setAttributesDraft}
-               onValidityChange={setAttributesInvalid}
-             /> : <CatalogAttributeReadout definitions={definitions} values={entry.effectiveAttributes} />}
-           </section>
-         </div>}
-
+    const beforeDocument = <>
+      {loading && <StatePanel kind="loading">Загрузка личной записи…</StatePanel>}
+      {!loading && Boolean(readError) && <>
+        <ApiError error={readError} />
+        <Button type="button" disabled={loading} onClick={() => void loadInitial()}>Повторить чтение</Button>
+      </>}
+      {!loading && notFound && <>
+        <p role="status">Личная запись удалена или больше недоступна. Остальные записи персонажа не затронуты.</p>
+        {missingDraft && <p role="alert">Черновик относится к отсутствующей записи и не может быть сохранён.</p>}
+      </>}
+    </>;
+    const characterFields = <>
+      {editing && entry?.definition.kind === 'Item' && <section className={styles.section}>
+        <CharacterQuantityInput
+          metadata={entry.definition}
+          raw={quantityRaw}
+          onRawChange={setQuantityRaw}
+          required
+          readOnly={!quantityEditable || readOnly || !catalog.canWrite}
+          disabled={controlsDisabled}
+          serverError={failureDomain === 'quantity' ? failure : undefined}
+        />
+      </section>}
+      {editing && supportsLocalAttributes && entry && <section className={styles.section}>
+        <h3>Характеристики</h3>
+        <CharacterCatalogAttributes
+          key={attributesEditorGeneration}
+          definitions={definitions}
+          sourceValues={entry.effectiveAttributes}
+          values={attributesDraft}
+          savedValues={attributesBaseline?.values ?? []}
+          effectiveValues={entry.effectiveAttributes}
+          lockedOccurrenceIds={lockedOccurrenceIds}
+          readOnly={readOnly || !catalog.canWrite}
+          disabled={controlsDisabled}
+          onChange={setAttributesDraft}
+          onValidityChange={setAttributesInvalid}
+        />
+      </section>}
+    </>;
+    const otherResourceContent = !loading && !readError && !notFound && entry && visible && catalog.resourceKind !== 'character'
+      ? <div ref={contentRef} className={styles.content}>
+        <p className={styles.description}>{entry.definitionDescription || 'Описание отсутствует.'}</p>
+        {catalog.resourceKind === 'bestiary' && <section className={styles.section}>
+          <Field label="Вероятность включения (%)" htmlFor={`${entryId}-chance`} getError={() => chanceDirty && !chanceValid ? 'Укажите процент от 0 до 100.' : undefined}>
+            {props => <Input ref={chanceInputRef} variant="single-line" id={`${entryId}-chance`} type="number" min="0" max="100" step="any" value={chanceRaw} aria-describedby={props['aria-describedby']} aria-invalid={props['aria-invalid']} disabled={!editing || readOnly || !catalog.canWrite || chanceBusy || busy} onChange={event => setChanceRaw(event.target.value)} />}
+          </Field>
+          <p>Пустое значение означает гарантированное включение.</p>
+          {editing && <Button type="button" disabled={!chanceDirty || controlsDisabled || chanceBusy || busy} busy={chanceBusy} onClick={() => void saveChance()}>Сохранить шанс</Button>}
+        </section>}
+        {entry.definition.kind === 'Item' && <section className={styles.section}>
+          <CharacterQuantityInput
+            metadata={entry.definition}
+            raw={quantityRaw}
+            onRawChange={setQuantityRaw}
+            required
+            readOnly={!editing || !quantityEditable || readOnly || !catalog.canWrite}
+            disabled={editing && controlsDisabled}
+            serverError={failureDomain === 'quantity' ? failure : undefined}
+          />
+        </section>}
+        <section className={styles.section}>
+          <h3>Характеристики</h3>
+          {supportsLocalAttributes ? <CharacterCatalogAttributes
+            key={attributesEditorGeneration}
+            definitions={definitions}
+            sourceValues={entry.effectiveAttributes}
+            values={editing ? attributesDraft : entry.explicitAttributes}
+            savedValues={editing ? attributesBaseline?.values ?? [] : entry.explicitAttributes}
+            effectiveValues={entry.effectiveAttributes}
+            lockedOccurrenceIds={lockedOccurrenceIds}
+            readOnly={!editing || readOnly || !catalog.canWrite}
+            disabled={editing && controlsDisabled}
+            onChange={setAttributesDraft}
+            onValidityChange={setAttributesInvalid}
+          /> : <CatalogAttributeReadout definitions={definitions} values={entry.effectiveAttributes} />}
+        </section>
+      </div>
+      : null;
+    const afterDocument = <>
       {failure instanceof CampaignApiError && failure.status === 400 && failure.problem.code === 'stack_state_not_supported'
         ? <Notification kind="error" eventKey={failure}>Личные характеристики доступны только для навыков и предметов с количеством «Единичный».</Notification>
         : Boolean(failure) && !status && <ApiError error={failure} context="edit-write" />}
@@ -1044,8 +1046,7 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
         <Button type="button" disabled={recovering || busy || !catalog.canRead} onClick={() => void recoverDelete()}>Проверить запись</Button>
       </section>}
 
-    </> : null}
-    {!loading && !readError && !notFound && !entry && !catalog.canRead && <StatePanel kind="error">Доступ к личной записи недоступен.</StatePanel>}
+      {!loading && !readError && !notFound && !entry && !catalog.canRead && <StatePanel kind="error">Доступ к личной записи недоступен.</StatePanel>}
     {definitionDialogOpen && definition && <CatalogDefinitionDialog
       campaignId={catalog.campaignId}
       entryId={definition.id}
@@ -1080,21 +1081,39 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
     </ConfirmationDialog>
     {confirmation.dialog}
     </>;
+    if (catalog.resourceKind === 'character') return <DocumentPage
+      title={header}
+      subtitle={characterSubtitle}
+      document={!loading && !readError && !notFound && entry && visible ? characterDocument : undefined}
+      fields={!loading && !readError && !notFound && entry && visible ? { ref: contentRef, className: styles.content, after: characterFields } : undefined}
+      beforeDocument={beforeDocument}
+      renderHost={linkedHost?.renderMaterialHost}
+      closeDisabled={busy || recovering || deleting || definitionDialogOpen || Boolean(pendingDelete) || confirmation.pending}
+    >
+      {afterDocument}
+    </DocumentPage>;
+    return <>
+      {beforeDocument}
+      {otherResourceContent}
+      {afterDocument}
+    </>;
   },
   } satisfies Omit<ResultCampaignPage<typeof state, typeof commands, CharacterCatalogEntryEnvelope>, 'instance'>;
   if (linkedHost) {
     const linkedPage = { ...page, instance: linkedHost.instance };
-    return <CampaignPageBinding
-      page={linkedPage}
-      compose={body => linkedHost.renderMaterialHost({
-        title: header,
-        typeLabel: subtitle,
-        children: body,
-        closeDisabled: busy || recovering || deleting || definitionDialogOpen || Boolean(pendingDelete) || confirmation.pending,
-      })}
-    />;
+    return <CampaignPageBinding page={linkedPage} />;
   }
-  return <CampaignModalPage page={page} isOpen openingKey={targetKey} title={header} subtitle={subtitle} size="wide" dismissDisabled={busy || recovering || deleting || definitionDialogOpen || Boolean(pendingDelete) || confirmation.pending} footer={footer} />;
+  return <CampaignModalPage
+    page={page}
+    isOpen
+    openingKey={targetKey}
+    title={header}
+    showTitle={catalog.resourceKind !== 'character'}
+    subtitle={catalog.resourceKind === 'character' ? undefined : subtitle}
+    size="wide"
+    dismissDisabled={busy || recovering || deleting || definitionDialogOpen || Boolean(pendingDelete) || confirmation.pending}
+    footer={footer}
+  />;
 };
 
 export default CharacterCatalogEntryDialog;

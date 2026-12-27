@@ -1,90 +1,85 @@
-import React, { useCallback, useLayoutEffect, useRef } from 'react';
+import React, { useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { ActionRow, IconButton } from '@tdn/shared';
-import { MaterialDetailHeading } from './MaterialDetailPage';
+import { IconButton } from '@tdn/shared';
+import type { DocumentPageHost } from './DocumentPage';
 import { useCampaignHostFocus, useCampaignPortalTarget } from './CampaignPortalTarget';
 import { CampaignModalChrome } from './CampaignModalPage';
 import type { CampaignPageExitReason, CampaignPageExitResult } from './CampaignPage';
 import styles from './PlayerMaterialDetailFrame.module.css';
 
 export function PlayerMaterialDetailFrame({
-  title,
-  typeLabel,
-  titleAside,
+  parts,
   mobile,
   requestExit,
-  closeDisabled = false,
-  editAction,
   active = true,
-  children,
 }: {
-  title: string;
-  typeLabel?: string;
-  titleAside?: React.ReactNode;
+  parts: Parameters<DocumentPageHost>[0];
   mobile: boolean;
   requestExit: (reason: CampaignPageExitReason, canLeave?: () => boolean) => Promise<CampaignPageExitResult>;
-  closeDisabled?: boolean;
-  editAction?: React.ReactNode;
   active?: boolean;
-  children: React.ReactNode;
 }) {
-  const { target, attach: attachTarget } = useCampaignPortalTarget(undefined, true);
-  const { target: actionTarget, attach: attachActionTarget } = useCampaignPortalTarget(styles.hostAttachment);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const { target, attach } = useCampaignPortalTarget(styles.attachment, true, scrollRef);
   const mobileBackRef = useRef<HTMLButtonElement>(null);
   const desktopCloseRef = useRef<HTMLButtonElement>(null);
-  const desktopFrameRef = useRef<HTMLElement>(null);
-  const mobileFrameRef = useRef<HTMLElement>(null);
-  const getContent = useCallback(() => target, [target]);
-  const closeDisabledRef = useRef(closeDisabled);
-  closeDisabledRef.current = closeDisabled;
-  const closeDetail = () => closeDisabled ? Promise.resolve('stayed' as const)
+  const desktopHostRef = useRef<HTMLElement>(null);
+  const mobileHostRef = useRef<HTMLElement>(null);
+  const closeDisabledRef = useRef(parts.closeDisabled ?? false);
+  closeDisabledRef.current = parts.closeDisabled ?? false;
+  const getContent = useCallback(() => scrollRef.current, []);
+  const closeDetail = () => parts.closeDisabled
+    ? Promise.resolve('stayed' as const)
     : requestExit('close', () => !closeDisabledRef.current);
   useCampaignHostFocus({
     active,
     mobile,
-    desktopHost: desktopFrameRef,
-    mobileHost: mobileFrameRef,
+    desktopHost: desktopHostRef,
+    mobileHost: mobileHostRef,
     getContent,
     mobileFallback: mobileBackRef,
     desktopFallback: desktopCloseRef,
   });
-  useLayoutEffect(() => {
-    target.className = mobile ? styles.content : styles.desktopContent;
-    target.tabIndex = -1;
-  }, [actionTarget, mobile, target]);
-  const content = createPortal(children, target);
-  const actions = createPortal(editAction, actionTarget);
+  const heading = parts.renderHeading(mobile
+    ? {
+      leadingAction: <span data-modal-dismiss style={{ display: 'contents' }}>
+        <IconButton buttonRef={mobileBackRef} icon="arrow-left" title="Назад" ariaLabel="Назад" variant="ghost"
+          disabled={parts.closeDisabled} onClick={() => { void closeDetail(); }} />
+      </span>,
+      actionsPlacement: 'above',
+    }
+    : {
+      trailingAction: <IconButton buttonRef={desktopCloseRef} icon="close" title="Закрыть" ariaLabel="Закрыть"
+        variant="ghost" disabled={parts.closeDisabled} onClick={() => { void closeDetail(); }} />,
+    });
+  const content = createPortal(
+    <div className={styles.content}>
+      {heading}
+      <div ref={scrollRef} className={styles.scrollBody} tabIndex={-1} data-player-linked-scroll>
+        {parts.body}
+      </div>
+    </div>,
+    target,
+  );
+  const attachment = <div ref={attach} className={styles.attachment} />;
 
   return <>
     {active && (mobile
       ? <CampaignModalChrome
         isOpen
         requestExit={closeDetail}
-        title={title}
+        title={parts.title}
         showTitle={false}
         showCloseButton={false}
         mobilePresentation="fullscreen"
-        dismissDisabled={closeDisabled}
+        dismissDisabled={parts.closeDisabled}
       >
-          <section ref={mobileFrameRef} className={styles.mobileFrame}>
-          <div className={styles.mobileActions}>
-          <span data-modal-dismiss style={{ display: 'contents' }}><IconButton buttonRef={mobileBackRef} icon="arrow-left" title="Назад" ariaLabel="Назад" variant="ghost" disabled={closeDisabled} onClick={() => { void closeDetail(); }} /></span>
-            <div ref={attachActionTarget} className={styles.hostAttachment} />
-          </div>
-          <MaterialDetailHeading title={title} typeLabel={typeLabel} titleAside={titleAside} />
-          <div ref={attachTarget} className={styles.hostAttachment} />
+        <section ref={mobileHostRef} className={styles.mobileFrame}>
+          {attachment}
         </section>
       </CampaignModalChrome>
-      : <section ref={desktopFrameRef} className={styles.desktopFrame} aria-label={title}>
-        <MaterialDetailHeading
-          title={title}
-          typeLabel={typeLabel}
-          titleAside={titleAside}
-          actions={<ActionRow justify="end"><div ref={attachActionTarget} className={styles.hostAttachment} /><IconButton buttonRef={desktopCloseRef} icon="close" title="Закрыть" ariaLabel="Закрыть" variant="ghost" disabled={closeDisabled} onClick={() => { void closeDetail(); }} /></ActionRow>}
-        />
-        <div ref={attachTarget} className={styles.hostAttachment} />
+      : <section ref={desktopHostRef} className={styles.desktopFrame} aria-label={parts.title}>
+        {attachment}
       </section>)}
     {content}
-    {actions}
   </>;
 }

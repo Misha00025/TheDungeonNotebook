@@ -1,16 +1,16 @@
 import React from 'react';
-import { Outlet, Route, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { useWorkspace } from './Workspace';
 import { CampaignMobileNavigatorContext, useCampaignWorkspace } from './Shell';
 import CatalogBrowser, { CatalogAttributeValuesEditor } from './CatalogBrowser';
 import type { CatalogKind } from './catalogTypes';
 import { PageHeader } from '@tdn/shared';
-import { CampaignTabbedScreen, tabRoutes } from './TabbedScreen';
+import { CampaignTabbedScreen } from './TabbedScreen';
 import type { CampaignTab } from './TabbedScreen';
 import { CatalogDefinitionEditor } from './CatalogDefinitionEditor';
 import { catalogEntryPath, useCatalogDirectory } from './CatalogDirectory';
 import type { WorkspaceEditIntent } from './WorkspacePageRequest';
-import type { MaterialDetailHost } from './MaterialDetailPage';
+import type { DocumentPageHost } from './DocumentPage';
 
 export { CatalogAttributeValuesEditor };
 
@@ -41,14 +41,6 @@ const CatalogScreen: React.FC<{ content?: React.ReactNode }> = ({ content }) => 
   />;
 };
 
-const LegacyCatalogCategory: React.FC = () => null;
-export const CatalogRoute: React.FC = () => <Outlet />;
-
-export const catalogRouteElements = () => [
-  <Route key="catalog-items-compat" path="items" element={<LegacyCatalogCategory />} />,
-  <Route key="catalog-skills-compat" path="skills" element={<LegacyCatalogCategory />} />,
-];
-
 export { catalogEntryPath };
 
 export const CatalogEntryPage: React.FC<{
@@ -58,7 +50,7 @@ export const CatalogEntryPage: React.FC<{
   mode: 'gm' | 'player';
   shareAction?: React.ReactNode;
   hidePageBack?: boolean;
-  renderMaterialHost?: MaterialDetailHost;
+  renderMaterialHost?: DocumentPageHost;
   initialMode: 'view' | 'edit';
   editIntent?: WorkspaceEditIntent;
   onEditIntentConsumed?: (intent: WorkspaceEditIntent) => void;
@@ -96,19 +88,6 @@ export const CatalogEntryPage: React.FC<{
     onForbidden={reloadPermissions}
   />;
 };
-
-const CatalogEntryRoute: React.FC<{ kind: CatalogKind; mode: 'gm' | 'player' }> = ({ kind, mode }) => {
-  const { groupId = '', entryId = '' } = useParams();
-  const location = useLocation();
-  const { path, navigate } = useWorkspace();
-  const listPath = path(`/${groupId}/${mode}/catalog/${kind === 'Item' ? 'items' : 'skills'}`);
-  return <CatalogEntryPage campaignId={Number(groupId)} entryId={entryId} kind={kind} mode={mode} initialMode={new URLSearchParams(location.search).get('edit') === '1' ? 'edit' : 'view'} onClose={() => navigate(listPath)} />;
-};
-
-export const catalogEntryRouteElements = (mode: 'gm' | 'player') => [
-  <Route key={`${mode}-catalog-item-entry`} path="items/:entryId" element={<CatalogEntryRoute kind="Item" mode={mode} />} />,
-  <Route key={`${mode}-catalog-skill-entry`} path="skills/:entryId" element={<CatalogEntryRoute kind="Skill" mode={mode} />} />,
-];
 
 const CatalogStandalone: React.FC<{ kind?: CatalogKind }> = ({ kind = 'Item' }) => {
   return <CatalogScreen content={<CatalogBody kind={kind} />} />;

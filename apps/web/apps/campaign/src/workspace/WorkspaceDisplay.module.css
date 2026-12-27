@@ -22,6 +22,10 @@
   border-inline-start: 1px solid var(--color-border, currentColor);
 }
 
+.playerDetail[hidden] {
+  display: none;
+}
+
 .playerDetailPage {
   display: flex;
   flex: 1 1 0;

@@ -1,5 +1,5 @@
 import React, { useContext, useEffect, useState } from 'react';
-import { Link, Outlet, Route, useLocation, useParams } from 'react-router-dom';
+import { Link, Outlet, useLocation, useParams } from 'react-router-dom';
 import { IconButton, List, NavigationListItem, PageHeader, SearchableCardList, SearchToolbar, StatePanel } from '@tdn/shared';
 import type { Tool } from '@tdn/shared';
 import { CampaignLocationNavigatorContext, CampaignNavigatorContext, useCampaignWorkspace } from './Shell';
@@ -10,7 +10,7 @@ import { CampaignApiError } from './api';
 import type { MaterialKind, WorldKind, WorldMaterial, WorldMaterialBody } from './types';
 import { materialLabels } from './materialLabels';
 import { CreateWorldMaterialPage, WorldErrorPanel, WorldMaterialDetail } from './WorldManagement';
-import { CampaignTabbedScreen, tabRoutes } from './TabbedScreen';
+import { CampaignTabbedScreen } from './TabbedScreen';
 import type { CampaignTab } from './TabbedScreen';
 import styles from './World.module.css';
 import shellStyles from './Shell.module.css';
@@ -227,26 +227,6 @@ export const getWorldTabs = (mode: 'gm' | 'player', campaignId: number): Campaig
   ...worldKinds.map(kind => materialTab(kind, 'world', mode)),
   { id: 'characters', label: 'Персонажи', path: 'characters', element: <WorldCharactersContent campaignId={campaignId} /> },
 ];
-
-export const worldTabRouteElements = (mode: 'gm' | 'player', campaignId: number) => tabRoutes(getWorldTabs(mode, campaignId));
-
-export const worldMaterialRouteElements = (mode: 'gm' | 'player') => worldKinds.map(kind => <Route key={kind} path={kind}>
-  <Route index element={<CampaignMaterialRoute kind={kind} section="world" />} />
-  <Route path=":materialId" element={<CampaignMaterialRoute kind={kind} section="world" />} />
-  {mode === 'gm' && <Route path="new" element={<WorldCreateRoute kind={kind} section="world" />} />}
-</Route>);
-
-export const WorldTabbedScreen: React.FC = () => {
-  const { groupId = '' } = useParams();
-  const { mode } = useCampaignWorkspace();
-  const { path } = useWorkspace();
-  return <CampaignTabbedScreen
-    renderHeader={(_actions, routeMeta) => <PageHeader title="Мир" subtitle={routeMeta?.headerSubtitle} />}
-    basePath={path(`/${groupId}/${mode}/world`)}
-    ariaLabel="Разделы мира"
-    tabs={getWorldTabs(mode, Number(groupId))}
-  />;
-};
 
 const World: React.FC<{ kind: WorldKind; materialId?: string; initialMaterial?: WorldMaterial; initialBody?: WorldMaterialBody }> = props => {
   const { groupId = '' } = useParams();

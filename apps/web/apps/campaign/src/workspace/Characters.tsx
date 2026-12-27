@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { Badge, Button, Field, IconButton, List, ListItem, Notification, PageHeader, Select, StatePanel } from '@tdn/shared';
-import type { CollectionEntry, CollectionViewModel, FeedbackModel } from '@tdn/shared';
 import { useWorkspace } from './Workspace';
 import { useCampaignWorkspace } from './Shell';
 import { useResource } from './hooks';
@@ -13,9 +12,9 @@ import { playerSelectionKey } from './PlayerCharacterChooser';
 import styles from './Characters.module.css';
 import CampaignSearchToolbar from './CampaignSearchToolbar';
 import { CharacterDirectoryProvider, useCharacterDirectory } from './CharacterDirectory';
-import { characterCollectionEntry, useCharacterDescriptions } from './CharacterCollection';
+import { useStandardCharacterCollection } from './CharacterCollection';
 import { SearchableCardList } from './CampaignSheetUI';
-import { matchesCollectionSearch, useCollectionGroupSearch } from './useCollectionGroupSearch';
+import { useCollectionGroupSearch } from './useCollectionGroupSearch';
 
 type CardState = { dirty: boolean; busy: boolean };
 const importanceLabel: Record<CharacterMetadata['importance'], string> = { Background: 'Фоновый', Secondary: 'Второстепенный', Key: 'Ключевой' };
@@ -154,9 +153,6 @@ const CharactersContent: React.FC<{ compact: boolean; worldTab: boolean; collect
     const status = accessMap[item.id]?.status;
     return status === 'allowed' || status === 'denied' || status === 'error';
   });
-  const standardSettled = worldTab || directory.records.every(({ access }) =>
-    access.status === 'allowed' || access.status === 'denied' || access.status === 'error');
-  const standardFailed = worldTab ? [] : directory.records.filter(({ access }) => access.status === 'error');
   const groups = mode === 'player' && !worldTab ? [
     ['Могу вести', allowed.filter(item => {
       const access = accessMap[item.id];
@@ -173,159 +169,22 @@ const CharactersContent: React.FC<{ compact: boolean; worldTab: boolean; collect
   const standardDirectory = !compact && Boolean(presentationConfig) && !presentationResource.loading
     && !presentationResource.error && !hasCardAssignment && !hasCardWork;
   const descriptionsEnabled = standardDirectory && (mode === 'gm' || worldTab);
-  const descriptionTargets = descriptionsEnabled
-    ? allowed.map(character => ({ character, accessKey: accessMap[character.id] }))
-    : [];
-  const descriptions = useCharacterDescriptions(
-    `${key}:${worldTab ? 'world-tab' : 'directory'}:descriptions`,
+  const collection = useStandardCharacterCollection({
+    records: directory.records,
+    dataAvailable: resource.data !== undefined,
+    loading: resource.loading,
+    error: resource.error,
+    retry: resource.reload,
+    mode,
+    worldTab,
+    collectionRoot,
+    effectiveSearch,
+    searchFor,
+    descriptionsEnabled,
     campaignId,
-    descriptionTargets,
-    descriptionTargets,
-  );
-  const makeCollectionEntry = (character: CharacterMetadata): CollectionEntry => {
-    const target = { character, accessKey: accessMap[character.id] };
-    return characterCollectionEntry(
-      target,
-      descriptions.values.get(character.id),
-      () => onOpenCharacter?.(character.id, character.name),
-      () => descriptions.retry(target),
-      descriptionsEnabled,
-    );
-  };
-  const accessFeedback: FeedbackModel[] = failed.flatMap(character => {
-    const access = accessMap[character.id];
-    return access?.status === 'error' ? [{
-      id: `character-access:${character.id}`,
-      tone: 'error' as const,
-      message: 'Не удалось проверить доступ к персонажу.',
-      retry: {
-        id: `retry-character-access:${character.id}`,
-        icon: 'undo' as const,
-        label: 'Повторить проверку доступа',
-        onClick: access.retry,
-      },
-    }] : [];
+    descriptionScope: `${key}:${worldTab ? 'world-tab' : 'directory'}:descriptions`,
+    onOpenCharacter,
   });
-  const standardGroups: { id: CharacterCollectionRoot; title: string; characters: CharacterMetadata[]; emptyMessage?: string }[] = [];
-  if (mode === 'gm' || worldTab) {
-    const baseline = directory.records.map(({ character, access }) => ({ character, access })).filter(({ access }) => worldTab || access.status === 'allowed');
-    const grouped = { Key: [] as CharacterMetadata[], Secondary: [] as CharacterMetadata[], Background: [] as CharacterMetadata[] };
-    for (const { character } of baseline) grouped[character.importance].push(character);
-    for (const importance of ['Key', 'Secondary', 'Background'] as const) {
-      if (grouped[importance].length > 0 || !collectionRoot || collectionRoot === importance.toLowerCase()) standardGroups.push({
-        id: importance.toLowerCase() as CharacterCollectionRoot,
-        title: importance === 'Key' ? 'Ключевые' : importance === 'Secondary' ? 'Второстепенные' : 'Фоновые',
-        characters: grouped[importance],
-      });
-    }
-  } else {
-    groups.forEach(([title], index) => {
-      const id = index === 0 ? 'can-manage' : 'can-view';
-      const characters = directory.records.flatMap(({ character, access }) =>
-        access.status === 'allowed' && (index === 0 ? access.permissions.canWrite : !access.permissions.canWrite) ? [character] : []);
-      if (characters.length > 0 || !collectionRoot || collectionRoot === id) standardGroups.push({
-      id,
-      title,
-      characters,
-      emptyMessage: index === 0 ? 'Нет персонажей для ведения.' : 'Нет персонажей только для просмотра.',
-    });
-    });
-  }
-  const selectedGroups = collectionRoot ? standardGroups.filter(group => group.id === collectionRoot) : standardGroups;
-  const query = effectiveSearch.query.trim();
-  const collectionGroups: CollectionViewModel[] = selectedGroups.map(group => {
-    const groupSearch = searchFor(group.id, 'Поиск персонажей');
-    const characters = collectionRoot
-      ? group.characters.filter(character => matchesCollectionSearch(character.name, groupSearch.query))
-      : group.characters.filter(character => matchesCollectionSearch(character.name, query));
-    const pendingAccess = !standardSettled;
-    const accessFailure = standardFailed.length > 0;
-    const groupState = characters.length > 0
-      ? { kind: 'ready' as const, refreshing: resource.loading || pendingAccess }
-      : pendingAccess
-        ? { kind: 'loading' as const, message: 'Проверка доступа к персонажам…' }
-        : accessFailure
-          ? { kind: 'failed' as const, failure: {
-              id: `character-group-access-failure:${group.id}`,
-              tone: 'error' as const,
-              message: 'Не удалось проверить доступ к персонажам.',
-            } }
-        : group.characters.length === 0
-          ? { kind: 'empty' as const, message: group.emptyMessage ?? 'В этой группе пока нет персонажей.', refreshing: resource.loading }
-          : { kind: 'noMatches' as const, message: 'Совпадений нет.', refreshing: resource.loading };
-    return {
-      id: group.id,
-      title: group.title,
-      search: groupSearch,
-      tools: [],
-      state: groupState,
-      feedback: [],
-      entries: characters.map(makeCollectionEntry),
-      groups: [],
-    };
-  });
-  const inaccessible = !worldTab && filtered.length > 0 && allowed.length === 0 && failed.length === 0 && settled;
-  const selectedBaseCount = collectionRoot
-    ? standardGroups.find(group => group.id === collectionRoot)?.characters.length ?? 0
-    : directory.records.filter(({ access }) => worldTab || access.status === 'allowed').length;
-  const selectedMatchCount = collectionRoot
-    ? collectionGroups.reduce((count, group) => count + group.entries.length, 0)
-    : directory.records.filter(({ character, access }) =>
-        (worldTab || access.status === 'allowed') && matchesCollectionSearch(character.name, query)).length;
-  const collectionState = resource.error && !resource.data
-    ? {
-        kind: 'failed' as const,
-        failure: {
-          id: 'character-directory-failure',
-          tone: 'error' as const,
-          message: 'Не удалось загрузить список персонажей.',
-          retry: { id: 'retry-character-directory', icon: 'undo' as const, label: 'Повторить загрузку', onClick: resource.reload },
-        },
-      }
-    : resource.loading && !resource.data
-      ? { kind: 'loading' as const, message: 'Загрузка персонажей…' }
-      : !resource.data
-        ? { kind: 'loading' as const, message: 'Загрузка персонажей…' }
-        : collectionRoot
-          ? selectedMatchCount > 0
-            ? { kind: 'ready' as const, refreshing: resource.loading || !settled }
-            : !standardSettled
-              ? { kind: 'loading' as const, message: 'Проверка доступа к персонажам…' }
-              : standardFailed.length > 0
-                ? { kind: 'failed' as const, failure: {
-                    id: 'character-access-failure',
-                    tone: 'error' as const,
-                    message: 'Не удалось проверить доступ к персонажам.',
-                  } }
-                : selectedBaseCount === 0
-                  ? { kind: 'empty' as const, message: standardGroups.find(group => group.id === collectionRoot)?.emptyMessage ?? 'В этой группе пока нет персонажей.', refreshing: resource.loading }
-                  : { kind: 'noMatches' as const, message: 'Совпадений нет.', refreshing: resource.loading }
-        : selectedMatchCount > 0
-          ? { kind: 'ready' as const, refreshing: resource.loading || !standardSettled }
-          : !standardSettled
-            ? { kind: 'loading' as const, message: 'Проверка доступа к персонажам…' }
-            : standardFailed.length > 0
-              ? { kind: 'failed' as const, failure: {
-                  id: 'character-access-failure',
-                  tone: 'error' as const,
-                  message: 'Не удалось проверить доступ к персонажам.',
-                } }
-              : inaccessible
-                ? { kind: 'empty' as const, message: 'Нет доступных персонажей.', refreshing: resource.loading }
-                : {
-                    kind: query && selectedBaseCount > selectedMatchCount ? 'noMatches' as const : 'empty' as const,
-                    message: query && selectedBaseCount > selectedMatchCount ? 'Совпадений нет.' : 'Персонажей пока нет.',
-                    refreshing: resource.loading,
-                  };
-  const collectionFeedback: FeedbackModel[] = [
-    ...accessFeedback.slice(allowed.length === 0 && failed.length > 0 ? 1 : 0),
-    ...(resource.error && resource.data ? [{
-      id: 'character-directory-refresh-failure',
-      tone: 'error' as const,
-      message: 'Не удалось обновить список. Показаны ранее загруженные данные.',
-      retry: { id: 'retry-character-directory', icon: 'undo' as const, label: 'Повторить загрузку', onClick: resource.reload },
-    }] : []),
-  ];
   const renderWorkingCard = (character: CharacterMetadata) => <CharacterSheet
     key={`${sessionKey}:${campaignId}:${character.id}`}
     campaignId={campaignId}
@@ -359,10 +218,10 @@ const CharactersContent: React.FC<{ compact: boolean; worldTab: boolean; collect
         disabled: !permissions.canWrite || permissionsLoading || createOpen,
         onClick: () => setCreateOpen(true),
       }] : [],
-      state: collectionState,
-      feedback: collectionFeedback,
+      state: collection.state,
+      feedback: collection.feedback,
       entries: [],
-      groups: collectionGroups,
+      groups: collection.groups,
     }} />
     {createDialog}
   </section>;

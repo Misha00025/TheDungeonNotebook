@@ -1,5 +1,5 @@
 import React from 'react';
-import { matchRoutes, Outlet, Route, useLocation } from 'react-router-dom';
+import { matchRoutes, Outlet, useLocation } from 'react-router-dom';
 import type { ComponentType, PropsWithChildren, ReactElement, ReactNode } from 'react';
 import type { RouteObject } from 'react-router-dom';
 import { TabBar } from './CampaignSheetUI';
@@ -67,21 +67,6 @@ const buildRouteTree = (tabs: CampaignTab[]): CampaignRouteTree => {
   });
   return { routes, metadata };
 };
-
-const renderNestedRoutes = (routes: CampaignRoute[], parentId: string): React.ReactNode => routes.map((route, index) => {
-  const id = `${parentId}:${index}`;
-  const children = route.children ? renderNestedRoutes(route.children, id) : undefined;
-  return route.index || route.path === ''
-    ? <Route key={id} id={id} index element={route.element} />
-    : <Route key={id} id={id} path={route.path} element={route.element}>{children}</Route>;
-});
-
-export const tabRoutes = (tabs: CampaignTab[]) => tabs.map(tab => {
-  const children = tab.children ? renderNestedRoutes(tab.children, tab.id) : undefined;
-  return tab.path === ''
-    ? <Route key={tab.id} id={tab.id} index element={tab.element} />
-    : <Route key={tab.id} id={tab.id} path={tab.path} element={tab.element}>{children}</Route>;
-});
 
 type TabGroupPresentation = Pick<CampaignTabGroup, 'ariaLabel' | 'wrapperClassName' | 'showLabel'>;
 

@@ -98,7 +98,7 @@ describe('WorldMaterialDetail coordinated save', () => {
       onBack={vi.fn()}
       initialMaterial={initialMaterial}
       initialBody={initialBody}
-      renderMaterialHost={parts => <>{parts.actions}{parts.children}</>}
+      renderMaterialHost={parts => <>{parts.renderHeading()}{parts.body}</>}
     />);
 
     fireEvent.click(await screen.findByRole('button', { name: 'Изменить материал' }));

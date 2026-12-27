@@ -1,8 +1,6 @@
 import React, { useCallback, useRef, useState } from 'react';
-import { MaterialDetailHeading } from './MaterialDetailPage';
 import { CatalogDefinitionEditor } from './CatalogDefinitionEditor';
 import type { CatalogDefinitionEditorProps } from './CatalogDefinitionEditor';
-import type { MaterialDetailHost } from './MaterialDetailPage';
 import { CampaignModalPage } from './CampaignModalPage';
 import type { CampaignPageExitReason, CampaignPageExitResult, ResultCampaignPage } from './CampaignPage';
 import type { CatalogContentEnvelope, CatalogMetadata } from './catalogTypes';
@@ -20,11 +18,6 @@ type CatalogDefinitionResult = {
   readonly metadata: CatalogMetadata;
   readonly content?: CatalogContentEnvelope;
 };
-
-const renderModalChrome: MaterialDetailHost = parts => <>
-  <MaterialDetailHeading title={parts.title} typeLabel={parts.typeLabel} titleAside={parts.titleAside} actions={parts.actions} />
-  {parts.children}
-</>;
 
 const initialTitle = (entryId: string | undefined, kind: CatalogMetadata['kind']) =>
   entryId ? (kind === 'Item' ? 'Предмет' : 'Навык') : `Новый ${kind === 'Item' ? 'предмет' : 'навык'}`;
@@ -94,7 +87,6 @@ const CatalogDefinitionDialog: React.FC<CatalogDefinitionDialogProps> = props =>
       onTitleResolved={commands.onTitleResolved}
       onEditIntentConsumed={commands.onEditIntentConsumed}
       presentation="modal"
-      renderMaterialHost={renderModalChrome}
       onExitRequestChange={registerExitHandler}
       onModalRequestExit={requestExit}
       onModalChromeStateChange={updateChrome}
