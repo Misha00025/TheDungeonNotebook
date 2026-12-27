@@ -5,8 +5,30 @@
 and [inventory](inventory.md). B-R11 incorporates the agreed visual correction
 after inspection of the supplied current catalog and earlier character trees.
 
-**Follow-up review:** `ad8f997..a5d0e6e`, 2026-12-27. Retain the implementation.
-Resolve four findings before accepting B and starting C:
+**Current review:** through `f7fef20`, 2026-12-27.
+See the [technical correction plan](plan.md#b-corrections-before-domain-migration)
+for ownership, affected callers and acceptance criteria. These are planned
+corrections, not verified fixes.
+
+| Before accepting B | Target |
+|---|---|
+| B-R14 | An unloaded tree root requests its data without expansion. |
+| B-R15 | Standard character entries and description requests use the same search result. |
+| B-R16 | A failed character access check retains its retry command. |
+| B-R17 | Both accessible name references resolve for a formatted tree entry's menu. |
+| B-R18 | B4 design addition: one `DocumentPage` for independently opened documents, `DocumentView` alone for embedded content. |
+
+B-R18 clarifies a gap in the original plan, not a failure to implement
+an explicit `DocumentPage` requirement. The original B4 named the content
+owner but did not assign the surrounding page composition. The journal
+portal is one symptom; the correction applies to all mapped document pages.
+
+B-R06 and B-R13 are resolved by source inspection. B-R17 tracks the
+remaining B-R12 issue. B-R03 now separates search scopes; the proposed
+Phase C work is producer composition rather than another search control.
+B-R07 and B-R08 remain assigned to C7 and C3. Visual acceptance is pending.
+
+**Earlier review:** `ad8f997..a5d0e6e`, 2026-12-27. Four findings remained:
 
 | Status at `a5d0e6e` | Findings |
 |---|---|

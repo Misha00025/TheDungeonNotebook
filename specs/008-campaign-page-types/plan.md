@@ -1,26 +1,32 @@
 # Migration plan: Page lifecycle → View extraction and cleanup → domain MVVM → verification
 
-**Scope:** Campaign Web · **Starting revision:** `f126642` · **Draft for review:** 2026-12-25
+**Scope:** Campaign Web · **Continuation baseline:** `f7fef20` · **Updated:** 2026-12-27
 
 **Inputs:** [Specification](spec.md) · [Source inventory](inventory.md) at `5b1ec76`.
-The Web delta since that inventory is `pages/Dashboard.tsx`. Preserve the
-current recent-campaign links, not an earlier version of Home.
+The inventory and original extraction references describe earlier revisions.
+Preserve the current recent-campaign links, not an earlier version of Home.
 
 ## Sequence and scope
 
-Start at **A1**. The previous implementation was rolled back. Its checklist
-marks are not evidence of completed work. Prepare and approve a new
-execution checklist against this plan before implementation. Do not import
-the old implementation or assume its bindings, SDK exports or hooks exist.
+**Resume at [B corrections](#b-corrections-before-domain-migration).**
+Use the [open checklist](tasks-B.md#remaining-phase-b-work). A and the
+original B iterations below describe contracts to preserve, not work to
+repeat. Source status is distinct from final user acceptance.
+
+| Area | Evidence at the continuation baseline | Remaining work |
+|---|---|---|
+| A1–A4 | [Phase A record](tasks-A.md), through `3fa9160`: task identity, binding, exit and result delivery | Use the existing lifecycle; no second composer. |
+| B1–B8 | [Phase B record](tasks-B.md), `a4c05d8`–`ad8f997`: shared controls, cards, collections, document content, parameters, hierarchy, activation and calendar | Retain live owners. Apply the corrections below, including the B4 page specialization. |
+| B follow-ups | `a5d0e6e`, `00e71a2`, `f7fef20`: [review history](review-B.md). Material and definition headers share a frame; journal actions still use a separate path. | Complete B-R14–17 and the B-R18 design addition. Reconcile replaced consumers before C. |
+| C and D | Not accepted as delivered by the above commits | Migrate remaining orchestration against the corrected B owners, then verify the complete scope. |
+
 The [binding and component contracts](#binding-and-component-contracts)
 apply from the first consumer. Do not refactor legacy import internals.
 
-Deliver A1–A4 first. All independently opened tasks adopt the Page contract
-with their existing bodies. B1–B8 replace the presentation implementations
-and clean up the entire in-scope surface. Complete B before migrating domain
+All independently opened tasks retain the A contract. Complete B before migrating domain
 orchestration in C1–C3 and C5–C8. C4 is excluded. D verifies the result.
 References explicitly prefixed “specification” refer to requirements, not
-iteration numbers. The old checklist is not an execution order.
+iteration numbers.
 
 The domain defines the scope of responsibility to separate, not a visual
 template. Preserve each screen's working arrangement, interaction sequence
@@ -47,7 +53,7 @@ providers and storage. No new framework, navigation store or layout schema.
 
 ### Page protocol
 
-Implement `CampaignPage.ts` as the common TypeScript contract and
+Keep `CampaignPage.ts` as the common TypeScript contract and
 `CampaignPageBinding.tsx` as the single React composer. A Page is a typed
 task instance, not a component superclass or a description of a layout.
 The binding takes the following inputs; keep concrete types per task.
@@ -208,7 +214,7 @@ remain reference coordinates after their implementations have been removed.
 | B3 SearchBar and SearchToolbar | SDK `ui/Search/SearchBar.tsx`, `CampaignSearchToolbar.tsx:17–30`, `PlayerCharacterCatalog.tsx:56–65` → Reference Rules | Reuse the search input. Extract one compact search/tools arrangement. Keep `MaterialSearchLayout` for outer spacing and scroll. Remove page-local toolbar copies. |
 | B3 CardList and SearchableCardList | **Reference → Rules**, `PlayerReference.tsx:48–64` → Rules, then every card collection in section 5 | Use the Rules composition for search, states and list, not its domain reads. `CatalogSections.tsx:151–200` supplies grouped spacing and headings only; remove group expansion. Replace every local loop, including World characters, both journal contexts and dedicated GM tabs. Journal is never a reference for composition or behavior. |
 | B3 Tree, TreeEntry, TreeGroup and SearchableTree | **GM → World**, `CampaignNavigator.tsx:630–664,779–810,1055–1074,1343–1355`, SDK `NavigationTree` → GM collection branches | Reuse the SDK tree, compact titles, expansion and keyboard navigation. Keep the root search toolbar; use `ToolMenu` for entry and group tools. Replace navigator-specific collection assembly, not static navigation or the workspace host. Deliver both presentations against the same contract in B3. |
-| B4 DocumentView | `MaterialDetailPage.tsx:18–39`, `WorldManagement.tsx:786–868,297–329` → material read/edit/create | Preserve the full heading, actions, section order and editing density. Reuse B2 summary and B1 formatted content. Replace the secret layout with a nested document. `PlayerMaterialDetailFrame.tsx:36–61` remains host chrome. Switch definitions and occurrences to this owner; B5 replaces their parameter internals, not the document. |
+| B4 DocumentPage and DocumentView | `MaterialDetailPage.tsx:18–39`, `WorldManagement.tsx:786–868,297–329` → material read/edit/create | Retain the shared SDK document content and nested secret. Add the Campaign `DocumentPage` specialization for independently opened documents as specified in B-R18. Preserve heading, actions, section order, editing density and host navigation. |
 | B5 NamedParameters, ParameterHeader, ParameterRecord | `CatalogAttributesDialog.tsx:426–457` → schema and option editing | Use SDK `DataTable`. Take two-column reading from `CatalogAttributeReadout.tsx:13–30`, comparison from `CatalogEntryTable.tsx:39–66`, editable rows from `CatalogAttributeValuesEditor.tsx:117–152`. Replace repeated tables and option editors, not specialized unrelated tables. |
 | B5 ParameterValue, EditableField, choices, ServiceParameters | `ValueInput.tsx:49–106`, `EditableValue.tsx:32–63`, `CatalogAttributeValuesEditor.tsx:178–193`, `CatalogDefinitionFields.tsx:63–89` → definition and occurrence fields | Extract the value controls, read/edit transition, choice task and settings grouping. Keep parsing, schema validation and permissions outside. Connect the B1 stepper to the same value owner. |
 | B5 reusable value editors and status rows | `CalendarDatePicker` and `Journal.tsx:638–681,768–799` → date, text, reference and repeated values; `JournalStatuses.tsx:297–365` → status directory | Reuse the calendar picker and B5 parameter rows. Retire journal-local participant, deadline and status table compositions. Journal code identifies consumers and data constraints, not a composition reference. |
@@ -224,6 +230,146 @@ boundary until its numbered replacement, not a second version or public
 JSX slot. For example, extract the compact read-only part of `ParameterValue`
 with the B2 card and extend it in B5. When a reference supplies multiple
 parts, remove each replaced part immediately, not the still-live remainder.
+
+### B corrections before domain migration
+
+Source locations below refer to `f7fef20`. Paths are relative to the Campaign
+`src/workspace` directory or the shared SDK `src/ui` directory. Complete
+these three changes in order. They do not change the Page lifecycle.
+
+#### 1. Bind collection roots and tree actions (B-R14, B-R17)
+
+- **Open a collection** — `NavigatorPanel/Tree.tsx:22–26,96–104,123–128`
+  and `List/CardList.tsx`. Both Views request `state.load()` when the
+  displayed root is `unloaded`, including when the root changes in place.
+  Bind to the current state, not just the first mount. Keep request
+  coalescing in the producer. Do not insert the root into `expandedIds`
+  or show an expand instruction for it. Only expanded child groups trigger
+  lazy loading in the tree. Opening Locations as the root must reach data,
+  empty or recoverable failure without a click or a change to World expansion.
+- **Identify an entry's actions** — `NavigatorPanel/Tree.tsx:45–55` and
+  `NavigationTree.tsx:144`. Derive the hidden action prefix ID and both
+  `aria-labelledby` references from the same rendered label ID. For a
+  formatted `**Бдительность**`, the menu name is “Действия: Бдительность”.
+  Both references resolve within that row, including repeated occurrences.
+  Plain titles retain literal punctuation.
+
+#### 2. Derive character data and recovery from the displayed scope (B-R15–16)
+
+`Characters.tsx:129–183,195–207,235–242,294–321` → `CharacterCollection.ts`
+and `CharacterDirectory.tsx`. The standard collection producer owns the
+following derivation; the Views do not filter records or check access.
+
+1. Select the active source (directory or standalone group) and normalize
+   `effectiveSearch.query` once for trimmed, case-insensitive name matching.
+   Derive the displayed entries and eligible description targets from the
+   same matched, authorized records. Preserve access keys, description
+   enablement and the separate dirty/busy retention rule for configurable
+   cards. Do not use that retention list as the standard search result.
+2. Keep the failed access check and its retry command together. If the
+   collection presents a failure as its primary state, bind that failure's
+   retry there and omit only that same feedback item by identity. Otherwise
+   keep it in feedback. Do not drop a command by array position or treat
+   an access denial as a failed check.
+
+With descriptions enabled, ` Роберт ` returns «Роберт» and requests his
+description. In a standalone group only matching members are eligible.
+A single failed permission check with no
+visible records exposes one retry for that check. Successful retry makes
+the authorized entry available without reopening the page. Other failures
+retain their own recovery commands.
+
+#### 3. DocumentPage specialization (B-R18)
+
+This adds a missing B4 design decision. The original B4 delivered shared
+document **content**. At `f7fef20`, `MaterialDetailPage.tsx:20–44` still
+assembles the surrounding page for only some callers. Generalize that
+composition into `DocumentPage` in Campaign. Do not wrap it in another
+page, add a second `CampaignPageBinding`, or change base `Page`.
+
+```text
+CampaignPage (existing identity, instance, exit guard and result)
+└─ DocumentPage (shared binding for an independently opened document)
+   ├─ PageHeader
+   │  ├─ display title, optional subtitle and existing title-side content
+   │  └─ actions: ToolBar(summary.tools) + applicable host controls
+   └─ DocumentView (page body)
+      ├─ editable title if supplied, description and tags
+      ├─ ordered parameter groups and formatted body
+      └─ embedded DocumentView[] with their own summaries
+```
+
+**Binding.** The domain binding supplies the confirmed title or creation
+task title, optional subtitle, current `DocumentModel` and existing
+task-specific state and commands. The Page descriptor keeps the accessible
+name and stable key. Derive the displayed and accessible titles from the
+same confirmed source, preserving the displayed field's text format.
+Do not make the draft the descriptor or infer mode from tool IDs.
+`DocumentPage` is the shared presentation of that same task, not a second
+owner of reads, drafts, saves or permission checks. Keep current data
+owners in B; C replaces those owners without rebuilding these Views.
+
+| State | `PageHeader` | `DocumentView` |
+|---|---|---|
+| Read | Confirmed name and permitted commands | No duplicate name or document tools |
+| Edit | Last confirmed name and current editor commands | One editable name if allowed; read-only names stay in the header |
+| Create | Existing task label, e.g. «Новое задание», and creation commands | Editable name may be empty |
+| No document yet | Safe task label and available navigation; no stale tools | Existing loading, denied, unavailable or retry state in place of content |
+
+Use SDK `PageLayout/PageHeader.tsx` directly (`headingLevel=2`, `inset=none`,
+`title`, `subtitle`, `titleAside`, `actions`). Keep publication badges,
+sharing and navigation where currently applicable. The View combines them
+with one ordered `ToolBar`; the model contains no JSX or placement flags.
+Use `summary.tools` as the sole source of document commands. Never copy a
+model to clear its tools, pass a second tool array or relocate parameter
+and row commands. The editable title retains its label, validation and
+focus. Clearing it or failing to save leaves the header and draft intact.
+Confirmed rename updates the heading and task name without a new instance.
+
+**SDK boundary.** Give `DocumentView` two explicit compositions, selected
+by the containing View, not by the model. The default is embedded:
+`ObjectSummary` shows its own title or field, description, tags and local
+tools. The page-body composition omits the root read title and tool strip
+together; reuse the same summary field, description and tag implementations.
+Only `DocumentPage` selects page-body composition. Replace Campaign's
+`readTitle="host"` calls; check public SDK compatibility before removing
+the old prop. Never propagate page-body placement to descendants.
+No `PageHeader`, Page instance or host reference enters the SDK document.
+
+**Host placement.** Adapt the existing material host boundary to place
+the same page heading and body. `DocumentPage` owns their construction;
+the host supplies navigation controls and places the two regions. The
+default workspace renders them in order. The player frame keeps the
+heading outside its scrolling body, desktop Close beside tools and mobile
+Back in the upper command row. The modal retains its accessible name,
+dismissal, focus and exit guard without a second visible title for the
+same object. Keep existing host-level attachment where required to retain
+mounted content across widths. No subject-specific DOM target or action
+portal, second title renderer, or new registration protocol.
+
+**Migrate all callers in one B4 correction.** The following locations
+identify current sources, not new components to copy.
+
+| User action and source | Binding and intentional difference |
+|---|---|
+| Open, create or edit World or Rules (`WorldManagement.tsx:320–328,948–972,1012–1029,1080–1093`) | Bind `DocumentPage` instead of a titled creation panel or material-only frame. Put permitted commands in the root summary. Keep protected text as an embedded document with its own heading and no independent Save. |
+| Open or create a definition (`CatalogDefinitionEditor.tsx:808–839,886–894`, `CatalogDefinitionDialog.tsx:24–27`) | Use the same page in tabs, linked detail and dialogs. Remove `definitionTools`/`embeddedDocument` splitting. Keep the activation child task, editor feedback and result delivery. |
+| Inspect or edit a character occurrence (`CharacterCatalogEntryDialog.tsx:915–968,1084–1097`) | Bind the same page for GM modal and player detail. Retain the captured owner and record, local controls and Open definition → return. Do not migrate unrelated resource editors. |
+| Open a quest or promise, or create one from the GM tree (`CampaignNavigator.tsx:1097–1102`, `WorkspacePage.tsx:210–231,274–289`, `Journal.tsx:95–112,292–295,345–397,909–936`) | Use `DocumentPage` for the record in both roles and for the independent creation task. Keep the creation continuation. The directory remains a collection; a linked record does not need a hidden copy of that collection to supply its header. Preserve character selection, inspected identity and calendar/list return. |
+| Open linked detail (`WorkspaceDisplay.tsx:854–870,895–906,957–1009`, `WorkspacePage.tsx:298`, `PlayerMaterialDetailFrame.tsx:56–88`) | Apply the same frame selection to each document destination, including `journal` with `recordId`, not the directory. Keep exit reachable before content loads. Retain active instance, scroll, draft, focus and return target on width changes. Inactive tasks cannot supply visible commands. |
+| Preview or create inside Add (`CharacterDirectCatalogAdd.tsx:406–439`), create inline in the journal (`Journal.tsx:273–279`), edit calendar settings (`Calendar.tsx:448–465,976`) | Keep `DocumentView` embedded in the existing task with its own summary and tools. These are not new destinations. Keep distinct task headings, existing footer, calendar controls and results. |
+
+**Exit checks.** Trace all rows above through the live binding. Exercise
+read → edit → cancel, failed and successful save, empty creation title,
+read-only access, narrow layout and close/back at final acceptance. Each
+open document has one visible page heading even with no tools. The tab
+label is not that heading. Embedded titles and local tools remain visible
+once, with no overlapping controls. Remove superseded `MaterialDetailPage`,
+`MaterialDetailHeading`, `JournalHeaderTools`, `journalToolTarget`,
+`headerToolTarget`, journal action refs and dead header branches, imports
+and styles. Check remaining `ModalPortal.headerActions` consumers and
+remove additions used only by the workaround. Preserve unrelated modal
+behavior, existing journal kind normalization and host focus management.
 
 **B exit gate:** reconcile the entire [inventory](inventory.md), including
 obsolete or unused solutions not reached by the extraction list. For each
@@ -278,10 +424,17 @@ tables and sections 1–8 below define the implementation together.
 | C1 — World and rules | Find, inspect and author permitted materials | Material projections, public and private write coordination |
 | C2 — Items and skills | Browse, inspect, create and edit definitions | Group projections, definition drafts and activation settings |
 | C3 — Catalog schemas and groups | Edit attributes, hierarchy and conditions | Schema, group and condition draft owners |
-| C5 — Journal | Search and manage scoped records | B3 list, B1 formatted content and B5 choices; existing date controls |
+| C5 — Journal | Search and manage scoped records | B3 list, B4 DocumentPage and embedded DocumentView, B5 choices and existing date controls |
 | C6 — Calendar | Navigate dates, configure rules and inspect linked deadlines | Month context and date behavior shared with C5 |
 | C7 — Character directory and owned catalog | Browse characters; manage inventory and skills | Directory projection, scoped occurrence and direct addition commands |
 | C8 — Campaign directory only | Find and enter a campaign | Directory search; no administration, roster or access migration |
+
+Carry the remaining [B review](review-B.md) decisions into the matching
+iterations. For B-R03 in C1, C2, C5 and C7, bind group producers directly
+in grouped and standalone scopes. Replace unused page-level `collectionRoot`
+and `worldCollectionRoot` switches as each producer takes ownership; do
+not add destinations just to demonstrate reuse. C3 owns B-R08 (condition
+editor state without JSX); C7 owns B-R07 (inventory state ownership).
 
 ### C1 ownership and boundaries
 
@@ -289,7 +442,7 @@ tables and sections 1–8 below define the implementation together.
 |---|---|
 | Search rules and locations in [`PlayerReference`](../../apps/web/apps/campaign/src/workspace/PlayerReference.tsx#L29), [`PlayerDiary`](../../apps/web/apps/campaign/src/workspace/PlayerDiary.tsx#L66), the [`World` collection](../../apps/web/apps/campaign/src/workspace/World.tsx#L264) or the [`CampaignNavigator` tree](../../apps/web/apps/campaign/src/workspace/CampaignNavigator.tsx#L307) | Keep the current resource keys, permission recovery, lazy tree reads and query semantics in reusable ViewModel hooks. Collection Views receive prepared keyed entries, filter status and commands; the tree and compatibility links keep their distinct navigation. |
 | Activate a material card or its tools | Reuse the SDK [`DisclosureListItem`](../../apps/web/packages/shared/src/ui/List/DisclosureListItem.tsx) text/tag surface without representing activation as disclosure. A typed card list and searchable collection share presentation between rules and world; placement, filters and contextual labels remain inputs. |
-| Create, read and edit via [`WorldManagement`](../../apps/web/apps/campaign/src/workspace/WorldManagement.tsx#L297) and [`WorldMaterialSecrets`](../../apps/web/apps/campaign/src/workspace/WorldMaterialSecrets.tsx#L38) | Bind the shared `DocumentView` in section 7. Move protected reads, drafts, revision checks and updates into the parent material ViewModel. Retire the separate secret View, controls, delete confirmation and delete recovery path. Preserve deletion of the whole material. |
+| Create, read and edit via [`WorldManagement`](../../apps/web/apps/campaign/src/workspace/WorldManagement.tsx#L297) | Bind the B4 `DocumentPage`. Move protected reads, drafts, revision checks and updates into the parent material ViewModel. Keep the existing embedded secret `DocumentView` and preserve deletion of the whole material. |
 
 ### C2 ownership and boundaries
 
@@ -414,8 +567,8 @@ within each section. Recompute on confirmed close or reopen. Use visible
 participants for the card summary and status and deadline for tags without
 per-card detail reads.
 
-In B4 replace the journal's separate read and form compositions with
-`DocumentView`. In C5 bind both kinds through `useJournalRecordViewModel`:
+Keep B4 `DocumentPage` for opened records and `DocumentView` for inline
+creation. In C5 bind both kinds through `useJournalRecordViewModel`:
 summary title and tools, service fields for kind, state, status and deadline,
 two named participant rows with role labels, and formatted description.
 Do not introduce a journal-specific View or change field eligibility.
@@ -800,17 +953,17 @@ use the existing `upsert`, `onAdded` and close sequence once.
 **C7 owned detail.** Extract `useCharacterCatalogEntryViewModel` from
 `CharacterCatalogEntryDialog.tsx:53–879`. Keep its scoped reads, draft
 baselines, validation, write guards, partial recovery and confirmed removal.
-Both roles bind this producer to the same B4 `DocumentView` as C2. The
+Both roles bind this producer to the same B4 `DocumentPage` as C2. The
 dialog remains a GM host adapter, not an alternative occurrence View.
 
 ```text
 Inventory / Skills → openOccurrence(characterId, kind, recordId)
-  → useCharacterCatalogEntryViewModel → DocumentView
+  → useCharacterCatalogEntryViewModel → DocumentPage
       → Open definition(kind, definitionId)
-          → useCatalogDefinitionViewModel → DocumentView
+          → useCatalogDefinitionViewModel → DocumentPage
 ```
 
-For the player, add a transient owned-entry target to the linked detail
+For the player, retain the transient owned-entry target in the linked detail
 stack in `WorkspaceDisplay.tsx` (admission, identity, body resolution and
 return). Keep its desktop panel and mobile modal. Do not overload
 `catalog-entry`, publish a new resource link or persist an owned entry as
@@ -836,9 +989,10 @@ and rules. Bind the source, labels, query policy and navigation commands
 from section 5. World and Reference retain their tab state and delegate
 the active material branch to this producer. Do not create per-kind Views.
 
-Extract the following SDK composition from `WorldManagement:297–328,783–868`.
-Use it for create, read and edit in every host. `PlayerMaterialDetailFrame`
-retains host chrome. Render the title and command area only once.
+Keep the existing SDK composition below. Use the
+[B4 DocumentPage binding](#3-documentpage-specialization-b-r18) for
+independently opened documents. This diagram shows the embedded form;
+only the page root delegates the read title and tool strip to `PageHeader`.
 
 ```text
 DocumentView
@@ -873,7 +1027,8 @@ wraps SDK `MarkdownViewer` and `MarkdownEditor` with read text or draft
 text, `change(text)`, disabled state and validation. Introduce the settings
 and field owners below with the B4 document; extend them in B5.
 
-`ObjectSummary` binds `tools` to `ToolBar` in every mode.
+`ObjectSummary` binds `tools` to `ToolBar` for cards and embedded documents.
+`DocumentPage` binds the same collection in `PageHeader` for a page root.
 Save and Cancel are ordinary entries alongside other permitted commands.
 The strip never branches on command ID, entity or editing mode. No separate
 submission renderer or second toolbar. For materials supply publication
@@ -904,9 +1059,9 @@ Advance each confirmed baseline immediately. Stop on failure, retain
 unconfirmed edits and report which changes remain. Cancel discards only
 unconfirmed edits. Do not replay confirmed writes or offer child Save.
 
-**C2 definition composition.** Bind `useCatalogDefinitionViewModel` directly
-to the B4 `DocumentView` for both kinds, including full previews. Retire
-the separate read and editor layouts. Supply title, plain description,
+**C2 definition composition.** Bind `useCatalogDefinitionViewModel` to
+`DocumentPage` for either opened kind and `DocumentView` for embedded
+previews. Supply title, plain description,
 read-only derived tags, permitted service settings and the characteristics
 table. Omit body and children. Short previews use the same summary and
 parameter owners. Never activate an owned skill from this document.
@@ -1021,6 +1176,10 @@ the prepared model, the shared View owner, the return command and any
 remaining specialized behavior. Inspect normal, empty, retry and denied paths.
 Do not accept a demo, unused export or matching class names as evidence.
 
+- Trace the B-R18 caller table. All independently opened documents share
+  `DocumentPage`; embedded documents own their local summaries without
+  acquiring Page lifecycles. Confirm one heading and command set per
+  document, including the empty-tools case and nested private text.
 - There is exactly one implementation of the player searchable card-list
   composition. World and Reference tab changes never switch list renderers.
   No mapped path combines its own toolbar, list loop and card states.

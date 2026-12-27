@@ -1,6 +1,6 @@
 # Campaign Web: shared page lifecycle and reusable interactions
 
-**Status:** Architecture revision for review · **Updated:** 2026-12-25
+**Status:** Architecture revision for review · **Updated:** 2026-12-27
 
 **Evidence:** [Campaign UI inventory](inventory.md) · **Scope:** Campaign Web, including Home
 
@@ -98,6 +98,23 @@ result for the caller. It prescribes no body structure. A specialization
 inherits those guarantees and adds only what its task needs. A common page
 composition is appropriate when the whole activity repeats. A distinct task
 may have its own Page and View without inventing a reusable page family.
+
+`DocumentPage` specializes `Page` for an independently opened document.
+It presents one `PageHeader` above `DocumentView`. The header identifies
+the current object or creation task and carries the available document
+tools. It remains visible without tools, in read-only mode and while
+editing. The workspace tab does not replace it. A dialog or linked panel
+does not repeat it. Navigation and dismissal remain host responsibilities.
+
+When editing, keep the last confirmed name in the heading until a rename
+is confirmed. When creating, keep the task title even if the draft name
+is blank. Show the editable name once in the form when permitted. A failed
+save preserves the draft and the confirmed heading.
+
+An embedded document uses `DocumentView` directly. It shows its own
+summary and permitted tools without a `PageHeader` or separate lifecycle.
+This includes nested private text, inline creation, previews inside Add
+and settings inside the calendar. No other Page must adopt this layout.
 
 The caller supplies the destination and how to open it. The composer connects
 the Page to the requested host. The same task uses the same View and ViewModel
@@ -223,7 +240,8 @@ new files or a fixed hierarchy of Pages.
 | Tags | Named values with consistent order, spacing and overflow; show `+N` when constrained and no empty row | Ordered labels and stable identity, not markup |
 | Object summary | Title, optional description, tags and tools shared by cards and documents | Prepared fields and available actions |
 | Card | Compact object summary, at most one separate `ParameterValue` and one primary activation. Neither tools nor value edits activate the card | Prepared summary, optional value and activation |
-| Document | Full object summary, zero or more ordered groups of named or service parameters, optional formatted text and nested documents. The same View supports reading, creation and editing | Prepared fields, edit state, commands and authorized child documents |
+| DocumentPage | One PageHeader with the display title, optional subtitle and document ToolBar above DocumentView | Independently opened document and existing Page controls |
+| DocumentView | Editable name when applicable, description, tags, ordered parameter groups, optional formatted text and nested documents. Embedded documents also present their own title and tools | Prepared fields, edit state, commands and authorized child documents |
 | Card list | Repeated card composition, order, group boundaries, focus and selection feedback | Keyed entries, grouping and selection state |
 | Search | Query entry and clearing, with filter settings only when the task requires them | Query state, search semantics and supported filters |
 | Search toolbar | One search bar and one toolbar composition, with compact adjacent tools | Search state and available tools |
@@ -422,7 +440,7 @@ presentation serves both.
 ### B5. World materials and rules
 
 Lore, locations, organizations and rules share `SearchableCardList` and
-`DocumentView`. Their sources, labels and commands differ, not their Views.
+`DocumentPage`. Their sources, labels and commands differ, not their Views.
 The GM tree remains navigation. Creation binds a new draft to the same
 document used to read and edit an existing material. Each field can be
 read-only or editable independently.
@@ -441,7 +459,7 @@ This does not change tag removal or deletion of the material itself.
 
 ### B6. Item and skill definitions
 
-Use the same `DocumentView` as materials for reading, creating and editing
+Use the same `DocumentPage` as materials for reading, creating and editing
 both definitions. The summary shows derived tags; edit the characteristics
 in the named-parameter table, not the tags. Service parameters show permitted
 visibility settings and, for items, quantity unit and negative-quantity
@@ -466,7 +484,7 @@ on the active playable character. For both roles, activating a card opens
 that character's selected occurrence, not its catalog definition. Reference
 cards still open definitions directly.
 
-Use the same `DocumentView` for the occurrence and the definition. The
+Use the same `DocumentPage` for the occurrence and the definition. The
 occurrence shows the definition's read-only name and description, tags
 derived from effective characteristics, the effective characteristics
 table and applicable service values (quantity or active state). Show
@@ -559,7 +577,9 @@ records of either kind. Each visible record belongs to exactly one group.
 Search all three together. Remove kind tabs and open/closed controls;
 do not add filters. Show available status and deadline as tags.
 
-Use `DocumentView` for reading, creating and editing either kind. Present
+Use `DocumentPage` for opened quests and promises in either role and
+for creation from the GM tree. Inline creation uses the same document
+content embedded in the list task. Present
 record properties as service parameters, the two participant roles as
 named parameters and the description as formatted text. Preserve permissions
 and the distinction between closing a record and assigning its status.

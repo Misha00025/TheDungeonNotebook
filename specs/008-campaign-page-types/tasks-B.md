@@ -1,18 +1,31 @@
 # Phase B tasks: Campaign Views and presentation cleanup
 
-**Status:** B1–B8 implemented and technically verified. Browser acceptance and
-phases C and D are outside this delivery.
+**Status at `f7fef20`:** Original B1–B8 delivered; Phase B remains open.
+Checked items and recorded technical results below refer to the original
+delivery, not the corrections or the new `DocumentPage` requirement.
 
 **Inputs:** [Phase B delivery order](plan.md#b-extract-the-agreed-views-and-remove-obsolete-ui),
 [binding and component contracts](plan.md#binding-and-component-contracts),
 [specification](spec.md), and [source inventory](inventory.md).
 
-Deliver B1 → B8 in order on the completed Phase A lifecycle. Each numbered
-iteration replaces a live presentation responsibility for all in-scope
-consumers before moving on. References identify the agreed composition, not
-code to copy; source coordinates in the plan and inventory refer to the
-baseline. Where the inventory differs from the specification (for example
-journal filters), follow the specification.
+## Remaining Phase B work
+
+Follow the [correction plan](plan.md#b-corrections-before-domain-migration)
+in order. Use the existing A lifecycle and delivered B owners. Do not
+repeat the historical B1–B8 checklist or treat its checks as new evidence.
+
+- [ ] B-R14 and B-R17: load an unloaded tree root independently of group
+  expansion and resolve both accessible menu references for formatted titles.
+- [ ] B-R15 and B-R16: derive standard character entries and description
+  targets from the same search scope; keep each failed access check retryable.
+- [ ] B-R18: deliver the [DocumentPage specialization](plan.md#3-documentpage-specialization-b-r18)
+  as one change across all mapped callers. Bind the existing `PageHeader`
+  and SDK `DocumentView` from one document model. Keep inline and nested
+  content embedded. Preserve host navigation, task results and drafts.
+  Remove replaced material-only and journal-only header mechanisms.
+- [ ] Reconcile the caller table, inventory and cleanup against the resulting
+  source. Record the actual technical checks for these changes separately.
+  Leave domain producer migration to C and final user acceptance to D.
 
 ## Rules for each iteration
 
