@@ -23,10 +23,11 @@ type IconButtonVisualProps = {
   'aria-pressed'?: boolean;
   'aria-expanded'?: boolean;
   'aria-controls'?: string;
+  onKeyDown?: React.KeyboardEventHandler<HTMLButtonElement>;
 };
 
 export type IconButtonProps = IconButtonVisualProps & (
-  | { to?: never; onClick: () => void }
+  | { to?: never; onClick: React.MouseEventHandler<HTMLButtonElement> }
   | { to: LinkProps['to']; onClick?: never }
 );
 
@@ -97,6 +98,7 @@ const IconButton: React.FC<IconButtonProps> = (props) => {
         type='button'
         className={classes}
         onClick={props.onClick}
+        onKeyDown={props.onKeyDown}
         ref={props.buttonRef}
         aria-label={accessibleName}
         aria-describedby={tooltipProps['aria-describedby']}

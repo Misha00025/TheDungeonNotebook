@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { CollectionCardTools, DisclosureListItem, List, Notification, StatePanel } from './CampaignSheetUI';
+import { ToolBar, DisclosureListItem, List, Notification, StatePanel } from './CampaignSheetUI';
 import { ApiError } from './Feedback';
 import { useResource } from './hooks';
 import type { CatalogBrowseSection } from './catalogBrowseModel';
@@ -75,7 +75,7 @@ const EntryRow: React.FC<EntryRowProps> = ({ entry, sectionKey, props, expanded,
     tags={projection.tags}
     expanded={expanded}
     onExpandedChange={value => onExpandedChange(itemKey, value)}
-    actions={tools.length > 0 ? <CollectionCardTools tools={tools} /> : undefined}
+    actions={tools.length > 0 ? <ToolBar tools={tools} /> : undefined}
     summaryStatus={projection.summaryStatus}
     aria-busy={content.loading || props.attributeSchemaLoading || undefined}
   >
@@ -106,7 +106,7 @@ const CatalogSections: React.FC<CatalogSectionsProps> = props => {
         heading: section.title,
         children: <>
           {state.kind === 'loading' && <StatePanel kind="loading">{state.message}</StatePanel>}
-          {state.kind === 'failed' && <StatePanel kind="error" actions={state.failure.retry && <CollectionCardTools tools={[state.failure.retry]} />}>{state.failure.message}</StatePanel>}
+          {state.kind === 'failed' && <StatePanel kind="error" actions={state.failure.retry && <ToolBar tools={[state.failure.retry]} />}>{state.failure.message}</StatePanel>}
           {feedback.map(item => <Notification key={item.id} kind={item.tone} eventKey={item.id}>{item.message}</Notification>)}
           {section.state === 'ready' && section.ownEntries.length > 0 && <List layout="vertical" gap="small" stretch role="list" aria-label={`Записи: ${section.title}`}>
             {section.ownEntries.map(entry => {

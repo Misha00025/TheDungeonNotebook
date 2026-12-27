@@ -2,13 +2,13 @@ import React from 'react';
 import type { HTMLAttributes, ReactNode } from 'react';
 import styles from './Composition.module.css';
 
-export type ToolbarProps = HTMLAttributes<HTMLDivElement> & {
+export type ToolbarLayoutProps = HTMLAttributes<HTMLDivElement> & {
   children: ReactNode;
   sticky?: boolean;
   density?: 'default' | 'compact';
 };
 
-export default function Toolbar({ children, sticky = false, density = 'default', className, ...props }: ToolbarProps) {
+export default function ToolbarLayout({ children, sticky = false, density = 'default', className, ...props }: ToolbarLayoutProps) {
   return (
     <div
       {...props}

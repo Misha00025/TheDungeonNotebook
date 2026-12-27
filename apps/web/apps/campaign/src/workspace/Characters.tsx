@@ -15,6 +15,7 @@ import CampaignSearchToolbar from './CampaignSearchToolbar';
 import { CharacterDirectoryProvider, useCharacterDirectory } from './CharacterDirectory';
 import { characterCollectionEntry, useCharacterDescriptions } from './CharacterCollection';
 import { SearchableCardList } from './CampaignSheetUI';
+import { matchesCollectionSearch, useCollectionGroupSearch } from './useCollectionGroupSearch';
 
 type CardState = { dirty: boolean; busy: boolean };
 const importanceLabel: Record<CharacterMetadata['importance'], string> = { Background: 'Фоновый', Secondary: 'Второстепенный', Key: 'Ключевой' };
@@ -121,6 +122,7 @@ const CharactersContent: React.FC<{ compact: boolean; worldTab: boolean; campaig
   cardStatesRef.current = cardStates;
   if (cardStatesRef.current.key !== key) cardStatesRef.current = { key, values: {} };
   const [search, setSearch] = useState('');
+  const { searchFor } = useCollectionGroupSearch(`${key}:${worldTab ? 'world-tab' : 'directory'}`);
   const [createOpen, setCreateOpen] = useState(false);
   const accessMap = Object.fromEntries(directory.records.map(({ character, access }) => [character.id, access]));
   const cardStateMap = cardStates.key === key ? cardStates.values : {};
@@ -217,19 +219,24 @@ const CharactersContent: React.FC<{ compact: boolean; worldTab: boolean; campaig
     }));
   }
   const showEmptyPlayerGroup = filtered.length > 0 && settled && failed.length === 0 && !resource.loading && !resource.error;
-  const childSearch = { label: 'Поиск персонажей', query: '', change: setSearch };
-  const collectionGroups: CollectionViewModel[] = standardGroups.map(group => ({
-    id: group.id,
-    title: group.title,
-    search: childSearch,
-    tools: [],
-    state: group.characters.length === 0 && group.emptyMessage && showEmptyPlayerGroup
-      ? { kind: 'empty', message: group.emptyMessage, refreshing: false }
-      : { kind: 'ready', refreshing: resource.loading || !settled },
-    feedback: [],
-    entries: group.characters.map(makeCollectionEntry),
-    groups: [],
-  }));
+  const collectionGroups: CollectionViewModel[] = standardGroups.map(group => {
+    const groupSearch = searchFor(group.id, 'Поиск персонажей');
+    const characters = group.characters.filter(character => matchesCollectionSearch(character.name, groupSearch.query));
+    return {
+      id: group.id,
+      title: group.title,
+      search: groupSearch,
+      tools: [],
+      state: group.characters.length === 0 && group.emptyMessage && showEmptyPlayerGroup
+        ? { kind: 'empty', message: group.emptyMessage, refreshing: false }
+        : characters.length > 0
+          ? { kind: 'ready', refreshing: resource.loading || !settled }
+          : { kind: 'noMatches', message: 'Совпадений нет.', refreshing: resource.loading || !settled },
+      feedback: [],
+      entries: characters.map(makeCollectionEntry),
+      groups: [],
+    };
+  });
   const inaccessible = !worldTab && filtered.length > 0 && allowed.length === 0 && failed.length === 0 && settled;
   const collectionState = resource.error && !resource.data
     ? {

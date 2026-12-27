@@ -1,5 +1,5 @@
 import React from 'react';
-import { PageHeader, SummaryText } from './CampaignSheetUI';
+import { PageHeader, Text } from './CampaignSheetUI';
 import styles from './MaterialDetailPage.module.css';
 
 export type MaterialDetailParts = {
@@ -17,7 +17,7 @@ export type MaterialDetailHost = (parts: MaterialDetailParts) => React.ReactNode
 
 export function MaterialDetailHeading({ title, typeLabel, titleAside, actions }: Pick<MaterialDetailParts, 'title' | 'typeLabel' | 'titleAside' | 'actions'>) {
   return <div className={styles.heading}>
-    <PageHeader title={<SummaryText as="span" mode="full" text={title} />} subtitle={typeLabel ? <SummaryText text={typeLabel} mode="compact" /> : undefined} titleAside={titleAside} headingLevel={2} inset="none" />
+    <PageHeader title={<Text as="span" mode="full" text={title} />} subtitle={typeLabel ? <Text text={typeLabel} mode="compact" /> : undefined} titleAside={titleAside} headingLevel={2} inset="none" />
     {actions && <div className={styles.headingActions}>{actions}</div>}
   </div>;
 }

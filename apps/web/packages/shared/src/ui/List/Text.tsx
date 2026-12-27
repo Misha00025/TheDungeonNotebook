@@ -1,7 +1,7 @@
 import React from 'react';
-import styles from './SummaryText.module.css';
+import styles from './Text.module.css';
 
-export type SummaryTextProps = {
+export type TextProps = {
   text: string;
   mode?: 'compact' | 'full';
   as?: 'div' | 'span';
@@ -20,7 +20,7 @@ function compactText(text: string, maxLength: number) {
   return `${prefix.join('').trimEnd()}…`;
 }
 
-export default function SummaryText({ text, mode = 'full', as: Element = 'div', maxLength = 160, className, id }: SummaryTextProps) {
+export default function Text({ text, mode = 'full', as: Element = 'div', maxLength = 160, className, id }: TextProps) {
   const content = mode === 'compact' ? compactText(text, maxLength) : text;
   return <Element id={id} className={[styles.text, mode === 'compact' && styles.compact, className].filter(Boolean).join(' ')}>
     {content}

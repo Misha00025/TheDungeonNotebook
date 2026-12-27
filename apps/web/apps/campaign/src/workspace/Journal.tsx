@@ -1,7 +1,7 @@
 import type { PropsWithChildren } from 'react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { DocumentView, Field, Input, NamedParameters, Notification, SearchableCardList, Select, StatePanel } from './CampaignSheetUI';
-import type { CollectionEntry, CollectionViewModel, CollectionCardTool, DocumentModel, DocumentServiceField, FeedbackModel } from '@tdn/shared';
+import type { CollectionEntry, CollectionViewModel, Tool, DocumentModel, DocumentServiceField, FeedbackModel } from '@tdn/shared';
 import { DeleteTool, EditTool, SaveTool, CancelTool } from '@tdn/shared';
 import { ApiError } from './Feedback';
 import { CampaignApiError } from './api';
@@ -23,6 +23,7 @@ import type { WorkspacePageOpen } from './WorkspacePageRequest';
 import MaterialSearchLayout from './MaterialSearchLayout';
 import { TextReferenceValueDialog } from './TextReferenceValueDialog';
 import type { TextReferenceValueResult } from './TextReferenceValueDialog';
+import { matchesCollectionSearch, useCollectionGroupSearch } from './useCollectionGroupSearch';
 
 const kindLabel: Record<JournalKind, string> = { quest: 'Задание', promise: 'Обещание' };
 const isDenied = (error: unknown) => error instanceof CampaignApiError && (error.status === 403 || error.status === 404);
@@ -130,6 +131,7 @@ function JournalList({
   const [creating, setCreating] = useState(false);
   const [search, setSearch] = useState('');
   const scope = `${sessionKey}:${campaignId}:${mode}:${inspected ? 'inspected' : 'active'}:${characterId ?? 'campaign'}`;
+  const { searchFor } = useCollectionGroupSearch(scope);
   const resource = useResource<JournalRecordSummary[]>(
     `${scope}:journal-list`,
     () => api.listJournalRecords(campaignId, mode === 'player' ? { characterId } : undefined),
@@ -181,45 +183,50 @@ function JournalList({
     message: 'Не удалось обновить журнал. Показаны ранее загруженные записи.',
     retry: { id: 'retry-journal-list', icon: 'undo', label: 'Повторить загрузку', onClick: resource.reload },
   }] : [];
-  const childSearch = { label: 'Поиск по названию записи', query: '', change: setSearch };
   const groups: CollectionViewModel[] = visibleCount === 0 ? [] : [
     { id: 'quests', title: 'Задания', records: grouped.quests },
     { id: 'promises', title: 'Обещания', records: grouped.promises },
     { id: 'closed', title: 'Закрыто', records: grouped.closed },
-  ].map(group => ({
-    id: group.id,
-    title: group.title,
-    search: childSearch,
-    tools: [],
-    state: { kind: 'ready' as const, refreshing: resource.loading },
-    feedback: [],
-    entries: group.records.map(entry => {
-      const first = entry.kind === 'quest' ? 'Кто просит' : 'Кто обещает';
-      const second = entry.kind === 'quest' ? 'Исполнители' : 'Кому обещают';
-      const firstNames = entry.parties.first.map(person => person.name).filter(Boolean);
-      const secondNames = entry.parties.second.map(person => person.name).filter(Boolean);
-      const parties = [
-        firstNames.length > 0 ? `${first}: ${firstNames.join(', ')}` : undefined,
-        secondNames.length > 0 ? `${second}: ${secondNames.join(', ')}` : undefined,
-      ].filter(Boolean).join(' · ');
-      const tags = [
-        entry.status ? { key: 'status', label: `Статус: ${entry.status.name}` } : undefined,
-        entry.deadline !== null ? { key: 'deadline', label: `Срок: ${deadlineText(entry.deadline)}` } : undefined,
-      ].filter((tag): tag is { key: string; label: string } => tag !== undefined);
-      const summary: CollectionEntry['summary'] = {
-        title: entry.title,
-        description: parties ? { mode: 'read', text: parties } : undefined,
-        tags: tags.length > 0 ? { mode: 'read', items: tags } : undefined,
-        tools: [],
-      };
-      return {
-        id: `journal:${entry.id}`,
-        summary,
-        open: { kind: 'command' as const, run: () => openRecord(entry) },
-      };
-    }),
-    groups: [],
-  }));
+  ].map(group => {
+    const groupSearch = searchFor(group.id, 'Поиск по названию записи');
+    const records = group.records.filter(entry => matchesCollectionSearch(entry.title, groupSearch.query));
+    return {
+      id: group.id,
+      title: group.title,
+      search: groupSearch,
+      tools: [],
+      state: records.length > 0
+        ? { kind: 'ready' as const, refreshing: resource.loading }
+        : { kind: 'noMatches' as const, message: 'По запросу записи не найдены.', refreshing: resource.loading },
+      feedback: [],
+      entries: records.map(entry => {
+        const first = entry.kind === 'quest' ? 'Кто просит' : 'Кто обещает';
+        const second = entry.kind === 'quest' ? 'Исполнители' : 'Кому обещают';
+        const firstNames = entry.parties.first.map(person => person.name).filter(Boolean);
+        const secondNames = entry.parties.second.map(person => person.name).filter(Boolean);
+        const parties = [
+          firstNames.length > 0 ? `${first}: ${firstNames.join(', ')}` : undefined,
+          secondNames.length > 0 ? `${second}: ${secondNames.join(', ')}` : undefined,
+        ].filter(Boolean).join(' · ');
+        const tags = [
+          entry.status ? { key: 'status', label: `Статус: ${entry.status.name}` } : undefined,
+          entry.deadline !== null ? { key: 'deadline', label: `Срок: ${deadlineText(entry.deadline)}` } : undefined,
+        ].filter((tag): tag is { key: string; label: string } => tag !== undefined);
+        const summary: CollectionEntry['summary'] = {
+          title: { mode: 'read', value: entry.title },
+          description: parties ? { mode: 'read', value: parties } : undefined,
+          tags: tags.length > 0 ? { mode: 'read', items: tags } : undefined,
+          tools: [],
+        };
+        return {
+          id: `journal:${entry.id}`,
+          summary,
+          open: { kind: 'command' as const, run: () => openRecord(entry) },
+        };
+      }),
+      groups: [],
+    };
+  });
   const createTools = canCreate && !creating ? [{
     id: 'create-journal-record',
     icon: 'add' as const,
@@ -308,7 +315,7 @@ function JournalRecordPageContent({
       onAccessLost={() => { setEditing(false); onClose?.(); }}
       onSaved={updated => { setEditing(false); if (updated) resource.setData(updated); else onClose?.(); }} />;
   }
-  const readTools: CollectionCardTool[] = [
+  const readTools: Tool[] = [
     ...(canManage ? [EditTool(() => setEditing(true))] : []),
     ...lifecycle.tools,
     ...(resource.error ? [{
@@ -781,7 +788,7 @@ function JournalEditor({
     if (!dirty) { onCancel(); return; }
     confirmation.confirm({ title: 'Отменить изменения?', message: 'Несохранённые изменения будут отброшены.', confirmLabel: 'Отменить изменения', confirmVariant: 'danger', onConfirm: onCancel });
   };
-  const tools: CollectionCardTool[] = [
+  const tools: Tool[] = [
     SaveTool(() => void save(), { disabled: busy || reconcile || createUncertain || deadlineDialogOpen, busy }),
     CancelTool(cancel, { label: 'Отмена', disabled: busy }),
     ...(calendar.error ? [{
@@ -987,7 +994,7 @@ function useRecordLifecycle({
       if (action === 'delete' && (apiError?.status === 409 || apiError?.unknownOutcome || apiError?.status === 0)) setNeedsReread(true);
     } finally { setBusy(false); }
   };
-  const tools: CollectionCardTool[] = !allowed || !record ? [] : [
+  const tools: Tool[] = !allowed || !record ? [] : [
     {
       id: 'journal-record-close',
       icon: record.closed ? 'undo' : 'check',

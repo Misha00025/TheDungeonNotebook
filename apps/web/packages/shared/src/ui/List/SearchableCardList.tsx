@@ -1,6 +1,6 @@
 import React from 'react';
 import SearchToolbar from '../Search/SearchToolbar';
-import CollectionCardList from './CollectionCardList';
+import CardList from './CardList';
 import type { CollectionViewModel } from './CollectionViewModel';
 
 export type SearchableCardListProps = {
@@ -14,6 +14,6 @@ export default function SearchableCardList({ collection }: SearchableCardListPro
   ];
   return <>
     <SearchToolbar search={collection.search} tools={tools} />
-    <CollectionCardList collection={collection} />
+    <CardList collection={collection} />
   </>;
 }

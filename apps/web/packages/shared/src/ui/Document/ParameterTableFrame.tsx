@@ -1,7 +1,7 @@
 import React from 'react';
 import type { ReactNode } from 'react';
-import type { CollectionCardTool } from '../List/CollectionCardTools';
-import CollectionCardTools from '../List/CollectionCardTools';
+import type { Tool } from '../List/ToolModel';
+import ToolBar from '../List/Tools/ToolBar';
 import DataTable from '../DataTable/DataTable';
 import type { DataTableProps } from '../DataTable/DataTable';
 import FieldSet from '../Form/FieldSet';
@@ -13,7 +13,7 @@ export type ParameterTableFrameProps = {
   readonly heading?: string;
   readonly ariaLabel?: string;
   readonly fields: React.ComponentProps<typeof ParameterHeader>['fields'];
-  readonly tools?: readonly CollectionCardTool[];
+  readonly tools?: readonly Tool[];
   readonly tableProps?: Pick<DataTableProps, 'minWidth' | 'density' | 'appearance'>;
   readonly hasRowTools: boolean;
   readonly moving: boolean;
@@ -25,7 +25,7 @@ export default function ParameterTableFrame({
   heading, ariaLabel, fields, tools, tableProps, hasRowTools, moving, recordMove, children,
 }: ParameterTableFrameProps) {
   return <FieldSet legend={heading}>
-    {tools && <CollectionCardTools tools={tools} />}
+    {tools && <ToolBar tools={tools} />}
     {recordMove.instruction && <span className={styles.visuallyHidden} aria-live="polite">{recordMove.instruction}</span>}
     <DataTable {...tableProps} aria-label={ariaLabel ?? heading}>
       <thead><ParameterHeader fields={fields} tools={hasRowTools} move={moving} /></thead>

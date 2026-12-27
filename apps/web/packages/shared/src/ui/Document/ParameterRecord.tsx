@@ -3,8 +3,8 @@ import type { Ref } from 'react';
 import Button from '../Buttons/Button';
 import DragHandle from '../Buttons/DragHandle';
 import IconButton from '../Buttons/IconButton/IconButton';
-import type { CollectionCardTool } from '../List/CollectionCardTools';
-import CollectionCardTools from '../List/CollectionCardTools';
+import type { Tool } from '../List/ToolModel';
+import ToolBar from '../List/Tools/ToolBar';
 import { DataTableCell, DataTableRow } from '../DataTable/DataTable';
 import ParameterValue from '../List/ParameterValue';
 import type { RecordMoveHandleProps, RecordMoveTargetProps } from './useRecordMove';
@@ -25,28 +25,32 @@ export type ParameterRecordProps = {
   readonly record: {
     readonly key: string;
     readonly values: Readonly<Record<string, NamedParameterCellModel | undefined>>;
-    readonly tools?: readonly CollectionCardTool[];
+    readonly tools?: readonly Tool[];
   };
   readonly getInputRef?: (recordKey: string, fieldKey: string) => Ref<HTMLInputElement> | undefined;
   readonly showTools?: boolean;
   readonly textControlClassName?: string;
   readonly checkboxClassName?: string;
+  readonly showMove?: boolean;
+  readonly dropTarget?: boolean;
   readonly move?: ParameterRecordMovePresentation;
   readonly targetProps?: RecordMoveTargetProps;
   readonly hierarchy?: { readonly depth: number; readonly expanded: boolean; readonly hasChildren: boolean; readonly label: string; readonly toggle: () => void };
 };
 
-export default function ParameterRecord({ fields, record, getInputRef, showTools = false, textControlClassName, checkboxClassName, move, targetProps, hierarchy }: ParameterRecordProps) {
+export default function ParameterRecord({ fields, record, getInputRef, showTools = false, textControlClassName, checkboxClassName, move, showMove = move !== undefined, dropTarget = move?.dropTarget, targetProps, hierarchy }: ParameterRecordProps) {
   const { ref, ...handleProps } = move?.handle ?? { ref: undefined };
   return <DataTableRow
     {...(targetProps ?? move?.targetProps)}
     dragging={move?.dragging}
-    dropPosition={move?.dropTarget ? 'before' : undefined}
+    dropPosition={dropTarget ? 'before' : undefined}
   >
-    {move && <DataTableCell sizing="control">
+    {showMove && <DataTableCell sizing="control">
+      {move && <>
       <DragHandle {...handleProps} ref={ref} label={move.handleLabel} />
       {move.positionLabel && <span>{move.positionLabel}</span>}
       {move.targets.map(target => <Button key={target.key} size="small" variant="outline" onClick={target.choose}>{target.label}</Button>)}
+      </>}
     </DataTableCell>}
       {fields.map((field, index) => {
         const value = record.values[field.key];
@@ -71,6 +75,6 @@ export default function ParameterRecord({ fields, record, getInputRef, showTools
         />}
       </DataTableCell>;
     })}
-    {showTools && <DataTableCell sizing="control">{record.tools && <CollectionCardTools tools={record.tools} />}</DataTableCell>}
+    {showTools && <DataTableCell sizing="control">{record.tools && <ToolBar tools={record.tools} />}</DataTableCell>}
   </DataTableRow>;
 }

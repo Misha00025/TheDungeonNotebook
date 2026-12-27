@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, CancelTool, DeleteTool, HierarchicalParameters, Notification, SaveTool, StatePanel } from '@tdn/shared';
-import type { CollectionCardTool, HierarchicalParameterNode, RecordMoveModel } from '@tdn/shared';
+import type { Tool, HierarchicalParameterNode, RecordMoveModel } from '@tdn/shared';
 import { useDirtyDraft, useWorkspace } from './Workspace';
 import { CampaignApiError } from './api';
 import { ApiError } from './Feedback';
@@ -69,7 +69,7 @@ function projectGroupHierarchy(rows: CatalogGroupDraftRow[], diagnostics: Catalo
       const node = project(child);
       return node ? [node] : [];
     });
-    const tools: CollectionCardTool[] = [
+    const tools: Tool[] = [
       { id: `add-child:${row.clientKey}`, icon: 'add', label: `Добавить дочернюю группу: ${label}`, disabled, onClick: () => addGroup(row.clientKey) },
       DeleteTool(() => removeGroup(row), {
         id: `delete:${row.clientKey}`,
@@ -599,7 +599,7 @@ const CatalogGroupsDialogBody: React.FC<Props> = ({
     bindBody: ({ state, commands, requestExit, reportResult }) => {
       const { loading, loadError, baseline, permissionsPending, revoked, validationEvent, hierarchyError, draftError, controlsDisabled, dirty, busy, recovering, blocked, rows, activeEditor, definitions, recovery, acceptOnly, failure, status, statusEvent, confirmationDialog } = state;
       const { loadConfiguration, save, reread, resolveRecovery } = commands;
-      const topTools: CollectionCardTool[] = [
+      const topTools: Tool[] = [
         { id: 'add-root', icon: 'add', label: 'Добавить группу', disabled: controlsDisabled, onClick: () => addGroup(null) },
         SaveTool(() => { void save(reportResult); }, { label: busy ? 'Сохранение…' : 'Сохранить группы', disabled: controlsDisabled || Boolean(activeEditor) || !dirty, busy }),
         CancelTool(() => { void requestExit('cancel'); }, { label: 'Отмена', disabled: busy || recovering }),

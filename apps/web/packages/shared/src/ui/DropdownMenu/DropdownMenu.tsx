@@ -13,6 +13,9 @@ export interface MenuItem {
   icon?: React.ReactNode;
   variant?: 'primary' | 'secondary' | 'danger';
   disabled?: boolean;
+  busy?: boolean;
+  pressed?: boolean;
+  returnFocusOnActivate?: boolean;
   separatorBefore?: boolean;
   shortcut?: string;
 }
@@ -28,6 +31,7 @@ export interface DropdownMenuProps {
   disabled?: boolean;
   buttonClassName?: string;
   hideTooltip?: boolean;
+  stopPropagation?: boolean;
 }
 
 export interface MenuSurfaceProps {
@@ -57,6 +61,7 @@ export function MenuSurface({
       event.preventDefault();
       return;
     }
+    if (item.returnFocusOnActivate) anchor?.focus();
     item.onClick?.();
     onOpenChange(false);
   };
@@ -90,6 +95,7 @@ export function MenuSurface({
                   onClick={event => handleItemClick(item, event)}
                   aria-current={item.active ? 'page' : undefined}
                   aria-disabled={item.disabled || undefined}
+                  aria-busy={item.busy || undefined}
                   tabIndex={item.disabled ? -1 : undefined}
                   className={itemClassName}
                 >
@@ -101,6 +107,8 @@ export function MenuSurface({
                   onClick={event => handleItemClick(item, event)}
                   className={itemClassName}
                   disabled={item.disabled}
+                  aria-busy={item.busy || undefined}
+                  aria-pressed={item.pressed}
                 >
                   {content}
                 </button>
@@ -123,15 +131,18 @@ const DropdownMenu: React.FC<DropdownMenuProps> = ({
   disabled = false,
   buttonClassName = '',
   hideTooltip = false,
+  stopPropagation = false,
   as = 'div',
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuId = useId();
 
-  const handleButtonClick = () => {
-    if (!disabled) setIsOpen(!isOpen);
+  const handleButtonClick: React.MouseEventHandler<HTMLButtonElement> = event => {
+    if (stopPropagation) event.stopPropagation();
+    if (!disabled) setIsOpen(current => !current);
   };
+  const stopEventPropagation = stopPropagation ? (event: React.SyntheticEvent) => event.stopPropagation() : undefined;
 
   const triggerProps = {
     disabled,
@@ -149,6 +160,7 @@ const DropdownMenu: React.FC<DropdownMenuProps> = ({
           title={hideTooltip ? undefined : buttonTitle}
           type="button"
           onClick={handleButtonClick}
+          onKeyDown={stopEventPropagation}
           className={`${styles.menuButton} ${buttonClassName}`}
           aria-label={buttonTitle}
         >
@@ -161,6 +173,7 @@ const DropdownMenu: React.FC<DropdownMenuProps> = ({
           title={buttonTitle}
           icon="more"
           onClick={handleButtonClick}
+          onKeyDown={stopEventPropagation}
           variant="ghost"
           className={buttonClassName}
           hideTooltip={hideTooltip}

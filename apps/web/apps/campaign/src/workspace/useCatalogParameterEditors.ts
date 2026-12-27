@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import type { CollectionCardTool, NamedParameterCellModel, NamedParameterField, NamedParameterRecord } from '@tdn/shared';
+import type { Tool, NamedParameterCellModel, NamedParameterField, NamedParameterRecord } from '@tdn/shared';
 import type { CatalogAttributeDefinition, CatalogAttributeOccurrence } from './catalogTypes';
 import { catalogAttributeField, catalogAttributeIssue, catalogValueLabel, createCatalogOccurrence } from './catalogModel';
 import { stringifyJson } from './json';
@@ -62,7 +62,7 @@ export function useCatalogParameterEditors(props: Props): { fields: NamedParamet
     const rowReadOnly = props.readOnly || source || props.disabled || characterLocked;
     const canEdit = !rowReadOnly && Boolean(definition && field);
     const canRemove = !rowReadOnly && (props.mode === 'character' || !immutable.has(row.id));
-    const tools: CollectionCardTool[] = [];
+    const tools: Tool[] = [];
     if (issue && definition && canEdit) tools.push({ id: 'replace-invalid', icon: 'undo', label: 'Заменить некорректное значение', disabled: props.disabled, onClick: () => props.onReplaceInvalid(row) });
     if (canRemove) tools.push({ id: 'remove', icon: 'delete', label: 'Убрать', variant: 'danger', disabled: props.disabled, onClick: () => props.onRemove(row) });
     if (!definition && !source && !props.readOnly) tools.push({ id: 'remove-draft', icon: 'delete', label: 'Удалить черновик', disabled: props.disabled, onClick: () => props.onRemove(row) });

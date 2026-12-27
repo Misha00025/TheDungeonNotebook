@@ -3,35 +3,27 @@ import type { HTMLAttributes } from 'react';
 import { Link } from 'react-router-dom';
 import { ObjectSummaryInternal } from './ObjectSummary';
 import type { ObjectSummaryProps } from './ObjectSummary';
+import type { ReadObjectSummaryModel } from './ObjectSummaryModel';
+import type { CollectionEntryValue, CollectionOpen, FeedbackModel } from './CollectionViewModel';
 import ParameterValue from './ParameterValue';
 import type { ParameterValueModel } from './ParameterValue';
-import styles from './CollectionCard.module.css';
+import styles from './Card.module.css';
 import type { ReactNode } from 'react';
-import SummaryText from './SummaryText';
+import SummaryField from './SummaryField';
 
-export type CollectionCardOpen =
-  | { kind: 'command'; run: () => void; disabled?: boolean }
-  | { kind: 'link'; to: string; href?: never }
-  | { kind: 'link'; href: string; to?: never };
-
-export type CollectionCardProps = {
+export type CardProps = {
   id: string;
-  summary: {
-    title: string;
-    description?: { mode: 'read'; text: string };
-    tags?: Extract<import('./Tags').TagSet, { mode: 'read' }>;
-    tools: ObjectSummaryProps['summary']['tools'];
-  };
-  open?: CollectionCardOpen;
+  summary: ReadObjectSummaryModel;
+  open?: CollectionOpen;
   selected?: boolean;
   ariaBusy?: boolean;
-  feedback?: { tone: 'info' | 'warning' | 'error'; message: string; retry?: { label: string; run: () => void; disabled?: boolean } };
-  value?: Extract<ParameterValueModel, { mode: 'display' | 'stepper' }>;
+  feedback?: FeedbackModel;
+  value?: CollectionEntryValue;
   mode?: 'compact' | 'full';
   descriptionFallback?: string;
 };
 
-type CollectionCardFrameProps = HTMLAttributes<HTMLElement> & {
+type CardFrameProps = HTMLAttributes<HTMLElement> & {
   id?: string;
   summary: ObjectSummaryProps['summary'];
   mode: 'compact' | 'full';
@@ -47,7 +39,7 @@ type CollectionCardFrameProps = HTMLAttributes<HTMLElement> & {
   tagsId?: string;
 };
 
-export const CollectionCardFrame = forwardRef<HTMLElement, CollectionCardFrameProps>(function CollectionCardFrame({
+export const CardFrame = forwardRef<HTMLElement, CardFrameProps>(function CardFrame({
   id, summary, mode, selected, ariaBusy, value, descriptionFallback, descriptionMaxLength, children, sideActions, className,
   descriptionId, tagsId, titleContent, ...props
 }, ref) {
@@ -64,23 +56,23 @@ export const CollectionCardFrame = forwardRef<HTMLElement, CollectionCardFramePr
   </article>;
 });
 
-export default function CollectionCard({
+export default function Card({
   id, summary, open, selected, ariaBusy, feedback, value, mode = 'compact', descriptionFallback,
-}: CollectionCardProps) {
+}: CardProps) {
   const title = open?.kind === 'link' && open.to !== undefined
-    ? <Link className={styles.primary} to={open.to} aria-current={selected ? 'page' : undefined}><SummaryText as="span" mode="full" text={summary.title} className={styles.title} /></Link>
+    ? <Link className={styles.primary} to={open.to} aria-current={selected ? 'page' : undefined}><SummaryField as="span" mode="full" state={summary.title} className={styles.title} /></Link>
     : open?.kind === 'link'
-      ? <a className={styles.primary} href={open.href} aria-current={selected ? 'page' : undefined}><SummaryText as="span" mode="full" text={summary.title} className={styles.title} /></a>
+      ? <a className={styles.primary} href={open.href} aria-current={selected ? 'page' : undefined}><SummaryField as="span" mode="full" state={summary.title} className={styles.title} /></a>
     : open?.kind === 'command'
-      ? <button className={styles.primary} type="button" disabled={open.disabled} onClick={open.run}><SummaryText as="span" mode="full" text={summary.title} className={styles.title} /></button>
-      : <SummaryText as="span" mode="full" text={summary.title} className={styles.title} />;
+      ? <button className={styles.primary} type="button" disabled={open.disabled} onClick={open.run}><SummaryField as="span" mode="full" state={summary.title} className={styles.title} /></button>
+      : <SummaryField as="span" mode="full" state={summary.title} className={styles.title} />;
   const tools = feedback?.retry
-    ? [...summary.tools, { id: 'retry', icon: 'undo' as const, label: feedback.retry.label, disabled: feedback.retry.disabled, onClick: feedback.retry.run }]
+    ? [...summary.tools, feedback.retry]
     : summary.tools;
-  return <CollectionCardFrame id={id} mode={mode} selected={selected} ariaBusy={ariaBusy} value={value}
+  return <CardFrame id={id} mode={mode} selected={selected} ariaBusy={ariaBusy} value={value}
     descriptionFallback={descriptionFallback}
-    summary={{ title: { mode: 'read', value: summary.title }, description: summary.description ? { mode: 'read', value: summary.description.text } : undefined, tags: summary.tags, tools }}
+    summary={{ ...summary, tools }}
     titleContent={title}>
     {feedback && <p className={styles.feedback} role={feedback.tone === 'error' ? 'alert' : 'status'}>{feedback.message}</p>}
-  </CollectionCardFrame>;
+  </CardFrame>;
 }

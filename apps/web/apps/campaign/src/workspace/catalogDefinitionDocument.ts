@@ -1,5 +1,5 @@
 import { CancelTool, EditTool, SaveTool } from '@tdn/shared';
-import type { CollectionCardTool, DocumentModel, DocumentParameterGroup, DocumentServiceField } from '@tdn/shared';
+import type { Tool, DocumentModel, DocumentParameterGroup, DocumentServiceField } from '@tdn/shared';
 import type { CatalogAttributeDefinition, CatalogAttributeOccurrence, CatalogContentEnvelope, CatalogMetadata, QuantityUnit } from './catalogTypes';
 import { catalogAttributeIssue, catalogValueLabel } from './catalogModel';
 import { catalogAttributeTags } from './catalogAttributeTags';
@@ -42,7 +42,7 @@ type WriteInput = CommonInput & {
   onSave: () => void;
   onCreate: () => void;
   onCancel: () => void;
-  extraWriteTools?: readonly CollectionCardTool[];
+  extraWriteTools?: readonly Tool[];
   nameValidation?: string;
 };
 
@@ -105,7 +105,7 @@ export function catalogDefinitionDocument(input: CatalogDefinitionDocumentInput)
   const { draft, definitions } = input;
   const editable = input.mode !== 'read' && !input.readOnly;
   const edit = input.mode === 'edit' || input.mode === 'create' ? input : undefined;
-  const tools: CollectionCardTool[] = input.mode === 'read'
+  const tools: Tool[] = input.mode === 'read'
     ? input.canEdit && input.onEdit ? [EditTool(input.onEdit)] : []
     : input.mode === 'create'
       ? [

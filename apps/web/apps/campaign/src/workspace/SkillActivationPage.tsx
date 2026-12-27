@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { CancelTool, SaveTool, ServiceParameters } from '@tdn/shared';
-import type { CollectionCardTool } from '@tdn/shared';
-import { CollectionCardTools } from './CampaignSheetUI';
+import type { Tool } from '@tdn/shared';
+import { ToolBar } from './CampaignSheetUI';
 import { CampaignModalPage } from './CampaignModalPage';
 import type { CampaignPageExitReason, CampaignPageExitResult, ResultCampaignPage } from './CampaignPage';
 import type { SkillActivation } from './catalogTypes';
@@ -83,10 +83,10 @@ export default function SkillActivationPage({ campaignId, targetKey, openingKey,
         disabled={state.disabled}
         onValidityChange={commands.setInvalid}
       />}
-      <CollectionCardTools tools={[
+      <ToolBar tools={[
         SaveTool(() => commands.apply(reportResult), { label: 'Применить', disabled: state.disabled || state.invalid }),
         CancelTool(() => { void exit('cancel'); }, { label: 'Отмена' }),
-      ] satisfies CollectionCardTool[]} />
+      ] satisfies Tool[]} />
     </>,
   } satisfies Omit<ResultCampaignPage<typeof state, typeof commands, SkillActivation>, 'instance'>;
   return <CampaignModalPage page={page} isOpen openingKey={`${targetKey}:${openingKey}`} title="Настроить активацию" size="wide" />;

@@ -18,10 +18,11 @@ export type FormattedTextProps = {
   height?: number;
   preview?: 'edit' | 'live' | 'preview';
   className?: string;
+  inline?: boolean;
 };
 
-export default function FormattedText({ state, id, height, preview, className }: FormattedTextProps) {
-  if (state.mode === 'read') return <MarkdownViewer value={state.text} className={className} />;
+export default function FormattedText({ state, id, height, preview, className, inline }: FormattedTextProps) {
+  if (state.mode === 'read') return <MarkdownViewer value={state.text} className={className} id={id} inline={inline} />;
   return <FieldFeedback getError={() => state.validation}>{feedback => <div ref={feedback.ref} className={className}>
     <MarkdownEditor
       id={id}

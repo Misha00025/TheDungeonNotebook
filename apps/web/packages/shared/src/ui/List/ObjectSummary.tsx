@@ -1,21 +1,14 @@
 import React from 'react';
 import type { ReactNode, Ref } from 'react';
-import SummaryText from './SummaryText';
+import SummaryField from './SummaryField';
 import Tags from './Tags';
-import CollectionCardTools from './CollectionCardTools';
-import type { CollectionCardTool } from './CollectionCardTools';
-import type { TagSet } from './Tags';
-import styles from './CollectionCard.module.css';
+import ToolBar from './Tools/ToolBar';
+import type { ObjectSummaryModel } from './ObjectSummaryModel';
+import styles from './Card.module.css';
 import EditableField from '../Document/EditableField';
-import type { EditableFieldState } from '../Document/EditableField';
 
 export type ObjectSummaryProps = {
-  summary: {
-    title: EditableFieldState<string>;
-    description?: EditableFieldState<string>;
-    tags?: TagSet;
-    tools: readonly CollectionCardTool[];
-  };
+  summary: ObjectSummaryModel;
   mode?: 'compact' | 'full';
   descriptionFallback?: string;
   readTitle?: 'show' | 'host';
@@ -39,20 +32,16 @@ export function ObjectSummaryInternal({
   return <div className={styles.summary}>
     <div className={styles.summaryText}>
       {titleContent ?? (title.mode === 'read'
-        ? readTitle === 'host' ? null : <SummaryText as="span" mode="full" text={title.value} className={styles.title} />
+        ? readTitle === 'host' ? null : <SummaryField as="span" mode="full" state={title} className={styles.title} />
         : <EditableField kind="text" autoFocus={titleAutoFocus} inputRef={titleInputRef} className={textControlClassName} state={title} />)}
       {(description || descriptionFallback || descriptionId) && (description?.mode === 'edit'
         ? <EditableField kind="multiline" rows={6} className={textControlClassName} state={description} />
-        : <SummaryText
-        text={description?.mode === 'read' ? description.value : descriptionFallback ?? ''}
-        mode={mode}
-        maxLength={descriptionMaxLength}
-        className={styles.description}
-        id={descriptionId}
-      />)}
+        : description?.mode === 'read'
+          ? <SummaryField state={description} mode={mode} className={styles.description} id={descriptionId} maxLength={descriptionMaxLength} />
+          : <SummaryField state={{ mode: 'read', value: descriptionFallback ?? '' }} mode={mode} className={styles.description} id={descriptionId} maxLength={descriptionMaxLength} />)}
       {tags && <Tags value={tags} compact={mode === 'compact'} id={tagsId} />}
     </div>
-    {tools.length > 0 && <div className={styles.tools}><CollectionCardTools tools={tools} /></div>}
+    {tools.length > 0 && <div className={styles.tools}><ToolBar tools={tools} /></div>}
   </div>;
 }
 

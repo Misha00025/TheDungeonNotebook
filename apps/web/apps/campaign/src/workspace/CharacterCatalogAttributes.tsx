@@ -7,7 +7,7 @@ import { stringifyJson } from './json';
 import { useDirtyDraft } from './Workspace';
 import { SheetSelect as Select } from './CharacterSheetControls';
 import { TypedValueChoiceDialog } from './TypedValueChoiceDialog';
-import type { CollectionCardTool, NamedParameterRecord } from '@tdn/shared';
+import type { Tool, NamedParameterRecord } from '@tdn/shared';
 import { useCatalogParameterValueEditors } from './useCatalogParameterValueEditors';
 import styles from './CharacterCatalogAttributes.module.css';
 
@@ -205,7 +205,7 @@ export const CharacterCatalogAttributes: React.FC<CharacterCatalogAttributesProp
     const localIssue = local ? catalogAttributeIssue(definitionById.get(local.attributeId), local) : undefined;
     const sourceIssue = source ? catalogAttributeIssue(definitionById.get(source.attributeId), source) : undefined;
     const localChanged = Boolean(local && (!saved || stringifyJson(local) !== stringifyJson(saved)));
-    const tools: CollectionCardTool[] = [];
+    const tools: Tool[] = [];
     const sourceCanCopy = Boolean(source && !local && !saved && !readOnly && !disabled && source.editLevel === 'Character' && !lockedIds.has(id) && catalogAttributeField(definitionById.get(source.attributeId)));
     if (sourceCanCopy) tools.push({ id: 'copy-source', icon: 'undo' as const, label: `Изменить: ${title}`, disabled, onClick: () => { if (!source || valuesById.has(id)) return; onChange([...values, source]); } });
     const localDefinition = local ? definitionById.get(local.attributeId) : undefined;

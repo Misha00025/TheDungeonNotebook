@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, NamedParameters, Notification, StatePanel } from '@tdn/shared';
-import type { CollectionCardTool, NamedParameterCellModel, NamedParameterField, NamedParameterRecord } from '@tdn/shared';
+import type { Tool, NamedParameterCellModel, NamedParameterField, NamedParameterRecord } from '@tdn/shared';
 import { useDirtyDraft, useWorkspace } from './Workspace';
 import { CampaignApiError } from './api';
 import { ApiError } from './Feedback';
@@ -624,7 +624,7 @@ const CatalogAttributesDialogBody: React.FC<Props> = ({
                     ? { mode: 'command', label: `Варианты (${row.options.length})`, disabled: writesDisabled, run: () => openOptions(row) }
                     : { mode: 'read', text: '—' },
                 };
-              const tools: CollectionCardTool[] = [row.removed
+              const tools: Tool[] = [row.removed
                 ? {
                   id: `restore:${row.clientKey}`,
                   icon: 'undo',
@@ -644,7 +644,7 @@ const CatalogAttributesDialogBody: React.FC<Props> = ({
               return { key: row.clientKey, values, tools } satisfies NamedParameterRecord;
             })}
             tools={[
-              ...(!writesDisabled ? [{ id: 'add-attribute', icon: 'add', label: 'Добавить атрибут', onClick: addDefinition } satisfies CollectionCardTool] : []),
+              ...(!writesDisabled ? [{ id: 'add-attribute', icon: 'add', label: 'Добавить атрибут', onClick: addDefinition } satisfies Tool] : []),
               { id: 'save-schema', icon: 'check', label: busy ? 'Сохранение…' : 'Сохранить схему', variant: 'primary', disabled: writesDisabled || !dirty, onClick: () => void save(reportResult) },
               { id: 'cancel-schema', icon: 'close', label: 'Отмена', variant: 'secondary', disabled: busy || recovering, onClick: () => { void requestExit('cancel'); } },
             ]}

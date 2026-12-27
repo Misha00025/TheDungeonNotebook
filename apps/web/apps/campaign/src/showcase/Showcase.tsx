@@ -17,7 +17,7 @@ import CampaignSearchToolbar from '../workspace/CampaignSearchToolbar';
 import styles from './Showcase.module.css';
 
 const {
-  Accordion, ActionRow, Avatar, Badge, BottomNavigation, Breadcrumbs, Button, Card,
+  Accordion, ActionRow, Avatar, Badge, BottomNavigation, Breadcrumbs, Button, CardPanel,
   BottomSheet, Checkbox, ClampedText, Combobox, ComponentPalette,
   ConfirmationDialog, ContextMenu, DataTable, DataTableCell,
   DataTableRow, Divider, DockTarget, Drawer, DropdownMenu, DragHandle, EditorHierarchy,
@@ -27,7 +27,7 @@ const {
   NavigationListItem, NavigatorPanel, Notification, NumberInput, OpenMaterialsList, PageHeader, Panel, PanelHeader, Popover,
   PreviewCanvas, ProgressBar, PropertyList, RadioGroup, SearchBar,
   Section, SectionNav, Select, SegmentedControl, Skeleton, Slider, Splitter, Spinner,
-  StatePanel, Statistic, Switch, TabBar, Textarea, ThemeToggle, Toolbar, Tooltip,
+  StatePanel, Statistic, Switch, TabBar, Textarea, ThemeToggle, ToolbarLayout, Tooltip,
   WorkspaceLayout, WorkspaceTab,
 } = SDK;
 const { useTheme, PRESET_LABELS } = SDK;
@@ -81,7 +81,7 @@ const registry = [
   ['UI-046', 'Drawer', 'Overlay / drawer'],
   ['UI-047', 'MarkdownEditor', 'Content / markdown editor'],
   ['UI-048', 'GlobalSidebar header', 'Navigation / shared global shell (no duplicate header)'],
-  ['UI-049', 'Toolbar', 'Composition / toolbar'],
+  ['UI-049', 'ToolbarLayout', 'Composition / toolbar'],
   ['UI-050', 'DropdownMenu default', 'Overlay / same canonical menu'],
   ['UI-051', 'Panel', 'Content / panel'],
   ['UI-052', 'PanelHeader', 'Content / panel header'],
@@ -566,7 +566,7 @@ function Showcase() {
           <GlobalSidebar navItems={navItems.map(item => ({ id: item.id, label: item.label, icon: 'home', path: `#${item.id}` }))} brand="TDN Showcase" />
           <GlobalSidebar variant="header" navItems={navItems.map(item => ({ id: item.id, label: item.label, icon: 'home', path: `#${item.id}` }))} brand="TDN Showcase" />
           <ControlledNavigationTree />
-          <WorkspaceLayout navigation={<NavigatorPanel title="Навигатор" collapsed={false} width={240} onCollapsedChange={() => undefined} onWidthChange={() => undefined}><ControlledNavigationTree /></NavigatorPanel>}><Toolbar><Button size="small">Создать</Button></Toolbar><WorkspaceTab title="Обзор" icon={<NavigationIcon name="home" />} active onActivate={() => setTab('overview')} onRequestClose={() => undefined} /></WorkspaceLayout>
+          <WorkspaceLayout navigation={<NavigatorPanel title="Навигатор" collapsed={false} width={240} onCollapsedChange={() => undefined} onWidthChange={() => undefined}><ControlledNavigationTree /></NavigatorPanel>}><ToolbarLayout><Button size="small">Создать</Button></ToolbarLayout><WorkspaceTab title="Обзор" icon={<NavigationIcon name="home" />} active onActivate={() => setTab('overview')} onRequestClose={() => undefined} /></WorkspaceLayout>
           <OpenMaterialsList items={[{ id: 'hero', title: 'Элара Винтерборн', icon: <NavigationIcon name="people" /> }, { id: 'session', title: 'Сессия 14 — Длинное название заметки', icon: <NavigationIcon name="document" /> }]} activeId="hero" onActivate={() => undefined} onRequestClose={() => undefined} onAdd={() => undefined} />
           <BottomNavigation aria-label="Пример навигации" items={navItems.map(item => ({ id: item.id, label: item.label, to: `#${item.id}`, icon: <NavigationIcon name="home" />, active: item.id === tab }))} />
         </DemoCard>
@@ -587,11 +587,11 @@ function Showcase() {
           <EntityListItem title="Элара Винтерборн" category="Персонаж" description="Длинная подпись" />
           <EntityReference available={false} unavailableLabel="Персонаж Элара Винтерборн недоступен" />
           <EntityCard title="Серебряный Ключ" description="Длинное описание образца кампании" />
-          <div className={styles.row}>{(['plain','outlined','interactive','media'] as const).map(variant => <Card key={variant} variant={variant} title={`Card ${variant}`}><p>Содержимое карточки.</p></Card>)}</div>
+          <div className={styles.row}>{(['plain','outlined','interactive','media'] as const).map(variant => <CardPanel key={variant} variant={variant} title={`Card ${variant}`}><p>Содержимое карточки.</p></CardPanel>)}</div>
           <DataTable><thead><tr><DataTableCell as="th">Название</DataTableCell><DataTableCell as="th">Состояние</DataTableCell></tr></thead><tbody><DataTableRow change="modified"><DataTableCell>Элара Винтерборн</DataTableCell><DataTableCell><Badge>Изменена</Badge></DataTableCell></DataTableRow><DataTableRow change="added"><DataTableCell>Неприсвоенное длинное значение для проверки адаптации</DataTableCell><DataTableCell>Добавлена</DataTableCell></DataTableRow><DataTableRow change="deleted"><DataTableCell>Удалённый пример</DataTableCell><DataTableCell>Удалена</DataTableCell></DataTableRow></tbody></DataTable>
         </DemoCard>
         <DemoCard id="composition" title="Композиция и редакторские области">
-          <Panel workspace density="default" header={<PanelHeader title="Рабочая панель" actions={<Button size="small">Действие</Button>} />} toolbar={<Toolbar>Панель инструментов</Toolbar>}><p>Содержимое панели.</p></Panel>
+          <Panel workspace density="default" header={<PanelHeader title="Рабочая панель" actions={<Button size="small">Действие</Button>} />} toolbar={<ToolbarLayout>Панель инструментов</ToolbarLayout>}><p>Содержимое панели.</p></Panel>
           <Panel title="Compact panel" density="compact"><p>Более плотное содержимое.</p></Panel>
           <Section title="Смысловой раздел"><Accordion title="Раскрыть подробности"><p>Длинное содержание раскрываемой группы.</p></Accordion></Section>
           <PropertyList items={[{ id: 'system', label: 'Система', value: 'Fantasy d20' }, { id: 'players', label: 'Игроки', value: '4' }]} />

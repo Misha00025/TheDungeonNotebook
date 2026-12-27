@@ -4,6 +4,7 @@ import { CampaignApiError } from './api';
 import { catalogAttributeTags } from './catalogAttributeTags';
 import type { CatalogBrowseSection } from './catalogBrowseModel';
 import type { CatalogAttributeDefinition, CatalogContentEnvelope, CatalogMetadata } from './catalogTypes';
+import { matchesCollectionSearch } from './useCollectionGroupSearch';
 
 export type CatalogContentValue = {
   key: string;
@@ -157,6 +158,7 @@ export function catalogEntryProjection({
 
 export function catalogEntryCollectionEntry({
   entry,
+  occurrenceId,
   projection,
   open,
   select,
@@ -170,6 +172,7 @@ export function catalogEntryCollectionEntry({
   addDefinitionBusy,
 }: {
   entry: CatalogMetadata;
+  occurrenceId: string;
   projection: CatalogEntryProjection;
   open: () => void;
   select?: () => void;
@@ -191,13 +194,13 @@ export function catalogEntryCollectionEntry({
     ...projection.warnings,
   ];
   return {
-    id: `catalog:${entry.id}`,
+    id: occurrenceId,
     summary: {
-      title: entry.name,
+      title: { mode: 'read', value: entry.name },
       description: projection.description !== undefined
-        ? { mode: 'read', text: projection.description }
+        ? { mode: 'read', value: projection.description }
         : projection.summaryStatus
-          ? { mode: 'read', text: projection.summaryStatus }
+          ? { mode: 'read', value: projection.summaryStatus }
           : undefined,
       tags: { mode: 'read', items: projection.tags },
       tools: [
@@ -221,11 +224,11 @@ export function catalogEntryCollectionEntry({
     open: { kind: 'command', run: open },
     ariaBusy: contentLoading || attributeSchemaLoading || undefined,
     feedback: feedbackMessages.length > 0 ? {
-      id: `catalog-entry-feedback:${entry.id}`,
+      id: `catalog-entry-feedback:${occurrenceId}`,
       tone: contentError ? 'error' : 'warning',
       message: feedbackMessages.join(' '),
       retry: contentError ? {
-        id: `retry-catalog-content:${entry.id}`,
+        id: `retry-catalog-content:${occurrenceId}`,
         icon: 'undo',
         label: `Повторить загрузку описания ${entry.name}`,
         onClick: retryContent,
@@ -271,7 +274,8 @@ export function catalogGroupState(section: CatalogBrowseSection, retry: () => vo
 export function catalogSectionCollectionView(
   section: CatalogBrowseSection,
   options: {
-    search: SearchModel;
+    searchFor: (key: string, label: string, placeholder?: string) => SearchModel;
+    searchLabel: string;
     contentValues: Map<string, CatalogContentValue>;
     contentKey: (entry: CatalogMetadata) => string;
     definitions?: CatalogAttributeDefinition[];
@@ -286,8 +290,13 @@ export function catalogSectionCollectionView(
     addDefinitionDisabled?: boolean;
     addDefinitionBusyId?: string;
   },
+  parentPath: string[] = [],
+  inheritedQueries: string[] = [],
 ): CollectionViewModel {
-  const entries = section.ownEntries.map(entry => {
+  const path = [...parentPath, section.key];
+  const localSearch = options.searchFor(JSON.stringify(path), options.searchLabel, options.searchLabel);
+  const queries = [...inheritedQueries, localSearch.query].filter(query => query.trim());
+  const entries = section.ownEntries.filter(entry => queries.every(query => matchesCollectionSearch(entry.name, query))).map(entry => {
     const key = options.contentKey(entry);
     const value = options.contentValues.get(entry.id);
     const current = value?.key === key ? value : undefined;
@@ -301,6 +310,7 @@ export function catalogSectionCollectionView(
     });
     return catalogEntryCollectionEntry({
       entry,
+      occurrenceId: `catalog:${JSON.stringify([...path, entry.id])}`,
       projection,
       open: () => options.openDefinition(entry),
       select: options.selectEntry ? () => options.selectEntry?.(entry) : undefined,
@@ -314,14 +324,36 @@ export function catalogSectionCollectionView(
       addDefinitionBusy: options.addDefinitionBusyId === entry.id,
     });
   });
+  const groups = section.children.map(child => catalogSectionCollectionView(
+    child,
+    options,
+    path,
+    queries,
+  ));
+  const subtreeHasEntries = entries.length > 0 || groups.some(group =>
+    Boolean(group.entries?.length) || Boolean(group.groups?.some(hasVisibleEntries)));
+  const hasUnresolvedResults = section.state !== 'ready' || groups.some(group =>
+    group.state.kind === 'loading' || group.state.kind === 'failed' || Boolean(group.groups?.some(hasUnresolvedState)));
+  const state = catalogGroupState(section, () => options.retryMembership(section));
   return {
     id: section.key,
     title: section.title,
-    search: { ...options.search, query: '' },
+    search: localSearch,
     tools: [],
-    state: catalogGroupState(section, () => options.retryMembership(section)),
+    state: state.kind === 'ready' && queries.length > 0 && !subtreeHasEntries && !hasUnresolvedResults
+      ? { kind: 'noMatches', message: 'По запросу записи не найдены.', refreshing: false }
+      : state,
     feedback: catalogGroupFeedback(section),
     entries,
-    groups: section.children.map(child => catalogSectionCollectionView(child, options)),
+    groups,
   };
+}
+
+function hasVisibleEntries(group: CollectionViewModel): boolean {
+  return Boolean(group.entries?.length) || Boolean(group.groups?.some(hasVisibleEntries));
+}
+
+function hasUnresolvedState(group: CollectionViewModel): boolean {
+  return group.state.kind === 'loading' || group.state.kind === 'failed'
+    || Boolean(group.groups?.some(hasUnresolvedState));
 }

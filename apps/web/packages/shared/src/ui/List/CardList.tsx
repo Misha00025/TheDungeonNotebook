@@ -1,19 +1,19 @@
 import React, { useEffect } from 'react';
 import List from './List';
-import CollectionCard from './CollectionCard';
-import CollectionCardTools from './CollectionCardTools';
+import Card from './Card';
+import ToolBar from './Tools/ToolBar';
 import StatePanel from '../StatePanel/StatePanel';
 import Notification from '../Notification/Notification';
 import type { CollectionViewModel, FeedbackModel } from './CollectionViewModel';
 
-export type CollectionCardListProps = {
+export type CardListProps = {
   collection: CollectionViewModel;
 };
 
 function Feedback({ feedback }: { feedback: FeedbackModel }) {
   return <StatePanel
     kind={feedback.tone === 'error' ? 'error' : 'info'}
-    actions={feedback.retry && <CollectionCardTools tools={[feedback.retry]} />}
+    actions={feedback.retry && <ToolBar tools={[feedback.retry]} />}
   >
     {feedback.message}
   </StatePanel>;
@@ -28,7 +28,7 @@ function CollectionContent({ collection, showNoResults = true }: {
     if (state.kind === 'unloaded') state.load();
   }, [state.kind, state.kind === 'unloaded' ? state.load : undefined]);
 
-  const cards = collection.entries.map(entry => <CollectionCard
+  const cards = collection.entries.map(entry => <Card
     key={entry.id}
     id={entry.id}
     summary={entry.summary}
@@ -36,15 +36,7 @@ function CollectionContent({ collection, showNoResults = true }: {
     selected={entry.selected}
     ariaBusy={entry.ariaBusy}
     value={entry.value}
-    feedback={entry.feedback && {
-      tone: entry.feedback.tone,
-      message: entry.feedback.message,
-      retry: entry.feedback.retry && {
-        label: entry.feedback.retry.label,
-        run: entry.feedback.retry.onClick,
-        disabled: entry.feedback.retry.disabled || entry.feedback.retry.busy,
-      },
-    }}
+    feedback={entry.feedback}
   />);
 
   const statePanel = state.kind === 'unloaded'
@@ -63,7 +55,7 @@ function CollectionContent({ collection, showNoResults = true }: {
   const childGroups = collection.groups.map(group => ({
     id: group.id,
     heading: group.title,
-    tools: <CollectionCardTools tools={[
+    tools: <ToolBar tools={[
       ...group.tools,
       ...group.feedback.flatMap(feedback => feedback.retry ? [feedback.retry] : []),
     ]} />,
@@ -85,6 +77,6 @@ function CollectionContent({ collection, showNoResults = true }: {
   </>;
 }
 
-export default function CollectionCardList({ collection }: CollectionCardListProps) {
+export default function CardList({ collection }: CardListProps) {
   return <CollectionContent collection={collection} />;
 }

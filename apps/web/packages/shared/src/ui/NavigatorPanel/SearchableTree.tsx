@@ -1,6 +1,5 @@
 import React, { useMemo } from 'react';
 import SearchToolbar from '../Search/SearchToolbar';
-import CollectionCardTools from '../List/CollectionCardTools';
 import Notification from '../Notification/Notification';
 import type { CollectionViewModel, FeedbackModel } from '../List/CollectionViewModel';
 import Tree from './Tree';

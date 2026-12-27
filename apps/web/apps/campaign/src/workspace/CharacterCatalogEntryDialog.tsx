@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ActionRow, Button, DocumentView, Field, Input, Notification, StatePanel } from './CampaignSheetUI';
 import { DeleteTool, EditTool, SaveTool, CancelTool, useAuth } from '@tdn/shared';
-import type { CollectionCardTool, DocumentModel, DocumentServiceField } from '@tdn/shared';
+import type { Tool, DocumentModel, DocumentServiceField } from '@tdn/shared';
 import { compareNumber } from 'lossless-json';
 import type { JsonNumber } from './types';
 import type { CatalogAttributeDefinition, CatalogAttributeOccurrence, CatalogKind, CharacterCatalogEntryEnvelope } from './catalogTypes';
@@ -73,7 +73,7 @@ function characterOccurrenceDocument(
   definitions: CatalogAttributeDefinition[],
   editing: boolean,
   supportsLocalAttributes: boolean,
-  tools: CollectionCardTool[],
+  tools: Tool[],
 ): DocumentModel {
   const serviceFields: DocumentServiceField[] = [];
   if (!editing && entry.definition.kind === 'Item') {
@@ -920,7 +920,7 @@ const CharacterCatalogEntryDialog: React.FC<CharacterCatalogEntryDialogProps> = 
       definitionChangedRef.current = false;
       setDefinitionDialogOpen(true);
     };
-    const characterTools: CollectionCardTool[] = [];
+    const characterTools: Tool[] = [];
     if (catalog.resourceKind === 'character') {
       if (canOpenDefinition) characterTools.push({
         id: 'open-catalog-definition',

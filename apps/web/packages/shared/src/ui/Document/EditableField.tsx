@@ -5,7 +5,7 @@ import Input from '../Form/Input';
 import Textarea from '../Form/Textarea';
 import Checkbox from '../Form/Checkbox';
 import Select from '../Form/Select';
-import SummaryText from '../List/SummaryText';
+import Text from '../List/Text';
 
 export type EditableFieldState<T> =
   | { readonly mode: 'read'; readonly value: T }
@@ -22,13 +22,13 @@ export default function EditableField(props: EditableFieldProps) {
   const id = useId();
   if (props.kind === 'checked') {
     const state = props.state;
-    if (state.mode === 'read') return <SummaryText mode="full" text={state.value ? 'Да' : 'Нет'} />;
+    if (state.mode === 'read') return <Text mode="full" text={state.value ? 'Да' : 'Нет'} />;
     return <Field label={state.label} htmlFor={id} getError={() => state.validation}>
       {feedback => <Checkbox id={id} className={props.className} checked={state.raw} disabled={state.disabled} aria-describedby={feedback['aria-describedby']} aria-invalid={feedback['aria-invalid']} onChange={event => state.change(event.target.checked)} />}
     </Field>;
   }
   const state = props.state;
-  if (state.mode === 'read') return <SummaryText mode="full" text={state.value} />;
+  if (state.mode === 'read') return <Text mode="full" text={state.value} />;
   return <Field label={state.label} htmlFor={id} getError={() => state.validation}>
     {feedback => props.kind === 'multiline'
       ? <Textarea variant="multiline" rows={props.rows ?? 4} className={props.className} id={id} value={state.raw} disabled={state.disabled} aria-describedby={feedback['aria-describedby']} aria-invalid={feedback['aria-invalid']} onChange={event => state.change(event.target.value)} />

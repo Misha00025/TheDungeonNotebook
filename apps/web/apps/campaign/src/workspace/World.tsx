@@ -1,7 +1,7 @@
 import React, { useContext, useEffect, useState } from 'react';
 import { Link, Outlet, Route, useLocation, useParams } from 'react-router-dom';
 import { IconButton, List, NavigationListItem, PageHeader, SearchableCardList, SearchToolbar, StatePanel } from '@tdn/shared';
-import type { CollectionCardTool } from '@tdn/shared';
+import type { Tool } from '@tdn/shared';
 import { CampaignLocationNavigatorContext, CampaignNavigatorContext, useCampaignWorkspace } from './Shell';
 import { useWorkspace } from './Workspace';
 import { CharactersPage } from './Characters';
@@ -312,7 +312,7 @@ const WorldList: React.FC<{
       onClick: applySearch,
     },
   };
-  const createTools: CollectionCardTool[] = mode === 'gm' ? [{
+  const createTools: Tool[] = mode === 'gm' ? [{
     id: 'create',
     icon: 'add',
     label: `Создать: ${materialLabels[kind].createLabel}`,

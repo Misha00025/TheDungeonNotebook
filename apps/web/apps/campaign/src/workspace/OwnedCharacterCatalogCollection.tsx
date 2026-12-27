@@ -291,8 +291,8 @@ export default function OwnedCharacterCatalogCollection({
       const item: CollectionEntry = {
         id: entry.record.id,
         summary: {
-          title: entry.definition.name,
-          description: { mode: 'read', text: entry.definitionDescription ?? '' },
+          title: { mode: 'read', value: entry.definition.name },
+          description: { mode: 'read', value: entry.definitionDescription ?? '' },
           tags: { mode: 'read', items: tags.map(tag => ({ key: tag.attributeId, label: `${tag.title}: ${tag.values.join('; ')}` })) },
           tools: projection?.tools ?? [],
         },

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import Toolbar from './Toolbar';
+import ToolbarLayout from './Toolbar';
 import { SegmentedControl } from '../SegmentedControl/SegmentedControl';
 import NumberInput from '../Form/NumberInput';
 import styles from './PreviewCanvas.module.css';
@@ -53,7 +53,7 @@ export function PreviewCanvas({
 
   return (
     <section className={[styles.root, className].filter(Boolean).join(' ')}>
-      <Toolbar className={styles.toolbar}>
+      <ToolbarLayout className={styles.toolbar}>
         <SegmentedControl
           label="Ширина предпросмотра"
           options={options}
@@ -80,7 +80,7 @@ export function PreviewCanvas({
         {dataSourceControl}
         {sample && <span className={styles.sampleBadge}>Образец</span>}
         {toolbarActions}
-      </Toolbar>
+      </ToolbarLayout>
       <div className={styles.scrollHost}>
         <div className={styles.viewport} style={{ width: `${canvasWidth}px` }}>
           {children}

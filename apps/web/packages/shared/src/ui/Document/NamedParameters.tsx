@@ -1,6 +1,6 @@
 import React from 'react';
 import type { Ref } from 'react';
-import type { CollectionCardTool } from '../List/CollectionCardTools';
+import type { Tool } from '../List/ToolModel';
 import type { DataTableProps } from '../DataTable/DataTable';
 import ParameterRecord from './ParameterRecord';
 import ParameterTableFrame from './ParameterTableFrame';
@@ -51,7 +51,7 @@ export type NamedParameterField = {
 export type NamedParameterRecord = {
   readonly key: string;
   readonly values: Readonly<Record<string, NamedParameterCellModel | undefined>>;
-  readonly tools?: readonly CollectionCardTool[];
+  readonly tools?: readonly Tool[];
 };
 
 export type NamedParametersProps = {
@@ -59,7 +59,7 @@ export type NamedParametersProps = {
   readonly ariaLabel?: string;
   readonly fields: readonly NamedParameterField[];
   readonly records: readonly NamedParameterRecord[];
-  readonly tools?: readonly CollectionCardTool[];
+  readonly tools?: readonly Tool[];
   readonly getInputRef?: (recordKey: string, fieldKey: string) => Ref<HTMLInputElement> | undefined;
   readonly textControlClassName?: string;
   readonly checkboxClassName?: string;
@@ -88,6 +88,8 @@ export default function NamedParameters({ heading, ariaLabel, fields, records, t
           record={record}
           getInputRef={getInputRef}
           showTools={hasRowTools}
+          showMove={move !== undefined}
+          dropTarget={recordMove.hoverTargetKey === record.key}
           textControlClassName={textControlClassName}
           checkboxClassName={checkboxClassName}
           move={move && source ? {

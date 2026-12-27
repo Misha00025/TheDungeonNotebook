@@ -11,17 +11,17 @@ const variantClasses = {
   media: styles.cardVariantMedia,
 } as const;
 
-export type CardProps = Omit<PanelProps, 'surfaceVariant' | 'media'> & {
+export type CardPanelProps = Omit<PanelProps, 'surfaceVariant' | 'media'> & {
   variant?: 'plain' | 'outlined' | 'interactive' | 'media';
   media?: ReactNode;
 };
 
-export default function Card({
+export default function CardPanel({
   variant = 'plain',
   media,
   className,
   ...props
-}: CardProps) {
+}: CardPanelProps) {
   return (
     <Panel
       {...props}

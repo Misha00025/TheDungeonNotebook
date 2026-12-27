@@ -207,7 +207,7 @@ describe('catalog domain editors', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Переместить Любое условие' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Все условия:' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Все условия — ветвь 3' }));
     expect(applied).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('button', { name: 'Применить' }));

@@ -1,5 +1,4 @@
 import React from 'react';
-import type { CollectionCardTool } from '../List/CollectionCardTools';
 import { DataTableCell, DataTableRow } from '../DataTable/DataTable';
 import type { DataTableProps } from '../DataTable/DataTable';
 import ParameterRecord from './ParameterRecord';
@@ -79,6 +78,8 @@ export default function HierarchicalParameters({
         record={record}
         getInputRef={getInputRef}
         showTools={hasRowTools}
+        showMove={move !== undefined}
+        dropTarget={recordMove.hoverTargetKey === record.key}
         textControlClassName={textControlClassName}
         checkboxClassName={checkboxClassName}
         targetProps={move ? recordMove.getTargetProps(record.key) : undefined}

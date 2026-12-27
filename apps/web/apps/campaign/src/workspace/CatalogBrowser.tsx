@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { SearchToolbar, useAuth } from '@tdn/shared';
-import type { CollectionCardTool, CollectionViewModel, FeedbackModel } from '@tdn/shared';
+import type { Tool, CollectionViewModel, FeedbackModel } from '@tdn/shared';
 import { Button, SearchableCardList, StatePanel } from './CampaignSheetUI';
 import { useWorkspace } from './Workspace';
 import { ApiError } from './Feedback';
@@ -17,6 +17,7 @@ import { useCatalogCreateDialog } from './CatalogCreate';
 import CampaignSearchToolbar from './CampaignSearchToolbar';
 import { useCatalogDirectory } from './CatalogDirectory';
 import MaterialSearchLayout from './MaterialSearchLayout';
+import { useCollectionGroupSearch } from './useCollectionGroupSearch';
 import {
   catalogSectionCollectionView,
   useCatalogBrowseContent,
@@ -72,6 +73,7 @@ const CatalogBrowser: React.FC<CatalogBrowserProps> = ({
   const identity = `${sessionKey}:${campaignId}:${kind}`;
   const directoryScope = `${sessionKey}:${campaignId}:${audience}:${kind}`;
   const isReference = Boolean(onOpenDefinition);
+  const { searchFor } = useCollectionGroupSearch(`${directoryScope}:${isReference ? 'reference' : 'directory'}`);
   const canManage = audience === 'gm' && !permissionsPending && canManageProp;
   const canKeepManagementDialogs = audience === 'gm' && (permissionsPending || canManage) && !onSelectEntry && !onOpenDefinition;
   const createDialog = useCatalogCreateDialog();
@@ -142,7 +144,8 @@ const CatalogBrowser: React.FC<CatalogBrowserProps> = ({
   const attributeSchemaLoading = schema.loading && !schema.data && !schema.error;
   const referenceSearch = { label: searchLabel, placeholder: searchLabel, query: search, change: setSearch };
   const referenceGroups: CollectionViewModel[] = model?.sections.map(section => catalogSectionCollectionView(section, {
-    search: referenceSearch,
+    searchFor,
+    searchLabel,
     contentValues: browseContent.values,
     contentKey,
     definitions,
@@ -221,7 +224,7 @@ const CatalogBrowser: React.FC<CatalogBrowserProps> = ({
       retry: { id: 'retry-catalog-memberships', icon: 'undo' as const, label: 'Повторить загрузку групп', onClick: retryMembership },
     }] : []),
   ];
-  const managementTools: CollectionCardTool[] = [
+  const managementTools: Tool[] = [
     ...(!onSelectEntry && !onOpenDefinition && canManage ? [
       { id: 'catalog-attributes', icon: 'edit' as const, label: 'Атрибуты каталога', onClick: () => setAttributesOpen(true) },
       { id: 'catalog-groups', icon: 'sort' as const, label: 'Группы каталога', onClick: () => setGroupsOpen(true) },

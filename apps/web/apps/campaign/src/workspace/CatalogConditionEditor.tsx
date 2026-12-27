@@ -224,8 +224,20 @@ export function useConditionEditorViewModel({
     children: node.children?.map(hierarchy),
     expansionLabel: 'группу',
   });
+  const positionByKey = new Map<string, string>();
+  const indexPositions = (node: ConditionDraftNode, position: string) => {
+    positionByKey.set(node.key, position);
+    node.children?.forEach((child, index) => indexPositions(child, position ? `${position}.${index + 1}` : `${index + 1}`));
+  };
+  if (draft) indexPositions(draft, '');
+  const destinationLabel = (node: ConditionDraftNode) => {
+    const position = positionByKey.get(node.key);
+    const context = position ? `ветвь ${position}` : 'корень';
+    const attribute = node.condition.attributeId ? `: ${definitionById.get(node.condition.attributeId)?.title ?? 'атрибут'}` : '';
+    return `${labels[node.condition.operator]} — ${context}${attribute}`;
+  };
   const moveRows = all.flatMap(source => {
-    const targets = all.filter(target => canMoveConditionBranch(draft!, source.key, target.key)).map(target => ({ key: target.key, label: `${labels[target.condition.operator]}: ${target.condition.attributeId ? definitionById.get(target.condition.attributeId)?.title ?? 'атрибут' : ''}`.trim() }));
+    const targets = all.filter(target => canMoveConditionBranch(draft!, source.key, target.key)).map(target => ({ key: target.key, label: destinationLabel(target) }));
     return targets.length ? [{ key: source.key, handleLabel: `Переместить ${labels[source.condition.operator]}`, targets }] : [];
   });
   const move: RecordMoveModel = { rows: moveRows, disabled, move: (sourceKey, targetKey) => {

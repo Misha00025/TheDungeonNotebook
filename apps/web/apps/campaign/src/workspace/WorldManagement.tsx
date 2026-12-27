@@ -1,6 +1,6 @@
 import React, { useContext, useEffect, useRef, useState } from 'react';
 import { ActionRow, Badge, Button, DocumentView, Notification, Panel, StatePanel } from '@tdn/shared';
-import type { CollectionCardTool, DocumentModel } from '@tdn/shared';
+import type { Tool, DocumentModel } from '@tdn/shared';
 import { useDirtyDraft, useWorkspace } from './Workspace';
 import { CampaignMobileNavigatorContext, CampaignNavigatorContext, useCampaignWorkspace } from './Shell';
 import { useResource } from './hooks';
@@ -308,7 +308,7 @@ export const CreateWorldMaterialPage: React.FC<{
       tools: [
         { id: 'create', icon: 'add', label: 'Создать', variant: 'primary', disabled: !writeAllowed || busy || blocked || Boolean(createdMaterial) || hasEmptyTag, busy, onClick: () => void submit() },
         { id: 'cancel', icon: 'close', label: blocked ? 'Отказаться от проверки' : 'Отмена', variant: 'secondary', disabled: busy, onClick: cancel },
-      ] satisfies readonly CollectionCardTool[],
+      ] satisfies readonly Tool[],
     },
     parameterGroups: [{
       key: 'publication',
@@ -968,7 +968,7 @@ export const WorldMaterialDetail: React.FC<{
     {canShare ? shareAction : null}
     {backAction}
   </ActionRow>;
-  const documentTools: CollectionCardTool[] = editing
+  const documentTools: Tool[] = editing
     ? [
       { id: 'save', icon: 'check', label: 'Сохранить', variant: 'primary', busy: materialSaving, disabled: !writeAllowed || materialSaving || metadataSaving || bodySaving || privateBusyRef.current || (!metadataDirty && !bodyDirty && !secretHasDraft) || metadataBlocked || bodyBlocked || privateState?.blocked, onClick: () => void saveMaterial() },
       { id: 'cancel', icon: 'close', label: 'Отмена', variant: 'secondary', disabled: materialSaving || metadataSaving || bodySaving || privateBusyRef.current, onClick: cancelEditing },

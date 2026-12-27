@@ -218,8 +218,8 @@ new files or a fixed hierarchy of Pages.
 
 | Responsibility | Shared behavior | Consumer supplies |
 |---|---|---|
-| Text | Consistent title, description and supporting text variants; preserve accessible heading semantics | Text, semantic role, allowed variant |
-| Tools | One compact strip of icon buttons only, with accessible names, tooltips, disabled and busy behavior | Applicable commands, targets and availability |
+| Text | `Text` displays plain content; `FormattedText` displays formatted content. Either can serve a title, description or supporting field. | Content and its declared format, independent of the field's role |
+| Tools | One ordered command set, shown as a compact icon strip (`ToolBar`) or a labeled menu behind `⋯` (`ToolMenu`) | Applicable commands, targets and availability |
 | Tags | Named values with consistent order, spacing and overflow; show `+N` when constrained and no empty row | Ordered labels and stable identity, not markup |
 | Object summary | Title, optional description, tags and tools shared by cards and documents | Prepared fields and available actions |
 | Card | Compact object summary, at most one separate `ParameterValue` and one primary activation. Neither tools nor value edits activate the card | Prepared summary, optional value and activation |
@@ -232,14 +232,29 @@ new files or a fixed hierarchy of Pages.
 | Named parameters | Interpret named fields and their human-readable descriptions consistently across records; support viewing and editing permitted values | Field identities, labels, value types, records, constraints and changes |
 | Service parameters | Specialize named parameters for operational settings; reuse value presentation and editing | Permitted settings and their meaning |
 
+Title and description are roles in a composition, not text components.
+The containing View owns placement, emphasis and accessible heading
+semantics. Changing a field's role must not change how its content is
+interpreted. Preserve each existing field's format; never infer formatting
+from the field name or from markup-like characters in plain text.
+
 Save and Cancel are ordinary tools. They coexist with other permitted
 commands in the same ordered strip; editing never replaces the strip with
 a separate action area. The producer selects commands, not the View.
 
 Tool strips are not a rule to replace every control in a specialized task
 with an icon. Keep explicit decision labels, field controls, links and
-direct manipulation distinct from tools. Use the same tool strip wherever
-the same command area occurs, including outside cards.
+direct manipulation distinct from tools.
+
+The containing View chooses the presentation, not the ViewModel. Cards,
+documents, parameter rows, static list headings and the root search toolbar
+use `ToolBar`. Tree entries and groups use `ToolMenu`: show one `⋯` button
+at the trailing edge for any nonempty set, even a single command. Show
+neither a button nor an empty menu when there are no tools. Keep the title
+on one line, truncating it with an ellipsis before it reaches the button.
+Keep the full accessible name. Opening the menu must not open the entry or
+toggle the group. Preserve command order, labels, targets, availability,
+busy and toggle states, destructive emphasis and existing confirmations.
 
 The player's inventory, skills, world, journal and reference collections use
 the same subject-neutral `SearchableCardList` View. It composes the shared
@@ -305,7 +320,7 @@ siblings or appear as an empty result.
   does not alter the selected character, commit a draft or trigger a card.
 - **Tools:** an ordered sequence of prepared icon commands. Availability,
   busy state, target-specific accessible name and tooltip are supplied, not
-  inferred. The same strip renders collection and card tools. Never invent
+  inferred. Both presentations consume the same commands. Never invent
   a command because an endpoint exists. Keep an authorized add command next
   to search even in an empty collection; show it once.
 - **Results:** one ordered result, flat or grouped. Every card carries an
@@ -749,6 +764,12 @@ accepted even when its domain iteration is checked off:
    construction, route construction and chained domain commands in Views.
 
 ### Whole-migration checks
+
+- In a narrow GM catalog tree, check long entry and group names with zero,
+  one and several tools. Titles never overlap actions. Open `⋯` by keyboard,
+  dismiss it with Escape and return focus to the trigger without navigating
+  or changing expansion. Invoke Edit on a specific entry and verify its
+  target. Switching to cards exposes the same commands as inline buttons.
 
 - Substitute cards for the GM World tree: retain four groups and one
   search. Substitute trees for the player's lists: retain four tabs with

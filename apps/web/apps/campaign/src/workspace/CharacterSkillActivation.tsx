@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { CollectionCardTools } from './CampaignSheetUI';
+import { ToolBar } from './CampaignSheetUI';
 import { ApiError } from './Feedback';
 import { useCharacterCatalog } from './CharacterCatalogContext';
 import type { CharacterCatalogEntryEnvelope } from './catalogTypes';
@@ -106,7 +106,7 @@ const CharacterSkillActivation: React.FC<Props> = props => {
     return null;
   }
   return <>
-    <CollectionCardTools tools={[activation.toggle]} />
+    <ToolBar tools={[activation.toggle]} />
     {activation.failure && <ApiError error={activation.failure} />}
   </>;
 };

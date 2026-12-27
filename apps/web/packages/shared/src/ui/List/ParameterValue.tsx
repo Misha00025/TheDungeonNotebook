@@ -6,7 +6,7 @@ import { DataTableNote } from '../DataTable/DataTable';
 import EditableField from '../Document/EditableField';
 import type { EditableFieldState } from '../Document/EditableField';
 import type { Ref } from 'react';
-import styles from './CollectionCard.module.css';
+import styles from './Card.module.css';
 
 export type ParameterValueRecoveryAction = {
   label: string;

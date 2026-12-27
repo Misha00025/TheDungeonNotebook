@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import type { To } from 'react-router-dom';
 import Button from '../Buttons/Button';
 import Avatar from '../Avatar/Avatar';
-import Card from './Card';
+import CardPanel from './CardPanel';
 import { Badge } from './Panel';
 import styles from './EntityCard.module.css';
 
@@ -60,7 +60,7 @@ export function EntityCard({
       : <div className={styles.mainAction}>{summary}</div>;
 
   return (
-    <Card
+    <CardPanel
       className={[styles.entityCard, className].filter(Boolean).join(' ')}
       title={<span className={styles.main}>{!hasImage && <Avatar size={32} name={avatarName ?? title} />}{mainAction}</span>}
       media={hasImage ? (
@@ -75,6 +75,6 @@ export function EntityCard({
       actions={actions}
     >
       {details}
-    </Card>
+    </CardPanel>
   );
 }

@@ -126,14 +126,14 @@ export function characterCollectionEntry(
   return {
     id: `character:${character.id}`,
     summary: {
-      title: character.name,
+      title: { mode: 'read', value: character.name },
       description: !descriptionEnabled
         ? undefined
         : text
-        ? { mode: 'read', text }
+          ? { mode: 'read', value: text }
         : currentDescription?.kind === 'ready' || currentDescription?.kind === 'failed'
           ? undefined
-          : { mode: 'read', text: 'Загрузка описания…' },
+          : { mode: 'read', value: 'Загрузка описания…' },
       tags: { mode: 'read', items: [{ key: 'importance', label: importanceLabel[character.importance] ?? character.importance }] },
       tools: [],
     },

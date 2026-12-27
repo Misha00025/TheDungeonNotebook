@@ -1,8 +1,8 @@
 import React, { forwardRef, useId } from 'react';
 import type { HTMLAttributes, ReactNode } from 'react';
-import { CollectionCardFrame } from './CollectionCard';
+import { CardFrame } from './Card';
 import type { ObjectSummaryProps } from './ObjectSummary';
-import SummaryText from './SummaryText';
+import Text from './Text';
 import styles from './DisclosureListItem.module.css';
 
 export type DisclosureListItemTag = {
@@ -35,7 +35,7 @@ const DisclosureListItem = forwardRef<HTMLElement, DisclosureListItemProps>(func
   const isExpanded = expandable && expanded;
 
   const titleContent = <span className={styles.titleGroup}>
-    <SummaryText as="span" mode="full" text={title} className={[styles.title, isExpanded && styles.titleExpanded].filter(Boolean).join(' ')} />
+    <Text as="span" mode="full" text={title} className={[styles.title, isExpanded && styles.titleExpanded].filter(Boolean).join(' ')} />
     {titleAside != null && <span className={styles.titleAside}>{titleAside}</span>}
   </span>;
   const summary: ObjectSummaryProps = {
@@ -59,11 +59,11 @@ const DisclosureListItem = forwardRef<HTMLElement, DisclosureListItemProps>(func
         aria-controls={`${descriptionId}${tags.length > 0 ? ` ${tagAreaId}` : ''} ${bodyId}`}
         onClick={() => onExpandedChange(!expanded)}
       >{titleContent}</button> : titleContent;
-  return <CollectionCardFrame {...props} ref={forwardedRef} summary={summary.summary} titleContent={primaryTitle} mode={summary.mode ?? 'compact'}
+  return <CardFrame {...props} ref={forwardedRef} summary={summary.summary} titleContent={primaryTitle} mode={summary.mode ?? 'compact'}
     className={className} style={style} descriptionId={descriptionId} tagsId={tags.length > 0 ? tagAreaId : undefined}
     descriptionMaxLength={previewLength} sideActions={actions}>
       {body}
-    </CollectionCardFrame>;
+    </CardFrame>;
 });
 
 export default DisclosureListItem;

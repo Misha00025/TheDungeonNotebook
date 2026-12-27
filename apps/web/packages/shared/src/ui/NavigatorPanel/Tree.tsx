@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo } from 'react';
-import CollectionCardTools from '../List/CollectionCardTools';
+import ToolMenu from '../List/Tools/ToolMenu';
 import ParameterValue from '../List/ParameterValue';
 import type { CollectionViewModel } from '../List/CollectionViewModel';
 import { NavigationTree } from './NavigationTree';
@@ -39,7 +39,7 @@ const stateNode = (collection: CollectionViewModel): NavigationTreeNode[] => {
 function collectionNodes(collection: CollectionViewModel): NavigationTreeNode[] {
   const entries = collection.entries.map(entry => ({
     id: entry.id,
-    label: entry.summary.title,
+    label: entry.summary.title.value,
     ...(entry.open.kind === 'link' && entry.open.to !== undefined ? { to: entry.open.to } : {}),
     ...(entry.open.kind === 'link' && entry.open.href !== undefined ? { href: entry.open.href } : {}),
     disabled: entry.open.kind === 'command' && entry.open.disabled,
@@ -47,7 +47,7 @@ function collectionNodes(collection: CollectionViewModel): NavigationTreeNode[] 
       ? <>
         {entry.value && <ParameterValue value={entry.value} />}
         {entry.feedback && <span role={entry.feedback.tone === 'error' ? 'alert' : 'status'}>{entry.feedback.message}</span>}
-        <CollectionCardTools tools={[
+        <ToolMenu label={entry.summary.title.value} tools={[
           ...entry.summary.tools,
           ...(entry.feedback?.retry ? [entry.feedback.retry] : []),
         ]} />
@@ -64,7 +64,7 @@ function collectionNodes(collection: CollectionViewModel): NavigationTreeNode[] 
     return {
       id: group.id,
       label: group.title,
-      actions: tools.length ? <CollectionCardTools tools={tools} /> : undefined,
+      actions: tools.length ? <ToolMenu label={group.title} tools={tools} /> : undefined,
       children: collectionNodes(group),
     };
   });

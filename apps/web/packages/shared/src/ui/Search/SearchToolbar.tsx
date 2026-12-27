@@ -1,9 +1,9 @@
 import React from 'react';
 import type { ReactNode } from 'react';
 import SearchBar from './SearchBar';
-import CollectionCardTools from '../List/CollectionCardTools';
-import type { CollectionCardTool } from '../List/CollectionCardTools';
-import Toolbar from '../Composition/Toolbar';
+import ToolBar from '../List/Tools/ToolBar';
+import type { Tools } from '../List/ToolModel';
+import ToolbarLayout from '../Composition/Toolbar';
 import styles from './SearchToolbar.module.css';
 import type { SearchModel } from '../List/CollectionViewModel';
 
@@ -24,7 +24,7 @@ export function SearchToolbarFrame({
   inset = false,
   density = 'default',
 }: SearchToolbarFrameProps) {
-  return <Toolbar
+  return <ToolbarLayout
     sticky={sticky}
     density={density}
     className={[styles.frame, inset && styles.inset].filter(Boolean).join(' ')}
@@ -33,12 +33,12 @@ export function SearchToolbarFrame({
       {control}
     </div>
     {actions != null && <div className={styles.actions}>{actions}</div>}
-  </Toolbar>;
+  </ToolbarLayout>;
 }
 
 export type SearchToolbarProps = {
   search: SearchModel;
-  tools: readonly CollectionCardTool[];
+  tools: Tools;
 };
 
 export default function SearchToolbar({ search, tools }: SearchToolbarProps) {
@@ -57,6 +57,6 @@ export default function SearchToolbar({ search, tools }: SearchToolbarProps) {
       aria-label={search.label}
       placeholder={search.placeholder}
     />}
-    actions={orderedTools.length ? <CollectionCardTools tools={orderedTools} /> : undefined}
+    actions={orderedTools.length ? <ToolBar tools={orderedTools} /> : undefined}
   />;
 }

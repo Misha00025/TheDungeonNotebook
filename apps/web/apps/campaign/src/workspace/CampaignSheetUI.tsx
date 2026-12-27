@@ -6,18 +6,18 @@ import {
   DataTableCell as SdkDataTableCell, DataTableControl as SdkDataTableControl,
   DataTableNote as SdkDataTableNote, DataTableRow as SdkDataTableRow,
   DataTableRowAction as SdkDataTableRowAction, DataTableStack as SdkDataTableStack,
-    DisclosureListItem as SdkDisclosureListItem, CollectionCard as SdkCollectionCard, ObjectSummary as SdkObjectSummary,
+    DisclosureListItem as SdkDisclosureListItem, Card as SdkCard, ObjectSummary as SdkObjectSummary,
     ParameterValue as SdkParameterValue,
    Field as SdkField, FieldFeedback as SdkFieldFeedback,
   FieldSet as SdkFieldSet, IconButton as SdkIconButton, Input as SdkInput, List as SdkList,
   ListItem as SdkListItem, MarkdownEditor as SdkMarkdownEditor, MarkdownViewer as SdkMarkdownViewer,
   ModalPortal as SdkModalPortal, Notification as SdkNotification, PageHeader as SdkPageHeader,
   Panel as SdkPanel, SearchBar as SdkSearchBar, Section as SdkSection, Select as SdkSelect,
-  StatePanel as SdkStatePanel, Textarea as SdkTextarea, Toolbar as SdkToolbar, UiIcon as SdkUiIcon,
+  StatePanel as SdkStatePanel, Textarea as SdkTextarea, ToolbarLayout as SdkToolbarLayout, UiIcon as SdkUiIcon,
   Accordion as SdkAccordion, DropdownMenu as SdkDropdownMenu,
   DocumentView as SdkDocumentView,
     NamedParameters as SdkNamedParameters,
-    CollectionCardTools as SdkCollectionCardTools, FormattedText as SdkFormattedText, NumericStepper as SdkNumericStepper, SummaryText as SdkSummaryText,
+    ToolBar as SdkToolBar, FormattedText as SdkFormattedText, NumericStepper as SdkNumericStepper, Text as SdkText,
     SearchableCardList as SdkSearchableCardList,
     ProgressBar as SdkProgressBar, Statistic as SdkStatistic, TabBar as SdkTabBar, Tooltip as SdkTooltip,
 } from '@tdn/shared';
@@ -55,12 +55,12 @@ export const DataTableStack = forwardRef<HTMLDivElement, React.ComponentPropsWit
   (props, ref) => <SdkDataTableStack {...props} ref={ref} />,
 );
 export const DisclosureListItem = (props: Props<typeof SdkDisclosureListItem>) => <SdkDisclosureListItem {...props} />;
-export const CollectionCard = (props: Props<typeof SdkCollectionCard>) => <SdkCollectionCard {...props} />;
+export const Card = (props: Props<typeof SdkCard>) => <SdkCard {...props} />;
 export const SearchableCardList = (props: Props<typeof SdkSearchableCardList>) => <SdkSearchableCardList {...props} />;
 export const ParameterValue = (props: Props<typeof SdkParameterValue>) => <SdkParameterValue {...props} />;
 export const ObjectSummary = (props: Props<typeof SdkObjectSummary>) => <SdkObjectSummary {...props} />;
-export const CollectionCardTools = (props: Props<typeof SdkCollectionCardTools>) => <SdkCollectionCardTools {...props} />;
-export const SummaryText = (props: Props<typeof SdkSummaryText>) => <SdkSummaryText {...props} />;
+export const ToolBar = (props: Props<typeof SdkToolBar>) => <SdkToolBar {...props} />;
+export const Text = (props: Props<typeof SdkText>) => <SdkText {...props} />;
 export const Field = (props: Props<typeof SdkField>) => <SdkField {...props} />;
 export const FieldFeedback = (props: Props<typeof SdkFieldFeedback>) => <SdkFieldFeedback {...props} />;
 export const FieldSet = forwardRef<HTMLFieldSetElement, React.ComponentPropsWithoutRef<typeof SdkFieldSet>>(
@@ -83,7 +83,7 @@ export const Section = (props: Props<typeof SdkSection>) => <SdkSection {...prop
 export const Select = forwardRef<HTMLSelectElement, SelectProps>((props, ref) => <SdkSelect {...props} ref={ref} />);
 export const StatePanel = (props: Props<typeof SdkStatePanel>) => <SdkStatePanel {...props} />;
 export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>((props, ref) => <SdkTextarea {...props} ref={ref} />);
-export const Toolbar = (props: Props<typeof SdkToolbar>) => <SdkToolbar {...props} />;
+export const ToolbarLayout = (props: Props<typeof SdkToolbarLayout>) => <SdkToolbarLayout {...props} />;
 export const UiIcon = (props: Props<typeof SdkUiIcon>) => <SdkUiIcon {...props} />;
 export const Accordion = (props: Props<typeof SdkAccordion>) => <SdkAccordion {...props} />;
 export const DocumentView = ({ sheetFocusStyle = false, ...props }: Props<typeof SdkDocumentView> & { sheetFocusStyle?: boolean }) => <SdkDocumentView

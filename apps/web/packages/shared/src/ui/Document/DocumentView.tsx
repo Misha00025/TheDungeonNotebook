@@ -1,23 +1,16 @@
 import React from 'react';
 import type { Ref } from 'react';
-import type { CollectionCardTool } from '../List/CollectionCardTools';
+import type { Tool } from '../List/ToolModel';
 import type { DataTableProps } from '../DataTable/DataTable';
 import ObjectSummary from '../List/ObjectSummary';
 import FormattedText from '../Markdown/FormattedText';
-import type { EditableFieldState } from './EditableField';
+import type { ObjectSummaryModel } from '../List/ObjectSummaryModel';
 import NamedParameters, { type NamedParameterCellModel, type NamedParameterField, type NamedParameterRecord } from './NamedParameters';
 import ServiceParameters, { type ServiceParameterField } from './ServiceParameters';
 
 export type FormattedTextModel =
   | { readonly mode: 'read'; readonly text: string }
   | { readonly mode: 'edit'; readonly text: string; readonly label: string; readonly change: (text: string) => void; readonly disabled?: boolean; readonly validation?: string };
-
-export type ObjectSummaryModel = {
-  readonly title: EditableFieldState<string>;
-  readonly description?: EditableFieldState<string>;
-  readonly tags?: import('../List/Tags').TagSet;
-  readonly tools: readonly CollectionCardTool[];
-};
 
 export type { NamedParameterCellModel, ServiceParameterField as DocumentServiceField };
 
@@ -34,7 +27,7 @@ export type DocumentParameterGroup =
     readonly kind: 'named';
     readonly fields: readonly NamedParameterField[];
     readonly rows: readonly NamedParameterRecord[];
-    readonly tools?: readonly CollectionCardTool[];
+    readonly tools?: readonly Tool[];
     readonly tableProps?: Pick<DataTableProps, 'minWidth' | 'density' | 'appearance'>;
     readonly move?: import('./useRecordMove').RecordMoveModel;
   };

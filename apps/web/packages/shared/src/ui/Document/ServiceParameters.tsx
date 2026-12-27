@@ -1,16 +1,16 @@
 import React from 'react';
 import FieldSet from '../Form/FieldSet';
-import SummaryText from '../List/SummaryText';
+import Text from '../List/Text';
 import EditableField from './EditableField';
 import type { EditableFieldState } from './EditableField';
 import ParameterValue from '../List/ParameterValue';
-import type { CollectionCardTool } from '../List/CollectionCardTools';
-import CollectionCardTools from '../List/CollectionCardTools';
+import type { Tool } from '../List/ToolModel';
+import ToolBar from '../List/Tools/ToolBar';
 import type { ParameterValueModel } from '../List/ParameterValue';
 
 export type ServiceParameterField =
   | { readonly key: string; readonly kind: 'read'; readonly label: string; readonly text: string }
-  | { readonly key: string; readonly kind: 'value'; readonly label: string; readonly value: Extract<ParameterValueModel, { mode: 'read' }>; readonly tools?: readonly CollectionCardTool[] }
+  | { readonly key: string; readonly kind: 'value'; readonly label: string; readonly value: Extract<ParameterValueModel, { mode: 'read' }>; readonly tools?: readonly Tool[] }
   | { readonly key: string; readonly kind: 'text'; readonly label: string; readonly value: EditableFieldState<string> }
   | { readonly key: string; readonly kind: 'number'; readonly label: string; readonly value: EditableFieldState<string>; readonly inputMode?: 'decimal' | 'numeric' }
   | { readonly key: string; readonly kind: 'checked'; readonly label: string; readonly value: EditableFieldState<boolean> }
@@ -26,9 +26,9 @@ export type ServiceParametersProps = {
 export default function ServiceParameters({ heading, fields, textControlClassName, checkboxClassName }: ServiceParametersProps) {
   return <FieldSet legend={heading}>
     {fields.map(field => field.kind === 'read'
-      ? <div key={field.key}><span>{field.label}: </span><SummaryText mode="full" text={field.text} /></div>
+      ? <div key={field.key}><span>{field.label}: </span><Text mode="full" text={field.text} /></div>
       : field.kind === 'value'
-        ? <div key={field.key}><span>{field.label}: </span><ParameterValue value={field.value} />{field.tools && <CollectionCardTools tools={field.tools} />}</div>
+        ? <div key={field.key}><span>{field.label}: </span><ParameterValue value={field.value} />{field.tools && <ToolBar tools={field.tools} />}</div>
       : field.kind === 'text'
         ? <EditableField key={field.key} kind="text" className={textControlClassName} state={field.value} />
         : field.kind === 'number'

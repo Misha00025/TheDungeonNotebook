@@ -200,14 +200,14 @@ remain reference coordinates after their implementations have been removed.
 
 | Step and target | Composition reference → first use | Reuse, replacement and limits |
 |---|---|---|
-| B1 Tools and ToggleTool | `CatalogSections.tsx:68–104`, `CharacterSkillActivation.tsx:80–95` → catalog actions and owned skill actions | Reuse SDK `ActionRow` and `IconButton`. Extract one ordered icon strip, including pressed state and command presets. Remove local copies, not the underlying commands. |
-| B1 Title, Description, Tags | SDK `ui/List/DisclosureListItem.tsx:56–173`, `MaterialDetailPage.tsx:18–24`, `WorldManagement.tsx:42–56` → compact summary and material fields | Keep compact and full text, constrained tag overflow and authored editing. The old measurement strategy is not required. Retire duplicated preview and tag layouts. |
+| B1 Tools and ToggleTool | `CatalogSections.tsx:68–104`, `CharacterSkillActivation.tsx:80–95`, `NavigatorEntryActions.tsx` → inline and tree commands | Share one ordered command contract and presets. Bind `ToolBar` over SDK `ActionRow` and `IconButton`, and `ToolMenu` over SDK `DropdownMenu`. Remove local copies, not the underlying commands. |
+| B1 Text, Tags | SDK `ui/List/DisclosureListItem.tsx:56–173`, `MaterialDetailPage.tsx:18–24`, `WorldManagement.tsx:42–56` → compact summary and material fields | Keep compact and full plain text, constrained tag overflow and authored editing. The old measurement strategy is not required. Retire duplicated preview and tag layouts. |
 | B1 FormattedText | `WorldManagement.tsx:809,854` → material read/edit | Use SDK Markdown viewer/editor, not a new text engine. Replace equivalent pairs, including authorized private text and journal content. |
 | B1 NumericStepper | `CharacterCatalogQuantity.tsx:293–351` → inventory quantity | Keep minus/value/plus together, separate from tools. Reuse the control in the B2 card and B5 value presenter. Preserve transaction guards outside it. |
 | B2 ObjectSummary and Card | SDK `ui/List/DisclosureListItem.tsx:132–164` and `MaterialDetailHeading` → `PlayerDiary.tsx:24–49` | Extract one compact/full summary and card surface. `PlayerCharacterCatalog.tsx:18–31` supplies value placement. `CatalogSections.tsx:106–133` supplies true disclosure only: specialize the same card with expansion. Remove fake disclosure activation and standalone card bodies. |
 | B3 SearchBar and SearchToolbar | SDK `ui/Search/SearchBar.tsx`, `CampaignSearchToolbar.tsx:17–30`, `PlayerCharacterCatalog.tsx:56–65` → Reference Rules | Reuse the search input. Extract one compact search/tools arrangement. Keep `MaterialSearchLayout` for outer spacing and scroll. Remove page-local toolbar copies. |
 | B3 CardList and SearchableCardList | **Reference → Rules**, `PlayerReference.tsx:48–64` → Rules, then every card collection in section 5 | Use the Rules composition for search, states and list, not its domain reads. `CatalogSections.tsx:151–200` supplies grouped spacing and headings only; remove group expansion. Replace every local loop, including World characters, both journal contexts and dedicated GM tabs. Journal is never a reference for composition or behavior. |
-| B3 Tree, TreeEntry, TreeGroup and SearchableTree | **GM → World**, `CampaignNavigator.tsx:630–664,779–810,1055–1074,1343–1355`, SDK `NavigationTree` → GM collection branches | Reuse the SDK tree, compact titles, expansion and keyboard navigation. Use the same search toolbar and tools as cards. Replace navigator-specific collection assembly, not static navigation or the workspace host. Deliver both presentations against the same contract in B3. |
+| B3 Tree, TreeEntry, TreeGroup and SearchableTree | **GM → World**, `CampaignNavigator.tsx:630–664,779–810,1055–1074,1343–1355`, SDK `NavigationTree` → GM collection branches | Reuse the SDK tree, compact titles, expansion and keyboard navigation. Keep the root search toolbar; use `ToolMenu` for entry and group tools. Replace navigator-specific collection assembly, not static navigation or the workspace host. Deliver both presentations against the same contract in B3. |
 | B4 DocumentView | `MaterialDetailPage.tsx:18–39`, `WorldManagement.tsx:786–868,297–329` → material read/edit/create | Preserve the full heading, actions, section order and editing density. Reuse B2 summary and B1 formatted content. Replace the secret layout with a nested document. `PlayerMaterialDetailFrame.tsx:36–61` remains host chrome. Switch definitions and occurrences to this owner; B5 replaces their parameter internals, not the document. |
 | B5 NamedParameters, ParameterHeader, ParameterRecord | `CatalogAttributesDialog.tsx:426–457` → schema and option editing | Use SDK `DataTable`. Take two-column reading from `CatalogAttributeReadout.tsx:13–30`, comparison from `CatalogEntryTable.tsx:39–66`, editable rows from `CatalogAttributeValuesEditor.tsx:117–152`. Replace repeated tables and option editors, not specialized unrelated tables. |
 | B5 ParameterValue, EditableField, choices, ServiceParameters | `ValueInput.tsx:49–106`, `EditableValue.tsx:32–63`, `CatalogAttributeValuesEditor.tsx:178–193`, `CatalogDefinitionFields.tsx:63–89` → definition and occurrence fields | Extract the value controls, read/edit transition, choice task and settings grouping. Keep parsing, schema validation and permissions outside. Connect the B1 stepper to the same value owner. |
@@ -519,8 +519,8 @@ Caller: destination + placement + result continuation
     → task binding: scoped providers + task ViewModel
       → task View: existing surrounding composition
         → CollectionViewModel bound to either presentation
-          ├─ SearchableCardList → SearchToolbar + CollectionCardList
-          │  └─ CollectionCard → ObjectSummary + ParameterValue?
+          ├─ SearchableCardList → SearchToolbar + CardList
+          │  └─ Card → ObjectSummary + ParameterValue?
           └─ SearchableTree → SearchToolbar + Tree
              └─ NavigationTree → TreeGroup / TreeEntry
 ```
@@ -551,12 +551,20 @@ or new library. A `.tsx` filename alone neither proves nor disproves MVVM.
 | Owner | Implementation decision | Permitted consumers |
 |---|---|---|
 | `SDK/ui/List/SearchableCardList.tsx` | B3: use `PlayerReference:48–64` (Rules) as the sole full composition reference. Own toolbar, feedback and results. | All mapped collection branches; no local substitute. |
-| `SDK/ui/Search/SearchToolbar.tsx` | B3: replace the layout in `CampaignSearchToolbar:17–30`. Bind SDK `SearchBar` and `CollectionCardTools`. Keep only necessary sheet input integration through existing wrappers. | Searchable list and independent search surfaces. Remove the superseded toolbar, not the sheet capabilities. |
-| `SDK/ui/List/CollectionCard.tsx` | B2: bind one compact `ObjectSummary`, primary activation and optional value. B3: `CollectionCardList` over SDK `List` alone iterates results. | Flat and grouped card lists and standalone cards. No parallel `CardList`. |
-| `SDK/ui/List/ObjectSummary.tsx` | B2: own title, description, tags and the single action area. Use B1 `CollectionCardTools` over `ActionRow` and `IconButton`, independently exported. | Cards and documents. The search toolbar consumes the strip alone. |
+| `SDK/ui/Search/SearchToolbar.tsx` | B3: replace the layout in `CampaignSearchToolbar:17–30`. Bind SDK `SearchBar` and `ToolBar`. Keep only necessary sheet input integration through existing wrappers. | Searchable list and independent search surfaces. Remove the superseded toolbar, not the sheet capabilities. |
+| `SDK/ui/List/Card.tsx` | B2: bind one compact `ObjectSummary`, primary activation and optional value. B3: `CardList` over SDK `List` alone iterates results. | Flat and grouped card lists and standalone cards. No parallel card list. |
+| `SDK/ui/List/ObjectSummary.tsx` | B2: own title, description, tags and the single action area. Use the independently exported B1 `ToolBar`. | Cards and documents. The search toolbar consumes the strip alone. |
 | `SDK/ui/List/DisclosureListItem.tsx` | B2: replace the original body with a disclosure specialization of the shared card surface. Keep expansion and `aria-expanded` only on real disclosure. Card uses a native primary button or link, never a fake expansion callback. | Preserve public disclosure behavior without retaining a duplicate implementation. |
 | `ParameterValue` and `NumericStepper` in SDK | Bind B1 numeric editing through the B2 value presenter. The card places the optional value outside the summary tool strip. | Reuse in B5 named parameters and cards. No new card-only editor or renderer changes. |
 | `MaterialSearchLayout.tsx` | Retain existing outer spacing and scroll integration. No fetching, toolbar construction or result branching. | Surrounding Campaign task Views only. |
+
+Use `Card`, `CardList`, `Text`, `ToolBar` and `ToolMenu` as the actual
+component names, not aliases. Reserve `Card` for the object card; distinguish
+the existing panel as `CardPanel`. Keep the generic `Toolbar` layout distinct
+from the command strip `ToolBar`; do not rely on case alone to distinguish
+public components. Migrate affected exports, props, styles and callers
+together, preserving unrelated behavior. `TreeEntry`, `TreeGroup` and
+`HierarchicalParameterRecord` may remain inline in their owners.
 
 Export each public component and its input types through `SDK/index.ts`.
 Re-export sheet consumers through `CampaignSheetUI` and the existing sheet
@@ -575,17 +583,18 @@ object is part of these shapes.
 
 | Contract | Fields and meaning |
 |---|---|
-| `CollectionCardTool` | `id`, SDK `icon`, `label`, `onClick`, optional `variant`, `disabled`, `busy`. One label supplies accessible name and tooltip. No special create/search properties. |
+| `Tool` | `id`, SDK `icon`, `label`, `onClick`, optional `variant`, `disabled`, `busy`. One label supplies button name, tooltip and menu text. No special create/search properties. |
+| `Tools` | Ordered read-only sequence of `Tool` or `ToggleTool`. Export `ToolBar` and `ToolMenu` as independent SDK Views over this sequence. The containing View supplies the menu's accessible target name. No menu flag, role or second command list in the producer. |
 | `SearchModel` | `label`, `placeholder?`, `query`, `change(text)`, optional `submit` tool. Clearing calls `change('')` once. When present, bind the same submission command to SDK `SearchBar.onSubmit` and the first toolbar icon, never to a second input. |
 | `FeedbackModel` | `id`, `tone` (info, warning or error), safe `message`, optional `retry` tool. Never expose raw transport errors or select an error component by domain. |
-| `ObjectSummaryModel` | `title`, `description?` (both `EditableField` states from section 7), `tags?` (`TagSet`), `tools` (ordered `CollectionCardTool` array; empty means no strip). A card takes the read-only field subset; a document may mix read and edit fields. Compact versus full presentation is chosen by the containing View, not the producer. |
+| `ObjectSummaryModel` | `title`, `description?` (both `EditableField` states from section 7), `tags?` (`TagSet`), `tools: Tools` (empty means no controls). A card takes the read-only field subset; a document may mix read and edit fields. Compact versus full presentation is chosen by the containing View, not the producer. |
 | `TagSet` | `read` with ordered `DisclosureListItemTag` values (`key`, `label`), or `edit` with ordered `{key, field, remove}` rows and `add`. Each `field` is an editable text field. Derived tags are read-only. |
 | `CollectionEntry` | `id`, `summary` (`ObjectSummaryModel` with read fields, read tags and bound tools), one `open` intent (command or prepared link), `selected?`, `ariaBusy?`, `feedback?`, `value?` (one `ParameterValue`). Both card and tree consume this same entry. |
 | `CollectionViewModel` | `id`, `title`, required `search: SearchModel`, ordered `tools`, `state`, ordered `feedback`, `entries: readonly CollectionEntry[]`, `groups: readonly CollectionViewModel[]`. Both arrays may coexist. Stable occurrence keys distinguish paths. No separate group type, view flags, depth, role, renderer, or card-only result model. |
 | Card `value` | One prepared display value or one value with a `NumericStepper` editor. Supply an accessible `label` and optional local feedback. Omit the field when absent. |
 | `display` | Prepared `text`; no write command. |
 | `stepper` | `text`, `editing`, `disabled`, `busy`, `validation?`, `begin`, `change(rawText)`, `commit`, `cancel`, `decrement` and `increment` tools with individual disabled states. Optional recovery has a safe message and guarded labeled actions. Display prepared text verbatim. |
-| `ToggleTool` | A `CollectionCardTool` with a required boolean `pressed` state, rendered in `summary.tools` with `aria-pressed`. The producer supplies the label for the next action. Unknown state is not `false`; omit the tool and report pending/unavailable state. |
+| `ToggleTool` | A `Tool` with a required boolean `pressed` state. Expose it through `aria-pressed` on the inline button or the corresponding checked menu state. The producer supplies the label for the next action. Unknown state is not `false`; omit the tool and report pending/unavailable state. |
 
 The card places the value beside its text, outside the primary activation
 target and separate from tools. The stepper owns the minus/value/plus
@@ -637,10 +646,26 @@ edits; do not create an unbounded global cache or a second API client.
 ### 5. B3 collection replacement and C producer map
 
 **One input, four Views.** Define the recursive contract once in SDK.
-`CollectionCardList` is the SDK name for CardList. It and `Tree` render
+`CardList` and `Tree` render
 the supplied collection without search. Their searchable parents bind
 the same `SearchToolbar` to root search and tools. Render group tools once
 beside each group title; do not recursively mount searchable wrappers.
+Use `ToolBar` for static group headings and parameter rows. In `Tree`,
+bind entry and group commands, including scoped retries, to `ToolMenu`
+once per row. Use `NavigatorEntryActions` as the composition reference,
+not its edit/delete-only interface. Reserve a nonshrinking trailing `⋯`
+trigger only for nonempty tools. Let the title shrink and ellipsize without
+overlapping it. Name the trigger `Действия: <full title>`. Keep menu
+interaction separate from opening, selection and expansion. Escape returns
+focus to the trigger. Keep the root `SearchToolbar` unchanged.
+
+Reuse SDK `DropdownMenu` for placement and dismissal. Preserve order,
+icons, labels, destructive emphasis, toggle state and bound commands.
+Disable busy or disabled items; extend the SDK menu compatibly where it
+lacks state semantics. Do not fork it in Campaign. Replace the card-specific
+`CollectionCardTools` and `CollectionCardTool` names across SDK exports,
+sheet wrappers and consumers together, without compatibility aliases.
+
 TreeEntry uses compact title, bound tools and any required value without
 requiring descriptions or tags. Derive indentation from traversal, never
 from domain state. The tree alone maps to SDK `NavigationTreeNode` props;
@@ -752,7 +777,7 @@ document is needed.
 ```text
 SearchableCardList
 ├─ SearchToolbar → Create → DocumentView (definition draft: Create and add, Cancel)
-└─ CollectionCard
+└─ CardList → Card
    ├─ primary action → DocumentView (read-only preview: Add, Back)
    └─ Add → same command as preview Add
 ```
@@ -818,9 +843,9 @@ retains host chrome. Render the title and command area only once.
 ```text
 DocumentView
 ├─ ObjectSummary
-│  ├─ title and optional description → SummaryText or EditableField per field
+│  ├─ title and optional description → Text or FormattedText by content format
 │  ├─ Tags?
-│  └─ CollectionCardTools? → one ordered strip
+│  └─ ToolBar? → one ordered strip
 ├─ parameterGroups[] → NamedParameters or ServiceParameters
 ├─ FormattedText?
 └─ DocumentView[] → same composition recursively
@@ -836,14 +861,19 @@ Render in supplied order. Scope record identity and move targets to the
 group key. Use an empty array when absent. Repeat either kind without
 inventing additional properties, layout descriptors or arbitrary blocks.
 `ObjectSummary` accepts the same prepared fields in compact cards and
-full documents. Reuse `SummaryText` for display, `EditableField` for
-single-line title and plain multiline description, and `Tags` for display
-or authored tag editing with bound add/change/remove intents. `FormattedText`
+full documents. Both title and description use the same text contract.
+Bind plain content to `Text` and formatted content to `FormattedText`
+according to the prepared content format, never the field's role. Keep
+compactness, typography, heading semantics and placement in the containing
+View. Do not introduce title or description renderers, infer Markdown or
+change existing field formats. For plain editing, retain `EditableField`
+with the appropriate single-line or multiline control. Use `Tags` for
+display or authored tag editing with bound add/change/remove intents. `FormattedText`
 wraps SDK `MarkdownViewer` and `MarkdownEditor` with read text or draft
 text, `change(text)`, disabled state and validation. Introduce the settings
 and field owners below with the B4 document; extend them in B5.
 
-`ObjectSummary` binds `tools` to `CollectionCardTools` in every mode.
+`ObjectSummary` binds `tools` to `ToolBar` in every mode.
 Save and Cancel are ordinary entries alongside other permitted commands.
 The strip never branches on command ID, entity or editing mode. No separate
 submission renderer or second toolbar. For materials supply publication
@@ -895,7 +925,7 @@ parameter owners. Never activate an owned skill from this document.
 | `ParameterValue` | A cell contains ordered keyed values, each with prepared `text`, optional note and optional editor. Missing data has its own prepared representation. Do not truth-test numeric or boolean values. Reuse the same cell in `CatalogEntryTable` alongside its specific selection and quantity columns. |
 | `ServiceParameters` | Specialize named parameters in a labeled settings group using the same value controls. The producer excludes unauthorized settings entirely. Publication, quantity unit and negative-value rules are prepared fields, not flags for the View to interpret. |
 | `EditableField` | Read state has display text and optional `begin`; edit state has label, raw value, `change(value)`, disabled state, optional validation and applicable commit/cancel commands. Bind text, multiline, numeric text, checkbox or keyed choice to the corresponding existing SDK control. A field without a commit command updates only its parent draft. Do not generate the enclosing form from this vocabulary. |
-| Tool presets | B1: `SaveTool`, `CancelTool`, `EditTool` and `DeleteTool` supply standard icons and default labels. Bind target-specific labels, commands, busy and disabled state to produce ordinary `CollectionCardTool` values, not separate Views. Do not add Save to live or valid-on-close tasks. |
+| Tool presets | B1: `SaveTool`, `CancelTool`, `EditTool` and `DeleteTool` supply standard icons and default labels. Bind target-specific labels, commands, busy and disabled state to produce ordinary `Tool` values, not separate Views. Do not add Save to live or valid-on-close tasks. |
 | Option records | B5: supply keyed `NamedParameters` records with label field, permitted remove command and Add. The schema producer owns uniqueness and order. |
 | `TypedValueChoiceDialog` | B5: one child Page over ordered `{key,label,selected,disabled}` choices and bound selection, Apply and Cancel. The producer validates type, cardinality and live target; Apply returns keys, not labels or edited definitions. |
 
@@ -910,7 +940,7 @@ The parent tool opens the child; the document never sees a skill flag.
 
 ```text
 SkillActivationPage
-├─ CollectionCardTools → Apply, Cancel
+├─ ToolBar → Apply, Cancel
 ├─ ServiceParameters → switchability
 └─ Modifiers? → Add tool and ordered Modifier rows
    └─ Modifier → target, operation, formula, parameter bindings, row tools
