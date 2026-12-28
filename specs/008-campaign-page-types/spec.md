@@ -170,7 +170,7 @@ View and event handler**, not the existence of a hook named ViewModel.
    not presentation data. A stable opaque key is not a record.
 3. Views may branch on presentation state, such as a pending result, an
    optional value or a supported control interaction. They must not decide
-   what an entity kind, role, permission, revision or API status implies.
+   what an entity kind, role, permission or transport status implies.
    This also applies to a specialized View. Domain-specific operations may
    exist in its contract; the View still cannot decide their eligibility.
 4. A renamed discriminator is still a discriminator. Replacing `Item` and
@@ -202,8 +202,7 @@ the same capabilities changes neither the View nor the shared input types.
   protected data after a context or permission change. Commands correspond
   to user intentions, not to the number of underlying requests.
 - On a rejected or unconfirmed write, keep correctable input and report the
-  outcome. Retain confirmed partial results without replaying them. Do not
-  merge, retry a write, replace a revision or claim atomicity silently.
+  outcome. Retain confirmed changes and identify what remains unsaved.
 
 ## B. Independent reusable interactions
 

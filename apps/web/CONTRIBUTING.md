@@ -36,10 +36,9 @@
 ## Контракты данных и восстановления
 
 - Компоненты shared не определяют права доступа. Проверяйте разрешение в потребителе перед доступным ему действием; отображение или скрытие control само по себе не заменяет проверку права.
-- Сохраняйте отдельные ревизии и границы доменов записи, используемые текущим API. Не представляйте несколько последовательных записей как атомарную транзакцию, если API её не предоставляет.
-- Follow the [Web save error rule](AGENTS.md): report the error and keep the draft. Do not delegate conflict resolution to the user or attempt it silently. Initial-load retries and verification of destructive operations are separate flows.
-- При частичном подтверждённом успехе принимайте сохранённую часть как новый baseline, оставляя несохранённый черновик доступным. Не отправляйте подтверждённые изменения повторно без необходимости.
-- Не выводите пользователю служебные ID, ревизии, необработанные payload или внутренние детали ошибок. Сохраняйте значения, необходимые внутренним DTO и API.
+- Define Web models by domain meaning and commands by user intent. Keep transport formats and request sequencing in the data access layer.
+- Follow the [Web save error rule](AGENTS.md): preserve unsaved input, retain confirmed changes and report what remains unsaved. Never report an unconfirmed save as successful.
+- Keep internal identifiers, raw payloads and technical error details out of user-facing messages.
 
 ## Проверки
 

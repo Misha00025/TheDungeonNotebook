@@ -1,6 +1,6 @@
 # Migration plan: Page lifecycle → View extraction and cleanup → domain MVVM → verification
 
-**Scope:** Campaign Web · **Continuation baseline:** `f7fef20` · **Updated:** 2026-12-27
+**Scope:** Campaign Web · **Continuation baseline:** `f7fef20` · **Updated:** 2026-12-28
 
 **Inputs:** [Specification](spec.md) · [Source inventory](inventory.md) at `5b1ec76`.
 The inventory and original extraction references describe earlier revisions.
@@ -8,10 +8,11 @@ Preserve the current recent-campaign links, not an earlier version of Home.
 
 ## Sequence and scope
 
-**Resume at [B corrections](#b-corrections-before-domain-migration).**
-Use the [Phase B correction checklist](tasks-B.md#phase-b-corrections-before-domain-migration). A and the
-original B iterations below describe contracts to preserve, not work to
-repeat. Source status is distinct from final user acceptance.
+**Phase C: architecture under design.** Preserve A and B, including the
+[Phase B corrections](tasks-B.md#phase-b-corrections-before-domain-migration).
+Earlier C iteration numbers in historical records and B references do not
+define the new design or delivery order. Source status is distinct from
+final user acceptance.
 
 | Area | Evidence at the continuation baseline | Remaining work |
 |---|---|---|
@@ -24,7 +25,9 @@ The [binding and component contracts](#binding-and-component-contracts)
 apply from the first consumer. Do not refactor legacy import internals.
 
 All independently opened tasks retain the A contract. Complete B before migrating domain
-orchestration in C1–C3 and C5–C8. C4 is excluded. D verifies the result.
+orchestration in C. D verifies the result. Preserve the scope exclusions
+in the specification, including formulas, character templates and campaign
+administration.
 References explicitly prefixed “specification” refer to requirements, not
 iteration numbers.
 
@@ -35,13 +38,14 @@ mandatory search on object collection Pages, static catalog browse groups
 and the material, skill configuration, GM tab, owned-card navigation and
 direct addition, group, condition, journal and calendar changes in specification B5–B12.
 Exclude character and bestiary internals from B cleanup and C migration.
-Only the ordinary character directory and independently agreed inventory
-and skills workflows change. Preserve live configured cards, the automatic
+In C, include characters and creatures only at the external MVVM boundary
+described below. The agreed inventory and skills workflows remain separate.
+Preserve live configured cards, the automatic
 sheet renderer, creation, editing, chooser and bestiary behavior. Keep
 phase A limited to external Page integration for these tasks.
 Exclude saved views, presentation design, preview, rendering and page,
 header and card assignment from B cleanup and C migration. The only
-exception beyond A is the shared condition editor binding in B6/C3 at
+exception beyond A is the shared condition editor binding in B6 at
 `PresentationCatalog.tsx:184`. Preserve the surrounding designer unchanged.
 Do not treat every list as a collection.
 
@@ -382,284 +386,438 @@ exist solely as an unused export, example or alternative to the original.
 
 ## C. Migrate domain orchestration to MVVM
 
-The following source paths identify the original responsibilities, not
-files to restore. All View replacements and removals named below belong
-to B. C moves reads, permissions, projections, drafts, commands and recovery
-to the specified owners. Do not recreate or redesign the B compositions.
+### First change in C — remove the journal from Campaign Web
 
-### Required inside each iteration
+Remove the journal rather than migrating it to MVVM. This changes Web
+behavior and supersedes the earlier journal retention requirement for C.
+Do not use journal records as a reference for shared domain contracts.
+Leave Backend endpoints, stored records, statuses and deadlines intact.
 
-1. Trace the reachable actions, alternate hosts, nested work and independent
-   consumers using the [responsibility inventory](inventory.md#reuse-by-responsibility).
-   Compare the screen to its own baseline. Identify the existing Model
-   contracts, data source, permissions, draft and save boundaries.
-2. Reuse domain models, rules and API adapters. Give the task ViewModel
-   responsibility for loading, query semantics, joining data, preparing
-   display values, availability, commands, validation, feedback and recovery.
-   Reuse hooks or providers where they own this behavior. Do not mirror
-   state in a second store.
-3. Keep the Page binding responsible for connecting the ViewModel to the
-   View. A View can render with prepared state and commands without an API
-   client. Moving calls to a helper while the View still chooses when to
-   fetch, assembles domain results or coordinates writes is not sufficient.
-4. Bind the largest matching B composition directly. Keep domain bindings
-   in Campaign and use existing sheet wrappers. If a missing or duplicate
-   presentation owner is discovered, correct the affected B boundary for
-   all consumers before continuing; do not create a C-specific substitute.
-5. Preserve public contracts for unrelated consumers and stop for approval
-   if a necessary change falls outside scope.
-6. Trace an action from View through ViewModel to Model or navigation and
-   back, including cancellation or failure. Verify that the task survives a
-   change of host without rewriting domain behavior. Retire only superseded
-   paths whose last caller has moved.
+- Remove GM and player journal navigation, character-sheet entry points,
+  record and status tasks, journal-specific requests, reads, writes and
+  event subscriptions. Retire only journal-specific code. Restore saved
+  workspace layouts without reopening journal destinations or discarding
+  unrelated tabs.
+- Keep the calendar, date controls and shared event presentation. Remove
+  journal deadline loading, event links and journal return paths.
+- If existing deadlines block a calendar rules update
+  (`journal_deadline_conflict`), report the rejection without linking to
+  a record or suggesting an action no longer available in Web. Do not
+  change deadlines or report the update as saved. Removing the server-side
+  dependency is outside this Web change.
+  Reconcile the affected specification and acceptance scenarios before
+  treating this scope change as ready for implementation.
 
-### Delivery order
+### Design sequence for C
 
-Each iteration uses A and the completed B owners.
-Build only the capabilities consumed in that iteration. The responsibility
-tables and sections 1–8 below define the implementation together.
+Design each layer across the agreed Campaign Web scope before deciding how
+to deliver the migration. These are design steps, not implementation
+iterations. Review each step and record the agreed decisions here before
+moving to the next. Plan implementation only after the complete design
+has been reviewed and accepted.
 
-| Iteration | Independently usable outcome | Reuse or contribution |
+1. **Map the domain.** Trace world materials and rules, catalog definitions
+   and structure, character-owned items and skills, the calendar and the
+   campaign directory. Include character and creature metadata, directory
+   consumers and sheet entry points, not sheet internals. Record
+   entity identities, relationships, lifecycles, user-supported operations,
+   data sources, current state owners and consumers with source references.
+   Include unresolved responsibilities from the [B review](review-B.md).
+   Do not infer Model boundaries from files, screens or API endpoints.
+2. **Design the Models and repositories.** Define the domain objects,
+   their identities, values and rules separately from the repository
+   operations that load and persist them. Specify how these operations
+   handle access, partial confirmation and
+   uncertain outcomes. Identify existing owners to reuse and compare the
+   actual rules before sharing operations across domains.
+3. **Identify shared interaction behavior.** Compare loading, search,
+   collection operations, editing, saving, recovery, deletion, nested tasks
+   and command availability across consumers. For each match, name the
+   common function, hook or task implementation, its inputs, callers and
+   justified differences. Return domain rules to the Model where appropriate.
+4. **Design the domain ViewModels.** For each user task, specify dependencies,
+   owned and derived state, commands and outcomes, shared behavior, child
+   ViewModels, public ViewData and lifetime. Distinguish an independent task
+   from a part of a parent task and from a stateless data projection.
+5. **Map Workspace compositions.** For each navigation, open or embedded
+   context, identify the composition owner, target, domain hook, ViewData
+   contract, View and host continuations. Account for the transfer of
+   destination selection from `WorkspacePage` to Workspace.
+6. **Check the design with vertical slices.** Trace concrete scenarios from
+   user intent through composition, ViewModel and Model and back to every
+   affected consumer. Include partial material saves and recovery, and
+   catalog search, preview, addition and quantity changes reflected in a
+   configured character card. Resolve gaps, duplicate logic and competing
+   state owners in the design before approving it.
+
+### MVVM foundation for C
+
+Define a ViewModel by the user task it owns, not by the component that
+displays it. For example, finding and opening permitted materials is one
+task whether the user sees cards or a tree. A collection of fields shaped
+for a component is a data projection, not a reason to create a ViewModel.
+
+**SDK naming in C.** Use `ViewData` for the prepared values and bound
+commands consumed by a View. Rename `DocumentModel` to `DocumentViewData`
+and `CollectionViewModel` to `CollectionViewData`. Keep `CollectionViewState`
+for the collection's `state` field (loading, ready, empty, etc.). A domain
+ViewModel exposes ViewData directly or as part of its public contract;
+ViewData owns neither task state nor behavior.
+
+Rename the recursive references, `ui/List/CollectionViewModel.ts` module,
+SDK exports and all Web imports and usages together. Keep the existing
+`document` and `collection` props, structure and behavior. Do not retain
+aliases or introduce a conversion layer. Earlier A/B references use the
+names in effect at those stages.
+
+| Owner | Responsibility and dependencies |
+|---|---|
+| Model | Represent a concrete domain object or value with data already available under its contract. Express domain rules on those values, including through pure functions. Reading a property never triggers I/O. A Model has no repository, API client or persistence methods, including convenience `save()` methods. |
+| Repository | Load and persist Models through the existing API and scoped data owners. Own request mapping, write sequencing and reporting of confirmed and unconfirmed results. Keep authoritative checks with their existing owners. |
+| Domain ViewModel | Use Models for domain decisions and call repositories to load, create, save or delete. Own the task state, draft, available actions, outcomes and recovery. Expose prepared state and commands to the View, not the repository. Depend on typed navigation continuations, not a concrete View or host. |
+| Application composition | Obtain the domain ViewModel through its public hook, select the View and bind its public contract. The nearest context that knows both the user task and its presentation owns this choice. It need not be a Page. |
+| View | Read the bound state and invoke the bound commands. Keep visual interaction local. Neither construct a domain ViewModel nor look up its concrete implementation. The ViewModel never calls the View. |
+
+**Mutable Models, private persistence state.** The ViewModel edits a
+mutable instance and calls `repository.save(model)` once. Where cancellation
+or concurrent consumers require isolation, the ViewModel owns an independent
+working instance, including nested mutable values. A field edit must not
+change another consumer's confirmed data. Cancel discards local edits; it
+does not undo confirmed writes. Do not require immutable copies per edit,
+`with...` methods or parallel Values and Changes types.
+
+**Save policy: last successful write wins.** For updates through
+`repository.save(model)`, read the current revision or version from the
+Backend at save time for each part being written and supply it with that
+write. Submit the user's values even if the stored version changed since
+editing began. This may overwrite intervening edits. Do not compare against
+an edit-time revision, track instances in a `WeakMap` or require a merge
+decision. Keep version tokens out of Models, ViewModels and ViewData.
+
+The repository maps payloads and sequences requests. A version read is
+not a merge or permission to write untouched parts. Preserve confirmed
+partial results and outstanding edits. The Backend can still reject a
+write between the read and update. Report failed reads and rejected or
+unconfirmed writes without automatic replay. This policy changes neither
+access rules nor the contracts for creation and deletion.
+
+Keep the Backend API and its checks unchanged.
+
+**Binding example — browse rules.** At `5b2fcaa`, `PlayerWorkspace.tsx:41`
+mounts the reference section and `PlayerReference.tsx:27–78` both runs the
+query and constructs the list input. In C the reference section uses the
+`rules` kind and linked opening continuation with the same material
+collection implementation used for lore,
+locations and organizations. Its public state and commands satisfy the SDK
+`CollectionViewData` contract. Bind them directly to `SearchableCardList`
+through `collection`. `SearchableTree` can consume that same contract.
+Neither View needs a second ViewModel to translate the first one.
+`CampaignPageBinding.tsx` retains its existing exit and result duties;
+the domain hook resolves the materials source and access context.
+
+**Reuse the behavior at the level where it matches.** Responsibility for
+an outcome does not require implementing every algorithm inside the
+ViewModel. Use the smallest mechanism that owns the shared behavior:
+
+- Share a pure function for an identical calculation, such as matching a
+  name or title against a query. Keep the choice of searchable fields and
+  local filtering versus a server query with the subject-specific owner.
+- Share a hook when consumers also share reactive state transitions or
+  effect cleanup. Reusing the hook does not imply sharing live state across
+  independent tasks. A search control alone does not require a SearchViewModel.
+- Share domain functions for identical rules and repository operations
+  for identical data access.
+  Share a parameterized domain ViewModel when the user task and its
+  coordination match. Specialize only the additional responsibility, not
+  the entire workflow. Do not introduce a base class just because two
+  ViewModels implement the same SDK contract.
+
+For each domain, specify the concrete inputs, state owner, commands,
+results and failure paths for each task. Name the shared functions or hooks,
+their callers and the differences each caller supplies. A common return
+type alone is not evidence that the underlying behavior is shared.
+
+### Domain Models: Entity and Metadata
+
+`Campaign` is the aggregate that provides the working context, not a peer
+of the objects it contains. Keep `campaignId` in the repository and
+workspace context, not in the common Model contracts. Preserve campaign
+identity in API requests, access checks and cross-context references.
+
+| Contract | Fields | Meaning |
 |---|---|---|
-| C1 — World and rules | Find, inspect and author permitted materials | Material projections, public and private write coordination |
-| C2 — Items and skills | Browse, inspect, create and edit definitions | Group projections, definition drafts and activation settings |
-| C3 — Catalog schemas and groups | Edit attributes, hierarchy and conditions | Schema, group and condition draft owners |
-| C5 — Journal | Search and manage scoped records | B3 list, B4 DocumentPage and embedded DocumentView, B5 choices and existing date controls |
-| C6 — Calendar | Navigate dates, configure rules and inspect linked deadlines | Month context and date behavior shared with C5 |
-| C7 — Character directory and owned catalog | Browse characters; manage inventory and skills | Directory projection, scoped occurrence and direct addition commands |
-| C8 — Campaign directory only | Find and enter a campaign | Directory search; no administration, roster or access migration |
+| `Entity` | `id: string`, `name: string` | A named entity. Use this contract directly when identity and name suffice. No separate `NamedEntity` or ID-only base is needed. |
+| `Metadata<TKind>` extends `Entity` | Inherited `id` and `name`, required `description: string`, optional `isVisible?: boolean` and `kind?: TKind` | The descriptive part of a content-bearing domain object. An empty description is valid; an unavailable description is not an empty string. |
 
-Carry the remaining [B review](review-B.md) decisions into the matching
-iterations. For B-R03 in C1, C2, C5 and C7, bind group producers directly
-in grouped and standalone scopes. Replace unused page-level `collectionRoot`
-and `worldCollectionRoot` switches as each producer takes ownership; do
-not add destinations just to demonstrate reuse. C3 owns B-R08 (condition
-editor state without JSX); C7 owns B-R07 (inventory state ownership).
+Named supporting entities such as `CatalogGroup` and `AttributeDefinition`
+extend `Entity` directly. They do not contain a separate metadata object.
+Share the `kind` property, not a global enumeration. Each specialization
+retains its own set of valid kinds and adds only its own fields:
 
-### C1 ownership and boundaries
+| Specialization | `kind` | `isVisible` | Additional fields |
+|---|---|---|---|
+| `MaterialMetadata` | Required `MaterialKind` (`lore`, `locations`, `organizations`, `rules`) | Required | `tags` |
+| `CatalogMetadata` | Required `CatalogKind` (`Item`, `Skill`) | Required | `creatorUserId`, nullable |
+| `CharacterMetadata` | Required `Importance` (`Key`, `Secondary`, `Background`) | Absent | None |
+| `CreatureMetadata` | Absent | Absent | None |
 
-| Action and current path | C1 contract and owner |
-|---|---|
-| Search rules and locations in [`PlayerReference`](../../apps/web/apps/campaign/src/workspace/PlayerReference.tsx#L29), [`PlayerDiary`](../../apps/web/apps/campaign/src/workspace/PlayerDiary.tsx#L66), the [`World` collection](../../apps/web/apps/campaign/src/workspace/World.tsx#L264) or the [`CampaignNavigator` tree](../../apps/web/apps/campaign/src/workspace/CampaignNavigator.tsx#L307) | Keep the current resource keys, permission recovery, lazy tree reads and query semantics in reusable ViewModel hooks. Collection Views receive prepared keyed entries, filter status and commands; the tree and compatibility links keep their distinct navigation. |
-| Activate a material card or its tools | Reuse the SDK [`DisclosureListItem`](../../apps/web/packages/shared/src/ui/List/DisclosureListItem.tsx) text/tag surface without representing activation as disclosure. A typed card list and searchable collection share presentation between rules and world; placement, filters and contextual labels remain inputs. |
-| Create, read and edit via [`WorldManagement`](../../apps/web/apps/campaign/src/workspace/WorldManagement.tsx#L297) | Bind the B4 `DocumentPage`. Move protected reads, drafts, revision checks and updates into the parent material ViewModel. Keep the existing embedded secret `DocumentView` and preserve deletion of the whole material. |
+Omission means the concept does not apply, not that data is pending or
+access is denied. Map character `importance` to `kind` without duplicating
+it. Changing importance does not change character identity. Do not invent
+a creature classification or derive visibility from access permissions.
 
-### C2 ownership and boundaries
+Repositories map material `title` to `name` and `isPublished` to
+`isVisible`. Catalog definitions use `name` and invert `isHidden` to obtain
+`isVisible`. Reverse these mappings on writes without changing API contracts.
+Visibility describes the object, not the current user's permission to read,
+edit or publish it. A creator may read a hidden definition without making
+it visible. Never infer authorization from `isVisible` alone.
 
-| Action and current path | C2 contract and owner |
-|---|---|
-| Browse, search and retry a group through [`CatalogBrowser`](../../apps/web/apps/campaign/src/workspace/CatalogBrowser.tsx#L38), [`CatalogSections`](../../apps/web/apps/campaign/src/workspace/CatalogSections.tsx#L151) and [`CatalogDirectory`](../../apps/web/apps/campaign/src/workspace/CatalogDirectory.tsx#L44) | Prepare group state and search results in a browsing ViewModel over the same directory and browse model. Browse groups are static headings; configuration and the GM tree retain their existing navigation. Keep branch identity, unknown membership, independent errors and cached content reads. |
-| Activate a definition or inspect a preview from [`PlayerReference`](../../apps/web/apps/campaign/src/workspace/PlayerReference.tsx) and [`CatalogSections`](../../apps/web/apps/campaign/src/workspace/CatalogSections.tsx#L42) | Reference definitions always use `SearchableCardList`, including grouped results. Real expandable previews and selection results outside Reference retain their distinct behavior. Reuse typed tools; do not move selection into definition persistence. |
-| Create, edit or recover a definition through [`CatalogDefinitionEditor`](../../apps/web/apps/campaign/src/workspace/CatalogDefinitionEditor.tsx#L100) and [`CatalogDefinitionDialog`](../../apps/web/apps/campaign/src/workspace/CatalogDefinitionDialog.tsx) | A single definition ViewModel supports both hosts and retains public metadata/content revisions, permissions, activation settings and write order. Reuse typed named-value and settings components; the dialog only selects the host and reports the existing result. |
+A repository may return `Entity` for an ID-and-name lookup. To return
+`Metadata<TKind>`, it must obtain the description from the authorized
+source, even when the API stores it separately. Do not fetch it implicitly
+on property access.
 
-### C3 ownership and boundaries
+### Concrete Model contracts: materials and catalog definitions
 
-| Action and current path | C3 contract and owner |
-|---|---|
-| Edit a schema or group configuration through [`CatalogAttributesDialog`](../../apps/web/apps/campaign/src/workspace/CatalogAttributesDialog.tsx#L83) or [`CatalogGroupsDialog`](../../apps/web/apps/campaign/src/workspace/CatalogGroupsDialog.tsx#L76) | Extract the existing task logic into separate ViewModels over the same Model. Keep row order, hierarchy navigation, revision and recovery behavior. Only the respective parent Save writes its configuration. |
-| Change group structure or a predicate in `CatalogGroupsDialog.tsx:399–560` | Replace the move dialog with direct reparenting. Remove manual membership editing. The condition dialog remains a child Page returning a draft result to the matching group key. |
-| Edit named options or choose existing values in [`CatalogAttributesDialog`](../../apps/web/apps/campaign/src/workspace/CatalogAttributesDialog.tsx#L449), [`CatalogAttributeValuesEditor`](../../apps/web/apps/campaign/src/workspace/CatalogAttributeValuesEditor.tsx#L175) and [`CatalogConditionEditor`](../../apps/web/apps/campaign/src/workspace/CatalogConditionEditor.tsx#L314) | Share keyed option rows and the typed value selection composition separately. The value picker has no authority to edit the schema or replace a target. Each binding keeps its own stale-target and type validation. |
+These are mutable Web domain types, not new wire formats. Names refer to
+the domain layer even where an existing API type has the same name. The
+only shared requirement for a content-bearing object is that it **contains**
+its metadata. Do not require a document collection, a generic data property
+or empty placeholders. Reuse `MaterialKind`, `CatalogKind`, `QuantityUnit`,
+`CatalogAttributeOccurrence` and `SkillActivation` from the existing types.
 
-**B5–B6 component contracts (specification B9).** Extend the shared SDK owners,
-not the domain dialogs. Keep the existing modal hosts and separate draft
-ViewModels. Use these compositions:
+```typescript
+interface Entity {
+    id: string;
+    name: string;
+}
 
-```text
-NamedParameters                         HierarchicalParameters
-├─ Tools                                ├─ Tools
-├─ ParameterHeader                      ├─ ParameterHeader
-└─ ParameterRecord[]                    └─ HierarchicalParameterRecord[]
-   ├─ DragHandle?                          ├─ ExpandControl?
-   ├─ ParameterValue[]                     ├─ ParameterRecord
-   └─ Tools?                               └─ HierarchicalParameterRecord[]
+interface Metadata<TKind> extends Entity {
+    description: string;
+    isVisible?: boolean;
+    kind?: TKind;
+}
+
+interface DomainObject<TMetadata extends Metadata<unknown>> {
+    metadata: TMetadata;
+}
+
+interface MaterialMetadata extends Metadata<MaterialKind> {
+    kind: MaterialKind;
+    isVisible: boolean;
+    tags: string[];
+}
+
+interface Material extends DomainObject<MaterialMetadata> {
+    body: string;
+    secret?: string | null;
+}
+
+interface CatalogMetadata<K extends CatalogKind = CatalogKind> extends Metadata<K> {
+    kind: K;
+    isVisible: boolean;
+    creatorUserId: number | null;
+}
+
+interface Definition<K extends CatalogKind> extends DomainObject<CatalogMetadata<K>> {
+    attributes: CatalogAttributeOccurrence[];
+}
+
+interface ItemDefinition extends Definition<'Item'> {
+    quantityUnit: QuantityUnit;
+    allowNegative: boolean;
+}
+
+interface SkillDefinition extends Definition<'Skill'> {
+    skillActivation: SkillActivation;
+}
+
+type CatalogDefinition = ItemDefinition | SkillDefinition;
 ```
 
-- `NamedParameters` owns the table frame, column headings, keyed row
-  rendering and optional drag interaction. Give records ordered tools and
-  allow a value to be a labeled command, e.g. Options (5). Use the same
-  `ParameterRecord`, `ParameterValue`, tool strip and table frame in both
-  compositions. The base has no tree fields or hierarchy mode.
-- `CatalogAttributesDialog:426–457` binds Name, Type, Options and row Delete
-  to the flat View; retain pending removal and undo. Open a second flat
-  `NamedParameters` Page with Name and Delete per option, Add, Apply and
-  Cancel. Keep option keys stable across renames. Apply targets the original
-  schema draft key, never the current row index. Do not add a separate
-  options table View or migrate template options.
-- The base drag interaction takes a source key, prepared target keys and
-  labels, and a bound drop command. It owns the handle, target highlight,
-  cancellation and focus return. Flat ordering may supply before/after
-  targets. The hierarchy specialization adds parent and root targets,
-  indentation, expansion and recursive traversal. Pressing the handle
-  without dragging enters target selection; activate a permitted target
-  to move or Escape to cancel. Both paths use the same command.
-- `CatalogGroupsDialog` binds the hierarchy to Group, Condition and Tools.
-  Bind Add root, Save and Cancel above the table; Add child and Delete on
-  each row. Reuse the current `applyMove` rules in the group ViewModel.
-  Offer reparenting only, not sibling sorting. Recheck source and target
-  keys, permissions and ancestry on drop. Change only the source's
-  `parentKey`, expand the destination path and keep descendants intact.
-  Preserve the existing restriction on deleting a group with children.
-- Retire `CatalogGroupMoveDialog` and `CatalogGroupMembersDialog` and their
-  launchers and result handlers in B6. These inventory sites cease to be
-  destinations. Keep `entryIds` private to the Model and draft owner:
-  copy existing IDs unchanged, including unavailable entries, and initialize
-  new groups with `[]`. Never substitute calculated members. Preserve
-  `planGroupSaveStage`, confirmed IDs, revision progression and recovery
-  across multiple writes under one Save. Do not alter browse membership reads.
+**Identity and creation.** These contracts describe identified objects.
+Editing does not reassign the ID, material or catalog kind, or creator.
+For creation, use the same editable fields without a server-issued ID or
+creator. Do not invent sentinel IDs. Request IDs belong to the repository.
+Creation produces an identified object only after confirmation.
 
-**C3 condition editing (specification B10).** Extract
-`useConditionEditorViewModel` from `CatalogConditionEditor.tsx:331–429`
-and its recursive node editor. Bind both `CatalogGroupConditionDialog.tsx:35`
-and `PresentationCatalog.tsx:184` to the same producer and B6 View.
-No `ConditionEditorView`, second drag
-implementation or changes to the automatic sheet renderer.
+**Materials.** Lore, locations, organizations and rules share `Material`.
+The list can use `MaterialMetadata` without loading text. A full material
+requires `body`. An omitted `secret` means no secret data was supplied;
+`null` means a confirmed absence; a string is the known text. Loading,
+denial and failure are not secret values. Never infer a blank secret from
+an unavailable read. Exclude secrets from creation and unauthorized reads.
+An untouched secret causes no write. Clearing an existing description,
+body or secret writes `""` through the corresponding update, never DELETE.
+When both text and publication change, hide before updating the text or
+update the text before publishing. Write a changed secret last.
 
-```text
-ConditionEditorViewModel → HierarchicalParameters
-├─ Tools (group dialog: Apply, Cancel; embedded: parent owns commitment)
-└─ HierarchicalParameterRecord[]
-   ├─ ParameterRecord → Operator | Attribute | Value | Tools
-   └─ HierarchicalParameterRecord[]
-```
+**Catalog definitions.** The repository joins the authorized metadata and
+content of the same definition. Map content description to `metadata.description`
+only; map item quantity policy to the item itself even though the API stores
+it in metadata. Retain `Whole`, `Fractional` and `Single`. Skill definitions
+have no quantity settings; map the wire defaults `null` and `false` at the
+repository boundary. An omitted activation configuration in successfully
+loaded skill content means `{ isSwitchable: false, modifiers: [] }`, not a
+failed content read. Activation settings belong to the skill definition;
+they are neither independently persisted nor the active state of an owned
+skill. Keep the existing create-and-add input restrictions.
 
-- Input: scoped attribute definitions, current expression or null, edit
-  availability and caller draft commands. Keep `CatalogGroupCondition`
-  and typed value rules in the Model. Project keyed rows, prepared choices,
-  validation notes, row tools and permitted move targets. The shared View
-  never interprets operator codes, schema types or expression paths.
-- Offer No condition at the root only. For All, Any and Not bind child
-  rows and permitted Add/Remove tools. For `exists` omit the value editor.
-  Bind comparisons to compatible attribute and value controls, reusing
-  `ParameterValue` and `TypedValueChoiceDialog`. Keep stale-node diagnostics
-  and explicit refresh; preserve unedited stale payloads verbatim.
-- Assign stable draft keys independent of array paths. Resolve both keys
-  against the live draft on drop. Reject stale, disabled, cyclic, leaf or
-  cardinality-invalid targets and moves that invalidate the source parent.
-  Move the intact branch to the end of the destination's children in one
-  draft update. Preserve input and validation by key. Never persist UI keys.
-- The group binding edits a copy and returns a valid expression or null
-  to the original group key on Apply. The designer binding forwards draft
-  changes and validity to its existing settings owner. Neither writes the
-  configuration directly. Do not migrate the surrounding settings editor.
+**Limits of unification.** Preserve attribute definitions, ordered and
+repeated occurrences, occurrence IDs, edit levels, option keys and exact
+values. Share their existing validation independently of `ValueInput`;
+do not redesign the schema. Keep groups and conditions within their
+catalog-specific contracts and calendar rules in their own domain.
+Character-owned records retain their existing contracts and identity;
+do not fold them into `CatalogDefinition` or redesign character internals.
 
-### C4 — Excluded from this sprint
+Mapping references at `5b2fcaa`: `types.ts:6–15`, `catalogTypes.ts:3–54`,
+`WorldManagement.tsx:366–385,791–855` and
+`CatalogDefinitionEditor.tsx:63–89,452–456,494–585`.
 
-Phase A wraps `Formulas`, `Templates` and `TemplateFieldDialogs` without
-changing their bodies. Do not migrate their internals, row editors, options
-or binding workflows to MVVM or require them to adopt B components.
-Keep existing data and control contracts available to consumers such as
-skill configuration. No later iteration depends on C4.
+### Repository boundaries
 
-### C5 ownership and boundaries
+Define a repository for a domain with a shared data context, not for each
+entity, table, endpoint or group of methods. Split only when a responsibility
+has an independent data context. Use asynchronous operations on domain
+objects without a mandatory CRUD base or a second store of shared data.
 
-| Action and current path | C5 contract and owner |
+| Repository | Scope and responsibility |
 |---|---|
-| Search and open a record through [`JournalList`](../../apps/web/apps/campaign/src/workspace/Journal.tsx#L125) | Bind both contexts to the B3 Rules composition. The producer owns scoped reads, query, grouping, summaries, activation and recovery. The GM navigator remains a tree. |
-| Create, edit or return from a record through [`JournalEditor`](../../apps/web/apps/campaign/src/workspace/Journal.tsx#L306), [`JournalRecordPageContent`](../../apps/web/apps/campaign/src/workspace/Journal.tsx#L219) | The record ViewModel owns participant, status and deadline drafts; validation, permissions, busy state, revisions and write recovery. Reuse B1 formatted content and B5 typed choices where contracts match; preserve participant sides and current character identity. Return is a host command. |
-| Manage statuses and exact deadlines | Keep status reference/row rules and existing calendar date controls. Reuse status and calendar owners rather than starting duplicate reads or write paths in the journal view. |
+| `MaterialRepository` | Materials and rules in the current campaign, parameterized by `MaterialKind`. |
+| `CatalogRepository` | Item and skill definitions, attribute schemas, groups and membership in the current campaign, parameterized by `CatalogKind`. |
+| `CalendarRepository` | The current campaign's calendar, rules, months and date operations. |
+| `CampaignRepository` | Available campaigns and entry permissions, independent of any currently open campaign. |
 
-In B3 remove the journal kind tabs, open/closed buttons and their state.
-Use one query across all visible titles. In C5 `useJournalCollectionViewModel`
-projects the matches into ordered child collections: first test `closed`
-for placement in «Закрыто» regardless of kind or status; otherwise map
-`quest` to «Задания» and `promise` to «Обещания». Preserve source order
-within each section. Recompute on confirmed close or reopen. Use visible
-participants for the card summary and status and deadline for tags without
-per-card detail reads.
+**One catalog repository.** Both catalog kinds use the same implementation.
+Keep the following operations on that repository:
 
-Keep B4 `DocumentPage` for opened records and `DocumentView` for inline
-creation. In C5 bind both kinds through `useJournalRecordViewModel`:
-summary title and tools, service fields for kind, state, status and deadline,
-two named participant rows with role labels, and formatted description.
-Do not introduce a journal-specific View or change field eligibility.
-
-**B5 parameter capabilities, C5 bindings:**
-
-| Shared owner | Prepared inputs and commands | Journal binding |
-|---|---|---|
-| Multi-value `ParameterValue` | Ordered keyed values, Add, per-value Replace and Remove. Bind the target row and value key before opening an editor. | One row per side, labeled by record kind. Preserve existing participant identities and change semantics. Reject stale returns rather than updating a replacement row. |
-| Text and reference editors | Prepared choice of input mode, text draft or keyed candidates and selected key. Apply returns text or the selected key, never a label in place of a key. | The record ViewModel supplies eligible characters and maps results to `{name}` or `{characterId}`. An editor dialog uses the A3 host. Cancel changes neither side. |
-| Date editor | Display text and optional choose, change and clear commands. Bind the existing Campaign `CalendarDatePicker` to a local value draft. | Keep calendar reads, date validity and revision checks in the existing date owner. Apply updates only the deadline draft. Preserve text-only deadlines without parsing them into dates. No configured calendar means no date picker, not a blocked record. |
-| `NamedParameters` status directory | Name field, Add, Delete, Undo and existing submission tools. | Retain `JournalStatuses` as the task binding with its own draft, validation, revision and persistence. Record assignment consumes prepared choices only. |
-
-Keep dialog placement and value interaction with the shared editor. The
-SDK receives no journal DTOs or Campaign imports. The Campaign date binding
-uses the existing picker directly; do not build a parallel calendar in SDK.
-
-### C6 ownership and boundaries
-
-| Action and current path | C6 contract and owner |
+| Subject | Operations |
 |---|---|
-| Load, navigate, configure, shift and update dates in [`CalendarPage`](../../apps/web/apps/campaign/src/workspace/Calendar.tsx#L477) | The calendar ViewModel owns scoped month queries, revision consistency, rule and date drafts, validation, writes, busy state and recovery over the existing Model/API. The View retains the existing grid and setup composition and sends user intent through named commands. |
-| Show journal deadlines and open a linked record in [`JournalCalendarPage`](../../apps/web/apps/campaign/src/workspace/JournalCalendar.tsx#L18) | Its ViewModel owns the character-scoped due query, revision matching, event refresh and deadline blockers. Reuse the Calendar Page's month context and existing date interaction; host navigation preserves player identity and month return without selecting another active character. |
+| Definitions | `list(kind)`, `get(kind, id)`, `create(definition)`, `save(definition)`, `delete(metadata)` |
+| Attribute schema | `getAttributes(kind)`, `saveAttributes(kind, attributes)` |
+| Groups and membership | `getGroups(kind)`, `saveGroups(kind, groups)`, `getGroupEntries(kind, groupId)` |
 
-**B8 presentation, C6 producers (specification B12).** Preserve current
-host placement, including the inline shift and modal exact date. Use the
-following independently usable Campaign Views for both roles:
+Keep the existing distinction between public group summaries and authorized
+configuration reads. Sharing the repository does not grant configuration
+access or combine independent saves. Persist conditions with their groups
+and activation settings with their skill definition. Keep validation,
+hierarchy operations and condition evaluation in the domain modules.
 
-```text
-CalendarView
-├─ Current date summary + Tools
-├─ CalendarNavigation → previous, month, year, next, today
-└─ CalendarGrid
-   ├─ ordered weekday headings
-   └─ empty cells or CalendarDay → CalendarEvent[]
-```
+**Retire `CatalogDirectory`.** Move its consumers in `Catalog.tsx`,
+`CatalogBrowser.tsx` and `CampaignNavigator.tsx` to `CatalogRepository`
+through their task ViewModels. Preserve scoped read reuse, lazy activation,
+independent picker state and refresh after confirmed changes. Keep shared
+read coordination behind the repository contract and task state in
+ViewModels. Remove the old hook, providers and activation wiring in
+`Shell.tsx` with the migration. Do not retain a forwarding wrapper or a
+second data owner.
 
-- `useCalendarViewModel` keeps the confirmed campaign date separate from
-  the viewed year/month. Prepare display text, permitted tools, busy state,
-  month choices and bound navigation intents. Only explicit time commands
-  write. Reuse the numeric `ParameterValue` for signed shifts and the date
-  editor for exact date. Keep the existing revision and recovery guards.
-- Project the month response and rules into ordered headings and complete
-  keyed cells including padding. A day receives number, accessible label,
-  current/past indicators and events. `CalendarGrid` only arranges cells
-  and manages scrolling and focus. Do not assume seven weekdays.
-- The journal producer filters by access, character, viewed year/month and
-  matching calendar revision. Group events by day before rendering. Each
-  supplies `key`, `title`, optional supporting text, accessible name and
-  `open` bound to the correct caller. Replace `renderDayContent` and raw
-  journal records with this data. Do not show stale events on another
-  month or hide a usable grid on deadline failure.
-- `useCalendarSettingsViewModel` owns one rules draft. Project two named
-  groups (weekday names; month names, leap-only flag and ordinary/leap
-  lengths), then service groups for leap cycle, anchor and creation-only
-  initial date. Keep stable row keys, separate reorder targets and existing
-  keyboard moves. Root tools bind Save, Cancel and confirmed Delete where
-  allowed. Reuse current date validation against draft rules for anchor
-  and initial date; exact date and journal choices use the saved calendar.
-  Keep dependent validation, revision checks and deadline conflict recovery
-  in the producer. No `CalendarSettingsView` or per-group persistence.
+### Confirmed renames
 
-### C7 ownership and boundaries
+Use one EventBus per campaign session. `publish(event)` delivers to current
+subscribers; `subscribe(eventType, handler)` returns an unsubscribe function.
+The bus stores neither entity data nor event history. Define only
+`EntityRenamed { entityType, id, name }`. Add another event only when a
+concrete workflow demonstrates a need.
 
-| Action and current path | C7 contract and owner |
+Publish once when the repository confirms a name change, even if a later
+part of the same save fails. Never publish draft input. Workspace titles,
+navigation and active collections update matching names by entity type and
+ID without overwriting drafts. New consumers read current data through the
+repository. Replace the old rename notification path rather than running
+both. Preserve unrelated behavior of `MaterialMetadataChanges` until its
+actual consumers have migrated; a rename does not convey other field changes.
+
+### Character and creature sheets: external MVVM boundary
+
+Include identity, metadata, directory reads, search, grouping, available
+directory commands, opening and Workspace integration in C. Reuse
+`CharacterDirectory` and `BestiaryDirectory` and preserve their access and
+selection rules. Map existing records to the domain contracts above without
+changing wire types or requiring sheet data for an ID-and-name lookup.
+
+At `5b2fcaa`, `WorkspacePage.tsx:115–143` supplies the existing sheet props.
+Move that knowledge to two View adapters selected by Workspace composition:
+
+- `CharacterSheetViewAdapter` binds `CharacterSheet`, preserving main and
+  linked placement, selection, navigation, exit, edit intent consumption
+  and confirmed title updates.
+- `CreatureSheetViewAdapter` binds `BestiaryCreatureSheet`, preserving the
+  existing access gate, target identity and confirmed title updates.
+
+The outer ViewModel owns only the transferred task state and commands.
+Adapters translate prepared inputs and callbacks, not domain operations.
+Keep existing sheet reads, drafts, validation, writes, recovery, configured
+cards and rendering with their current owners. Do not fetch a second sheet
+or description to populate an adapter, mirror a draft or register competing
+save and exit handlers. The separate inventory, skills and journal-removal
+decisions still apply.
+
+Full sheet MVVM migration is a separate project. Preserve the external
+contract so that a native View can replace each adapter and its legacy
+sheet without changing Workspace, Page, navigation or other consumers.
+Remove the adapter when its replacement takes over; do not keep parallel
+implementations of migrated behavior.
+
+### Decentralized composition
+
+The domain provides the implementation; the application chooses where and
+how to present it. A composition point is ordinary React code in the owning
+parent. Use an existing component where possible. A separate component is
+appropriate when a selected task needs its own hook lifetime. Do not call
+hooks conditionally inside a destination switch or a `bindBody` callback.
+
+**Workspace chooses the task; Page displays it.** Only the Workspace
+composition layer interprets a `WorkspacePageRequest` to select the domain
+composition. Share that selection across GM tabs, player main content and
+linked details. Navigation requests a destination; it does not construct
+the destination. Keep the selection code separate from tab and panel layout.
+
+Move the existing destination switch out of `WorkspacePage.tsx` into the
+Workspace layer, not into each host. Pass the selected body binding and
+neutral lifecycle inputs to the page surface. `WorkspacePage` must not
+import domain compositions, inspect request kinds, or choose content based
+on GM/player mode. The selected binding can mount inside the Page and use
+its scoped exit and result controls without the Page knowing what it runs.
+Preserve the A lifecycle, task identity and typed continuations. Adding a
+destination must not require changing the page surface.
+
+1. **Obtain the task.** The domain exposes a hook for the task, such as
+   `useMaterialCollection` or `useMaterialDocument`. It accepts the target
+   and applicable typed continuations, resolves repository dependencies through
+   existing providers, and returns the domain ViewModel directly. Contexts
+   supply scoped resources, not a catalog of ViewModel factories.
+2. **Bind the presentation.** The composition point supplies the task
+   inputs and passes the resulting state and commands to the selected View.
+   It does not interpret permissions, load records, map DTOs, coordinate
+   writes or keep a second copy of the task state. The domain hook neither
+   selects nor imports the View.
+3. **Own nested work by task.** A parent ViewModel composes the child
+   ViewModels that constitute its task and determines their lifetime.
+   Opening an independent task instead invokes a continuation with the
+   target. The originating collection does not construct or retain the
+   opened document's ViewModel.
+
+| Action and source at `5b2fcaa` | Composition owner and binding |
 |---|---|
-| Browse the ordinary directory in [`Characters`](../../apps/web/apps/campaign/src/workspace/Characters.tsx#L150) | Bind the B3 list to the existing directory. Keep opening distinct from active-character selection. Do not migrate sheet or creature editors, the chooser or configured working surfaces. |
-| Add to a character via [`CharacterCatalogAddDialog`](../../apps/web/apps/campaign/src/workspace/CharacterCatalogAddDialog.tsx#L265) | Bind specification B8 to the B3 and B4 Views as detailed in section 7. Preserve the separate bestiary selection and write path; do not apply character defaults to it. |
-| Browse inventory or skills in [`PlayerCharacterCatalog`](../../apps/web/apps/campaign/src/workspace/PlayerCharacterCatalog.tsx) and the [dedicated GM tabs](../../apps/web/apps/campaign/src/workspace/CharacterSheet.tsx#L1291) | Bind all four paths to `useCharacterCatalogCollectionViewModel` and `SearchableCardList`. Replace the GM tab call site, not every `CharacterCatalogPanel` consumer. Preserve the [configured sheet path](../../apps/web/apps/campaign/src/workspace/PresentationCatalog.tsx#L105). |
+| Browse World in `CampaignNavigator.tsx:894` or `PlayerWorkspace.tsx:42` → `PlayerDiary.tsx:58` | Navigation binds the GM World collection to `SearchableTree`. The player section binds tabs and the active collection to `TabBar` and `SearchableCardList`. The domain composes the shared material and character sources as groups or independent collections. The View does not repartition them. Neither the tree nor its groups require a Page. |
+| Open a material from `CampaignNavigator.tsx:723` or `PlayerReference.tsx:72` | Replace the selection in `WorkspacePage.tsx:145` with one Workspace-owned choice of the material document composition. It binds the target's domain ViewModel to `DocumentPage` for both hosts. `WorkspaceDisplay.tsx:742,907` places the selected content in the GM tab or player linked detail. |
 
-### C8 ownership and boundaries
+Keep the task state above interchangeable Views. Switching from cards to a
+tree must not reset the query; opening a linked document must not replace
+the underlying collection. Independent editors do not share drafts merely
+because they use the same Model. Ending a task releases its own state, not
+the resources of longer-lived providers.
 
-| Action and current path | C8 contract and owner |
-|---|---|
-| Enter a campaign from [`Dashboard`](../../apps/web/apps/campaign/src/pages/Dashboard.tsx) or [`Campaigns`](../../apps/web/apps/campaign/src/workspace/Campaigns.tsx) | Reuse one permission-to-entry resolver for the common rule: write access enters GM workspace; otherwise read access enters player workspace; no access offers no entry. Recent history and the full directory keep their own data source and presentation. `VisitHistory` remains the recent-ID owner. |
-| Find a campaign in the full directory | The directory ViewModel owns the query and local, case-insensitive name filtering. Keep the search toolbar between the page header and the existing permission-aware campaign panels; preserve API order, create action and access wording. A query with no match leaves the toolbar available; clearing it restores the original list. The Home recent block remains a compact shortcut, not a second directory. |
-
-Exclude campaign administration, creation, settings, overview, roster,
-membership and permission management from B replacement and C migration.
-Keep existing entry and access rules. Static navigation to these tasks
-is not a collection producer.
-
-**Exit:** every migrated workflow has identifiable Model, ViewModel and View
-owners. No legacy Page binding still owns domain orchestration. Reusable
-behavior is consumed independently of its original host. Preserve distinct
-object definitions, occurrences, grants, drafts and writes. The number of
-Page types and the number of extracted files are not success measures.
+Do not introduce a composer hierarchy, a registry or a generic binding
+factory. Reuse an existing task composition across hosts. Consider further
+abstraction only when actual composition points repeat the same wiring.
 
 ## Binding and component contracts
 
-These are normative design decisions for A1 through C8. Names below
+These are the Page and View contracts to preserve in C. Names below
 identify the canonical owners. `SDK` denotes `apps/web/packages/shared/src`;
 other paths refer to the Campaign workspace. Contracts describe required
 data and responsibilities, not a second store or a runtime schema engine.
@@ -671,7 +829,7 @@ Caller: destination + placement + result continuation
   → existing host and CampaignPageBinding
     → task binding: scoped providers + task ViewModel
       → task View: existing surrounding composition
-        → CollectionViewModel bound to either presentation
+        → CollectionViewData bound to either presentation
           ├─ SearchableCardList → SearchToolbar + CardList
           │  └─ Card → ObjectSummary + ParameterValue?
           └─ SearchableTree → SearchToolbar + Tree
@@ -691,13 +849,6 @@ which domain operations are available. The SDK has no Campaign imports.
 | ViewModel → View | A named read-only presentation contract plus typed intents. Do not export the unrestricted return value of a hook containing repositories, raw drafts, permissions or DTOs as View props. A binding may keep these privately. |
 | View → ViewModel | Forward a single command and its input. Do not sequence refresh, close and navigation in JSX callbacks. Do not pass React events, DOM refs or setters for domain records across this boundary. |
 | Result → caller | Return the existing typed result only to the matching live caller. A cancel is an exit request, not success. Parent draft application, confirmed writes, decision acceptance and return navigation remain distinct. |
-
-Keep React hooks for task ViewModels. Put new orchestration in adjacent
-`*ViewModel.ts` modules. Existing co-located hooks may remain when the
-presentation boundary is explicit. Never call hooks conditionally or per
-element in a variable-length array. Use the existing provider scope and
-keyed state for per-entry resources; no component factory, global registry
-or new library. A `.tsx` filename alone neither proves nor disproves MVVM.
 
 ### 2. Canonical component owners
 
@@ -743,7 +894,7 @@ object is part of these shapes.
 | `ObjectSummaryModel` | `title`, `description?` (both `EditableField` states from section 7), `tags?` (`TagSet`), `tools: Tools` (empty means no controls). A card takes the read-only field subset; a document may mix read and edit fields. Compact versus full presentation is chosen by the containing View, not the producer. |
 | `TagSet` | `read` with ordered `DisclosureListItemTag` values (`key`, `label`), or `edit` with ordered `{key, field, remove}` rows and `add`. Each `field` is an editable text field. Derived tags are read-only. |
 | `CollectionEntry` | `id`, `summary` (`ObjectSummaryModel` with read fields, read tags and bound tools), one `open` intent (command or prepared link), `selected?`, `ariaBusy?`, `feedback?`, `value?` (one `ParameterValue`). Both card and tree consume this same entry. |
-| `CollectionViewModel` | `id`, `title`, required `search: SearchModel`, ordered `tools`, `state`, ordered `feedback`, `entries: readonly CollectionEntry[]`, `groups: readonly CollectionViewModel[]`. Both arrays may coexist. Stable occurrence keys distinguish paths. No separate group type, view flags, depth, role, renderer, or card-only result model. |
+| `CollectionViewData` | `id`, `title`, required `search: SearchModel`, ordered `tools`, `state: CollectionViewState`, ordered `feedback`, `entries: readonly CollectionEntry[]`, `groups: readonly CollectionViewData[]`. Both arrays may coexist. Stable occurrence keys distinguish paths. No separate group type, view flags, depth, role, renderer, or card-only result model. |
 | Card `value` | One prepared display value or one value with a `NumericStepper` editor. Supply an accessible `label` and optional local feedback. Omit the field when absent. |
 | `display` | Prepared `text`; no write command. |
 | `stepper` | `text`, `editing`, `disabled`, `busy`, `validation?`, `begin`, `change(rawText)`, `commit`, `cancel`, `decrement` and `increment` tools with individual disabled states. Optional recovery has a safe message and guarded labeled actions. Display prepared text verbatim. |
@@ -787,16 +938,7 @@ the directory's scoped entry/version identity across branches. Never key
 drafts by array position, translated text or a filter. Preserve header order,
 group diagnostics and the unknown-membership state.
 
-Resolve additional data in the ViewModel layer. Reuse `CatalogDirectory`
-and its content reader; move entry reads from `CatalogSections.tsx` to
-the catalog browse ViewModel.
-Use scoped keyed projections for character descriptions, definition previews
-and switchability. Deduplicate identical reads within the live scope, update
-individual projections as they settle, and ignore late responses after
-scope or revision replacement. Keep query changes from destroying pending
-edits; do not create an unbounded global cache or a second API client.
-
-### 5. B3 collection replacement and C producer map
+### 5. B3 collection replacement
 
 **One input, four Views.** Define the recursive contract once in SDK.
 `CardList` and `Tree` render
@@ -832,9 +974,8 @@ opening continuation to each producer: GM tab versus player linked detail.
 The host binds a View; swapping it does not repartition collections.
 No new tabbed collection type, group subclass or role-specific list API.
 
-**Query flow.** Each standalone root owns its query. A parent applies
-its committed query to its children through their existing search commands,
-recursively, including collapsed groups. Each source applies the query
+**Query flow.** Each standalone root owns its query. A committed query
+covers all nested groups, including collapsed groups. Each source applies it
 once, locally or through its existing read owner. Do not filter the
 assembled tree a second time. Clearing propagates the empty query.
 An independent tab never receives a sibling's query. A child used as a
@@ -847,147 +988,44 @@ restore the prior expansion on clear. Card headings stay static.
 
 **CampaignNavigator boundary.** In B3 replace the GM World collection
 body with `SearchableTree`. Bind in-scope character, catalog, rule and
-journal branches to the same tree owner. In C1, C2, C5 and C7 move their
-reads, filtering, availability and bound commands to the corresponding
-shared producers. Keep only section composition, host navigation and
-static links in the navigator for these paths. Do not reimplement
+journal branches to the same tree owner. Preserve static links and host
+navigation. Do not reimplement
 excluded branches. Preserve one search row per active collection.
 
 `PlayerWorkspace.tsx` retains section mounting through the A2 binding.
 Bind the tab and group structure supplied by the task ViewModel. Do not
 decide collection boundaries in the binding or presentation JSX.
-Each active list or tree binds one `CollectionViewModel`.
+Each active list or tree binds one `CollectionViewData`.
 Keep existing navigation and filters outside that View. Changing a producer
 must not introduce a branch that renders another list implementation.
 
-| MVVM step and original path at `f126642` | Producer and commands in C | Required View replacement in B3 |
-|---|---|---|
-| C7 `Characters.tsx:150–261` — ordinary directory | `useCharacterDirectoryViewModel` projects the existing directory, name query, permitted actions and existing groups by importance or access. | Replace ordinary search and card loops with the Rules `SearchableCardList`. Leave compact navigation and configured live cards with their current owners. |
-| C1 `PlayerReference.tsx:40–64` — rules | `usePlayerReferenceViewModel` shares the World material projection and binds the rule target. | First consumer. Remove the original search, state and list body. Keep section navigation outside. |
-| C1 `World.tsx:281` — standalone material list | `WorldMaterialViewModel.ts` keeps draft and applied queries. Enter and Search apply the trimmed draft, clearing resets both. Bind existing routes, active target, edit and create intents. | Use the same searchable list for browsing. Keep compact navigation and link semantics. |
-| C1 `PlayerDiary.tsx:40–111` — lore, locations, organizations | `usePlayerWorldCollectionViewModel` binds active material source, query and linked intents. Capture any material seed in the command. | Keep tabs. Remove local material cards and list assembly. |
-| C1 `PlayerDiary.tsx:24–39,73–111` — characters | Same producer over `CharacterDirectory`; resolve eligibility, sheet description, busy/error, importance tag and inspect intent. | Remove per-card reads and local list loop. No character-versus-material rendering branch. |
-| C2 `PlayerReference.tsx:65–74`, `CatalogBrowser.tsx:38–181`, `CatalogSections.tsx:42–163` — definitions | `useCatalogBrowserViewModel` over `buildCatalogBrowseModel` and `CatalogDirectory`. Prepare static sections, tags, partial failures and retry commands. | Both tabs use the same View as Rules. Retire the `presentationOnly` fork. Preserve real entry disclosure and management outside Reference. |
-| C5 `Journal.tsx:125–202` — active and inspected journal | `useJournalCollectionViewModel` supplies grouped title matches, summaries, recovery and record commands. | Use the Rules composition with three static groups, one eligible Create tool and no filters. Preserve inspected identity and calendar return. |
-| C7 `PlayerCharacterCatalog.tsx:21–66` — inventory and skills | `usePlayableCharacter` supplies the active owner. Bind `useCharacterCatalogCollectionViewModel` over `CharacterCatalogProvider`. Keep name filtering, sort, effective tags, Add and owned record identity. | Delete `EntryCard`, count-gated toolbar and local list states. Bind quantity to `value`, activation to `summary.tools`. |
-| C7 `CharacterSheet.tsx:1291` — GM inventory and skills | Same producer with the open sheet scope, access checks and permission recovery. Never resolve player selection. | Replace only the dedicated tab panel binding. No role branch or table here. Preserve configured rendering elsewhere. |
-| C7 `CharacterCatalogAddDialog.tsx:491–512` — character addition | Bind the catalog producer and the selected definition's Add command, not the bestiary picker. | Reuse the grouped searchable list. B4 binds the definition preview and Create document. |
-
-Use one shared material projection for rules and World, one grouped
-catalog projection for both definition kinds and one owned-entry projection
-for both character sections. Keep presentation-only inputs separate from
-source records used internally by other consumers of those projections.
-Hooks with alternative sources must have stable call order and enable only
-the relevant reads. Preserve existing per-tab query lifetime and scoped
-permission recovery. Do not use a new key to remount the whole Page on
-every query, result or keystroke.
-
-### 6. Inline actions and domain participation
-
-**Quantity.** Extract the current transaction state from
-`CharacterCatalogQuantity.tsx` into `CharacterQuantityViewModel.ts`. Reuse
-`characterCatalogModel.ts` for parsing, validation and exact numeric rules;
-retain decimal arithmetic, metadata revision, captured baseline, registration
-with dirty/bestiary guards and the correct character versus creature write.
-Project a fixed value as `display` and an adjustable one as `stepper`.
-The numeric View forwards focus, draft input, Enter, Escape, blur and step
-intent. Leaving the whole control commits a valid changed draft under the
-existing policy; moving between its own controls must not double-submit.
-The ViewModel alone computes limits and next values. Recheck permission,
-busy state and target immediately before writing. Publish confirmed results
-through the current catalog owner. Retain a correctable draft and report
-non-confirmation without replay or silent revision substitution.
-
-**Activation.** Extract capability loading and mutation from
-`CharacterSkillActivation.tsx` into `SkillActivationViewModel.ts`. Do not
-read a hidden player definition or a preview's activation capability.
-Do not expose an action for a non-switchable definition. Pending or failed
-reads cannot yield a writable toggle. Bind a confirmed active state to a
-toggle with the current access and busy constraints. Use `runWrite`,
-`setSkillActive`, the owned record ID and local content revision. Validate
-the response target, update through `upsert` and notify the sheet via the
-existing callback only after confirmation.
-
-**Shared state, not widgets.** `CharacterCatalogContext.tsx` retains the
-scoped source and write guard. One keyed interaction owner per live catalog
-scope supplies the projections to the collection and `CharacterCatalogPanel`.
-Preserve sheet wrappers, disabled/preview states and existing dirty-row
-retention. Keep `CharacterCatalogPanel.tsx:78–114` as a live
-consumer of the extracted transaction logic where the configured renderer
-still uses it. Do not rebuild its layout or migrate the renderer. Inactive rows
-cannot silently cancel pending operations. Never install hooks in a card
-loop or use DOM mounting as authorization to read a source.
-
-### 7. Detail, creation and editing contracts
-
-**C7 direct addition (specification B8).** Keep `CharacterCatalogAddDialog`
-as the modal host adapter. Extract `useCharacterCatalogAddViewModel` for
-the captured character, kind, access, request identity, submission and
-recovery. Reuse the C2 browse and definition producers. One modal hosts
-the following Page transitions; no specialized add View or nested draft
-document is needed.
-
-```text
-SearchableCardList
-├─ SearchToolbar → Create → DocumentView (definition draft: Create and add, Cancel)
-└─ CardList → Card
-   ├─ primary action → DocumentView (read-only preview: Add, Back)
-   └─ Add → same command as preview Add
-```
-
-Back restores query, group position and focus. Both Add tools bind the
-same definition ID to `addCharacterEntry`. Create and add binds the
-permitted definition fields to `createOwnCharacterEntry` in one request,
-never `createCatalogEntry` followed by Add. Keep publication permissions.
-`CharacterCatalogDefinitionInput` lacks `skillActivation`; do not expose
-the configuration tool or discard user input silently.
-
-Use quantity `1` for items, `null` for skills and occurrence `attributes: []`
-for both paths. Preserve base characteristics in `definition.attributes`
-on creation. Remove character-only quantity and personal attribute drafts,
-validation and post-selection setup from this workflow, not from subsequent
-editing. Guard both entry points with the same busy state and permission
-checks. Preserve uncertain-write recovery without replay. On confirmation
-use the existing `upsert`, `onAdded` and close sequence once.
-
-**C7 owned detail.** Extract `useCharacterCatalogEntryViewModel` from
-`CharacterCatalogEntryDialog.tsx:53–879`. Keep its scoped reads, draft
-baselines, validation, write guards, partial recovery and confirmed removal.
-Both roles bind this producer to the same B4 `DocumentPage` as C2. The
-dialog remains a GM host adapter, not an alternative occurrence View.
-
-```text
-Inventory / Skills → openOccurrence(characterId, kind, recordId)
-  → useCharacterCatalogEntryViewModel → DocumentPage
-      → Open definition(kind, definitionId)
-          → useCatalogDefinitionViewModel → DocumentPage
-```
-
-For the player, retain the transient owned-entry target in the linked detail
-stack in `WorkspaceDisplay.tsx` (admission, identity, body resolution and
-return). Keep its desktop panel and mobile modal. Do not overload
-`catalog-entry`, publish a new resource link or persist an owned entry as
-a workspace tab. For the GM use the existing sheet modal and nested
-definition dialog. Bind each host to the captured campaign, character,
-kind and record ID. Reject a stale target after scope or access changes.
-
-| Document input | Occurrence producer |
+| Original path at `f126642` | Required View replacement in B3 |
 |---|---|
-| `summary` | Definition name and description remain read-only in both modes. Use the card's effective-tag projection. Bind Open definition to definition read access independently of definition edit permission. Bind Edit and confirmed Delete to occurrence rights. In edit mode supply Save and Cancel. |
-| Service group | Project applicable quantity or confirmed activation state. Preserve the existing write boundaries: displaying activity does not add a second activation write to Save. |
-| Named group | Project effective values including overrides; enable changes only where local editing is allowed. Omit body and nested documents. |
+| `Characters.tsx:150–261` — ordinary directory | Replace ordinary search and card loops with the Rules `SearchableCardList`. Leave compact navigation and configured live cards with their current owners. |
+| `PlayerReference.tsx:40–64` — rules | First consumer. Remove the original search, state and list body. Keep section navigation outside. |
+| `World.tsx:281` — standalone material list | Use the same searchable list for browsing. Keep compact navigation and link semantics. |
+| `PlayerDiary.tsx:40–111` — lore, locations, organizations | Keep tabs. Remove local material cards and list assembly. |
+| `PlayerDiary.tsx:24–39,73–111` — characters | Remove per-card reads and local list loop. No character-versus-material rendering branch. |
+| `PlayerReference.tsx:65–74`, `CatalogBrowser.tsx:38–181`, `CatalogSections.tsx:42–163` — definitions | Both tabs use the same View as Rules. Retire the `presentationOnly` fork. Preserve real entry disclosure and management outside Reference. |
+| `Journal.tsx:125–202` — active and inspected journal | Use the Rules composition with three static groups, one eligible Create tool and no filters. Preserve inspected identity and calendar return. |
+| `PlayerCharacterCatalog.tsx:21–66` — inventory and skills | Delete `EntryCard`, count-gated toolbar and local list states. Bind quantity to `value`, activation to `summary.tools`. |
+| `CharacterSheet.tsx:1291` — GM inventory and skills | Replace only the dedicated tab panel binding. No role branch or table here. Preserve configured rendering elsewhere. |
+| `CharacterCatalogAddDialog.tsx:491–512` — character addition | Reuse the grouped searchable list. B4 binds the definition preview and Create document. |
 
-Open definition as a separate task, not a document child field. On return
-refresh affected projections after a confirmed change without losing local
-overrides. Restore the same occurrence, query, scroll and focus. Confirmed
-occurrence deletion returns to the list and removes only the matching record.
-Neither opening the card nor using its tools may trigger the other action.
+### 6. Collection presentation boundaries
 
-**C1 materials and rules.** In `WorldMaterialViewModel.ts` implement
-`useMaterialCollectionViewModel` once for lore, locations, organizations
-and rules. Bind the source, labels, query policy and navigation commands
-from section 5. World and Reference retain their tab state and delegate
-the active material branch to this producer. Do not create per-kind Views.
+**Grouped browsing.** In B3 remove group expansion state, saved expansion
+keys and search-driven expansion from `CatalogBrowser`. Walk the existing
+browse model parent before children, keeping its order and matched ancestors.
+Emit each group's own entries once for that branch. Append ungrouped entries
+only when membership is known. A failed membership supplies its own notice
+and read retry, not a false empty group. Extract the static section heading
+and feedback owner for both card browsing and `CatalogSections` previews.
+Keep entry disclosure separate from group expansion: preview opens content;
+Select returns the entry to the picker caller, never to the definition save
+command. The GM navigation tree and hierarchy editor keep their own expansion.
+
+### 7. Document and field composition
 
 Keep the existing SDK composition below. Use the
 [B4 DocumentPage binding](#3-documentpage-specialization-b-r18) for
@@ -1005,7 +1043,7 @@ DocumentView
 └─ DocumentView[] → same composition recursively
 ```
 
-`DocumentModel` contains `summary: ObjectSummaryModel`, ordered
+`DocumentViewData` contains `summary: ObjectSummaryModel`, ordered
 `parameterGroups`, optional `body` and
 ordered `documents` of the same type with stable keys. Bind each child
 recursively, not through JSX slots, a secret flag or another Page.
@@ -1038,29 +1076,7 @@ its body is editable. Cancel returns to reading or exits
 creation according to the caller. A failed Save keeps the draft and
 submission controls available under the current recovery rules.
 
-`useMaterialDocumentViewModel` owns one draft session and the root
-Edit, Save and Cancel commands. Creation uses the existing `createMaterial`
-and publication sequence; do not invent a secret field in the create request.
-For an existing material, fetch protected content only when permitted.
-Project it as a keyed child with the prepared heading and body, no tools.
-Never equate a failed or pending read with an empty draft. On access loss
-remove the child and prevent further protected writes.
-
-Save validates the draft and submits changed scopes in order: metadata
-(`updateMaterial`, including description), public body (`updateMaterialBody`),
-then private body (`updateMaterialSecrets`). The only exception is publishing
-a previously unpublished material while also changing its public body: save
-the public body first, publish through the metadata update only after that
-write is confirmed, then save any private body change. This prevents
-publication of the previous body if the new body cannot be saved. Compare
-to the respective baseline, not truthiness. A cleared string is sent as `""`; never call
-`deleteMaterialSecrets` or any field DELETE. Use each scope's own revision.
-Advance each confirmed baseline immediately. Stop on failure, retain
-unconfirmed edits and report which changes remain. Cancel discards only
-unconfirmed edits. Do not replay confirmed writes or offer child Save.
-
-**C2 definition composition.** Bind `useCatalogDefinitionViewModel` to
-`DocumentPage` for either opened kind and `DocumentView` for embedded
+**Definition composition.** Use `DocumentPage` for either opened kind and `DocumentView` for embedded
 previews. Supply title, plain description,
 read-only derived tags, permitted service settings and the characteristics
 table. Omit body and children. Short previews use the same summary and
@@ -1088,7 +1104,7 @@ Place the neutral value, field, option and action Views in SDK. Keep the
 dialog binding and draft adapters in Campaign. Replace `afterName` markup
 and whole-draft setters with prepared fields and individual commands.
 
-**B7 activation configuration, C2 producer.** Move both the checkbox and modifier editor
+**B7 activation configuration.** Move both the checkbox and modifier editor
 from `CatalogDefinitionFields.tsx:100–104` into `SkillActivationPage`,
 opened through `CampaignModalPage` even from a modal definition editor.
 The parent tool opens the child; the document never sees a skill flag.
@@ -1101,9 +1117,8 @@ SkillActivationPage
    └─ Modifier → target, operation, formula, parameter bindings, row tools
 ```
 
-`useSkillActivationSettingsViewModel` takes a copy of the current draft
-settings and owns template/formula reads, keyed row changes, validation
-and prepared choices. Reuse `SkillActivationEditor` for the modifier group
+The child edits a copy of the current draft settings.
+Reuse `SkillActivationEditor` for the modifier group
 and `FormulaParameterBindingControl` for bindings. Turning switchability
 off clears modifiers in the child draft only. Invalid Apply keeps the child
 open. Valid Apply returns the typed settings once to the matching live
@@ -1111,51 +1126,6 @@ parent draft. Cancel or dismissal discards the copy. Restore focus to the
 tool. Reopening copies the latest parent draft, not the server snapshot.
 Only parent Save persists settings; parent Cancel discards applied edits.
 Do not call the live activation command or save on child dismissal.
-
-**Example: create a skill.** The tree supplies the creation intent, the
-definition ViewModel initializes the draft and reads the permitted schema.
-The author enters “Tracking”, edits description and characteristics and,
-where applicable, configures switchability. No quantity fields are supplied.
-Save validates the whole draft and uses `createCatalogEntry` with the
-captured request identity. Publish the confirmed snapshot to the directory
-and return the saved target once. Do not add it to a character. For an
-item the producer supplies quantity settings instead of modifier editing;
-the basics, characteristics, toolbar, save orchestration and hosts are the
-same. Own-definition editing reuses fields but retains its own write target.
-
-For existing definitions keep the sequence in `CatalogDefinitionEditor`
-at lines 403–486: save changed metadata before changed content, preserve
-the existing intermediate reads and separate revision guards. Record each
-confirmation immediately. If content fails, keep the confirmed name and
-the unsaved content, not a second metadata write. For an uncertain create
-retain the original request and explicit recovery path. Never silently
-substitute a revision, replay an operation or close on unconfirmed success.
-
-### 8. Specialized task boundaries
-
-The same rules apply outside collections. Complete these boundaries without
-replacing specialized layouts. The following ownership decisions supplement
-the C1–C8 table; they are not new generic Page types.
-
-| Existing consumers | Required projection and owner | Preserve |
-|---|---|---|
-| `CatalogDefinitionEditor`, `CatalogDefinitionFields`, `OwnCatalogDefinitionFields`, `CatalogDefinitionReadView`, `CatalogEntryDetails` | `useCatalogDefinitionViewModel` prepares `DocumentModel` and binds the configuration tool. Reuse `DocumentView` and its parts; no `draft.kind`, `entryKind`, raw `setDraft` or assembly of partial DTOs in JSX. | Own-definition rights, metadata/content write boundaries. |
-| `SkillActivationEditor`, `CharacterCatalogQuantity`, `CatalogBrowser` | Separate activation **configuration** from live activation. Prepare allowed field state, group labels and commands in their respective parent ViewModels. | No kind checks to hide a control, synthesize labels, clear modifiers or choose payloads inside a control. |
-| `CatalogAttributeReadout`, `CatalogEntryTable`, `CharacterCatalogAttributes`, `CatalogDefinitionFields` | Use one named-value projection for in-scope catalog consumers. Domain adapters resolve definitions, occurrence overrides and service-only visibility. | Comparable columns, field precision, unavailable values, multiple occurrences and original write scope. No generic form renderer. |
-| `WorldManagement`, `Journal` | Reuse B1 `FormattedText` for each formatted field, including the nested document body. Task ViewModels select mode and own changes. | Existing placement, content format, private access and task-specific commit boundaries. |
-| `CatalogAttributesDialog`, `CatalogConditionEditor` | Bind common tool presets, `NamedParameters` option records and `TypedValueChoiceDialog` to prepared commands and keyed changes; keep definition editing separate from choosing values. | Existing table arrangements, order, validation, predicate typing and child Apply. |
-| `Calendar`, `JournalCalendar` | Keep specialized task ViewModels. Supply prepared dated entries, editable states and target-bound commands. | Existing grid and navigation. |
-
-**Grouped browsing.** In B3 remove group expansion state, saved expansion
-keys and search-driven expansion from `CatalogBrowser`. Walk the existing
-browse model parent before children, keeping its order and matched ancestors.
-Emit each group's own entries once for that branch. Append ungrouped entries
-only when membership is known. A failed membership supplies its own notice
-and read retry, not a false empty group. Extract the static section heading
-and feedback owner for both card browsing and `CatalogSections` previews.
-Keep entry disclosure separate from group expansion: preview opens content;
-Select returns the entry to the picker caller, never to the definition save
-command. The GM navigation tree and hierarchy editor keep their own expansion.
 
 **Narrow surfaces.** Keep the same search and compact adjacent tools at
 zero results. Let the input shrink and wrap intact action groups when
@@ -1184,8 +1154,8 @@ Do not accept a demo, unused export or matching class names as evidence.
   composition. World and Reference tab changes never switch list renderers.
   No mapped path combines its own toolbar, list loop and card states.
 - Inspect nested callbacks, effects and controls, not only file imports.
-  Neither `Item | Skill` nor equivalent flags, `entry.definition`, raw
-  revisions, transport error codes or API hooks reach a presentation View.
+  Neither `Item | Skill` nor equivalent flags, `entry.definition`, transport
+  error codes or API hooks reach a presentation View.
   Source routing and domain decisions remain legal inside Model/ViewModel
   and task bindings where specified. A repository-wide string ban is not
   a valid check.
@@ -1203,7 +1173,7 @@ Do not accept a demo, unused export or matching class names as evidence.
 ## Constitution check and verification
 
 Preserve [the constitution](../../.specify/memory/constitution.md), existing
-authority checks, API contracts, revisions, stored identities and the
+authority checks, API contracts, stored identities and the
 compatibility decisions in the specification. Keep Hub and backend outside
 the migration. Escalate a required public breaking change rather than
 introducing a local bypass.
