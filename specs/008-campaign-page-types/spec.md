@@ -1,6 +1,6 @@
 # Campaign Web: shared page lifecycle and reusable interactions
 
-**Status:** Architecture revision for review · **Updated:** 2026-12-27
+**Status:** Architecture revision for review · **Updated:** 2026-12-28
 
 **Evidence:** [Campaign UI inventory](inventory.md) · **Scope:** Campaign Web, including Home
 
@@ -292,9 +292,13 @@ The same child can be displayed independently with its own search.
 
 The task ViewModel determines which collections are independent tabs
 and which are groups of one collection. The View must not convert between
-them. The GM's World is one collection with four groups: Lore, Locations,
-Organizations and Characters. One query covers every group, even collapsed
-ones. The player's World has four tabs, each with a separate collection.
+them. The GM's World has exactly three groups: Lore, Locations and
+Organizations. One query covers all three, even when collapsed. Calendar
+is a direct link above all three groups, not a fourth group. The GM
+browses characters only in the separate Characters section, never through
+World search.
+The player's World has four tabs: Lore, Locations, Organizations and
+Characters, each with a separate collection. Calendar is a separate section.
 Search affects only the active collection. No role-specific search scope
 or additional per-group search bar is needed.
 
@@ -640,6 +644,11 @@ current date to an initial date.
 
 ## C. Preservation and explicit product decisions
 
+For the delivered Web product, the decisions below supersede earlier
+phase descriptions where the scope changed. In particular, B11 and
+journal references in the original collection and calendar scenarios
+describe the pre-removal scope, not functionality to restore.
+
 | Task | Required boundary |
 |---|---|
 | Home and campaign entry | Preserve recent visits as a compact shortcut and the full directory as a separate task. Do not force search onto the recent block or move creation to a different host merely for reuse. |
@@ -648,11 +657,13 @@ current date to an initial date.
 | Membership and access | Leave campaign administration, overview, membership and permissions unchanged. Do not migrate their internals as part of the navigation change. |
 | Material text | Apply B5 to descriptions, bodies and secrets. Keep protected data and write scope separate. An untouched secret causes no write. |
 | Catalog groups | Show browse groups as static sections without expansion. Preserve membership, branch identity, search and tags. This does not flatten the group editor, change the GM tree or prescribe a data-loading strategy. |
-| Journal and calendar | B11 replaces journal filters with groups. Preserve participant roles, deadlines, date navigation, context and return. Do not turn the calendar into a list or invent a new GM journal destination. |
+| Journal removal | Remove journal navigation, records, statuses, sheet shortcuts, due events and links from Campaign Web for both roles. Retain stored records and Backend contracts. Old journal destinations must not prevent restoration of other workspace tabs. |
+| Calendar | Keep calendar browsing, configuration and time controls. If stored deadlines prevent a rule change, report the rejection without a link or instruction to edit a journal record. Do not change deadlines. |
+| Characters and creatures | Include only the outer metadata, directory and Workspace bindings. Preserve existing sheet behavior, editing, rendering and selection. The agreed owned catalog workflows and removal of the journal shortcut remain in scope. |
 | Presentation design and assignment | Exclude saved views, the designer, preview, renderer and assignment of pages, headers and cards from component and MVVM migration. Beyond the common Page lifecycle, only connect the shared condition editor in B10. Preserve the existing settings draft, validation and commit behavior. |
 
 Mandatory collection search and the explicit decisions on material text,
-browse groups and journal grouping take precedence over the source snapshot
+browse groups and journal removal take precedence over the source snapshot
 and earlier filtering requirements. Otherwise preserve the contracts for [presentation
 assignment](../001-assign-saved-view/spec.md), [player workspace](../002-player-workspace-visual-style/spec.md),
 [resource links](../003-share-campaign-resources/spec.md), [bestiary](../005-web-bestiary/spec.md),
@@ -749,10 +760,10 @@ of Not is unavailable with or without dragging.
 2. Browse static catalog groups and select an existing entry for a caller.
    Return the intended identity, not its label. Cancelling leaves the
    caller's draft unchanged. Editing a hierarchy still preserves its branches.
-3. Open a journal record from a date and return to that date. Open it from
-   search results and return to the same query. Close a quest and a promise:
-   both appear only in «Закрыто». Reopen the promise: it returns to
-   «Обещания». Preserve the active identity and permissions throughout.
+3. Restore a workspace with a journal tab and a material tab. Keep the
+   material available without opening the journal. Browse a different
+   month without changing campaign time. A rule change rejected due to
+   existing deadlines leaves the editor open with no broken recovery link.
 4. Edit ordered data or presentation settings. Preserve the relevant existing
     order, preview and draft.
    A shared editor component never adds or removes a commitment step.
@@ -763,12 +774,12 @@ The [implementation contracts](plan.md#binding-and-component-contracts)
 make these checks concrete. A path that fails any of the following is not
 accepted even when its domain iteration is checked off:
 
-1. Trace inventory, skills, all four World tabs, the journal and all three
+1. Trace inventory, skills, all four World tabs and all three
    Reference tabs to **one** `SearchableCardList`, including group, empty,
    no-match, partial-error and refresh paths. No consumer reconstructs it.
 2. Change the shared search/tool alignment, card activation behavior or tag
    overflow policy conceptually. Each change has one implementation owner;
-   none requires editing five section Views or per-kind branches.
+   none requires editing individual section Views or per-kind branches.
 3. Trace both dedicated GM tabs and both player sections to the same list.
    In each context, trace an assigned item adjustment and a skill toggle. Each affects only
    its original occurrence. A pending action cannot fire twice, a denied
@@ -790,8 +801,10 @@ accepted even when its domain iteration is checked off:
   or changing expansion. Invoke Edit on a specific entry and verify its
   target. Switching to cards exposes the same commands as inline buttons.
 
-- Substitute cards for the GM World tree: retain four groups and one
-  search. Substitute trees for the player's lists: retain four tabs with
+- Substitute cards for the GM World tree: retain three groups, one search
+  and the Calendar link above the groups. A query matching only a character returns no
+  World result. The same character remains searchable in Characters.
+  Substitute trees for the player's lists: retain four tabs with
   separate collections. In both cases the same entry opens in the same
   host as before. Searching reveals matching paths in the tree; clearing
   restores prior expansion. A nested group shown independently supports

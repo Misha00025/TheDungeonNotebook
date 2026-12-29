@@ -386,6 +386,14 @@ exist solely as an unused export, example or alternative to the original.
 
 ## C. Migrate domain orchestration to MVVM
 
+The following target contracts govern C. Source references identify
+responsibilities at `5b2fcaa` under `apps/web/apps/campaign/src/workspace`
+unless otherwise noted. They are not instructions to restore old code.
+Preserve A and B as delivered. For final acceptance apply the
+[current scope decisions](spec.md#c-preservation-and-explicit-product-decisions)
+before tracing the historical A/B inventories. In particular, verify removal
+of journal paths rather than requiring a surviving journal implementation.
+
 ### First change in C — remove the journal from Campaign Web
 
 Remove the journal rather than migrating it to MVVM. This changes Web
@@ -405,8 +413,19 @@ Leave Backend endpoints, stored records, statuses and deadlines intact.
   a record or suggesting an action no longer available in Web. Do not
   change deadlines or report the update as saved. Removing the server-side
   dependency is outside this Web change.
-  Reconcile the affected specification and acceptance scenarios before
-  treating this scope change as ready for implementation.
+
+| Responsibility | Remove or replace | Required result |
+|---|---|---|
+| Entry points | `CampaignNavigator.tsx:394–412,1055–1150,1811–1817,1903–1907`, `PlayerWorkspace.tsx:26–49,68–99`, `CharacterSheet.tsx:1297` | Remove the section, tree reads, search, tools, status dialog, player section and sheet shortcut. Preserve the World calendar link and the player calendar section. |
+| Destinations | `WorkspacePageRequest.ts:34–37`, `WorkspacePage.tsx:205–230,273–302`, `WorkspaceDisplay.tsx:61–63,168–175,403–443`, `PlayerOwnedOccurrenceRequest.ts` | Remove `journal`, `journal-create`, `journal-record` and `journal-statuses` from live requests, keys, titles, placement, return and result handling. Preserve unrelated linked details and their stack order. |
+| Restoration | `CampaignNavigationStorage.ts:5,21–30`, `WorkspaceLayoutStorage.ts:32–58,134–165,192–210` | Discard obsolete section state. On reading an otherwise valid layout, prune retired destinations and their tree keys together, repair selection using the existing tab-close behavior and collapse empty groups. Preserve surviving tabs and splits. With no survivors use the existing empty-layout fallback. Do not weaken validation of other entries or serialize retired destinations again. |
+| Calendar | `JournalCalendar.tsx:22–126`, `Calendar.tsx:18–27,106–109` | Bind the calendar directly. Remove due reads, journal-only month callbacks, blocker links, due retries and the journal event listener. Keep calendar access, settings, time controls, confirmation of calendar deletion and neutral SDK event support. Surface a rejected rule change even if the response contains no blocker list. |
+| Feature code | `Journal.tsx`, `JournalStatuses.tsx`, `journalChanges.ts`, `journalEvents.ts`, `api.ts:280–301`, `types.ts:110–160` | Remove journal-only modules, wire normalization, client methods and unused types after their consumers move. Preserve calendar methods and error handling. Reconcile the obsolete `journalChanges.test.ts`, showcase navigation and Campaign README; preserve unrelated checks and examples. |
+
+Acceptance: restore a mixed layout with a journal tab selected, then save
+and reopen it. The surviving tasks remain accessible, no journal request
+is issued and both roles can browse the calendar. A rejected calendar
+edit leaves the confirmed rules intact and the input available to correct.
 
 ### Design sequence for C
 
@@ -435,12 +454,11 @@ has been reviewed and accepted.
    and command availability across consumers. For each match, name the
    common function, hook or task implementation, its inputs, callers and
    justified differences. Return domain rules to the Model where appropriate.
-4. **Design the domain ViewModels.** For each user task, specify dependencies,
-   owned and derived state, commands and outcomes, shared behavior, child
-   ViewModels, public ViewData and lifetime. Distinguish an independent task
-   from a part of a parent task and from a stateless data projection.
+4. **Design the domain ViewModels.** For each domain, specify dependencies,
+   shared state, commands and outcomes. Identify each task's state, identity,
+   lifetime and derived ViewData within that domain.
 5. **Map Workspace compositions.** For each navigation, open or embedded
-   context, identify the composition owner, target, domain hook, ViewData
+   context, identify the composition owner, target, domain ViewModel, ViewData
    contract, View and host continuations. Account for the transfer of
    destination selection from `WorkspacePage` to Workspace.
 6. **Check the design with vertical slices.** Trace concrete scenarios from
@@ -450,12 +468,37 @@ has been reviewed and accepted.
    configured character card. Resolve gaps, duplicate logic and competing
    state owners in the design before approving it.
 
+### Domain inventory and ownership
+
+Read each row as an ownership transfer, not a new service. World and
+Reference are compositions of existing domains. Neither has a separate
+store of materials, characters or definitions.
+
+| User action and current owners | Identity and data boundary | Target owner and consumers |
+|---|---|---|
+| Enter a campaign: `../pages/Dashboard.tsx:14–30`, `Campaigns.tsx:19–30,158–182`, `VisitHistory.tsx` | Campaign ID within the signed-in session. Recent IDs and the complete list have distinct sources and order. | `CampaignRepository` supplies campaigns and permissions. `CampaignViewModel` uses one entry decision for recent links and directory cards. Keep `VisitHistory` as the recent-ID owner. Do not migrate the creation form or administration. |
+| Browse, create, edit or remove lore, locations, organizations and rules: `World.tsx:35–61,245–366`, `WorldManagement.tsx:48–337,341–1105`, `WorldMaterialDeletion.tsx:151–249` | Kind and material ID. Public metadata, main text and protected text have distinct availability and write outcomes. | `MaterialsViewModel` owns result sets, metadata and new drafts. `MaterialViewModel` owns a live material's full reads and interactions. One `MaterialRepository` serves World, Reference, direct routes and GM navigation. |
+| Browse and author definitions: `CatalogDirectory.tsx:56–159`, `CatalogBrowser.tsx:78–100`, `CatalogDefinitionEditor.tsx:294–304,433–599`, `CatalogDeletion.tsx:99–147` | Item or skill and definition ID. A group occurrence is not a new definition. Definition ownership, publication and character write access are distinct. | `CatalogViewModel` supplies grouped and independent results to navigation, Reference, browsing and selection. `CatalogDefinitionViewModel` serves a full definition or preview. `CatalogRepository` coordinates persistence. |
+| Edit characteristics, groups and conditions: `CatalogAttributesDialog.tsx:156,260–279`, `CatalogGroupsDialog.tsx:237–239,368–398`, `CatalogGroupConditionDialog.tsx:57`, `PresentationCatalog.tsx:184` | Schema and group configuration are separate per catalog kind. Options belong to attributes. Conditions belong to their parent configuration, including a designer draft. | `CatalogViewModel` owns the catalog workflows. Share condition operations and binding with the designer, not the surrounding task or save. Only the owner commits the result. |
+| Inspect a character or creature: `CharacterDirectory.tsx:44–110`, `CharacterCollection.ts:18–105`, `BestiaryDirectory.tsx:24–47`, `WorkspacePage.tsx:115–143` | Character or creature ID in the campaign. Directory access, inspection and active playable selection are distinct. | `CharactersViewModel` and `BestiaryViewModel` expose directory data and commands. The sheet adapters preserve the existing editors. Keep `usePlayableCharacter.ts` responsible for resolving the eligible stored selection or sole playable character. |
+| Add, open, adjust or remove an owned item or skill: `CharacterCatalogContext.tsx:94–106,155–211`, `CharacterDirectCatalogAdd.tsx:165–233`, `CharacterCatalogEntryDialog.tsx:425–497,749–751` | Character, kind and **record ID**, not definition ID. A definition, its effective values and this owner's explicit values are not interchangeable. | Retain the existing character catalog contracts, access guard and confirmed `upsert`/`remove` owner. Share the live interaction across dedicated lists and configured controls. No new character persistence layer. |
+| Browse or change campaign time: `Calendar.tsx:106–243,333–427`, `CalendarDateFields.tsx:81–131` | One calendar per campaign. Calendar rules, current date and a requested month are distinct. | `CalendarViewModel` owns the viewed month and editing tasks. `CalendarRepository` supplies calendar and month data and persists commands. Keep date entry independent of the calendar page. |
+
 ### MVVM foundation for C
 
-Define a ViewModel by the user task it owns, not by the component that
-displays it. For example, finding and opening permitted materials is one
-task whether the user sees cards or a tree. A collection of fields shaped
-for a component is a data projection, not a reason to create a ViewModel.
+Create one long-lived, React-independent **root** ViewModel per domain in
+the owning context. The campaign workspace owns `MaterialsViewModel`,
+`CatalogViewModel`, `CharactersViewModel`, `BestiaryViewModel` and
+`CalendarViewModel`. The campaign directory uses `CampaignViewModel`
+outside any open campaign. Do not share instances across sessions or
+workspace access contexts. Release roots, active children and subscriptions
+when their context ends.
+
+Use the collection/child split below for domains with independently opened
+entities. Do not impose it on the calendar. Do not create a ViewModel per
+View, card, tree node, picker or tab. Key independent drafts, searches,
+pending operations and errors by task, not just by entity ID. Switching
+Views does not end a task.
 
 **SDK naming in C.** Use `ViewData` for the prepared values and bound
 commands consumed by a View. Rename `DocumentModel` to `DocumentViewData`
@@ -475,7 +518,7 @@ names in effect at those stages.
 | Model | Represent a concrete domain object or value with data already available under its contract. Express domain rules on those values, including through pure functions. Reading a property never triggers I/O. A Model has no repository, API client or persistence methods, including convenience `save()` methods. |
 | Repository | Load and persist Models through the existing API and scoped data owners. Own request mapping, write sequencing and reporting of confirmed and unconfirmed results. Keep authoritative checks with their existing owners. |
 | Domain ViewModel | Use Models for domain decisions and call repositories to load, create, save or delete. Own the task state, draft, available actions, outcomes and recovery. Expose prepared state and commands to the View, not the repository. Depend on typed navigation continuations, not a concrete View or host. |
-| Application composition | Obtain the domain ViewModel through its public hook, select the View and bind its public contract. The nearest context that knows both the user task and its presentation owns this choice. It need not be a Page. |
+| Application composition | Select the existing domain instance, bind the task's ViewData and commands to the chosen View. The nearest context that knows both the user task and its presentation owns this choice. It need not be a Page. |
 | View | Read the bound state and invoke the bound commands. Keep visual interaction local. Neither construct a domain ViewModel nor look up its concrete implementation. The ViewModel never calls the View. |
 
 **Mutable Models, private persistence state.** The ViewModel edits a
@@ -507,13 +550,13 @@ Keep the Backend API and its checks unchanged.
 mounts the reference section and `PlayerReference.tsx:27–78` both runs the
 query and constructs the list input. In C the reference section uses the
 `rules` kind and linked opening continuation with the same material
-collection implementation used for lore,
-locations and organizations. Its public state and commands satisfy the SDK
+collection implementation used for lore, locations and organizations.
+Its public state and commands satisfy the SDK
 `CollectionViewData` contract. Bind them directly to `SearchableCardList`
 through `collection`. `SearchableTree` can consume that same contract.
 Neither View needs a second ViewModel to translate the first one.
 `CampaignPageBinding.tsx` retains its existing exit and result duties;
-the domain hook resolves the materials source and access context.
+`MaterialsViewModel` uses its scoped repository and access context.
 
 **Reuse the behavior at the level where it matches.** Responsibility for
 an outcome does not require implementing every algorithm inside the
@@ -522,9 +565,8 @@ ViewModel. Use the smallest mechanism that owns the shared behavior:
 - Share a pure function for an identical calculation, such as matching a
   name or title against a query. Keep the choice of searchable fields and
   local filtering versus a server query with the subject-specific owner.
-- Share a hook when consumers also share reactive state transitions or
-  effect cleanup. Reusing the hook does not imply sharing live state across
-  independent tasks. A search control alone does not require a SearchViewModel.
+- Share interaction logic in framework-independent functions or modules.
+  Hooks may bind React to the domain owner but must not implement it.
 - Share domain functions for identical rules and repository operations
   for identical data access.
   Share a parameterized domain ViewModel when the user task and its
@@ -690,14 +732,91 @@ objects without a mandatory CRUD base or a second store of shared data.
 | `CalendarRepository` | The current campaign's calendar, rules, months and date operations. |
 | `CampaignRepository` | Available campaigns and entry permissions, independent of any currently open campaign. |
 
-**One catalog repository.** Both catalog kinds use the same implementation.
-Keep the following operations on that repository:
+**Construction and dependencies.** Resolve the authenticated client from
+`WorkspaceProvider` (`Workspace.tsx:15–31`). Supply `CampaignRepository`
+with session access only. Supply the other three repositories with the
+client and the current campaign context, including
+access to current permissions, not a permission snapshot captured when the
+editor opened. Supply the repository to the domain root. A child uses its
+root's repository. Neither root nor child imports React context hooks.
+Changing session, campaign or access scope invalidates results for the
+previous context. No global locator, provider per repository or duplicate
+API client. Repositories do not retain UI state or a second observable
+catalog of Models.
 
-| Subject | Operations |
+The tables give asynchronous input → result contracts. Results name domain
+values, not HTTP payloads. Write results include the outcome described
+below. The existing Model contracts define the fields of each value;
+creation inputs are the editable subset, not an identified Model with a
+dummy key. Preserve existing wire names and exact numeric data in transit.
+
+#### MaterialRepository
+
+| Operation | Return and effect |
 |---|---|
-| Definitions | `list(kind)`, `get(kind, id)`, `create(definition)`, `save(definition)`, `delete(metadata)` |
-| Attribute schema | `getAttributes(kind)`, `saveAttributes(kind, attributes)` |
-| Groups and membership | `getGroups(kind)`, `saveGroups(kind, groups)`, `getGroupEntries(kind, groupId)` |
+| `list(kind, query?)` | Ordered `MaterialMetadata[]` for the supplied category and applied query. Use `api.listMaterials` once per requested source. No body or private read. A player receives published rows only. |
+| `get(kind, id)` | `Material` from the matching metadata and public body. Resolve the authorized secret separately; an unavailable secret must not prevent use of readable public data. Report a private read failure separately, not as `null`. |
+| `create(material)` | Accept kind, name, description, ordered tags, visibility and body. Confirm the new ID and text before any requested publication. Return the confirmed material; if publication fails, retain that created target for recovery, never create a second object. |
+| `save(material)` | Return the confirmed material and any outstanding failure. Map changes to public metadata, body and secret using the order below. |
+| `delete(metadata)` | Confirm removal of the identified material only. Resolve the existing deletion prerequisite without reading the full document. A rejected or uncertain delete does not report success. |
+
+Use the existing material routes in `api.ts:96–99,120–129` for all four
+kinds. `World.tsx:35–61` supplies the list behavior. Preserve the access
+gates in `WorldManagement.tsx:366–385`: do not request an unpublished
+player body or request a secret without confirmed GM write access and
+matching metadata. A private read may settle later. Accept it only for the
+same live target, without replacing an edited field. Revoke protected
+data, commands and pending targets on access loss.
+
+Move the create/publication sequence from `WorldManagement.tsx:97–203,
+227–256` and the update sequence from `:641–855` behind these operations.
+Share one publication mapping across initial creation and explicit recovery.
+For updates skip unchanged parts. Ordinarily write metadata before text;
+when publishing changed text write text before making it visible. When
+hiding a material hide it before writing changed text. Only after all
+requested public writes succeed may a changed secret be written. The
+repository, not the editor, selects the next request.
+
+#### CatalogRepository
+
+Both catalog kinds use the same implementation. Keep the distinction
+between a lightweight list read and the completed `CatalogMetadata` that
+includes the authorized description.
+
+| Operation | Return and effect |
+|---|---|
+| `list(kind)` | Ordered `Entity[]` at collection depth. Supply identity and name as soon as available. Complete `CatalogMetadata` from authorized content; do not construct children to enrich rows. |
+| `get(kind, id)` | Matching `CatalogDefinition` with ordered occurrences and kind-specific values. Reuse the same content read used to complete the collection entry. Keep the schema a separate source. |
+| `create(definition)` | Accept kind, name, description, visibility, occurrences and only the applicable quantity policy or activation settings. Return the confirmed, identified `CatalogDefinition`. This does not add an owned occurrence. |
+| `save(definition)` | Return the confirmed definition and any outstanding failure. Preserve separate confirmations for settings and content, including the intervening read described below. |
+| `delete(metadata)` | Confirm deletion of that definition, not an owned record. Keep the existing confirmation, permission and recovery requirements. |
+| `getAttributes(kind)` / `saveAttributes(kind, attributes)` | Read or replace the ordered schema. Return accepted definitions, IDs and option keys. Applying a local option edit is not a schema write. |
+| `getGroups(kind)` | Return ordered group summaries for browsing. Do not fetch administrative configuration to browse. |
+| `getGroupConfiguration(kind)` | Return the authorized hierarchy, explicit membership, conditions and diagnostics through the existing configuration read, not by reconstructing them from browse results. |
+| `getGroupEntries(kind, groupId)` | Return membership and diagnostics for the requested group. Unknown membership is not empty membership. |
+| `saveGroups(kind, groups)` | Accept the ordered configuration. Return confirmed groups, assigned IDs and diagnostics, including confirmed stages if a later stage fails. |
+
+Use `api.ts:225–255` and the following existing owners:
+
+- `CatalogDefinitionEditor.tsx:494–599`: save changed name, visibility
+  and item policy first. After that write, reread content and schema.
+  If content is untouched, accept the refreshed content. Otherwise validate
+  the pending attributes against the current schema before submitting
+  description, occurrences and skill settings. A failed prerequisite read
+  or invalid pending value stops the sequence without losing the confirmed
+  settings. Apply the C save policy, not the old edit-time version comparison.
+- `CatalogAttributesDialog.tsx:260–279`: commit the outer schema, not
+  individual option dialogs. `CatalogGroupsDialog.tsx:291–301,368–398`:
+  reject removal of a parent with children. Reuse `planGroupSaveStage`,
+  `assignConfirmedIds` and `rowsFromAcceptedGroups` in `catalogGroupDraft.ts`
+  to confirm new parents before resolving child references. Keep existing
+  `entryIds`, untouched conditions and unsaved descendants. Never repeat a
+  confirmed stage or infer a new group's ID from its name.
+- `CatalogDirectory.tsx:56–159`: share authorized reads by kind and target
+  across occurrences. Do not retain a failed content request as a successful
+  cache entry. Invalidate affected content on schema changes and refresh
+  affected membership after confirmed changes. A failed branch must not
+  erase its readable siblings or populate a false ungrouped section.
 
 Keep the existing distinction between public group summaries and authorized
 configuration reads. Sharing the repository does not grant configuration
@@ -706,29 +825,266 @@ and activation settings with their skill definition. Keep validation,
 hierarchy operations and condition evaluation in the domain modules.
 
 **Retire `CatalogDirectory`.** Move its consumers in `Catalog.tsx`,
-`CatalogBrowser.tsx` and `CampaignNavigator.tsx` to `CatalogRepository`
-through their task ViewModels. Preserve scoped read reuse, lazy activation,
-independent picker state and refresh after confirmed changes. Keep shared
-read coordination behind the repository contract and task state in
-ViewModels. Remove the old hook, providers and activation wiring in
+`CatalogBrowser.tsx` and `CampaignNavigator.tsx` to the same `CatalogViewModel`
+backed by `CatalogRepository`. Preserve scoped read reuse, lazy activation,
+independent picker state and refresh after confirmed changes. Remove the
+old hook, providers and activation wiring in
 `Shell.tsx` with the migration. Do not retain a forwarding wrapper or a
 second data owner.
 
-### Confirmed renames
+#### CalendarRepository and CampaignRepository
 
-Use one EventBus per campaign session. `publish(event)` delivers to current
-subscribers; `subscribe(eventType, handler)` returns an unsubscribe function.
-The bus stores neither entity data nor event history. Define only
-`EntityRenamed { entityType, id, name }`. Add another event only when a
-concrete workflow demonstrates a need.
+| Operation | Return and effect |
+|---|---|
+| `CalendarRepository.get()` | The configured calendar (rules, current date, weekday) or confirmed absence. Do not equate absence with a failed read. |
+| `getMonth(year, month)` | Month coordinates, names, day count, first weekday and adjacent month references. Keep consistency checks with the current calendar inside the repository. No time mutation. |
+| `create(rules, currentDate)` / `save(calendar)` | Return the confirmed calendar. Creation supplies the initial date. A rules edit writes rules only and never resets the date. |
+| `setDate(date)` / `shift(days)` | Return confirmed campaign time after an exact date or signed day shift. Never replay a shift on an uncertain outcome. |
+| `delete()` | Confirm removal of the calendar after the existing explicit decision. Only a confirmed delete clears the displayed calendar. |
+| `CampaignRepository.list()` / `get(id)` | Campaigns in server order or one campaign for a recent ID. Do not load the full directory for Home. |
+| `CampaignRepository.getPermissions(id)` | Access for that campaign in the active session. Pending, failed or denied access cannot offer entry. |
 
-Publish once when the repository confirms a name change, even if a later
-part of the same save fails. Never publish draft input. Workspace titles,
-navigation and active collections update matching names by entity type and
-ID without overwriting drafts. New consumers read current data through the
-repository. Replace the old rename notification path rather than running
-both. Preserve unrelated behavior of `MaterialMetadataChanges` until its
-actual consumers have migrated; a rename does not convey other field changes.
+Keep `Calendar.tsx:161–243,333–427` and `CalendarDateFields.tsx:81–131`
+on the same calendar source. The viewed month belongs to the task, not
+the persisted calendar. Reject stale month and date-picker responses.
+Keep the existing server calendar calculations; no client recreation of
+the calendar engine. `CampaignViewModel` resolves `canWrite → gm`, otherwise
+`canRead → player`, otherwise no entry. Bind that result to the existing
+Home link or directory command; search names locally in the directory only.
+
+#### Confirmation and recovery contract
+
+The following are observable outcomes, not a mandatory repository superclass.
+The ViewModel issues one command. The repository owns the sequence and
+returns the confirmed domain data, affected part and failure category where
+applicable. A compound operation must also deliver each confirmation to
+the calling owner when it occurs, before starting the next dependent write.
+Final completion must not apply a confirmation twice.
+
+| Write | Confirmed result | Parts that can remain outstanding |
+|---|---|---|
+| Material creation | Identified material and submitted public body on confirmed creation | Requested publication, never a second creation |
+| Material edit | Confirmed metadata, body or secret for the same target | Changed parts not yet confirmed, in publication-safe order |
+| Definition edit | Name, visibility and applicable item settings first; description, occurrences and skill activation on content confirmation | Content or its prerequisite read, without undoing a confirmed rename |
+| Group configuration | Accepted groups, assigned IDs and diagnostics for each stage | Remaining hierarchy mapped to confirmed parent IDs |
+| Schema or calendar command | Accepted schema or calendar; absence on confirmed calendar deletion | The original correction or verification task if not confirmed |
+
+| Outcome | State transition and next permitted action |
+|---|---|
+| Confirmed | Accept the server's actual values, including normalization. Complete the task according to its existing save/return contract. |
+| Partial | Advance the confirmed parts only. Identify the failed and not-yet-attempted parts. Keep the editor open with outstanding input. A later explicit save skips confirmed work unless the user changed it again. |
+| Rejected | Keep the unsaved input available for correction. Do not infer success or perform a follow-up write. |
+| Unconfirmed | Preserve the target and any confirmed parts. Use the existing explicit verification path for that operation. Do not automatically replay, merge or create a fresh request identity. |
+| Access lost or task replaced | Stop subsequent requests. Discard results for a different owner. Revoke protected values and commands; invoke existing permission recovery on denial. Do not deliver a result to a replacement task. |
+
+Keep the user's starting **values** separate from the mutable draft where
+needed for comparison. Determine the user's changes against those values,
+not against another consumer's latest read. Use the same domain comparison
+for dirty state and selecting changes. This does not require the user or
+ViewModel to supply a version, or a repository to track object references.
+The repository's save-time read supplies transport prerequisites only.
+
+Creation verification in `WorldManagement.tsx:97–203` and
+`CatalogDefinitionEditor.tsx:421–445` retains the exact original request
+where the current protocol requires it. Distinguish an uncertain creation
+from an already created material awaiting publication. Deletion uses one
+target-bound decision for list and document commands. Cancel sends no
+delete. Preserve `WorldMaterialDeletion.tsx:151–249` and
+`CatalogDeletion.tsx:99–147` verification as reads, never as a second delete.
+On confirmed removal, update the matching collections and existing workspace
+close path without affecting another target.
+
+### Reactivity with MobX
+
+Use `mobx` for observable state in the domain ViewModels and
+`mobx-react-lite` for React bindings. Declare both as runtime dependencies
+of `@tdn/campaign`. Keep them out of the shared SDK, Hub, domain Models
+and repositories. Do not pass observable objects across remote boundaries.
+
+- Observe the state owned by each ViewModel. Use actions for changes,
+  including applying asynchronous results after checking the live scope.
+  Keep repository references and external services out of observation.
+- Derive ViewData from observable state instead of maintaining a second
+  synchronized copy. Read the fields needed by each presentation inside
+  its `observer` binding and pass plain values and bound commands to the
+  existing View. Passing an observable object through a binding without
+  reading its fields does not subscribe the binding to those fields.
+- Bind at the consuming surface, not the entire workspace. A draft edit
+  updates its editor; navigation and tab titles observe confirmed names.
+  Use the existing domain instance across bindings. Dispose any explicit
+  reactions with the task or workspace that owns them.
+
+| Change | Observable source | Derived result and affected consumers |
+|---|---|---|
+| Type a new title | The editing task's draft | Only the bound editor shows the proposed value. The tab, tree and other consumers retain the confirmed name. |
+| Confirm the title | The root's metadata entry for that target | The active child's computed metadata, Workspace title and matching list/tree occurrences reflect the confirmation. The editing task retains any outstanding text or settings. |
+| Change the query | The browsing task's applied query and result keys | Refresh that task's results. Do not discard another query, a selected target outside the filter or the child's edit state. |
+| Close or replace the task | The workspace task instance and consumer registration | Detach the binding and dispose task-specific reactions after accepted exit. A late result cannot write into a replacement task. |
+
+`hooks.ts:3–50` documents existing read behavior, not a second store to
+mirror into MobX. Keep that behavior when ownership transfers: a new target
+has no previous result, same-target refresh retains valid data, a newer read
+or accepted write supersedes an older read, and disabling access hides data.
+Do not call `useResource` in a ViewModel class or load the same resource in
+both its binding and the ViewModel.
+
+### Collection and entity ViewModels
+
+Implement the shared lookup and lifetime behavior once in Campaign.
+`CollectionViewModel` here denotes the domain owner, not the former SDK
+type renamed to `CollectionViewData`. Specializations supply the target
+identity, repository operations and child construction.
+
+| Collection owner | Target within the current context | Child created on demand |
+|---|---|---|
+| `MaterialsViewModel` | Material kind and ID | `MaterialViewModel` |
+| `CatalogViewModel` | Catalog kind and definition ID | `CatalogDefinitionViewModel` |
+| `CharactersViewModel` | Character ID, independent of importance | `CharacterViewModel` at the sheet adapter boundary |
+| `BestiaryViewModel` | Creature ID | `CreatureViewModel` at the sheet adapter boundary |
+
+**Collection state.** Keep three separate structures:
+
+- `metadataById`: the observable source of confirmed metadata, keyed by
+  the target above. Replace an entry in a MobX action; do not require
+  stable object references.
+- `resultsByTask`: query, load state, ordered target keys and grouping
+  for each browsing task. Multiple occurrences may reference one target.
+  Filtering changes membership, not the existence of the entity.
+- `activeEntities`: only children with live consumers, keyed by target.
+  Track the consuming tasks independently of result membership.
+
+**Operations and ownership.**
+
+```text
+getMetadata(target: Target) → Metadata | undefined
+getEntity(target: Target, task: Task) → EntityViewModel
+acceptMetadata(target: Target, metadata: Metadata) → void
+releaseEntity(target: Target, task: Task) → void
+```
+
+`Metadata` and `EntityViewModel` in these signatures are the concrete
+types for the selected domain. Acquisition returns the child, not a
+promise of a complete Model. Loading and failure belong to the child.
+
+| Operation | Required behavior |
+|---|---|
+| `getMetadata(target)` | Read the current entry without I/O or child creation. Return absence if not loaded. Build list, tree and picker entries from collection data. Never call `getEntity` to produce `CollectionViewData`. |
+| `getEntity(target, task)` | On opening a task that needs the entity, reuse the active child or create it once. Register the task once, even on repeated acquisition. The child loads the full Model through the repository; direct entry must not require listing the collection. Sheet adapters retain their existing read owners. |
+| `acceptMetadata(target, metadata)` | Accept only confirmed data for the matching live context and target. Use this same collection action for list reads, direct opens and confirmed writes. A stale list response must not undo a later confirmation. |
+| `releaseEntity(target, task)` | Release the task after its guarded exit succeeds. Preserve the child for other consumers. After the last release, dispose its reactions and drop the child. Keep metadata needed by live results; never evict it merely because a search hides an open entity. |
+
+Acquire and release at task boundaries, not during React rendering. A
+cancelled exit, collapsed branch or change of presentation is not a release.
+Independent editors of one target reuse the child, not each other's drafts.
+
+**Inputs and outputs.** `Target` is the domain key in the table, not a
+row index, label or tree path. `Task` is the existing live Page instance
+for an opened task, or the owning interaction for embedded work. Two
+occurrences of one definition can have different navigation paths and
+return targets without acquiring two domain objects.
+
+| Consumer intent | Owner and input | Output and boundary |
+|---|---|---|
+| Browse, search, reload or clear | Root, browsing task, source kind/path, query and opening continuation | `CollectionViewData` containing ordered entries, groups, feedback and commands. Reading a projection never starts an acquisition or a write. |
+| Resolve a row | `getMetadata(target)` on the root | Confirmed metadata or absence. An authorized name-only result can supply an `Entity` while description or tags load. A failed secondary read leaves the entry usable with scoped retry. Do not manufacture an empty description or a full child to fill the gap. |
+| Inspect or edit an existing document | `getEntity(target, task)` returns the domain child; bind the consumer's task to its read/edit commands | The child exposes `DocumentViewData` for that task once readable, plus confirmed title, load and recovery state and exit availability. Before then expose the applicable pending, denied or failure state. |
+| Start a new object | Root, kind, creation task and completion continuation | One independent creation draft and the same document presentation. Do not index it as a persisted entity. On confirmation, accept the real identity, update affected results and deliver the existing typed result once. |
+| Remove a target | Root entry command or open document command, same identified target | Use the same confirmation and deletion owner. A metadata-only command must not instantiate a child or load the body just to delete. |
+| Apply a confirmation | `acceptMetadata(target, metadata)` on the root | Replace the matching confirmed metadata; never select a task, close an editor or replay a write as a side effect of reading it. |
+| Finish a task | `releaseEntity(target, task)` on the root | Drop only that registration and task state. Release the child at zero registrations. |
+
+**Collection query contract (B-R03).** One browsing task owns the input
+text, applied query and change/apply/clear commands. Expose the input text
+as `search.query`. Apply the committed query to the data source and pass it
+to the tree's `appliedQuery`, not the still-uncommitted input. Use these
+existing consumer differences:
+
+| Source at `5b2fcaa` | Activation and query | Result or command destination |
+|---|---|---|
+| `CampaignNavigator.tsx:258–314,359–392,894–1053` | GM World shares one applied query across Lore, Locations and Organizations only. Preserve 250 ms deferred application, immediate submit and clear. Without a query, load authorized branches on demand. A query includes collapsed branches. Rules participate in the System section's query. | Open a workspace tab. Keep Calendar as a direct entry matched by its label. Restore expansion on clear. |
+| `PlayerDiary.tsx:39–92`, `PlayerReference.tsx:27–78` | Independent live queries per World tab; Rules has its own live search. Preserve tab queries and activate only the requested source. | Open the player's linked detail with the selected identity. Preserve the existing seed and access checks. |
+| `World.tsx:264–335` | Separate input from applied text. Enter or Search applies the trimmed draft. Clear resets both. | Preserve native links, active target, create-return query and the notice when a created item does not match that query. |
+| `CatalogBrowser.tsx:78–100`, `catalogBrowseModel.ts:64`, `catalogBrowsePresentation.ts:297–342` | Keep local catalog search, ordered hierarchy, matching ancestors, deepest membership per branch and distinct occurrences across branches. | The caller supplies definition opening, preview or selection. Do not conflate selection with saving an edited definition. |
+
+A group consumes its parent's applied query directly. When independently
+bound as a root, use the same source with an independent browsing task.
+Never keep a hidden child filter, re-filter server results in the tree or
+mount a second toolbar. Replace the `collectionRoot` and
+`worldCollectionRoot` page switches with direct source bindings. Do not
+add demonstration routes. Preserve partial results until all requested
+branches settle; unknown membership cannot establish `noMatches`.
+
+**One-way dependency.** Implement the child's confirmed `metadata` as a
+MobX `computed` read of `collection.getMetadata(target)`. A derived copy
+is valid; a second writable source is not. Combine this projection with
+the child's confirmed content for full-object reads. Never synchronize
+two writable copies with reciprocal reactions. Keep edits in the task's
+isolated draft. On repository confirmation, invoke `acceptMetadata`
+explicitly. This command is the write path, not a reaction to the computed
+value. A confirmed refresh must not overwrite unfinished input.
+
+**Acceptance trace.** Browse a collection without creating children. Open
+one target from two tasks and verify both use one child. Filter it out,
+rename it and confirm the new title reaches all bound consumers, even if
+a later content write fails. Clear the query and verify the updated name.
+Close one task and continue using the other. Close the last task and verify
+the child is released. Open the same target directly without a list read.
+
+### Material document: end-to-end contract
+
+`MaterialsViewModel` supplies `MaterialViewModel` with its target, the
+shared repository and access to confirmed metadata. The binding supplies
+the task instance, applicable edit intent, navigation and result commands.
+The child owns the loaded content, task-local edit state, validation
+issues, pending operation and recovery. Keep repository responses, raw
+errors and the mutable draft out of `DocumentPage` props.
+
+| Intent or result | State transition | Bound presentation |
+|---|---|---|
+| Open | Resolve matching metadata and public body; independently obtain the secret only when permitted. A direct edit intent is consumed once when the matching target is ready or the intent becomes inapplicable. | Confirmed title, readable summary and body. A protected read failure is local to that part. Never show a player's secret or an editor for a missing read. |
+| Edit | Require the current writable target and readable public data. Start an isolated working Model, including its own tags. Do not create a writable secret from an unresolved read. | Bind name, description, tags, publication, body and any authorized secret to field changes. Root tools own Save and Cancel. |
+| Change a field | Update the draft and derive dirty state and applicable issues. A blank required name or empty tag prevents submission. | Supply field feedback and command availability. The View handles focus. A draft title never replaces a confirmed header. |
+| Save | Check access, current task, changed values and pending operations. Issue one `save(material)`; repeated activation while busy cannot start another write. | Keep the editor busy and honor the existing exit guard. Do not render separate save actions for public and private parts. |
+| Confirm all requested changes | Accept confirmed data, clear the matching draft and dirty registration, return to reading. | Show the confirmed document without closing the existing-material task. Creation follows its own result continuation. |
+| Reject or fail to confirm | Accept confirmed parts, retain permissible outstanding input, expose the applicable correction or verification commands. | Report which parts remain unsaved. Do not expose transport details, discard the draft or report completion. |
+| Cancel or leave | Apply the existing dirty/busy guard once. Declining preserves the task. After accepted cancellation discard the outstanding draft, not confirmed work. | Return to reading for an existing object or exit creation without reporting a new object. |
+
+Bind the protected body through a keyed child `DocumentViewData` with a
+read-only heading and no tools. The root owns all changes, including that
+body. Do not allocate a child entity, independent draft session or separate
+save command for the secret. Use the same `DocumentPage` for GM tabs,
+player linked details and direct material routes. Host callbacks and
+visual parameters in `WorldManagement.tsx:1092–1105` remain binding inputs.
+
+**Partial-save trace** (`WorldMaterialSave.test.tsx:81`): edit the name,
+public body and secret. Confirm the first two, then reject the secret.
+The navigation title and public content now reflect the server, while the
+editor still contains the private draft. Correct only the secret and invoke
+the same Save command. Only the secret is written. On confirmation, return
+to reading. A failed check is not confirmation. A revoked private read
+removes protected state instead of exposing it as correctable input.
+
+### Shared confirmed state
+
+Remove `MaterialMetadataChanges.tsx`, its provider in `Shell.tsx` and all
+publication and consumption paths. Bind consumers to current state rather
+than forwarding notifications through another channel. At `5b2fcaa`:
+
+- Move confirmations from `WorldManagement.tsx:664` and
+  `CatalogDefinitionEditor.tsx:512` to their domain owners. Accept a
+  confirmed rename even if a subsequent part fails. Never expose draft
+  names to other consumers or overwrite another editor's input.
+- Preserve the creation refresh from `WorkspacePage.tsx:267` and
+  `CampaignNavigator.tsx:451–458`. `MaterialsViewModel` updates affected
+  collections after confirmed creation, respecting their active queries.
+  Keep opening the created document in the Page result continuation.
+- Route confirmed character changes from `CharacterSheet.tsx:611` through
+  the external adapter to `CharacterViewModel`. Replace only the old
+  notification dependency, not sheet editing or persistence.
+- Bind titles in `WorkspaceDisplay.tsx`, navigation, character directory
+  and catalog consumers to the matching domain's confirmed data. Preserve
+  other metadata changes as well as names. Newly opened consumers see
+  current state without replaying past changes.
 
 ### Character and creature sheets: external MVVM boundary
 
@@ -747,6 +1103,19 @@ Move that knowledge to two View adapters selected by Workspace composition:
 - `CreatureSheetViewAdapter` binds `BestiaryCreatureSheet`, preserving the
   existing access gate, target identity and confirmed title updates.
 
+| Adapter boundary | Inputs | Outputs and lifetime |
+|---|---|---|
+| Character directory → `CharacterSheetViewAdapter` | Character ID, task, workspace mode, main versus linked placement, back visibility and optional edit-intent token. The binding supplies campaign context and the existing share control. | Forward open, choose, back, intent-consumed and confirmed-title callbacks to the matching live owner. Only explicit choice updates the stored playable character. Inspection does not. A card's state callback remains with its existing configured-card owner. |
+| Bestiary directory → `CreatureSheetViewAdapter` | Creature ID and task in the current campaign. While permission is pending show the existing pending state; require the GM write gate before mounting. | Bind `campaignId`, `creatureId` and `onTitleResolved` to the existing sheet. Retain the current editor registration and exit handling. Never deliver a late title to another creature. |
+
+Use the existing permission checks and description reader in
+`CharacterDirectory.tsx:9–45` and `CharacterCollection.ts:18–105`. Pending
+or denied character access must not start a sheet description read.
+Distinguish no description from a failed read. A permitted character can
+still be inspected after a description failure. The adapters accept the
+outer task's data and commands; they do not supply a second representation
+of the entire sheet. `Characters.tsx:188` remains the configured card path.
+
 The outer ViewModel owns only the transferred task state and commands.
 Adapters translate prepared inputs and callbacks, not domain operations.
 Keep existing sheet reads, drafts, validation, writes, recovery, configured
@@ -760,6 +1129,58 @@ contract so that a native View can replace each adapter and its legacy
 sheet without changing Workspace, Page, navigation or other consumers.
 Remove the adapter when its replacement takes over; do not keep parallel
 implementations of migrated behavior.
+
+### Shared interactions retained from the B review
+
+**Owned entries (B-R07).** Use one live interaction state per character,
+catalog kind and owned record in the existing authorized catalog scope.
+`PlayerCharacterCatalog.tsx:14–52` supplies the active playable character;
+`CharacterSheet.tsx:73` supplies the GM's open character. Neither scope
+may fall back to the other. The catalog definition ID is not a record key.
+
+- Replace `OwnedCharacterCatalogCollection.tsx:35–165,193–211,312–320`
+  (`HeadlessOwnedEntry`, serialized signatures, effect relay and mirrored
+  projections). Bind both the collection and `CharacterCatalogPanel.tsx:78–114`
+  to the same live quantity and activation state, not two instances of
+  identical hooks. Filtering a row must not discard a draft or trigger a
+  second write. Preserve existing sheet controls and layouts.
+- Keep quantity validation in `characterCatalogModel.ts`. Share the
+  character quantity write used at `CharacterCatalogQuantityViewModel.ts:152`
+  and `CharacterCatalogEntryDialog.tsx:446`. Respect whole, fractional,
+  fixed and negative-value rules. Keep `runWrite` and accept only the
+  matching confirmed record via `upsert`. An occurrence edit changes local
+  values, never the source definition. Removal targets only this record.
+- Keep activation configuration separate from live activation.
+  `CharacterSkillActivation.tsx:42–63` checks switchability and the
+  response target. Do not fetch a hidden player's source definition or
+  issue activation from a preview. Notify the sheet only on confirmation.
+- Bind Add on the card and in the preview to the same command for the
+  original character. Preview alone writes nothing. Use quantity `1` for
+  items, `null` for skills and `[]` for individual attributes. Create and
+  add uses the existing combined operation, not a standalone creation
+  followed by a second write. Verify request, owner and definition identity
+  before accepting a result (`CharacterDirectCatalogAdd.tsx:142–233`).
+
+**Conditions (B-R08).** Replace the JSX returned from
+`CatalogConditionEditor.tsx:275–336` with prepared keyed nodes, fields,
+expansion, legal moves, validation, optional choice state and bound
+commands. The binding alone renders `HierarchicalParameters` and, when
+requested, `TypedValueChoiceDialog`. Use `catalogConditionDraft.ts` for
+tree edits and the existing typed value rules for leaf validation. Preserve
+the identity of the edited branch through movement and child Apply.
+`CatalogGroupConditionDialog.tsx:57` returns to the original group draft;
+`PresentationCatalog.tsx:184` edits the current component settings draft.
+Neither writes the enclosing object. Cancel discards the child edit.
+No designer migration or second condition implementation.
+
+**Verification references.** Use the actual assertions in
+`catalogBrowseModel.test.ts:23–95` for branch membership and incomplete
+reads, `Characters.test.tsx:53–78` for access-gated descriptions and
+`PlayerCharacterCatalog.test.tsx:121–175` for the selected owner, quantity
+and Add payload. `Catalog.test.tsx:583–632` distinguishes confirmed
+metadata from rejected content; retain that distinction under the C save
+policy. These references do not establish that the new ownership graph,
+child lifetime or MobX subscriptions already exist or are tested.
 
 ### Decentralized composition
 
@@ -784,26 +1205,38 @@ its scoped exit and result controls without the Page knowing what it runs.
 Preserve the A lifecycle, task identity and typed continuations. Adding a
 destination must not require changing the page surface.
 
-1. **Obtain the task.** The domain exposes a hook for the task, such as
-   `useMaterialCollection` or `useMaterialDocument`. It accepts the target
-   and applicable typed continuations, resolves repository dependencies through
-   existing providers, and returns the domain ViewModel directly. Contexts
-   supply scoped resources, not a catalog of ViewModel factories.
+1. **Obtain the task.** Bind collection consumers to the domain root.
+   For an entity task, acquire its child from that root using the target
+   and task identity. Never construct a competing instance in the host.
 2. **Bind the presentation.** The composition point supplies the task
    inputs and passes the resulting state and commands to the selected View.
    It does not interpret permissions, load records, map DTOs, coordinate
-   writes or keep a second copy of the task state. The domain hook neither
+   writes or keep a second copy of the task state. The ViewModel neither
    selects nor imports the View.
-3. **Own nested work by task.** A parent ViewModel composes the child
-   ViewModels that constitute its task and determines their lifetime.
-   Opening an independent task instead invokes a continuation with the
-   target. The originating collection does not construct or retain the
-   opened document's ViewModel.
+3. **Own nested work by task.** Keep child task state with its domain
+   owner. Return results to the matching live parent. Open independent
+   tasks through the supplied navigation continuation.
 
 | Action and source at `5b2fcaa` | Composition owner and binding |
 |---|---|
-| Browse World in `CampaignNavigator.tsx:894` or `PlayerWorkspace.tsx:42` → `PlayerDiary.tsx:58` | Navigation binds the GM World collection to `SearchableTree`. The player section binds tabs and the active collection to `TabBar` and `SearchableCardList`. The domain composes the shared material and character sources as groups or independent collections. The View does not repartition them. Neither the tree nor its groups require a Page. |
+| Browse GM World in `CampaignNavigator.tsx:894` | `GMWorldViewModel` supplies `SearchableTree` with a direct Calendar link first, followed by Lore, Locations and Organizations in that order. Characters have their own section. |
+| Browse player World in `PlayerWorkspace.tsx:42` → `PlayerDiary.tsx:58` | `PlayerWorldViewModel` supplies four independent tabs (Lore, Locations, Organizations, Characters) and the active collection for `TabBar` and `SearchableCardList`. Preserve character inspection without changing the active character. Calendar remains a separate section. |
 | Open a material from `CampaignNavigator.tsx:723` or `PlayerReference.tsx:72` | Replace the selection in `WorkspacePage.tsx:145` with one Workspace-owned choice of the material document composition. It binds the target's domain ViewModel to `DocumentPage` for both hosts. `WorkspaceDisplay.tsx:742,907` places the selected content in the GM tab or player linked detail. |
+| Create a material from `WorkspacePage.tsx:255–272` or `World.tsx:190–210` | Bind the kind and creation task to `MaterialsViewModel` and `DocumentPage`. On success accept the target once; the workspace continuation opens the confirmed material and exits creation. Direct routes preserve the original list query. Cancel reports no creation. |
+| Browse Reference in `PlayerWorkspace.tsx:41` and `PlayerReference.tsx:27–86` | Select `MaterialsViewModel` for rules and `CatalogViewModel` for items and skills. Bind the active source to one `SearchableCardList`. Changing tab does not construct another domain root. |
+| Open a definition via `Catalog.tsx:54–82` or a preview via `CharacterDirectCatalogAdd.tsx:101–102` | Resolve kind and ID through `CatalogViewModel`. Bind the same child to `DocumentPage` when opened and `DocumentView` when embedded. Keep caller-specific Add and Back distinct from editing the definition. |
+| Open a sheet via `WorkspacePage.tsx:115–143` | Bind the selected `CharactersViewModel` or `BestiaryViewModel` child to the matching sheet adapter. Preserve the existing player main and linked hosts and GM tab. |
+| Open calendar via `WorkspacePage.tsx:205` | Bind `CalendarViewModel` directly to the existing calendar presentation and use the shared date control. Do not mount a journal owner or require a playable character for a journal read. |
+| Enter from Home or Campaigns | Bind `CampaignViewModel` to the existing recent links and full directory separately. Use the same permission-to-entry decision and preserve each surface's navigation behavior. |
+
+**Host contract.** At `WorkspaceDisplay.tsx:742,792,907`, pass the chosen
+body binding, descriptor, live instance, bound exit and applicable result
+continuation to the neutral surface. Keep `isCurrent`, edit-intent
+consumption, confirmed titles and focus return attached to that instance.
+Use `CampaignPageBinding.tsx` for result validity and once-only delivery.
+An embedded binding without a Page needs neither a synthetic request nor a
+fake tab. Existing out-of-scope destinations retain their bodies when the
+selection switch moves.
 
 Keep the task state above interchangeable Views. Switching from cards to a
 tree must not reset the query; opening a linked document must not replace
@@ -827,7 +1260,7 @@ data and responsibilities, not a second store or a runtime schema engine.
 ```text
 Caller: destination + placement + result continuation
   → existing host and CampaignPageBinding
-    → task binding: scoped providers + task ViewModel
+    → task binding: existing domain ViewModel + task identity
       → task View: existing surrounding composition
         → CollectionViewData bound to either presentation
           ├─ SearchableCardList → SearchToolbar + CardList
@@ -845,8 +1278,8 @@ which domain operations are available. The SDK has no Campaign imports.
 |---|---|
 | Caller → host | Preserve existing `WorkspacePageRequest` and direct-section identities. Select tab, main, panel or modal at the calling boundary. Never derive the body from placement. |
 | Host → task binding | Introduce `CampaignPageBinding` in A1. In A3 add `CampaignModalTaskBinding` for the common lifecycle of child tasks and `CampaignModalPage` to compose it with the existing portal. A linked Page already bound in A2 needs just portal chrome on mobile. |
-| Binding → ViewModel | Pass scoped dependencies, target, initial state and result/navigation commands. Only bindings select a producer or install a provider. Child ViewModels use the same domain owners, not parallel requests. |
-| ViewModel → View | A named read-only presentation contract plus typed intents. Do not export the unrestricted return value of a hook containing repositories, raw drafts, permissions or DTOs as View props. A binding may keep these privately. |
+| Binding → ViewModel | Pass target, task identity, initial state and result/navigation commands to the existing domain owner. |
+| ViewModel → View | A named read-only presentation contract plus typed intents. Do not expose the domain instance, repositories, raw drafts, permissions or DTOs as View props. |
 | View → ViewModel | Forward a single command and its input. Do not sequence refresh, close and navigation in JSX callbacks. Do not pass React events, DOM refs or setters for domain records across this boundary. |
 | Result → caller | Return the existing typed result only to the matching live caller. A cancel is an exit request, not success. Parent draft application, confirmed writes, decision acceptance and return navigation remain distinct. |
 
@@ -966,10 +1399,14 @@ requiring descriptions or tags. Derive indentation from traversal, never
 from domain state. The tree alone maps to SDK `NavigationTreeNode` props;
 no JSX, tree node types or expansion keys in the shared contract.
 
-**Composition.** The player World ViewModel supplies four independent
-tab collections. The GM World ViewModel supplies one root containing
-those four sources as groups. Share material and character producers,
-not mutable state across hosts or access contexts. Pass the caller's
+**Composition.** Both World section ViewModels use the same three material
+sources. Only player World includes Characters. In `CampaignNavigator.tsx`
+remove the GM World character branch and standalone character-root case
+(`966–1016,1025–1037`), World-only character query keys and the directory
+activation on World search (`154–155,258–268,895–896,1577–1579`). Keep
+the Calendar entry (`1017–1024`) and the separate GM Characters section.
+Opening, searching or clearing GM World must not initiate character reads
+or depend on their permissions, loading, failures or matches. Pass the caller's
 opening continuation to each producer: GM tab versus player linked detail.
 The host binds a View; swapping it does not repartition collections.
 No new tabbed collection type, group subclass or role-specific list API.
@@ -986,14 +1423,13 @@ requested branches are unresolved. Keep readable siblings on failure.
 Overlay matching paths on the tree's saved expansion during search;
 restore the prior expansion on clear. Card headings stay static.
 
-**CampaignNavigator boundary.** In B3 replace the GM World collection
-body with `SearchableTree`. Bind in-scope character, catalog, rule and
-journal branches to the same tree owner. Preserve static links and host
-navigation. Do not reimplement
-excluded branches. Preserve one search row per active collection.
+**CampaignNavigator boundary.** Use the B3 `SearchableTree` for GM World
+and the in-scope character, catalog and rule branches. Preserve static
+links and host navigation. Do not reimplement excluded branches. Preserve
+one search row per active collection.
 
 `PlayerWorkspace.tsx` retains section mounting through the A2 binding.
-Bind the tab and group structure supplied by the task ViewModel. Do not
+Bind the tab and group structure supplied by the domain ViewModel. Do not
 decide collection boundaries in the binding or presentation JSX.
 Each active list or tree binds one `CollectionViewData`.
 Keep existing navigation and filters outside that View. Changing a producer
@@ -1007,7 +1443,6 @@ must not introduce a branch that renders another list implementation.
 | `PlayerDiary.tsx:40–111` — lore, locations, organizations | Keep tabs. Remove local material cards and list assembly. |
 | `PlayerDiary.tsx:24–39,73–111` — characters | Remove per-card reads and local list loop. No character-versus-material rendering branch. |
 | `PlayerReference.tsx:65–74`, `CatalogBrowser.tsx:38–181`, `CatalogSections.tsx:42–163` — definitions | Both tabs use the same View as Rules. Retire the `presentationOnly` fork. Preserve real entry disclosure and management outside Reference. |
-| `Journal.tsx:125–202` — active and inspected journal | Use the Rules composition with three static groups, one eligible Create tool and no filters. Preserve inspected identity and calendar return. |
 | `PlayerCharacterCatalog.tsx:21–66` — inventory and skills | Delete `EntryCard`, count-gated toolbar and local list states. Bind quantity to `value`, activation to `summary.tools`. |
 | `CharacterSheet.tsx:1291` — GM inventory and skills | Replace only the dedicated tab panel binding. No role branch or table here. Preserve configured rendering elsewhere. |
 | `CharacterCatalogAddDialog.tsx:491–512` — character addition | Reuse the grouped searchable list. B4 binds the definition preview and Create document. |
