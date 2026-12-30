@@ -6,23 +6,21 @@ namespace Tdn.Campaigns.Persistence;
 
 public sealed class MongoCampaignSettingsStore(IMongoDatabase database) : ICampaignSettingsStore
 {
-    public const string CollectionName = "campaignSettings";
-
     public async Task<CampaignSettings?> GetAsync(int campaignId, CancellationToken cancellationToken)
     {
         BsonDocument? document;
         try
         {
-            document = await database.GetCollection<BsonDocument>(CollectionName)
+            document = await database.GetCollection<BsonDocument>(CampaignMongoFormatV1.SettingsCollectionName)
                 .Find(Builders<BsonDocument>.Filter.Eq("_id", campaignId))
                 .FirstOrDefaultAsync(cancellationToken);
         }
-        catch (OperationCanceledException) { throw; }
-        catch (MongoException) when (cancellationToken.IsCancellationRequested)
+        catch (Exception exception) when (
+            MongoStoreFailure.IsDependencyError(exception) && cancellationToken.IsCancellationRequested)
         {
             throw new OperationCanceledException(cancellationToken);
         }
-        catch (MongoException)
+        catch (Exception exception) when (MongoStoreFailure.IsDependencyError(exception))
         {
             throw new CampaignSettingsStoreException(unavailable: true);
         }
@@ -44,18 +42,18 @@ public sealed class MongoCampaignSettingsStore(IMongoDatabase database) : ICampa
     {
         try
         {
-            await database.GetCollection<BsonDocument>(CollectionName).UpdateOneAsync(
+            await database.GetCollection<BsonDocument>(CampaignMongoFormatV1.SettingsCollectionName).UpdateOneAsync(
                 Builders<BsonDocument>.Filter.Eq("_id", campaignId),
                 Builders<BsonDocument>.Update.Set("access.membersCanReadDefinitions", value),
                 new UpdateOptions { IsUpsert = true },
                 cancellationToken);
         }
-        catch (OperationCanceledException) { throw; }
-        catch (MongoException) when (cancellationToken.IsCancellationRequested)
+        catch (Exception exception) when (
+            MongoStoreFailure.IsDependencyError(exception) && cancellationToken.IsCancellationRequested)
         {
             throw new OperationCanceledException(cancellationToken);
         }
-        catch (MongoException)
+        catch (Exception exception) when (MongoStoreFailure.IsDependencyError(exception))
         {
             throw new CampaignSettingsStoreException(unavailable: true, writeOutcomeUnknown: true);
         }

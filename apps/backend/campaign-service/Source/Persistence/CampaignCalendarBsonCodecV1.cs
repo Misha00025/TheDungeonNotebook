@@ -1,10 +1,11 @@
 using System.Text.Json;
 using MongoDB.Bson;
 using Tdn.Campaigns.Calendars;
+using Tdn.Campaigns.Calendars.V1;
 
 namespace Tdn.Campaigns.Persistence;
 
-public static class CampaignCalendarBsonCodec
+public static class CampaignCalendarBsonCodecV1
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 

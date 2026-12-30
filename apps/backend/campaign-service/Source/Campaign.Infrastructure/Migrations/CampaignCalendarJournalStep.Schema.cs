@@ -277,8 +277,12 @@ internal sealed partial class CampaignCalendarJournalStep
         if (table.PrimaryKey is not null)
             requiredKeyShapes.Add(IndexShape.From(table.PrimaryKey));
         requiredKeyShapes.AddRange(table.UniqueConstraints.Select(IndexShape.From));
-        if (requiredKeyShapes.Any(required => !actualIndexes.Any(actual => actual.ShapeEquals(required))))
-            throw Diagnostic($"{table.Name} primary/unique key", "The key shape differs.");
+        var missingKey = requiredKeyShapes.FirstOrDefault(required =>
+            !actualIndexes.Any(actual => actual.ShapeEquals(required)));
+        if (missingKey is not null)
+            throw Diagnostic(
+                $"{table.Name} {(missingKey.IsPrimary ? "PRIMARY" : "UNIQUE")} ({string.Join(", ", missingKey.Columns)})",
+                "The required key shape is missing.");
 
         var expectedAll = requiredKeyShapes.Concat(expectedIndexes).ToArray();
         if (requireComplete &&
@@ -363,22 +367,14 @@ internal sealed partial class CampaignCalendarJournalStep
     {
         var foreignKeys = await ReadForeignKeysAsync(tableName, cancellationToken);
         var newLink = foreignKeys.Where(link => link.ShapeEquals(expected)).ToArray();
-        var oldTarget = string.Equals(expected.PrincipalTable, "Campaign", StringComparison.Ordinal)
-            ? "Campaigns"
-            : "CampaignMembers";
-        var oldLink = foreignKeys.Where(link =>
-            link.Columns.SequenceEqual(expected.Columns, StringComparer.Ordinal) &&
-            string.Equals(link.PrincipalTable, oldTarget, StringComparison.OrdinalIgnoreCase) &&
-            link.PrincipalColumns.SequenceEqual(expected.PrincipalColumns, StringComparer.Ordinal) &&
-            link.DeleteRule == expected.DeleteRule).ToArray();
+        var sourceOwner = SourceOwner(expected);
+        var oldLink = foreignKeys.Where(link => link.ShapeEquals(sourceOwner)).ToArray();
 
         if (newLink.Length > 1 || oldLink.Length > 1 ||
             foreignKeys.Any(link =>
                 link.Columns.SequenceEqual(expected.Columns, StringComparer.Ordinal) &&
                 !link.ShapeEquals(expected) &&
-                !(string.Equals(link.PrincipalTable, oldTarget, StringComparison.OrdinalIgnoreCase) &&
-                  link.PrincipalColumns.SequenceEqual(expected.PrincipalColumns, StringComparer.Ordinal) &&
-                  link.DeleteRule == expected.DeleteRule)))
+                !link.ShapeEquals(sourceOwner)))
             throw Diagnostic($"{tableName} foreign key", "The ownership state is unexplained.");
 
         if (requireFinal)
@@ -392,6 +388,9 @@ internal sealed partial class CampaignCalendarJournalStep
         if (resuming && oldLink.Length + newLink.Length == 0)
             throw Diagnostic($"{tableName} foreign key", "Neither source nor target relationship exists.");
     }
+
+    private static ForeignKeyShape SourceOwner(ForeignKeyShape expected) =>
+        expected with { PrincipalTable = expected.PrincipalTable == "Campaign" ? "Campaigns" : "CampaignMembers" };
 
     private async Task ValidateJoinAsync(
         string tableName,
@@ -418,26 +417,25 @@ internal sealed partial class CampaignCalendarJournalStep
         CancellationToken cancellationToken)
     {
         var current = await ReadForeignKeysAsync(tableName, cancellationToken);
-        if (current.Any(link => link.ShapeEquals(expected)))
-            return;
-        var oldTarget = string.Equals(expected.PrincipalTable, "Campaign", StringComparison.Ordinal)
-            ? "Campaigns"
-            : "CampaignMembers";
-        var old = current.SingleOrDefault(link =>
-            link.Columns.SequenceEqual(expected.Columns, StringComparer.Ordinal) &&
-            string.Equals(link.PrincipalTable, oldTarget, StringComparison.OrdinalIgnoreCase) &&
-            link.PrincipalColumns.SequenceEqual(expected.PrincipalColumns, StringComparer.Ordinal) &&
-            link.DeleteRule == expected.DeleteRule);
+        var newLinkExists = current.Any(link => link.ShapeEquals(expected));
+        var old = current.SingleOrDefault(link => link.ShapeEquals(SourceOwner(expected)));
         if (old is null)
+        {
+            if (newLinkExists)
+                return;
             throw Diagnostic($"{tableName} foreign key", "The expected source relationship is missing.");
+        }
 
-        var addSql = $"ALTER TABLE {QuoteIdentifier(tableName)} ADD CONSTRAINT {QuoteIdentifier(expected.Name)} " +
-                     $"FOREIGN KEY ({string.Join(", ", expected.Columns.Select(QuoteIdentifier))}) " +
-                     $"REFERENCES {QuoteIdentifier(expected.PrincipalTable)} " +
-                     $"({string.Join(", ", expected.PrincipalColumns.Select(QuoteIdentifier))}) ON DELETE RESTRICT";
-        await CampaignMigrationSql.ExecuteAsync(connection, addSql, cancellationToken);
-        if (!(await ReadForeignKeysAsync(tableName, cancellationToken)).Any(link => link.ShapeEquals(expected)))
-            throw Diagnostic($"{tableName} foreign key", "The replacement relationship was not confirmed.");
+        if (!newLinkExists)
+        {
+            var addSql = $"ALTER TABLE {QuoteIdentifier(tableName)} ADD CONSTRAINT {QuoteIdentifier(expected.Name)} " +
+                         $"FOREIGN KEY ({string.Join(", ", expected.Columns.Select(QuoteIdentifier))}) " +
+                         $"REFERENCES {QuoteIdentifier(expected.PrincipalTable)} " +
+                         $"({string.Join(", ", expected.PrincipalColumns.Select(QuoteIdentifier))}) ON DELETE RESTRICT";
+            await CampaignMigrationSql.ExecuteAsync(connection, addSql, cancellationToken);
+            if (!(await ReadForeignKeysAsync(tableName, cancellationToken)).Any(link => link.ShapeEquals(expected)))
+                throw Diagnostic($"{tableName} foreign key", "The replacement relationship was not confirmed.");
+        }
 
         await CampaignMigrationSql.ExecuteAsync(
             connection,
@@ -579,7 +577,7 @@ internal sealed partial class CampaignCalendarJournalStep
             cancellationToken,
             new CampaignSqlParameter("@tableName", tableName, DbType.String));
 
-    private async Task<IReadOnlyList<PhysicalIndex>> ReadIndexesAsync(
+    private async Task<IReadOnlyList<IndexShape>> ReadIndexesAsync(
         string tableName,
         CancellationToken cancellationToken)
     {
@@ -608,7 +606,10 @@ internal sealed partial class CampaignCalendarJournalStep
                 var unique = group.First().IsUnique;
                 if (group.Any(part => part.IsUnique != unique))
                     throw Diagnostic($"{tableName} index", "The index definition is inconsistent.");
-                return new PhysicalIndex(new IndexShape(unique, group.Select(part => part.Column!).ToArray()));
+                return new IndexShape(
+                    unique,
+                    group.Select(part => part.Column!).ToArray(),
+                    IsPrimary: string.Equals(group.Key, "PRIMARY", StringComparison.Ordinal));
             })
             .ToArray();
     }
@@ -930,12 +931,6 @@ internal sealed partial class CampaignCalendarJournalStep
         string? CharacterSet,
         string? Collation);
 
-    private sealed record PhysicalIndex(IndexShape Shape)
-    {
-        public bool IsUnique => Shape.IsUnique;
-        public bool ShapeEquals(IndexShape other) => Shape.ShapeEquals(other);
-    }
-
     private sealed record IndexPart(
         string Name,
         bool IsUnique,
@@ -943,16 +938,21 @@ internal sealed partial class CampaignCalendarJournalStep
         long? PrefixLength,
         string? Expression);
 
-    private sealed record IndexShape(bool IsUnique, IReadOnlyList<string> Columns)
+    private sealed record IndexShape(
+        bool IsUnique,
+        IReadOnlyList<string> Columns,
+        bool IsPrimary = false)
     {
         public bool ShapeEquals(IndexShape other) =>
-            IsUnique == other.IsUnique && Columns.SequenceEqual(other.Columns, StringComparer.Ordinal);
+            IsUnique == other.IsUnique &&
+            IsPrimary == other.IsPrimary &&
+            Columns.SequenceEqual(other.Columns, StringComparer.Ordinal);
 
         public static IndexShape From(CreateIndexOperation operation) =>
             new(operation.IsUnique, operation.Columns);
 
         public static IndexShape From(AddPrimaryKeyOperation operation) =>
-            new(true, operation.Columns);
+            new(true, operation.Columns, IsPrimary: true);
 
         public static IndexShape From(AddUniqueConstraintOperation operation) =>
             new(true, operation.Columns);

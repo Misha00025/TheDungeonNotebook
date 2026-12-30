@@ -3,7 +3,6 @@ using System.Security.Cryptography;
 using System.Text;
 using MongoDB.Bson;
 using MongoDB.Driver;
-using Tdn.Campaigns.Calendars;
 using Tdn.Campaigns.Journal;
 using Tdn.Campaigns.Persistence;
 
@@ -159,10 +158,10 @@ internal sealed partial class CampaignCalendarJournalStep
 
     private async Task ValidateEmptyNamespacesAsync(CancellationToken cancellationToken)
     {
-        await RequireEmptyCollectionAsync(MongoCampaignCalendarStore.CollectionName, cancellationToken);
-        await RequireEmptyCollectionAsync(JournalDataDocument.CollectionName, cancellationToken);
-        await RequireEmptyCollectionAsync(MongoCampaignSettingsStore.CollectionName, cancellationToken);
-        foreach (var collection in MongoContentStore.CampaignOwnedCollections)
+        await RequireEmptyCollectionAsync(CampaignMongoFormatV1.CalendarCollectionName, cancellationToken);
+        await RequireEmptyCollectionAsync(CampaignMongoFormatV1.JournalCollectionName, cancellationToken);
+        await RequireEmptyCollectionAsync(CampaignMongoFormatV1.SettingsCollectionName, cancellationToken);
+        foreach (var collection in RetainedCollectionsV1)
             await RequireEmptyCollectionAsync(collection, cancellationToken);
         var rootExists = await CaptureFilesAsync(cancellationToken);
         if (preflightFiles.Count != 0)
@@ -172,9 +171,9 @@ internal sealed partial class CampaignCalendarJournalStep
 
     private async Task RequireEmptyTargetMongoAsync(CancellationToken cancellationToken)
     {
-        await RequireEmptyCollectionAsync(MongoCampaignCalendarStore.CollectionName, cancellationToken);
-        await RequireEmptyCollectionAsync(JournalDataDocument.CollectionName, cancellationToken);
-        await RequireEmptyCollectionAsync(MongoCampaignSettingsStore.CollectionName, cancellationToken);
+        await RequireEmptyCollectionAsync(CampaignMongoFormatV1.CalendarCollectionName, cancellationToken);
+        await RequireEmptyCollectionAsync(CampaignMongoFormatV1.JournalCollectionName, cancellationToken);
+        await RequireEmptyCollectionAsync(CampaignMongoFormatV1.SettingsCollectionName, cancellationToken);
     }
 
     private async Task ValidateSourceSchemaAsync(
@@ -201,28 +200,28 @@ internal sealed partial class CampaignCalendarJournalStep
     private async Task ValidateSourceDataAsync(CancellationToken cancellationToken)
     {
         await RequireNoMismatchAsync(
-            "SELECT COUNT(*) FROM `Campaigns` WHERE `Id` <= 0 OR TRIM(`Name`) = ''",
+            "SELECT `Id` FROM `Campaigns` WHERE `Id` <= 0 OR TRIM(`Name`) = ''",
             cancellationToken,
-            "Campaigns.Id/Name");
+            "Campaigns invalid Id/Name");
         await RequireNoMismatchAsync(
-            "SELECT COUNT(*) FROM `CampaignMembers` WHERE `IsAdmin` NOT IN (0, 1)",
+            "SELECT `CampaignId`, `UserId` FROM `CampaignMembers` WHERE `IsAdmin` NOT IN (0, 1)",
             cancellationToken,
-            "CampaignMembers.CampaignId/UserId role");
+            "CampaignMembers invalid role");
         await RequireNoMismatchAsync(
             """
-            SELECT COUNT(*) FROM `CampaignTemplates` AS t
+            SELECT t.`CampaignId` FROM `CampaignTemplates` AS t
             LEFT JOIN `Campaigns` AS c ON c.`Id` = t.`CampaignId`
             WHERE c.`Id` IS NULL
             """,
             cancellationToken,
-            "CampaignTemplates.CampaignId");
+            "CampaignTemplates orphan");
         await RequireNoMismatchAsync(
-            "SELECT COUNT(*) FROM `JournalRecords` WHERE `Kind` NOT IN (0, 1) OR `AuthorType` NOT IN (0, 1, 2)",
+            "SELECT `Id` FROM `JournalRecords` WHERE `Kind` NOT IN (0, 1) OR `AuthorType` NOT IN (0, 1, 2)",
             cancellationToken,
-            "JournalRecords.Kind/AuthorType");
+            "JournalRecords invalid Kind/AuthorType");
         await RequireNoMismatchAsync(
             """
-            SELECT COUNT(*) FROM `JournalRecords`
+            SELECT `Id` FROM `JournalRecords`
             WHERE NOT (
                 (`DeadlineYear` IS NULL AND `DeadlineMonth` IS NULL AND `DeadlineDay` IS NULL)
                 OR (`DeadlineYear` IS NOT NULL AND `DeadlineMonth` IS NOT NULL AND `DeadlineDay` IS NOT NULL))
@@ -232,10 +231,10 @@ internal sealed partial class CampaignCalendarJournalStep
               OR LOWER(`Id`) = '00000000-0000-0000-0000-000000000000'
             """,
             cancellationToken,
-            "JournalRecords.Deadline");
+            "JournalRecords invalid deadline");
         await RequireNoMismatchAsync(
             """
-            SELECT COUNT(*) FROM `JournalParticipants` AS p
+            SELECT p.`CampaignId`, p.`RecordId`, p.`Side`, p.`Position` FROM `JournalParticipants` AS p
             LEFT JOIN `JournalRecords` AS r ON r.`CampaignId` = p.`CampaignId` AND r.`Id` = p.`RecordId`
             LEFT JOIN `CharacterMetadata` AS c ON c.`CampaignId` = p.`CampaignId` AND c.`Id` = p.`CharacterId`
             WHERE r.`Id` IS NULL OR p.`Side` NOT IN (0, 1) OR p.`Position` < 0
@@ -246,7 +245,7 @@ internal sealed partial class CampaignCalendarJournalStep
                OR (p.`CharacterId` IS NOT NULL AND c.`Id` IS NULL)
             """,
             cancellationToken,
-            "JournalParticipants key/link");
+            "JournalParticipants invalid key/link");
 
         await StreamRowsAsync(
             """
@@ -258,11 +257,11 @@ internal sealed partial class CampaignCalendarJournalStep
 
         await RequireNoMismatchAsync(
             """
-            SELECT COUNT(*) FROM `Campaigns` AS c
+            SELECT c.`Id` FROM `Campaigns` AS c
             WHERE NOT EXISTS (SELECT 1 FROM `CampaignTemplates` AS t WHERE t.`CampaignId` = c.`Id`)
             """,
             cancellationToken,
-            "CampaignTemplates.CampaignId");
+            "Campaigns missing template");
     }
 
     private async Task ValidateSourceKeysAsync(bool resuming, CancellationToken cancellationToken)
@@ -483,7 +482,7 @@ internal sealed partial class CampaignCalendarJournalStep
     private async Task CaptureMongoAsync(CancellationToken cancellationToken)
     {
         preflightMongo.Clear();
-        foreach (var collectionName in MongoContentStore.CampaignOwnedCollections)
+        foreach (var collectionName in RetainedCollectionsV1)
         {
             using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             var collection = mongo.GetCollection<BsonDocument>(collectionName);

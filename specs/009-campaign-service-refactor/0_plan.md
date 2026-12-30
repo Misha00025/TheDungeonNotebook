@@ -75,18 +75,9 @@ For materials use distinct `Location`, `Organization`, `Lore` and `Rule` tables,
 
 Use JSON for ordinary requests and responses. Do not nest Metadata under `metadata`. Omit `data` when unsupported. Do not require `requestId`, revision counters, version preconditions, timestamps, ETags or universal distributed locks. Do not automatically replay an ambiguous ordinary POST: a second submission can create a second entity.
 
-**PUT and PATCH.** PUT supplies the complete writable part; missing required values fail, omitted optional values return to defined initial values. PATCH uses `application/merge-patch+json` and RFC 7396. Omission preserves a property; scalars replace; objects merge recursively; arrays replace in full; `null` removes a property where allowed. Preserve `0`, `false`, `""` and `[]` as explicit values. Use ID-keyed objects for independently edited unordered values and arrays for ordered values such as months.
+**Collections.** Represent collections of domain objects as lists (JSON arrays). Keep each item's ID or key on the item. Preserve list order across reads, writes, storage and migration without adding a public ordering field. Retain dictionaries only where the existing contract already uses them. Internal lookup indexes must not change the stored or public representation.
 
-For example, this Data patch sets one value and clears another to allow template fallback:
-
-```json
-{
-  "baseValues": {
-    "9dcea575-e32c-451b-9e45-03a76da0cc96": 18,
-    "451bd462-3763-44b9-91fb-e64055f7ef41": null
-  }
-}
-```
+**PUT and PATCH.** PUT supplies the complete writable part; missing required values fail, omitted optional values return to defined initial values. PATCH uses `application/merge-patch+json` and RFC 7396. Omission preserves a property; scalars replace; objects merge recursively; arrays replace in full; `null` removes a property where allowed. Preserve `0`, `false`, `""` and `[]` as explicit values. Treat an array as one field for concurrent edits. Do not convert a list to a dictionary for per-item updates.
 
 Api preserves merge semantics. Application checks writable properties. Domain validates the proposed state. Infrastructure writes only the intended changes, using targeted SQL or MongoDB updates where supported. Do not replace a stale full snapshot for a partial edit. Concurrent changes to distinct fields must survive; the last successful write to the same value wins. Use an atomic operation for domain increments, not read-modify-overwrite.
 

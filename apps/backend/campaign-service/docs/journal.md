@@ -28,9 +28,13 @@ Example full record (metadata responses omit `data`):
 
 `kind` is `quest` or `promise` and cannot change. Supply a nonblank title. The service records the author from the verified subject. Create the record first, then write its description separately. An absent description reads as an empty string. If a description write fails, retry that write, not creation.
 
+DELETE removes the record and its participant links in one SQL transaction. Only after a confirmed commit does the service attempt to remove the description from MongoDB. A cleanup failure does not change the `204` response or make the record readable again.
+
 ## Visibility and participants
 
 Administrators can see and manage all records, including those without participants. Other members see records linked to a readable character. Creation requires a writable linked character; subsequent management requires both authorship and a writable link. `canManage` describes the caller's current rights.
+
+For edits and deletion, an unreadable record returns `404`, just like a missing record. A caller who can see the record but cannot manage it receives `403`.
 
 On creation each participant has `side` and either `characterId` or a free `name`. Entries retain their order within each side. An unreadable link exposes a display name and `restricted:true`, not its ID. Do not submit a redacted response as a replacement: replacing a side containing an inaccessible link returns `403`. Use `[]` to clear a fully accessible side. Editing metadata or description leaves both sides intact. Character deletion keeps the last known name in the same position.
 

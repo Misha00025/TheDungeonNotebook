@@ -1,6 +1,6 @@
 using System.Numerics;
 
-namespace Tdn.Campaigns.Calendars;
+namespace Tdn.Campaigns.Calendars.V1;
 
 public static class CalendarMath
 {

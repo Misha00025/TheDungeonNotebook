@@ -18,6 +18,13 @@ internal sealed partial class CampaignCalendarJournalStep(
 {
     public const string Id = "001_CampaignCalendarJournal";
     public const string EfMigrationId = "20261229000100_CampaignCalendarJournal";
+    private static readonly string[] RetainedCollectionsV1 =
+    [
+        "campaignTemplates", "characterSheets", "formulaContents", "viewContents", "campaignPresentationConfigs",
+        "itemAttributeDefinitions", "itemContents", "characterItemContents", "itemGroups",
+        "skillAttributeDefinitions", "skillContents", "characterSkillContents", "skillGroups",
+        "bestiarySheets", "bestiaryItemGroups", "bestiarySkillGroups"
+    ];
 
     internal partial Task<string> PreflightAsync(
         string? recordedMode,

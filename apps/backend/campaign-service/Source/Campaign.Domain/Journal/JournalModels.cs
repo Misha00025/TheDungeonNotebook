@@ -1,4 +1,4 @@
-using Tdn.Campaigns.Calendars;
+using Tdn.Campaigns.Calendars.V1;
 
 namespace Tdn.Campaigns.Journal;
 

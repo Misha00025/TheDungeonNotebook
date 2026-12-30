@@ -4,6 +4,7 @@ using System.Text.Json;
 using MongoDB.Bson;
 using MongoDB.Driver;
 using Tdn.Campaigns.Calendars;
+using Tdn.Campaigns.Calendars.V1;
 using Tdn.Campaigns.Journal;
 using Tdn.Campaigns.Persistence;
 
@@ -15,7 +16,7 @@ internal sealed partial class CampaignCalendarJournalStep
     private long? sourceNextCampaignId;
 
     internal async Task CaptureSourceNextCampaignIdAsync(CancellationToken cancellationToken) =>
-        sourceNextCampaignId = await ReadSourceNextCampaignIdAsync(cancellationToken);
+        sourceNextCampaignId = await ReadAutoIncrementAsync("Campaigns", cancellationToken);
 
     internal async partial Task CopyAsync(string mode, CancellationToken cancellationToken)
     {
@@ -24,7 +25,7 @@ internal sealed partial class CampaignCalendarJournalStep
         if (!upgrade)
             return;
 
-        var sourceNextId = sourceNextCampaignId ?? await ReadSourceNextCampaignIdAsync(cancellationToken);
+        var sourceNextId = sourceNextCampaignId ?? await ReadAutoIncrementAsync("Campaigns", cancellationToken);
 
         await CampaignMigrationSql.ExecuteAsync(
             connection,
@@ -105,33 +106,33 @@ internal sealed partial class CampaignCalendarJournalStep
 
         foreach (var table in new[] { "Campaign", "CampaignMember", "JournalRecord", "JournalParticipant" })
             if (requireComplete && !await TableExistsAsync(table, cancellationToken))
-                throw CopyMismatch(table);
+                throw CopyMismatch($"{table} table", "missing");
 
         if (await TableExistsAsync("Campaign", cancellationToken))
             await RequireNoMismatchAsync(
                 """
-                SELECT COUNT(*) FROM `Campaign` AS t
+                SELECT t.`Id` FROM `Campaign` AS t
                 WHERE NOT EXISTS (
                     SELECT 1 FROM `Campaigns` AS s
                     WHERE s.`Id` = t.`Id` AND BINARY s.`Name` <=> BINARY t.`Name`)
                 """,
                 cancellationToken,
-                "Campaign.Id");
+                "Campaign target value mismatch");
         if (await TableExistsAsync("CampaignMember", cancellationToken))
             await RequireNoMismatchAsync(
                 """
-                SELECT COUNT(*) FROM `CampaignMember` AS t
+                SELECT t.`CampaignId`, t.`UserId` FROM `CampaignMember` AS t
                 WHERE NOT EXISTS (
                     SELECT 1 FROM `CampaignMembers` AS s
                     WHERE s.`CampaignId` = t.`CampaignId` AND s.`UserId` = t.`UserId`
                       AND s.`IsAdmin` = t.`IsAdmin`)
                 """,
                 cancellationToken,
-                "CampaignMember.CampaignId/UserId");
+                "CampaignMember target value mismatch");
         if (await TableExistsAsync("JournalRecord", cancellationToken))
             await RequireNoMismatchAsync(
                 """
-                SELECT COUNT(*) FROM `JournalRecord` AS t
+                SELECT t.`Id` FROM `JournalRecord` AS t
                 WHERE NOT EXISTS (
                     SELECT 1 FROM `JournalRecords` AS s
                     WHERE s.`Id` = t.`Id` AND s.`CampaignId` = t.`CampaignId`
@@ -142,11 +143,11 @@ internal sealed partial class CampaignCalendarJournalStep
                       AND BINARY s.`HistoricalDeadline` <=> BINARY t.`HistoricalDeadline`)
                 """,
                 cancellationToken,
-                "JournalRecord.Id");
+                "JournalRecord target value mismatch");
         if (await TableExistsAsync("JournalParticipant", cancellationToken))
             await RequireNoMismatchAsync(
                 """
-                SELECT COUNT(*) FROM `JournalParticipant` AS t
+                SELECT t.`CampaignId`, t.`RecordId`, t.`Side`, t.`Position` FROM `JournalParticipant` AS t
                 WHERE NOT EXISTS (
                     SELECT 1 FROM `JournalParticipants` AS s
                     WHERE s.`CampaignId` = t.`CampaignId` AND s.`RecordId` = t.`RecordId`
@@ -154,43 +155,43 @@ internal sealed partial class CampaignCalendarJournalStep
                       AND s.`CharacterId` <=> t.`CharacterId` AND BINARY s.`Name` <=> BINARY t.`Name`)
                 """,
                 cancellationToken,
-                "JournalParticipant key");
+                "JournalParticipant target value mismatch");
 
         if (requireComplete)
         {
             await RequireNoMismatchAsync(
                 """
-                SELECT COUNT(*) FROM `Campaigns` AS s
+                SELECT s.`Id` FROM `Campaigns` AS s
                 WHERE NOT EXISTS (SELECT 1 FROM `Campaign` AS t WHERE t.`Id` = s.`Id`)
                 """,
                 cancellationToken,
-                "Campaigns.Id");
+                "Campaign source row missing in target");
             await RequireNoMismatchAsync(
                 """
-                SELECT COUNT(*) FROM `CampaignMembers` AS s
+                SELECT s.`CampaignId`, s.`UserId` FROM `CampaignMembers` AS s
                 WHERE NOT EXISTS (
                     SELECT 1 FROM `CampaignMember` AS t
                     WHERE t.`CampaignId` = s.`CampaignId` AND t.`UserId` = s.`UserId`)
                 """,
                 cancellationToken,
-                "CampaignMembers.CampaignId/UserId");
+                "CampaignMember source row missing in target");
             await RequireNoMismatchAsync(
                 """
-                SELECT COUNT(*) FROM `JournalRecords` AS s
+                SELECT s.`Id` FROM `JournalRecords` AS s
                 WHERE NOT EXISTS (SELECT 1 FROM `JournalRecord` AS t WHERE t.`Id` = s.`Id`)
                 """,
                 cancellationToken,
-                "JournalRecords.Id");
+                "JournalRecord source row missing in target");
             await RequireNoMismatchAsync(
                 """
-                SELECT COUNT(*) FROM `JournalParticipants` AS s
+                SELECT s.`CampaignId`, s.`RecordId`, s.`Side`, s.`Position` FROM `JournalParticipants` AS s
                 WHERE NOT EXISTS (
                     SELECT 1 FROM `JournalParticipant` AS t
                     WHERE t.`CampaignId` = s.`CampaignId` AND t.`RecordId` = s.`RecordId`
                       AND t.`Side` = s.`Side` AND t.`Position` = s.`Position`)
                 """,
                 cancellationToken,
-                "JournalParticipants key");
+                "JournalParticipant source row missing in target");
         }
 
         await ValidateMongoCopyAsync(upgrade: true, requireComplete, cancellationToken);
@@ -207,14 +208,14 @@ internal sealed partial class CampaignCalendarJournalStep
             async reader =>
             {
                 var calendar = ReadCalendar(reader);
-                var collection = mongo.GetCollection<BsonDocument>(MongoCampaignCalendarStore.CollectionName);
+                var collection = mongo.GetCollection<BsonDocument>(CampaignMongoFormatV1.CalendarCollectionName);
                 var id = calendar.CampaignId;
                 var existing = await collection.Find(Builders<BsonDocument>.Filter.Eq("_id", id))
                     .FirstOrDefaultAsync(cancellationToken);
                 if (existing is null)
                 {
                     await collection.InsertOneAsync(
-                        CampaignCalendarBsonCodec.Encode(id, calendar.Calendar),
+                        CampaignCalendarBsonCodecV1.Encode(id, calendar.Calendar),
                         cancellationToken: cancellationToken);
                     return;
                 }
@@ -225,7 +226,7 @@ internal sealed partial class CampaignCalendarJournalStep
 
     private async Task ValidateCalendarsAsync(bool requireComplete, CancellationToken cancellationToken)
     {
-        var collection = mongo.GetCollection<BsonDocument>(MongoCampaignCalendarStore.CollectionName);
+        var collection = mongo.GetCollection<BsonDocument>(CampaignMongoFormatV1.CalendarCollectionName);
         await StreamRowsAsync(
             """
             SELECT `CampaignId`, `RulesJson`, `CurrentYear`, `CurrentMonth`, `CurrentDay`
@@ -240,7 +241,7 @@ internal sealed partial class CampaignCalendarJournalStep
                 if (target is null)
                 {
                     if (requireComplete)
-                        throw CopyMismatch();
+                        throw CopyMismatch($"{CampaignMongoFormatV1.CalendarCollectionName} campaignId={source.CampaignId}", "missing");
                     return;
                 }
                 RequireCalendarMatch(source.CampaignId, source.Calendar, target);
@@ -253,27 +254,27 @@ internal sealed partial class CampaignCalendarJournalStep
         foreach (var document in cursor.Current)
         {
             if (!document.TryGetValue("_id", out var id) || !id.IsInt32)
-                throw CopyMismatch();
+                throw CopyMismatch($"{CampaignMongoFormatV1.CalendarCollectionName} _id", "malformed");
             var sourceExists = await CampaignMigrationSql.ScalarAsync(
                 connection,
                 "SELECT EXISTS(SELECT 1 FROM `CampaignCalendars` WHERE `CampaignId` = @id)",
                 cancellationToken,
                 new CampaignSqlParameter("@id", id.AsInt32, DbType.Int32));
             if (Convert.ToInt32(sourceExists, System.Globalization.CultureInfo.InvariantCulture) != 1)
-                throw CopyMismatch();
+                throw CopyMismatch($"{CampaignMongoFormatV1.CalendarCollectionName} campaignId={id.AsInt32}", "unexpected");
         }
     }
 
     private async Task CopyJournalDescriptionsAsync(CancellationToken cancellationToken)
     {
-        var collection = mongo.GetCollection<BsonDocument>(JournalDataDocument.CollectionName);
+        var collection = mongo.GetCollection<BsonDocument>(CampaignMongoFormatV1.JournalCollectionName);
         await StreamRowsAsync(
             "SELECT `Id`, `Description` FROM `JournalRecords` WHERE OCTET_LENGTH(`Description`) > 0 ORDER BY `Id`",
             async reader =>
             {
                 var id = reader.GetGuid(0);
                 var description = reader.GetString(1);
-                var key = JournalDataDocument.DocumentId(id);
+                var key = CampaignMongoFormatV1.JournalDocumentId(id);
                 var existing = await collection.Find(Builders<BsonDocument>.Filter.Eq("_id", key))
                     .FirstOrDefaultAsync(cancellationToken);
                 if (existing is null)
@@ -287,14 +288,14 @@ internal sealed partial class CampaignCalendarJournalStep
                     !actual.IsString ||
                     existing.ElementCount != 2 ||
                     !string.Equals(actual.AsString, description, StringComparison.Ordinal))
-                    throw CopyMismatch();
+                    throw CopyMismatch($"{CampaignMongoFormatV1.JournalCollectionName} recordId={id:D}", "description mismatch");
             },
             cancellationToken);
     }
 
     private async Task ValidateJournalDescriptionsAsync(bool requireComplete, CancellationToken cancellationToken)
     {
-        var collection = mongo.GetCollection<BsonDocument>(JournalDataDocument.CollectionName);
+        var collection = mongo.GetCollection<BsonDocument>(CampaignMongoFormatV1.JournalCollectionName);
         await StreamRowsAsync(
             "SELECT `Id`, `Description` FROM `JournalRecords` WHERE OCTET_LENGTH(`Description`) > 0 ORDER BY `Id`",
             async reader =>
@@ -302,19 +303,19 @@ internal sealed partial class CampaignCalendarJournalStep
                 var id = reader.GetGuid(0);
                 var description = reader.GetString(1);
                 var document = await collection.Find(
-                        Builders<BsonDocument>.Filter.Eq("_id", JournalDataDocument.DocumentId(id)))
+                        Builders<BsonDocument>.Filter.Eq("_id", CampaignMongoFormatV1.JournalDocumentId(id)))
                     .FirstOrDefaultAsync(cancellationToken);
                 if (document is null)
                 {
                     if (requireComplete)
-                        throw CopyMismatch();
+                        throw CopyMismatch($"{CampaignMongoFormatV1.JournalCollectionName} recordId={id:D}", "missing");
                     return;
                 }
                 if (!document.TryGetValue("description", out var actual) ||
                     !actual.IsString ||
                     document.ElementCount != 2 ||
                     !string.Equals(actual.AsString, description, StringComparison.Ordinal))
-                    throw CopyMismatch();
+                    throw CopyMismatch($"{CampaignMongoFormatV1.JournalCollectionName} recordId={id:D}", "description mismatch");
             },
             cancellationToken);
 
@@ -325,16 +326,16 @@ internal sealed partial class CampaignCalendarJournalStep
         {
             if (!document.TryGetValue("_id", out var id) || !id.IsString ||
                 !Guid.TryParseExact(id.AsString, "D", out var recordId) ||
-                !string.Equals(id.AsString, JournalDataDocument.DocumentId(recordId), StringComparison.Ordinal) ||
+                !string.Equals(id.AsString, CampaignMongoFormatV1.JournalDocumentId(recordId), StringComparison.Ordinal) ||
                 document.ElementCount != 2 || !document.TryGetValue("description", out var description) || !description.IsString)
-                throw CopyMismatch();
+                throw CopyMismatch($"{CampaignMongoFormatV1.JournalCollectionName} _id", "malformed");
             var sourceExists = await CampaignMigrationSql.ScalarAsync(
                 connection,
                 "SELECT EXISTS(SELECT 1 FROM `JournalRecords` WHERE `Id` = @id AND OCTET_LENGTH(`Description`) > 0)",
                 cancellationToken,
                 new CampaignSqlParameter("@id", recordId, DbType.Guid));
             if (Convert.ToInt32(sourceExists, System.Globalization.CultureInfo.InvariantCulture) != 1)
-                throw CopyMismatch();
+                throw CopyMismatch($"{CampaignMongoFormatV1.JournalCollectionName} recordId={recordId:D}", "unexpected");
         }
     }
 
@@ -345,15 +346,15 @@ internal sealed partial class CampaignCalendarJournalStep
     {
         if (!upgrade)
         {
-            await RequireEmptyCollectionAsync(MongoCampaignCalendarStore.CollectionName, cancellationToken);
-            await RequireEmptyCollectionAsync(JournalDataDocument.CollectionName, cancellationToken);
+            await RequireEmptyCollectionAsync(CampaignMongoFormatV1.CalendarCollectionName, cancellationToken);
+            await RequireEmptyCollectionAsync(CampaignMongoFormatV1.JournalCollectionName, cancellationToken);
         }
         else
         {
             await ValidateCalendarsAsync(requireComplete, cancellationToken);
             await ValidateJournalDescriptionsAsync(requireComplete, cancellationToken);
         }
-        await RequireEmptyCollectionAsync(MongoCampaignSettingsStore.CollectionName, cancellationToken);
+        await RequireEmptyCollectionAsync(CampaignMongoFormatV1.SettingsCollectionName, cancellationToken);
     }
 
     private async Task RequireEmptyCollectionAsync(string name, CancellationToken cancellationToken)
@@ -363,45 +364,12 @@ internal sealed partial class CampaignCalendarJournalStep
             .Limit(1)
             .AnyAsync(cancellationToken);
         if (exists)
-            throw CopyMismatch();
-    }
-
-    private async Task<long> ReadSourceNextCampaignIdAsync(CancellationToken cancellationToken)
-    {
-        await CampaignMigrationSql.ExecuteAsync(
-            connection,
-            "SET SESSION information_schema_stats_expiry = 0",
-            cancellationToken);
-        var value = await CampaignMigrationSql.ScalarAsync(
-            connection,
-            """
-            SELECT AUTO_INCREMENT
-            FROM information_schema.tables
-            WHERE table_schema = DATABASE() AND table_name = 'Campaigns'
-            """,
-            cancellationToken);
-        return value is null or DBNull
-            ? throw CopyMismatch()
-            : Convert.ToInt64(value, System.Globalization.CultureInfo.InvariantCulture);
+            throw CopyMismatch(name, "unexpected");
     }
 
     private async Task RestoreCampaignNextIdAsync(long sourceNextId, CancellationToken cancellationToken)
     {
-        await CampaignMigrationSql.ExecuteAsync(
-            connection,
-            "SET SESSION information_schema_stats_expiry = 0",
-            cancellationToken);
-        var targetValue = await CampaignMigrationSql.ScalarAsync(
-            connection,
-            """
-            SELECT AUTO_INCREMENT
-            FROM information_schema.tables
-            WHERE table_schema = DATABASE() AND table_name = 'Campaign'
-            """,
-            cancellationToken);
-        var targetNextId = targetValue is null or DBNull
-            ? throw CopyMismatch()
-            : Convert.ToInt64(targetValue, System.Globalization.CultureInfo.InvariantCulture);
+        var targetNextId = await ReadAutoIncrementAsync("Campaign", cancellationToken);
         var nextId = Math.Max(sourceNextId, targetNextId);
         await CampaignMigrationSql.ExecuteAsync(
             connection,
@@ -416,14 +384,22 @@ internal sealed partial class CampaignCalendarJournalStep
             $"SELECT EXISTS(SELECT 1 FROM `{table}`)",
             cancellationToken);
         if (Convert.ToInt32(value, System.Globalization.CultureInfo.InvariantCulture) != 0)
-            throw CopyMismatch();
+            throw CopyMismatch(table, "unexpected row");
     }
 
-    private async Task RequireNoMismatchAsync(string sql, CancellationToken cancellationToken, string key = "source/target")
+    private async Task RequireNoMismatchAsync(
+        string sql,
+        CancellationToken cancellationToken,
+        string context)
     {
-        var value = await CampaignMigrationSql.ScalarAsync(connection, sql, cancellationToken);
-        if (Convert.ToInt64(value, System.Globalization.CultureInfo.InvariantCulture) != 0)
-            throw CopyMismatch(key);
+        var rows = await CampaignMigrationSql.ReadAsync(
+            connection,
+            $"{sql.TrimEnd().TrimEnd(';')} LIMIT 1",
+            reader => string.Join(", ", Enumerable.Range(0, reader.FieldCount)
+                .Select(index => $"{reader.GetName(index)}={FormatKeyValue(reader.GetValue(index))}")),
+            cancellationToken);
+        if (rows.Count != 0)
+            throw new CampaignMigrationDiagnosticException($"{context}. Key: {rows[0]}.");
     }
 
     private async Task StreamRowsAsync(
@@ -445,11 +421,12 @@ internal sealed partial class CampaignCalendarJournalStep
         CalendarRules rules;
         try
         {
-            rules = JsonSerializer.Deserialize<CalendarRules>(json, CalendarJsonOptions) ?? throw CopyMismatch();
+            rules = JsonSerializer.Deserialize<CalendarRules>(json, CalendarJsonOptions)
+                ?? throw CopyMismatch($"{CampaignMongoFormatV1.CalendarCollectionName} campaignId={campaignId}", "rules mismatch");
         }
         catch (JsonException)
         {
-            throw CopyMismatch();
+            throw CopyMismatch($"{CampaignMongoFormatV1.CalendarCollectionName} campaignId={campaignId}", "rules mismatch");
         }
         var calendar = new CampaignCalendar(
             rules,
@@ -464,7 +441,7 @@ internal sealed partial class CampaignCalendarJournalStep
         }
         catch (CalendarDomainException)
         {
-            throw CopyMismatch();
+            throw CopyMismatch($"{CampaignMongoFormatV1.CalendarCollectionName} campaignId={campaignId}", "date mismatch");
         }
         return (campaignId, calendar);
     }
@@ -474,19 +451,19 @@ internal sealed partial class CampaignCalendarJournalStep
         CampaignCalendar actual;
         try
         {
-            actual = CampaignCalendarBsonCodec.Decode(campaignId, document);
+            actual = CampaignCalendarBsonCodecV1.Decode(campaignId, document);
         }
         catch (CampaignCalendarStoreException)
         {
-            throw CopyMismatch();
+            throw CopyMismatch($"{CampaignMongoFormatV1.CalendarCollectionName} campaignId={campaignId}", "malformed");
         }
-        var expectedDocument = CampaignCalendarBsonCodec.Encode(campaignId, expected);
+        var expectedDocument = CampaignCalendarBsonCodecV1.Encode(campaignId, expected);
         if (!document.TryGetValue("rules", out var rules) ||
             !document.TryGetValue("currentDate", out var currentDate) ||
             document.ElementCount != 3 ||
             !rules.Equals(expectedDocument["rules"]) ||
             !currentDate.Equals(expectedDocument["currentDate"]))
-            throw CopyMismatch();
+            throw CopyMismatch($"{CampaignMongoFormatV1.CalendarCollectionName} campaignId={campaignId}", "rules/date mismatch");
 
         var expectedMonth = CalendarMath.Month(expected.Rules, expected.CurrentDate.Year, expected.CurrentDate.Month);
         var actualMonth = CalendarMath.Month(actual.Rules, actual.CurrentDate.Year, actual.CurrentDate.Month);
@@ -498,9 +475,27 @@ internal sealed partial class CampaignCalendarJournalStep
             !expectedMonth.Months.SequenceEqual(actualMonth.Months, StringComparer.Ordinal) ||
             expectedMonth.Previous != actualMonth.Previous ||
             expectedMonth.Next != actualMonth.Next)
-            throw CopyMismatch();
+            throw CopyMismatch($"{CampaignMongoFormatV1.CalendarCollectionName} campaignId={campaignId}", "date mismatch");
     }
 
-    private static CampaignMigrationDiagnosticException CopyMismatch(string key = "campaign data") =>
-        new($"Campaign migration copy data does not match the recorded source. Key: {key}.");
+    private static CampaignMigrationDiagnosticException CopyMismatch(string context, string reason) =>
+        new($"Campaign migration mismatch: {context}; {reason}.");
+
+    private static string FormatKeyValue(object value) =>
+        value switch
+        {
+            DBNull => "<null>",
+            Guid guid => guid.ToString("D"),
+            string text when Guid.TryParse(text, out var guid) => guid.ToString("D"),
+            string => "<invalid>",
+            byte number => number.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            sbyte number => number.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            short number => number.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ushort number => number.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            int number => number.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            uint number => number.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            long number => number.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ulong number => number.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            _ => "<unsupported>"
+        };
 }

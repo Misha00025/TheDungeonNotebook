@@ -10,7 +10,7 @@ namespace Tdn.Campaigns.Persistence.Migrations;
 public sealed class CampaignCalendarJournal : Migration
 {
     protected override void BuildTargetModel(ModelBuilder modelBuilder) =>
-        CampaignDbContextModelSnapshot.BuildFrozenModel(modelBuilder);
+        CampaignCalendarJournalModel.BuildModel(modelBuilder);
 
     protected override void Up(MigrationBuilder migrationBuilder)
     {

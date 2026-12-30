@@ -1,13 +1,12 @@
 using MongoDB.Bson;
 using MongoDB.Driver;
 using Tdn.Campaigns.Calendars;
+using Tdn.Campaigns.Calendars.V1;
 
 namespace Tdn.Campaigns.Persistence;
 
 public sealed class MongoCampaignCalendarStore(IMongoDatabase database) : ICampaignCalendarStore
 {
-    public const string CollectionName = "campaignCalendars";
-
     public async Task<CampaignCalendar?> GetAsync(int campaignId, CancellationToken cancellationToken)
     {
         BsonDocument? document;
@@ -16,21 +15,17 @@ public sealed class MongoCampaignCalendarStore(IMongoDatabase database) : ICampa
             document = await Collection.Find(Builders<BsonDocument>.Filter.Eq("_id", campaignId))
                 .FirstOrDefaultAsync(cancellationToken);
         }
-        catch (OperationCanceledException) { throw; }
-        catch (MongoException) when (cancellationToken.IsCancellationRequested)
+        catch (Exception exception) when (
+            MongoStoreFailure.IsDependencyError(exception) && cancellationToken.IsCancellationRequested)
         {
             throw new OperationCanceledException(cancellationToken);
         }
-        catch (MongoException)
-        {
-            throw new CampaignCalendarStoreException(unavailable: true);
-        }
-        catch (TimeoutException)
+        catch (Exception exception) when (MongoStoreFailure.IsDependencyError(exception))
         {
             throw new CampaignCalendarStoreException(unavailable: true);
         }
 
-        return document is null ? null : CampaignCalendarBsonCodec.Decode(campaignId, document);
+        return document is null ? null : CampaignCalendarBsonCodecV1.Decode(campaignId, document);
     }
 
     public async Task<bool> CreateAsync(
@@ -41,7 +36,7 @@ public sealed class MongoCampaignCalendarStore(IMongoDatabase database) : ICampa
         try
         {
             await Collection.InsertOneAsync(
-                CampaignCalendarBsonCodec.Encode(campaignId, calendar),
+                CampaignCalendarBsonCodecV1.Encode(campaignId, calendar),
                 cancellationToken: cancellationToken);
             return true;
         }
@@ -49,16 +44,12 @@ public sealed class MongoCampaignCalendarStore(IMongoDatabase database) : ICampa
         {
             return false;
         }
-        catch (OperationCanceledException) { throw; }
-        catch (MongoException) when (cancellationToken.IsCancellationRequested)
+        catch (Exception error) when (
+            MongoStoreFailure.IsDependencyError(error) && cancellationToken.IsCancellationRequested)
         {
             throw new OperationCanceledException(cancellationToken);
         }
-        catch (MongoException)
-        {
-            throw new CampaignCalendarStoreException(unavailable: true, writeOutcomeUnknown: true);
-        }
-        catch (TimeoutException)
+        catch (Exception exception) when (MongoStoreFailure.IsDependencyError(exception))
         {
             throw new CampaignCalendarStoreException(unavailable: true, writeOutcomeUnknown: true);
         }
@@ -74,20 +65,16 @@ public sealed class MongoCampaignCalendarStore(IMongoDatabase database) : ICampa
         {
             var result = await Collection.ReplaceOneAsync(
                 Expected(campaignId, expected),
-                CampaignCalendarBsonCodec.Encode(campaignId, replacement),
+                CampaignCalendarBsonCodecV1.Encode(campaignId, replacement),
                 cancellationToken: cancellationToken);
             return result.MatchedCount == 1;
         }
-        catch (OperationCanceledException) { throw; }
-        catch (MongoException) when (cancellationToken.IsCancellationRequested)
+        catch (Exception exception) when (
+            MongoStoreFailure.IsDependencyError(exception) && cancellationToken.IsCancellationRequested)
         {
             throw new OperationCanceledException(cancellationToken);
         }
-        catch (MongoException)
-        {
-            throw new CampaignCalendarStoreException(unavailable: true, writeOutcomeUnknown: true);
-        }
-        catch (TimeoutException)
+        catch (Exception exception) when (MongoStoreFailure.IsDependencyError(exception))
         {
             throw new CampaignCalendarStoreException(unavailable: true, writeOutcomeUnknown: true);
         }
@@ -103,26 +90,22 @@ public sealed class MongoCampaignCalendarStore(IMongoDatabase database) : ICampa
             var result = await Collection.DeleteOneAsync(Expected(campaignId, expected), cancellationToken);
             return result.DeletedCount == 1;
         }
-        catch (OperationCanceledException) { throw; }
-        catch (MongoException) when (cancellationToken.IsCancellationRequested)
+        catch (Exception exception) when (
+            MongoStoreFailure.IsDependencyError(exception) && cancellationToken.IsCancellationRequested)
         {
             throw new OperationCanceledException(cancellationToken);
         }
-        catch (MongoException)
-        {
-            throw new CampaignCalendarStoreException(unavailable: true, writeOutcomeUnknown: true);
-        }
-        catch (TimeoutException)
+        catch (Exception exception) when (MongoStoreFailure.IsDependencyError(exception))
         {
             throw new CampaignCalendarStoreException(unavailable: true, writeOutcomeUnknown: true);
         }
     }
 
     private IMongoCollection<BsonDocument> Collection =>
-        database.GetCollection<BsonDocument>(CollectionName);
+        database.GetCollection<BsonDocument>(CampaignMongoFormatV1.CalendarCollectionName);
 
     private static FilterDefinition<BsonDocument> Expected(int campaignId, CampaignCalendar calendar) =>
         Builders<BsonDocument>.Filter.Eq("_id", campaignId) &
-        Builders<BsonDocument>.Filter.Eq("rules", CampaignCalendarBsonCodec.EncodeRules(calendar.Rules)) &
-        Builders<BsonDocument>.Filter.Eq("currentDate", CampaignCalendarBsonCodec.EncodeDate(calendar.CurrentDate));
+        Builders<BsonDocument>.Filter.Eq("rules", CampaignCalendarBsonCodecV1.EncodeRules(calendar.Rules)) &
+        Builders<BsonDocument>.Filter.Eq("currentDate", CampaignCalendarBsonCodecV1.EncodeDate(calendar.CurrentDate));
 }

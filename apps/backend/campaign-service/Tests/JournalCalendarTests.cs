@@ -1,5 +1,6 @@
 using Tdn.Campaigns.Access;
 using Tdn.Campaigns.Calendars;
+using Tdn.Campaigns.Calendars.V1;
 using Tdn.Campaigns.Common;
 using Tdn.Campaigns.Journal;
 

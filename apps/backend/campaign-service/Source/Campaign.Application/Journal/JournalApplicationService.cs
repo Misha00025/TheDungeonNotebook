@@ -1,5 +1,6 @@
 using Tdn.Campaigns.Access;
 using Tdn.Campaigns.Calendars;
+using Tdn.Campaigns.Calendars.V1;
 using Tdn.Campaigns.Campaigns;
 using Tdn.Campaigns.Characters;
 using Tdn.Campaigns.Common;
@@ -153,7 +154,6 @@ public sealed class JournalApplicationService(
                 var characterMap = await ReadCharactersAsync(currentAccess, campaignId, CharacterIds(links), ct);
                 RequireManage(currentAccess, record, links, characterMap);
                 GameDate? deadline = null;
-                var updateDeadline = input.Deadline is not null;
                 if (input.Deadline is { } deadlinePatch)
                 {
                     if (deadlinePatch.IsNull)
@@ -173,8 +173,6 @@ public sealed class JournalApplicationService(
                     Domain(() => record.SetTitle(input.Title));
                 if (input.Closed is bool closed)
                     record.SetClosed(closed);
-                if (updateDeadline && input.Deadline!.IsNull)
-                    Domain(record.ClearDeadline);
             },
             cancellationToken);
         if (updated is null)
@@ -201,7 +199,7 @@ public sealed class JournalApplicationService(
             cancellationToken);
         if (!deleted)
             throw NotFound();
-        await data.DeleteAsync(campaignId, recordId, cancellationToken);
+        await PostCommitCleanup.TryAsync(ct => data.DeleteAsync(campaignId, recordId, ct));
     }
 
     public async Task<JournalData> PutDataAsync(
@@ -333,10 +331,7 @@ public sealed class JournalApplicationService(
                 ? new JournalParticipantView(character.Name, SideName(link.Side), characterId)
                 : new JournalParticipantView(character.Name, SideName(link.Side), Restricted: true);
         }).ToArray();
-        var canManage = access.IsAdmin ||
-                        (IsAuthor(record, access.Subject) &&
-                         links.Where(link => link.CharacterId is not null)
-                             .Any(link => ResolveCharacterAccess(access, link.CharacterId!.Value, characterMap).CanWrite));
+        var canManage = CanManage(access, record, links, characterMap);
         return new JournalMetadata(
             record.Id,
             KindName(record.Kind),
@@ -362,12 +357,21 @@ public sealed class JournalApplicationService(
         IReadOnlyList<JournalParticipant> links,
         IReadOnlyDictionary<Guid, JournalCharacterAccess> characterMap)
     {
-        if (!access.IsAdmin &&
-            (!IsAuthor(record, access.Subject) ||
-             !links.Where(link => link.CharacterId is not null)
-                 .Any(link => ResolveCharacterAccess(access, link.CharacterId!.Value, characterMap).CanWrite)))
+        if (!IsVisible(access, links, characterMap))
+            throw NotFound();
+        if (!CanManage(access, record, links, characterMap))
             throw Forbidden();
     }
+
+    private static bool CanManage(
+        CampaignAccess access,
+        JournalRecord record,
+        IReadOnlyList<JournalParticipant> links,
+        IReadOnlyDictionary<Guid, JournalCharacterAccess> characterMap) =>
+        access.IsAdmin ||
+        (IsAuthor(record, access.Subject) &&
+         links.Where(link => link.CharacterId is not null)
+             .Any(link => ResolveCharacterAccess(access, link.CharacterId!.Value, characterMap).CanWrite));
 
     private static bool IsAuthor(JournalRecord record, Subject subject) =>
         record.AuthorType == (int)subject.Type && record.AuthorId == subject.Id;

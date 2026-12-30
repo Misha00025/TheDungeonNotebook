@@ -4,13 +4,6 @@ using Tdn.Campaigns.Journal;
 
 namespace Tdn.Campaigns.Persistence;
 
-public static class JournalDataDocument
-{
-    public const string CollectionName = "journalRecords";
-
-    public static string DocumentId(Guid recordId) => recordId.ToString("D");
-}
-
 public sealed class MongoJournalDataStore(IMongoDatabase database) : IJournalDataStore
 {
     public async Task<string?> GetDescriptionAsync(
@@ -24,7 +17,7 @@ public sealed class MongoJournalDataStore(IMongoDatabase database) : IJournalDat
             var document = await Collection
                 .Find(Builders<BsonDocument>.Filter.Eq(
                     "_id",
-                    JournalDataDocument.DocumentId(recordId)))
+                    CampaignMongoFormatV1.JournalDocumentId(recordId)))
                 .FirstOrDefaultAsync(cancellationToken);
             if (document is null)
                 return null;
@@ -32,15 +25,12 @@ public sealed class MongoJournalDataStore(IMongoDatabase database) : IJournalDat
                 throw new JournalDataStoreException(writeOutcomeUnknown: false);
             return description.AsString;
         }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (MongoException) when (cancellationToken.IsCancellationRequested)
+        catch (Exception exception) when (
+            MongoStoreFailure.IsDependencyError(exception) && cancellationToken.IsCancellationRequested)
         {
             throw new OperationCanceledException(cancellationToken);
         }
-        catch (MongoException)
+        catch (Exception exception) when (MongoStoreFailure.IsDependencyError(exception))
         {
             throw new JournalDataStoreException(writeOutcomeUnknown: false);
         }
@@ -59,26 +49,23 @@ public sealed class MongoJournalDataStore(IMongoDatabase database) : IJournalDat
         cancellationToken.ThrowIfCancellationRequested();
         var document = new BsonDocument
         {
-            ["_id"] = JournalDataDocument.DocumentId(recordId),
+            ["_id"] = CampaignMongoFormatV1.JournalDocumentId(recordId),
             ["description"] = description
         };
         try
         {
             await Collection.ReplaceOneAsync(
-                Builders<BsonDocument>.Filter.Eq("_id", JournalDataDocument.DocumentId(recordId)),
+                Builders<BsonDocument>.Filter.Eq("_id", CampaignMongoFormatV1.JournalDocumentId(recordId)),
                 document,
                 new ReplaceOptions { IsUpsert = true },
                 cancellationToken);
         }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (MongoException) when (cancellationToken.IsCancellationRequested)
+        catch (Exception exception) when (
+            MongoStoreFailure.IsDependencyError(exception) && cancellationToken.IsCancellationRequested)
         {
             throw new OperationCanceledException(cancellationToken);
         }
-        catch (MongoException)
+        catch (Exception exception) when (MongoStoreFailure.IsDependencyError(exception))
         {
             throw new JournalDataStoreException(writeOutcomeUnknown: true);
         }
@@ -95,23 +82,20 @@ public sealed class MongoJournalDataStore(IMongoDatabase database) : IJournalDat
             await Collection.DeleteOneAsync(
                 Builders<BsonDocument>.Filter.Eq(
                     "_id",
-                    JournalDataDocument.DocumentId(recordId)),
+                    CampaignMongoFormatV1.JournalDocumentId(recordId)),
                 cancellationToken);
         }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (MongoException) when (cancellationToken.IsCancellationRequested)
+        catch (Exception exception) when (
+            MongoStoreFailure.IsDependencyError(exception) && cancellationToken.IsCancellationRequested)
         {
             throw new OperationCanceledException(cancellationToken);
         }
-        catch (MongoException)
+        catch (Exception exception) when (MongoStoreFailure.IsDependencyError(exception))
         {
             throw new JournalDataStoreException(writeOutcomeUnknown: true);
         }
     }
 
     private IMongoCollection<BsonDocument> Collection =>
-        database.GetCollection<BsonDocument>(JournalDataDocument.CollectionName);
+        database.GetCollection<BsonDocument>(CampaignMongoFormatV1.JournalCollectionName);
 }

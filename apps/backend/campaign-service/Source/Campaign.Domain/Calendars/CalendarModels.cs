@@ -1,4 +1,4 @@
-namespace Tdn.Campaigns.Calendars;
+namespace Tdn.Campaigns.Calendars.V1;
 
 public sealed record GameDate(int Year, int Month, int Day);
 

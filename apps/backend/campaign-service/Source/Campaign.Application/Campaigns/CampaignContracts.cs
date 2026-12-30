@@ -31,4 +31,3 @@ public enum CampaignSort
 }
 
 public sealed record CampaignListResult(IReadOnlyList<CampaignMetadata> Items, int Total);
-

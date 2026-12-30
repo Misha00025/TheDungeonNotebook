@@ -53,12 +53,11 @@ public sealed class CampaignDeletionApplicationService(
             },
             cancellationToken) ?? throw NotFound();
 
-        var cleanupToken = CancellationToken.None;
-        await BestEffort(() => cleanup.DeleteSettingsAsync(campaignId, cleanupToken));
-        await BestEffort(() => cleanup.DeleteCalendarAsync(campaignId, cleanupToken));
-        await BestEffort(() => cleanup.DeleteJournalDataAsync(deleted.JournalRecordIds, cleanupToken));
-        await BestEffort(() => cleanup.DeleteRetainedContentAsync(campaignId, cleanupToken));
-        await BestEffort(() => cleanup.DeleteWorldContentAsync(campaignId, cleanupToken));
+        await PostCommitCleanup.TryAsync(ct => cleanup.DeleteSettingsAsync(campaignId, ct));
+        await PostCommitCleanup.TryAsync(ct => cleanup.DeleteCalendarAsync(campaignId, ct));
+        await PostCommitCleanup.TryAsync(ct => cleanup.DeleteJournalDataAsync(deleted.JournalRecordIds, ct));
+        await PostCommitCleanup.TryAsync(ct => cleanup.DeleteRetainedContentAsync(campaignId, ct));
+        await PostCommitCleanup.TryAsync(ct => cleanup.DeleteWorldContentAsync(campaignId, ct));
     }
 
     private static void RequireAdministrator(CampaignAccess access)
@@ -68,17 +67,6 @@ public sealed class CampaignDeletionApplicationService(
                 ApplicationFailureCategory.Forbidden,
                 "forbidden",
                 "The operation is not permitted.");
-    }
-
-    private static async Task BestEffort(Func<Task> action)
-    {
-        try
-        {
-            await action();
-        }
-        catch (Exception)
-        {
-        }
     }
 
     private static ApplicationFailureException NotFound() =>

@@ -13,7 +13,7 @@ public sealed class MongoCampaignDeletionCleanup(
 {
     public async Task DeleteSettingsAsync(int campaignId, CancellationToken cancellationToken)
     {
-        await database.GetCollection<BsonDocument>(MongoCampaignSettingsStore.CollectionName)
+        await database.GetCollection<BsonDocument>(CampaignMongoFormatV1.SettingsCollectionName)
             .DeleteOneAsync(
                 Builders<BsonDocument>.Filter.Eq("_id", campaignId),
                 cancellationToken);
@@ -21,7 +21,7 @@ public sealed class MongoCampaignDeletionCleanup(
 
     public async Task DeleteCalendarAsync(int campaignId, CancellationToken cancellationToken)
     {
-        await database.GetCollection<BsonDocument>(MongoCampaignCalendarStore.CollectionName)
+        await database.GetCollection<BsonDocument>(CampaignMongoFormatV1.CalendarCollectionName)
             .DeleteOneAsync(
                 Builders<BsonDocument>.Filter.Eq("_id", campaignId),
                 cancellationToken);
@@ -31,7 +31,7 @@ public sealed class MongoCampaignDeletionCleanup(
         IReadOnlyCollection<Guid> recordIds,
         CancellationToken cancellationToken)
     {
-        var collection = database.GetCollection<BsonDocument>(JournalDataDocument.CollectionName);
+        var collection = database.GetCollection<BsonDocument>(CampaignMongoFormatV1.JournalCollectionName);
         foreach (var recordId in recordIds)
         {
             try
@@ -39,7 +39,7 @@ public sealed class MongoCampaignDeletionCleanup(
                 await collection.DeleteOneAsync(
                     Builders<BsonDocument>.Filter.Eq(
                         "_id",
-                        JournalDataDocument.DocumentId(recordId)),
+                        CampaignMongoFormatV1.JournalDocumentId(recordId)),
                     cancellationToken);
             }
             catch (Exception)

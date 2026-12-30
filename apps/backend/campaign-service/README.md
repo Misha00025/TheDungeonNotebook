@@ -71,6 +71,8 @@ Before serving HTTP, the host checks `DataMigration` and `__CampaignMigrationsHi
 
 An unfinished step has a null `AppliedAt`. Restarting resumes it without replacing divergent target data. A mismatch stops startup. Completed steps are skipped. With `Database__ApplyMigrations=false`, startup still checks both histories and refuses an incomplete database. An EF-only update cannot replace the cross-store migration.
 
+Step `001` owns its EF target model and the list of retained collections. It shares the V1 calendar rules, BSON codec and MongoDB format with the current stores. When changing these formats or calculations, preserve the V1 implementations for existing upgrades and introduce the change in a later migration. Do not make a historical migration depend on the latest EF snapshot.
+
 ## Configuration
 
 | Setting | Purpose | Default/current value |

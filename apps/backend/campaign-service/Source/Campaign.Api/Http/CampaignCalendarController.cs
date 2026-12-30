@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using Tdn.Campaigns.Access;
 using Tdn.Campaigns.Calendars;
+using Tdn.Campaigns.Calendars.V1;
 
 namespace Tdn.Campaigns.Http;
 

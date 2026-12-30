@@ -25,7 +25,7 @@ public class HostingTests
         Assert.True(app.Services.GetRequiredService<IOptions<CampaignDatabaseOptions>>().Value.ApplyMigrations);
         var hostedServices = app.Services.GetServices<IHostedService>().ToArray();
         Assert.Single(hostedServices, service => service.GetType().Name == "CampaignMigrationHostedService");
-        Assert.DoesNotContain(hostedServices, service => service is LegacyCatalogCleanupService);
+        Assert.DoesNotContain(hostedServices, service => service.GetType().FullName == "Tdn.Campaigns.Configuration.LegacyCatalogCleanupService");
     }
 
     [Theory]
@@ -43,7 +43,7 @@ public class HostingTests
         Assert.Equal(expected, app.Services.GetRequiredService<IOptions<CampaignDatabaseOptions>>().Value.ApplyMigrations);
         var hostedServices = app.Services.GetServices<IHostedService>().ToArray();
         Assert.Single(hostedServices, service => service.GetType().Name == "CampaignMigrationHostedService");
-        Assert.DoesNotContain(hostedServices, service => service is LegacyCatalogCleanupService);
+        Assert.DoesNotContain(hostedServices, service => service.GetType().FullName == "Tdn.Campaigns.Configuration.LegacyCatalogCleanupService");
     }
 
     [Fact]

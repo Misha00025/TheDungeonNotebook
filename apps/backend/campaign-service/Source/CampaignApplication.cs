@@ -17,6 +17,7 @@ using StackExchange.Redis;
 using Tdn.Campaigns.Operations;
 using Tdn.Campaigns.Journal;
 using Tdn.Campaigns.Calendars;
+using Tdn.Campaigns.Calendars.V1;
 using Tdn.Campaigns.Persistence.Migrations;
 
 namespace Tdn.Campaigns;
