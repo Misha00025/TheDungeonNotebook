@@ -39,6 +39,7 @@ Stage 1 covers campaigns, membership, settings, the campaign calendar and the jo
 * A user with access can list visible records, open an individual record and edit its Metadata and Data independently within their rights. A description is Data. Changing it does not replace participants, deadline or completion state.
 * Quests and promises differ only by `kind` and the labels the client displays for the two sides. They share one record model, permissions and lifecycle. A manager can close and reopen either kind by changing `closed` alone. Closed records remain readable and filterable.
 * Each participant belongs to `first` or `second`. Either side can be empty. An administrator can create a record with no participants. A player creating a record must include at least one character they can write. A player must not discover inaccessible records through lists, counts or deadline queries.
+* Readers can see which player created an entry. GM entries do not identify an individual GM.
 * Preserve kind, authorship, sides, participant order, character links, free-text names and the exact `Closed` value on conversion. Omit configurable statuses from this scope. Retain the old status definitions and selections only in the preserved source; never infer completion from them.
 * The journal can interpret dates using campaign calendar rules and supply entries for a month. The calendar has no journal dependency. Removing the entire campaign removes both resources under the campaign deletion rules.
 

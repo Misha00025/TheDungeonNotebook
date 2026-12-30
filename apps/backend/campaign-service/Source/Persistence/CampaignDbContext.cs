@@ -141,8 +141,7 @@ public sealed class CampaignDbContext(DbContextOptions<CampaignDbContext> option
         journal.Property(x => x.Id).ValueGeneratedNever();
         journal.Property(x => x.Kind).IsRequired();
         journal.Property(x => x.Title).IsRequired().HasColumnType("longtext");
-        journal.Property(x => x.AuthorType).IsRequired();
-        journal.Property(x => x.AuthorId).IsRequired();
+        journal.Property(x => x.AuthorId).IsRequired(false);
         journal.Property(x => x.Closed).IsRequired();
         journal.Property(x => x.DeadlineYear).IsRequired(false);
         journal.Property(x => x.DeadlineMonth).IsRequired(false);

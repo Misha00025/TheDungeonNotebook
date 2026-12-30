@@ -55,6 +55,7 @@ public sealed record JournalDateView(int Year, int Month, int Day);
 
 public sealed record JournalMetadata(
     Guid Id,
+    int? AuthorId,
     string Kind,
     string Title,
     bool Closed,

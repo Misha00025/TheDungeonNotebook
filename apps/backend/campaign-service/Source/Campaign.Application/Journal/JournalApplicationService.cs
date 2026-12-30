@@ -91,8 +91,7 @@ public sealed class JournalApplicationService(
         var record = Domain(() => JournalRecord.Create(
             recordId,
             campaignId,
-            (int)access.Subject.Type,
-            access.Subject.Id,
+            access.IsAdmin ? null : access.Subject.Id,
             input.Kind,
             input.Title,
             closed: input.Closed,
@@ -334,6 +333,7 @@ public sealed class JournalApplicationService(
         var canManage = CanManage(access, record, links, characterMap);
         return new JournalMetadata(
             record.Id,
+            record.AuthorId,
             KindName(record.Kind),
             record.Title,
             record.Closed,
@@ -369,12 +369,9 @@ public sealed class JournalApplicationService(
         IReadOnlyList<JournalParticipant> links,
         IReadOnlyDictionary<Guid, JournalCharacterAccess> characterMap) =>
         access.IsAdmin ||
-        (IsAuthor(record, access.Subject) &&
+        (access.Subject.Type == SubjectType.User && record.AuthorId == access.Subject.Id &&
          links.Where(link => link.CharacterId is not null)
              .Any(link => ResolveCharacterAccess(access, link.CharacterId!.Value, characterMap).CanWrite));
-
-    private static bool IsAuthor(JournalRecord record, Subject subject) =>
-        record.AuthorType == (int)subject.Type && record.AuthorId == subject.Id;
 
     private static string KindName(JournalKind kind) => kind switch
     {

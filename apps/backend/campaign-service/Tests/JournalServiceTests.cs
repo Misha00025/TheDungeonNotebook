@@ -1,6 +1,10 @@
+using System.Text.Json;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Tdn.Campaigns.Access;
 using Tdn.Campaigns.Calendars;
 using Tdn.Campaigns.Common;
+using Tdn.Campaigns.Http;
 using Tdn.Campaigns.Journal;
 using Tdn.Campaigns.Sheets;
 
@@ -12,10 +16,10 @@ public sealed class JournalServiceTests
     public void QuestAndPromiseKeepIndependentClosedState()
     {
         var quest = JournalRecord.Create(
-            Guid.NewGuid(), 7, (int)SubjectType.Admin, 1, JournalKind.Quest,
+            Guid.NewGuid(), 7, null, JournalKind.Quest,
             "Deliver letter", closed: false);
         var promise = JournalRecord.Create(
-            Guid.NewGuid(), 7, (int)SubjectType.Admin, 1, JournalKind.Promise,
+            Guid.NewGuid(), 7, null, JournalKind.Promise,
             "Repay debt", closed: true);
 
         Assert.False(quest.Closed);
@@ -26,6 +30,67 @@ public sealed class JournalServiceTests
         promise.SetClosed(false);
         Assert.True(quest.Closed);
         Assert.False(promise.Closed);
+    }
+
+    [Fact]
+    public async Task ReadJournalAuthorsReturnsPlayerIdAndNullForGm()
+    {
+        var fixture = SheetServiceTests.CreateFixture();
+        var character = await SheetServiceTests.CreateCharacter(fixture, new CharacterCreateRequest
+        {
+            RequestId = Guid.NewGuid(),
+            Name = "Iva"
+        });
+        await fixture.Sheets.UpsertAssignmentAsync(
+            new Subject(SubjectType.Admin, 1),
+            7,
+            character.Id,
+            200,
+            new AssignmentRequest { CanWrite = true, ExpectedRevision = 0 },
+            default);
+
+        var journal = new JournalApplicationService(
+            fixture.Access,
+            new FakeJournalStore(),
+            new FakeJournalCharacterReadStore(fixture.Resources),
+            new FakeJournalDataStore(),
+            new FakeCampaignCalendarStore(7, null));
+        var participant = Participant("first", ("characterId", Text(character.Id.ToString())));
+        var playerRecord = await journal.CreateAsync(
+            new Subject(SubjectType.User, 200),
+            7,
+            Fields(
+                ("kind", Text("quest")),
+                ("title", Text("Player record")),
+                ("participants", Array(participant))),
+            default);
+        var gmRecord = await journal.CreateAsync(
+            new Subject(SubjectType.User, 100),
+            7,
+            Fields(
+                ("kind", Text("quest")),
+                ("title", Text("GM record")),
+                ("participants", Array(participant))),
+            default);
+
+        var controller = new JournalController(journal)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
+        };
+        controller.HttpContext.Request.Headers["X-Subject"] = "{\"type\":\"user\",\"id\":200}";
+
+        async Task<JsonElement> ReadAsync(Guid recordId)
+        {
+            var action = await controller.Get(7, recordId, default);
+            var result = Assert.IsType<OkObjectResult>(action.Result);
+            return JsonSerializer.SerializeToElement(result.Value, JsonSerializerOptions.Web);
+        }
+
+        var playerView = await ReadAsync(playerRecord.Metadata.Id);
+        var gmView = await ReadAsync(gmRecord.Metadata.Id);
+
+        Assert.Equal(200, playerView.GetProperty("authorId").GetInt32());
+        Assert.Equal(JsonValueKind.Null, gmView.GetProperty("authorId").ValueKind);
     }
 
     [Fact]

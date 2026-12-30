@@ -13,6 +13,12 @@ namespace Tdn.Campaigns.Persistence.Migrations;
 internal sealed partial class CampaignCalendarJournalStep
 {
     private static readonly JsonSerializerOptions CalendarJsonOptions = new(JsonSerializerDefaults.Web);
+    private const string JournalAuthorIdSql = """
+        CASE WHEN s.`AuthorType` = 0 AND NOT EXISTS (
+            SELECT 1 FROM `CampaignMembers` AS m
+            WHERE m.`CampaignId` = s.`CampaignId` AND m.`UserId` = s.`AuthorId` AND m.`IsAdmin` = 1
+        ) THEN s.`AuthorId` ELSE NULL END
+        """;
     private long? sourceNextCampaignId;
 
     internal async Task CaptureSourceNextCampaignIdAsync(CancellationToken cancellationToken) =>
@@ -51,11 +57,11 @@ internal sealed partial class CampaignCalendarJournalStep
         await CopyCalendarsAsync(cancellationToken);
         await CampaignMigrationSql.ExecuteAsync(
             connection,
-            """
+            $"""
             INSERT INTO `JournalRecord`
-                (`Id`, `CampaignId`, `AuthorType`, `AuthorId`, `Kind`, `Title`, `Closed`,
+                (`Id`, `CampaignId`, `AuthorId`, `Kind`, `Title`, `Closed`,
                  `DeadlineYear`, `DeadlineMonth`, `DeadlineDay`, `HistoricalDeadline`)
-            SELECT s.`Id`, s.`CampaignId`, s.`AuthorType`, s.`AuthorId`, s.`Kind`, s.`Title`, s.`Closed`,
+            SELECT s.`Id`, s.`CampaignId`, {JournalAuthorIdSql}, s.`Kind`, s.`Title`, s.`Closed`,
                    s.`DeadlineYear`, s.`DeadlineMonth`, s.`DeadlineDay`, s.`HistoricalDeadline`
             FROM `JournalRecords` AS s
             WHERE NOT EXISTS (SELECT 1 FROM `JournalRecord` AS t WHERE t.`Id` = s.`Id`)
@@ -131,12 +137,12 @@ internal sealed partial class CampaignCalendarJournalStep
                 "CampaignMember target value mismatch");
         if (await TableExistsAsync("JournalRecord", cancellationToken))
             await RequireNoMismatchAsync(
-                """
+                $"""
                 SELECT t.`Id` FROM `JournalRecord` AS t
                 WHERE NOT EXISTS (
                     SELECT 1 FROM `JournalRecords` AS s
                     WHERE s.`Id` = t.`Id` AND s.`CampaignId` = t.`CampaignId`
-                      AND s.`AuthorType` = t.`AuthorType` AND s.`AuthorId` = t.`AuthorId`
+                      AND t.`AuthorId` <=> ({JournalAuthorIdSql})
                       AND s.`Kind` = t.`Kind` AND BINARY s.`Title` <=> BINARY t.`Title`
                       AND s.`Closed` = t.`Closed` AND s.`DeadlineYear` <=> t.`DeadlineYear`
                       AND s.`DeadlineMonth` <=> t.`DeadlineMonth` AND s.`DeadlineDay` <=> t.`DeadlineDay`

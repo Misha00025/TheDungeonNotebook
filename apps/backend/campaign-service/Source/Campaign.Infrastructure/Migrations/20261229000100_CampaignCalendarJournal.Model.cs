@@ -167,8 +167,7 @@ internal static class CampaignCalendarJournalModel
         {
             entity.Property<Guid>("Id").ValueGeneratedNever().HasColumnType("char(36)");
             entity.Property<int>("CampaignId").HasColumnType("int");
-            entity.Property<int>("AuthorType").HasColumnType("int");
-            entity.Property<int>("AuthorId").HasColumnType("int");
+            entity.Property<int?>("AuthorId").IsRequired(false).HasColumnType("int");
             entity.Property<int>("Kind").HasColumnType("int");
             entity.Property<string>("Title").IsRequired().HasColumnType("longtext");
             entity.Property<bool>("Closed").HasColumnType("tinyint(1)");

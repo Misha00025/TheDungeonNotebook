@@ -17,7 +17,7 @@ public sealed class JournalCalendarTests
         var today = new GameDate(3, 1, 20);
         var deadline = new GameDate(3, 1, 30);
         var record = JournalRecord.Create(
-            Guid.NewGuid(), 7, (int)SubjectType.Admin, 1, JournalKind.Promise,
+            Guid.NewGuid(), 7, null, JournalKind.Promise,
             "Repay the debt", closed: true, deadline: deadline);
         var calendarStore = new FakeCampaignCalendarStore(7, new CampaignCalendar(savedRules, today));
         var journalStore = new JournalServiceTests.FakeJournalStore();

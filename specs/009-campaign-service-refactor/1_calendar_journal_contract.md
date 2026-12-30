@@ -101,6 +101,7 @@ Full record after a separate Data edit. Omit only `data` for Metadata, including
 ```json
 {
   "id": "fe72536a-d81d-41c8-96fb-df98a2621001",
+  "authorId": 202,
   "kind": "quest",
   "title": "Deliver the letter",
   "closed": false,
@@ -115,7 +116,8 @@ Full record after a separate Data edit. Omit only `data` for Metadata, including
 }
 ```
 
-* `kind` is `quest` or `promise`, required at creation and immutable. `title` is a required non-blank string. `closed` is the only completion flag and defaults to `false`. The authenticated author, `id`, `canManage` and historical text are server-managed. Author identity is not part of the public record.
+* `kind` is `quest` or `promise`, required at creation and immutable. `title` is a required non-blank string. `closed` is the only completion flag and defaults to `false`. The service manages `id`, `authorId`, `canManage` and historical text.
+* Metadata and full records always include `authorId`: the player's user ID (signed integer) for a player entry or `null` for a GM entry.
 * Replaceable Metadata is `title`, `closed` and `deadline`. PUT requires `title` and `closed`; an omitted numeric deadline clears. PATCH can clear `deadline` with `null`. `PATCH R` with `{"closed":true}` closes the record; `{"closed":false}` reopens it. Neither operation changes participants, dates or Data.
 * The read projection includes `participants`; record PUT/PATCH does not replace them. Changing Data never changes Metadata or links. `description` is a string; use `""` to clear it.
 * Save the initial Metadata and links together. Save a non-empty description at `R/data` after creation. If that write fails, retain the returned ID and retry only the Data edit; do not create a duplicate record.

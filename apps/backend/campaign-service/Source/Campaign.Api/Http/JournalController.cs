@@ -152,6 +152,7 @@ public sealed class JournalController(JournalApplicationService journal) : Contr
     private static JournalRecordResponse ToMetadata(JournalMetadata metadata) =>
         new(
             metadata.Id,
+            metadata.AuthorId,
             metadata.Kind,
             metadata.Title,
             metadata.Closed,
@@ -187,6 +188,7 @@ public sealed class JournalController(JournalApplicationService journal) : Contr
 
     public sealed record JournalRecordResponse(
         Guid Id,
+        int? AuthorId,
         string Kind,
         string Title,
         bool Closed,

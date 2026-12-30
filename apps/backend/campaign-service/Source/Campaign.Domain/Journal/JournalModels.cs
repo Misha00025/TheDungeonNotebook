@@ -22,8 +22,7 @@ public sealed class JournalRecord
 
     public Guid Id { get; private set; }
     public int CampaignId { get; private set; }
-    public int AuthorType { get; private set; }
-    public int AuthorId { get; private set; }
+    public int? AuthorId { get; private set; }
     public JournalKind Kind { get; private set; }
     public string Title { get; private set; } = string.Empty;
     public bool Closed { get; private set; }
@@ -35,8 +34,7 @@ public sealed class JournalRecord
     public static JournalRecord Create(
         Guid id,
         int campaignId,
-        int authorType,
-        int authorId,
+        int? authorId,
         JournalKind kind,
         string title,
         bool closed = false,
@@ -54,7 +52,6 @@ public sealed class JournalRecord
         {
             Id = id,
             CampaignId = campaignId,
-            AuthorType = authorType,
             AuthorId = authorId,
             Kind = kind,
             Title = title,

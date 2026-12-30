@@ -155,8 +155,7 @@ public sealed class CampaignCalendarJournal : Migration
             {
                 Id = table.Column<Guid>(type: "char(36)", nullable: false),
                 CampaignId = table.Column<int>(type: "int", nullable: false),
-                AuthorType = table.Column<int>(type: "int", nullable: false),
-                AuthorId = table.Column<int>(type: "int", nullable: false),
+                AuthorId = table.Column<int>(type: "int", nullable: true),
                 Kind = table.Column<int>(type: "int", nullable: false),
                 Title = table.Column<string>(type: "longtext", nullable: false),
                 Closed = table.Column<bool>(type: "tinyint(1)", nullable: false),

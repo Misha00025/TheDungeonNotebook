@@ -19,6 +19,7 @@ Example full record (metadata responses omit `data`):
 ```json
 {
   "id":"a90d0b32-418b-48ef-a3c1-0f476338fa25",
+  "authorId":null,
   "kind":"quest","title":"Deliver the letter","closed":false,
   "deadline":{"year":3,"month":2,"day":2},"historicalDeadline":null,
   "participants":[{"name":"Keeper","side":"first"}],
@@ -26,7 +27,9 @@ Example full record (metadata responses omit `data`):
 }
 ```
 
-`kind` is `quest` or `promise` and cannot change. Supply a nonblank title. The service records the author from the verified subject. Create the record first, then write its description separately. An absent description reads as an empty string. If a description write fails, retry that write, not creation.
+Every list item, metadata response and full record includes `authorId`: the player's user ID or `null` for a GM entry. The service sets it at creation. Do not send it on writes, even as `null`. Later role changes do not change the stored author.
+
+`kind` is `quest` or `promise` and cannot change. Supply a nonblank title. Create the record first, then write its description separately. An absent description reads as an empty string. If a description write fails, retry that write, not creation.
 
 DELETE removes the record and its participant links in one SQL transaction. Only after a confirmed commit does the service attempt to remove the description from MongoDB. A cleanup failure does not change the `204` response or make the record readable again.
 

@@ -39,6 +39,7 @@ Formula definitions are proxied under `/api/campaigns/{campaignId}/system/formul
 
 The [calendar](calendar.md) and [journal](journal.md) use `/api/campaigns/{campaignId}/calendar` and `/api/campaigns/{campaignId}/journal` directly. There are no `/chronology` aliases. Use `POST /calendar/commands` to shift the date and `GET /journal?year=3&month=2` to list deadlines. Neither family is PAT-enabled.
 
+The Gateway forwards journal `authorId` unchanged, including `null` for GM entries. Campaign Service determines the author from the verified subject and campaign role.
 
 ## Authentication and identity
 

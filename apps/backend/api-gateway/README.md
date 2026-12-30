@@ -96,6 +96,6 @@ View definitions are proxied under `/api/campaigns/{campaignId}/system/views`, i
 
 Formula definitions are proxied under `/api/campaigns/{campaignId}/system/formulas`, including metadata and content routes. Formula deletion uses `DELETE /api/campaigns/{campaignId}/system/formulas/{formulaId}?expectedRevision={revision}`. Gateway forwards the verified subject and query unchanged; the service requires admin access and rejects deletion while virtual-field references remain.
 
-The [calendar](../campaign-service/docs/calendar.md) and [journal](../campaign-service/docs/journal.md) use `/api/campaigns/{campaignId}/calendar` and `/api/campaigns/{campaignId}/journal`. There are no chronology aliases or status resources. Use `POST /calendar/commands` for shifts and `GET /journal?year=3&month=2` for deadline lists. Neither family is PAT-enabled.
+The [calendar](../campaign-service/docs/calendar.md) and [journal](../campaign-service/docs/journal.md) use `/api/campaigns/{campaignId}/calendar` and `/api/campaigns/{campaignId}/journal`. There are no chronology aliases or status resources. Use `POST /calendar/commands` for shifts and `GET /journal?year=3&month=2` for deadline lists. Journal records include a read-only `authorId` (player ID or `null` for a GM). Neither family is PAT-enabled.
 
 **Внимание:** root-команда `make test` очищает тестовые данные баз данных перед запуском интеграционных тестов.
