@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Pomelo.EntityFrameworkCore.MySql.Infrastructure;
 using Tdn.Campaigns.Campaigns;
 using Tdn.Campaigns.Catalog;
+using Tdn.Campaigns.Journal;
 using Tdn.Campaigns.Persistence;
 using Tdn.Campaigns.Sheets;
 
@@ -14,7 +15,7 @@ namespace CampaignService.Tests;
 public sealed class CampaignDbContextModelTests
 {
     [Fact]
-    public void CurrentModelUsesFourSeparateCatalogTablesAndDropsBothFormerReceiptTables()
+    public void ActiveBaselineContainsCatalogTablesWithoutLegacyOrDestructiveOperations()
     {
         using var context = CreateContext();
         Assert.False(context.Database.HasPendingModelChanges());
@@ -48,57 +49,41 @@ public sealed class CampaignDbContextModelTests
             Assert.Contains($"CREATE TABLE `{table}`", script);
         Assert.DoesNotContain("INSERT INTO `ItemDefinitions`", script);
         Assert.DoesNotContain("INSERT INTO `SkillDefinitions`", script);
-        Assert.DoesNotContain("DROP TABLE `Campaigns`", script);
+        foreach (var table in new[] { "Campaigns", "CampaignMembers", "CatalogEntries", "CharacterCatalogEntries", "CatalogAdditionReceipts", "JournalStatuses" })
+            Assert.DoesNotContain($"CREATE TABLE `{table}`", script);
+        Assert.DoesNotContain("DROP TABLE", script);
 
-        var newCatalog = migrator.GenerateScript("20261121000200_CharacterCatalog", "20261123000100_SeparateCatalogs");
-        Assert.Contains("CREATE TABLE `ItemDefinitions`", newCatalog);
-        Assert.Contains("CREATE TABLE `CharacterItems`", newCatalog);
-        Assert.Contains("CREATE TABLE `SkillDefinitions`", newCatalog);
-        Assert.Contains("CREATE TABLE `CharacterSkills`", newCatalog);
-        foreach (var table in new[] { "ItemDefinitions", "CharacterItems", "SkillDefinitions", "CharacterSkills" })
-            Assert.DoesNotContain($"INSERT INTO `{table}`", newCatalog);
-        foreach (var table in new[] { "CatalogEntries", "CharacterCatalogEntries", "CatalogAdditionReceipts" })
-            Assert.DoesNotContain($"FROM `{table}`", newCatalog);
         var migrationAssembly = context.GetService<IMigrationsAssembly>();
-        var migration = migrationAssembly.Migrations["20261123000100_SeparateCatalogs"];
-        var separateCatalogs = (Migration)migrationAssembly.CreateMigration(migration, context.Database.ProviderName!);
-        Assert.All(separateCatalogs.UpOperations, operation => Assert.True(operation is CreateTableOperation or CreateIndexOperation));
-        var currentMigrations = context.GetService<IMigrationsAssembly>();
-        var dropMigrationId = currentMigrations.Migrations.Keys.Single(x => x.Contains("RemoveCatalogAdditionReceipts", StringComparison.Ordinal));
-        var dropMigration = currentMigrations.CreateMigration(currentMigrations.Migrations[dropMigrationId], context.Database.ProviderName!);
-        var droppedTables = Assert.IsType<DropTableOperation[]>(dropMigration.UpOperations.OfType<DropTableOperation>().ToArray());
-        Assert.Equal(new[] { "ItemAdditionReceipts", "SkillAdditionReceipts" }, droppedTables.Select(x => x.Name));
-        Assert.Equal(2, dropMigration.UpOperations.Count);
-        var dropScript = migrator.GenerateScript("20261202000100_WorldMaterialScopes", dropMigrationId);
-        Assert.Contains("DROP TABLE `ItemAdditionReceipts`", dropScript);
-        Assert.Contains("DROP TABLE `SkillAdditionReceipts`", dropScript);
-        Assert.DoesNotContain("DROP TABLE", newCatalog);
-        Assert.DoesNotContain("CampaignTemplates", newCatalog);
-        Assert.DoesNotContain("CREATE TABLE `CharacterMetadata`", newCatalog);
-        Assert.DoesNotContain("ALTER TABLE `CharacterMetadata`", newCatalog);
-        Assert.DoesNotContain("DROP TABLE `CharacterMetadata`", newCatalog);
-        Assert.Contains("REFERENCES `CharacterMetadata`", newCatalog);
-
-        var historical = migrator.GenerateScript("20261118000100_CampaignTemplate", "20261121000200_CharacterCatalog");
-        Assert.Contains("CREATE TABLE `CatalogEntries`", historical);
-        Assert.Contains("CREATE TABLE `CharacterCatalogEntries`", historical);
-        Assert.Contains("CREATE TABLE `CatalogAdditionReceipts`", historical);
-        Assert.DoesNotContain("DROP TABLE", historical);
+        Assert.Equal(new[] { "20261229000100_CampaignCalendarJournal" }, migrationAssembly.Migrations.Keys);
+        var active = migrationAssembly.CreateMigration(
+            migrationAssembly.Migrations["20261229000100_CampaignCalendarJournal"],
+            context.Database.ProviderName!);
+        Assert.All(active.UpOperations, operation => Assert.IsNotType<DropTableOperation>(operation));
+        Assert.All(active.UpOperations, operation => Assert.IsNotType<DropForeignKeyOperation>(operation));
     }
 
     [Fact]
-    public void SeparateCatalogMigrationTargetModelIsFrozenAndMatchesSnapshot()
+    public void CampaignCalendarJournalTargetModelIsFrozenAndMatchesSnapshot()
     {
         using var context = CreateContext();
         var migrations = context.GetService<IMigrationsAssembly>();
-        var migration = migrations.Migrations["20261123000100_SeparateCatalogs"];
+        Assert.Equal(new[] { "20261229000100_CampaignCalendarJournal" }, migrations.Migrations.Keys);
+        var migration = migrations.Migrations["20261229000100_CampaignCalendarJournal"];
         var instance = migrations.CreateMigration(migration, context.Database.ProviderName!);
         var frozenTarget = instance.TargetModel;
         var snapshot = context.GetService<IDesignTimeModel>().Model;
-        foreach (var type in new[] { typeof(CatalogEntry<ItemCatalog>), typeof(CatalogEntry<SkillCatalog>), typeof(CharacterCatalogEntry<ItemCatalog>), typeof(CharacterCatalogEntry<SkillCatalog>) })
+        foreach (var type in new[]
+        {
+            typeof(Campaign), typeof(CampaignMember), typeof(JournalRecord), typeof(JournalParticipant),
+            typeof(CatalogEntry<ItemCatalog>), typeof(CatalogEntry<SkillCatalog>),
+            typeof(CharacterCatalogEntry<ItemCatalog>), typeof(CharacterCatalogEntry<SkillCatalog>)
+        })
             Assert.Equal(snapshot.FindEntityType(type)!.GetTableName(), frozenTarget.FindEntityType(type)!.GetTableName());
-        Assert.Contains(frozenTarget.GetEntityTypes(), entity => entity.GetTableName() == "ItemAdditionReceipts");
-        Assert.Contains(frozenTarget.GetEntityTypes(), entity => entity.GetTableName() == "SkillAdditionReceipts");
+        Assert.Equal("Campaign", frozenTarget.FindEntityType(typeof(Campaign))!.GetTableName());
+        Assert.Equal("CampaignMember", frozenTarget.FindEntityType(typeof(CampaignMember))!.GetTableName());
+        Assert.Equal("JournalRecord", frozenTarget.FindEntityType(typeof(JournalRecord))!.GetTableName());
+        Assert.Equal("JournalParticipant", frozenTarget.FindEntityType(typeof(JournalParticipant))!.GetTableName());
+        Assert.DoesNotContain(frozenTarget.GetEntityTypes(), entity => entity.GetTableName() is "ItemAdditionReceipts" or "SkillAdditionReceipts");
         Assert.NotSame(snapshot, frozenTarget);
         Assert.Null(frozenTarget.FindEntityType(typeof(CatalogEntry<>)));
         Assert.Null(frozenTarget.FindEntityType(typeof(CharacterCatalogEntry<>)));
@@ -108,16 +93,20 @@ public sealed class CampaignDbContextModelTests
     public void UnaffectedCampaignSheetFormulaAndViewMappingsRemainPresent()
     {
         using var context = CreateContext();
-        var model = context.Model;
+        var model = context.GetService<IDesignTimeModel>().Model;
         var campaign = model.FindEntityType(typeof(Campaign))!;
         var member = model.FindEntityType(typeof(CampaignMember))!;
+        var journalRecord = model.FindEntityType(typeof(JournalRecord))!;
+        var journalParticipant = model.FindEntityType(typeof(JournalParticipant))!;
         var template = model.FindEntityType(typeof(TemplateMetadata))!;
         var character = model.FindEntityType(typeof(CharacterMetadata))!;
         var assignment = model.FindEntityType(typeof(CharacterAssignment))!;
         var formula = model.FindEntityType(typeof(FormulaMetadata))!;
         var view = model.FindEntityType(typeof(ViewMetadata))!;
-        Assert.Equal("Campaigns", campaign.GetTableName());
-        Assert.Equal("CampaignMembers", member.GetTableName());
+        Assert.Equal("Campaign", campaign.GetTableName());
+        Assert.Equal("CampaignMember", member.GetTableName());
+        Assert.Equal("JournalRecord", journalRecord.GetTableName());
+        Assert.Equal("JournalParticipant", journalParticipant.GetTableName());
         Assert.Equal("CampaignTemplates", template.GetTableName());
         Assert.Equal("CharacterMetadata", character.GetTableName());
         Assert.Equal("CharacterAssignments", assignment.GetTableName());
@@ -125,6 +114,9 @@ public sealed class CampaignDbContextModelTests
         Assert.Equal("ViewMetadata", view.GetTableName());
         Assert.Equal(new[] { nameof(Campaign.Id) }, campaign.FindPrimaryKey()!.Properties.Select(x => x.Name));
         Assert.Equal(new[] { nameof(CampaignMember.CampaignId), nameof(CampaignMember.UserId) }, member.FindPrimaryKey()!.Properties.Select(x => x.Name));
+        Assert.Equal(new[] { nameof(JournalRecord.Id) }, journalRecord.FindPrimaryKey()!.Properties.Select(x => x.Name));
+        Assert.Equal(new[] { nameof(JournalRecord.CampaignId), nameof(JournalRecord.Id) }, journalRecord.GetKeys().Single(x => !x.IsPrimaryKey()).Properties.Select(x => x.Name));
+        Assert.Equal(new[] { nameof(JournalParticipant.CampaignId), nameof(JournalParticipant.RecordId), nameof(JournalParticipant.Side), nameof(JournalParticipant.Position) }, journalParticipant.FindPrimaryKey()!.Properties.Select(x => x.Name));
         Assert.Equal(new[] { nameof(TemplateMetadata.CampaignId) }, template.FindPrimaryKey()!.Properties.Select(x => x.Name));
         Assert.Equal(new[] { nameof(CharacterMetadata.Id) }, character.FindPrimaryKey()!.Properties.Select(x => x.Name));
         Assert.Equal(new[] { nameof(CharacterMetadata.CampaignId), nameof(CharacterMetadata.Id) }, character.GetKeys().Single(x => !x.IsPrimaryKey()).Properties.Select(x => x.Name));
@@ -133,11 +125,15 @@ public sealed class CampaignDbContextModelTests
         Assert.Equal(new[] { nameof(FormulaMetadata.CampaignId), nameof(FormulaMetadata.Id) }, formula.GetKeys().Single(x => !x.IsPrimaryKey()).Properties.Select(x => x.Name));
         Assert.Equal(new[] { nameof(ViewMetadata.Id) }, view.FindPrimaryKey()!.Properties.Select(x => x.Name));
         Assert.Equal(new[] { nameof(ViewMetadata.CampaignId), nameof(ViewMetadata.Id) }, view.GetKeys().Single(x => !x.IsPrimaryKey()).Properties.Select(x => x.Name));
-        Assert.True(Assert.Single(campaign.GetIndexes()).IsUnique);
-        Assert.Equal(new[] { nameof(Campaign.CreationRequestId) }, Assert.Single(campaign.GetIndexes()).Properties.Select(x => x.Name));
         Assert.Contains(member.GetIndexes(), x => x.Properties.Select(p => p.Name).SequenceEqual([nameof(CampaignMember.UserId)]));
         Assert.Equal(DeleteBehavior.Restrict, Assert.Single(member.GetForeignKeys()).DeleteBehavior);
         Assert.Equal(new[] { nameof(CampaignMember.CampaignId) }, Assert.Single(member.GetForeignKeys()).Properties.Select(x => x.Name));
+        Assert.Equal(DeleteBehavior.Restrict, Assert.Single(journalRecord.GetForeignKeys()).DeleteBehavior);
+        Assert.Equal(typeof(Campaign), Assert.Single(journalRecord.GetForeignKeys()).PrincipalEntityType.ClrType);
+        Assert.Equal(DeleteBehavior.Cascade, Assert.Single(journalParticipant.GetForeignKeys(), x => x.PrincipalEntityType.ClrType == typeof(JournalRecord)).DeleteBehavior);
+        Assert.Equal(DeleteBehavior.Restrict, Assert.Single(journalParticipant.GetForeignKeys(), x => x.PrincipalEntityType.ClrType == typeof(CharacterMetadata)).DeleteBehavior);
+        Assert.Contains(journalRecord.GetCheckConstraints(), x => x.Name == "CK_JournalRecord_Deadline");
+        Assert.Contains(journalParticipant.GetCheckConstraints(), x => x.Name == "CK_JournalParticipant_Identity");
         Assert.Equal(DeleteBehavior.Restrict, Assert.Single(template.GetForeignKeys()).DeleteBehavior);
         Assert.Equal(new[] { nameof(TemplateMetadata.CampaignId) }, Assert.Single(template.GetForeignKeys()).Properties.Select(x => x.Name));
         Assert.Equal(DeleteBehavior.Restrict, Assert.Single(character.GetForeignKeys()).DeleteBehavior);
@@ -150,8 +146,6 @@ public sealed class CampaignDbContextModelTests
         Assert.Equal(new[] { nameof(FormulaMetadata.CampaignId) }, Assert.Single(formula.GetForeignKeys()).Properties.Select(x => x.Name));
         Assert.Equal(DeleteBehavior.Restrict, Assert.Single(view.GetForeignKeys()).DeleteBehavior);
         Assert.Equal(new[] { nameof(ViewMetadata.CampaignId) }, Assert.Single(view.GetForeignKeys()).Properties.Select(x => x.Name));
-        Assert.True(campaign.FindProperty(nameof(Campaign.MetadataRevision))!.IsConcurrencyToken);
-        Assert.True(member.FindProperty(nameof(CampaignMember.MetadataRevision))!.IsConcurrencyToken);
         Assert.True(template.FindProperty(nameof(TemplateMetadata.MetadataRevision))!.IsConcurrencyToken);
         Assert.True(character.FindProperty(nameof(CharacterMetadata.MetadataRevision))!.IsConcurrencyToken);
         Assert.True(assignment.FindProperty(nameof(CharacterAssignment.MetadataRevision))!.IsConcurrencyToken);

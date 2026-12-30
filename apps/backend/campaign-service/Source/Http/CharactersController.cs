@@ -127,5 +127,5 @@ public sealed class CharactersController(SheetService sheets, CharacterCreationE
         return NoContent();
     }
 
-    private Subject? ReadSubject() => SubjectReader.Parse(Request.Headers["X-Subject"].FirstOrDefault());
+    private Subject? ReadSubject() => SubjectReader.Parse(Request.Headers["X-Subject"]);
 }

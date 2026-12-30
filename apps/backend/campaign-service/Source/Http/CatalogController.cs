@@ -39,5 +39,5 @@ public sealed class CatalogController(CatalogService<ItemCatalog> catalog) : Con
     [HttpPut("{entryId:guid}/content")]
     public async Task<ActionResult<CatalogContentEnvelope>> UpdateContent(int campaignId, Guid entryId, [FromBody] CatalogContentUpdateRequest request, CancellationToken ct) => Ok(await catalog.UpdateContentAsync(ReadSubject(), campaignId, entryId, request, ct));
 
-    private Subject? ReadSubject() => SubjectReader.Parse(Request.Headers["X-Subject"].FirstOrDefault());
+    private Subject? ReadSubject() => SubjectReader.Parse(Request.Headers["X-Subject"]);
 }

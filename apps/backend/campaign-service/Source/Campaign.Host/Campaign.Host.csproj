@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Tdn.Campaigns</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <NoDefaultLaunchSettingsFile>True</NoDefaultLaunchSettingsFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Campaign.Api/Campaign.Api.csproj" />
+    <ProjectReference Include="../Campaign.Application/Campaign.Application.csproj" />
+    <ProjectReference Include="../Campaign.Infrastructure/Campaign.Infrastructure.csproj" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="9.0.11">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../Http/**/*.cs" Link="Legacy/Http/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="../Program.cs" Link="Legacy/Program.cs" />
+    <Compile Include="../CampaignApplication.cs" Link="Legacy/CampaignApplication.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="../../appsettings.json" Link="appsettings.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

@@ -11,7 +11,7 @@ using Tdn.Campaigns.Computation;
 namespace Tdn.Campaigns.Catalog;
 
 public sealed class CatalogService<TCatalog>(
-    CampaignService campaigns,
+    ICampaignAccess campaigns,
     ICatalogStore<TCatalog> store,
     IContentStore content,
     ICharacterCatalogStore<TCatalog> characterCatalog,

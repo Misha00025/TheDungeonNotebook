@@ -19,7 +19,11 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\CampaignService.csproj" />
+    <ProjectReference Include="..\Source\Campaign.Domain\Campaign.Domain.csproj" />
+    <ProjectReference Include="..\Source\Campaign.Application\Campaign.Application.csproj" />
+    <ProjectReference Include="..\Source\Campaign.Infrastructure\Campaign.Infrastructure.csproj" />
+    <ProjectReference Include="..\Source\Campaign.Api\Campaign.Api.csproj" />
+    <ProjectReference Include="..\Source\Campaign.Host\Campaign.Host.csproj" />
   </ItemGroup>
 
 </Project>

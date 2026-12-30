@@ -9,8 +9,8 @@ namespace Tdn.Campaigns.Http;
 public sealed class CatalogAttributesController(CatalogService<ItemCatalog> catalog) : ControllerBase
 {
     [HttpGet]
-    public async Task<ActionResult<CatalogAttributeSchemaEnvelope>> Get(int campaignId, CancellationToken ct) => Ok(await catalog.GetAttributesAsync(SubjectReader.Parse(Request.Headers["X-Subject"].FirstOrDefault()), campaignId, ct));
+    public async Task<ActionResult<CatalogAttributeSchemaEnvelope>> Get(int campaignId, CancellationToken ct) => Ok(await catalog.GetAttributesAsync(SubjectReader.Parse(Request.Headers["X-Subject"]), campaignId, ct));
 
     [HttpPut]
-    public async Task<ActionResult<CatalogAttributeSchemaEnvelope>> Put(int campaignId, [FromBody] CatalogAttributesUpdateRequest request, CancellationToken ct) => Ok(await catalog.UpdateAttributesAsync(SubjectReader.Parse(Request.Headers["X-Subject"].FirstOrDefault()), campaignId, request, ct));
+    public async Task<ActionResult<CatalogAttributeSchemaEnvelope>> Put(int campaignId, [FromBody] CatalogAttributesUpdateRequest request, CancellationToken ct) => Ok(await catalog.UpdateAttributesAsync(SubjectReader.Parse(Request.Headers["X-Subject"]), campaignId, request, ct));
 }

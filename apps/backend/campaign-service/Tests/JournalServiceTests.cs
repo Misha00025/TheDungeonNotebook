@@ -1,6 +1,6 @@
-using System.Text.Json;
 using Tdn.Campaigns.Access;
-using Tdn.Campaigns.Campaigns;
+using Tdn.Campaigns.Calendars;
+using Tdn.Campaigns.Common;
 using Tdn.Campaigns.Journal;
 using Tdn.Campaigns.Sheets;
 
@@ -9,29 +9,23 @@ namespace CampaignService.Tests;
 public sealed class JournalServiceTests
 {
     [Fact]
-    public void ClearSharedStatus()
+    public void QuestAndPromiseKeepIndependentClosedState()
     {
-        var status = new JournalStatus { Id = Guid.NewGuid(), CampaignId = 7, Name = "Awaiting reward" };
-        var quest = new JournalRecord
-        {
-            Id = Guid.NewGuid(), CampaignId = 7, Kind = JournalKind.Quest, Title = "Deliver letter",
-            Description = "", StatusId = status.Id, Status = status
-        };
-        var promise = new JournalRecord
-        {
-            Id = Guid.NewGuid(), CampaignId = 7, Kind = JournalKind.Promise, Title = "Repay debt",
-            Description = "", Closed = true, StatusId = status.Id, Status = status
-        };
+        var quest = JournalRecord.Create(
+            Guid.NewGuid(), 7, (int)SubjectType.Admin, 1, JournalKind.Quest,
+            "Deliver letter", closed: false);
+        var promise = JournalRecord.Create(
+            Guid.NewGuid(), 7, (int)SubjectType.Admin, 1, JournalKind.Promise,
+            "Repay debt", closed: true);
 
-        foreach (var record in new[] { quest, promise })
-            record.ClearStatus();
-
-        Assert.Null(quest.StatusId);
-        Assert.Null(promise.StatusId);
-        Assert.Equal(2, quest.Revision);
-        Assert.Equal(2, promise.Revision);
         Assert.False(quest.Closed);
         Assert.True(promise.Closed);
+        quest.SetClosed(true);
+        Assert.True(quest.Closed);
+        Assert.True(promise.Closed);
+        promise.SetClosed(false);
+        Assert.True(quest.Closed);
+        Assert.False(promise.Closed);
     }
 
     [Fact]
@@ -42,108 +36,206 @@ public sealed class JournalServiceTests
         fixture.Resources.SeedMember(7, 201);
         var iva = await SheetServiceTests.CreateCharacter(fixture, new CharacterCreateRequest { RequestId = Guid.NewGuid(), Name = "Iva" });
         var ren = await SheetServiceTests.CreateCharacter(fixture, new CharacterCreateRequest { RequestId = Guid.NewGuid(), Name = "Ren" });
-        var ivaCharacter = fixture.Resources.Characters.Single(x => x.Id == iva.Id);
-        var renCharacter = fixture.Resources.Characters.Single(x => x.Id == ren.Id);
         await fixture.Sheets.UpsertAssignmentAsync(new Subject(SubjectType.Admin, 1), 7, iva.Id, 200,
             new AssignmentRequest { CanWrite = true, ExpectedRevision = 0 }, default);
         await fixture.Sheets.UpsertAssignmentAsync(new Subject(SubjectType.Admin, 1), 7, ren.Id, 201,
             new AssignmentRequest { CanWrite = true, ExpectedRevision = 0 }, default);
 
-        var store = new FakeJournalStore([ivaCharacter, renCharacter]);
-        var journal = new JournalService(new global::Tdn.Campaigns.Campaigns.CampaignService(fixture.Campaigns), fixture.Sheets, store);
-        var gm = new Subject(SubjectType.User, 100);
+        var store = new FakeJournalStore();
+        var data = new FakeJournalDataStore();
+        var journal = new JournalApplicationService(
+            fixture.Access,
+            store,
+            new FakeJournalCharacterReadStore(fixture.Resources),
+            data,
+            new FakeCampaignCalendarStore(7, null));
+        var gm = new Subject(SubjectType.Admin, 1);
         var ivaPlayer = new Subject(SubjectType.User, 200);
         var renPlayer = new Subject(SubjectType.User, 201);
-        var created = await journal.CreateAsync(ivaPlayer, 7, iva.Id, new StrictJournalCreateRequest(
-            JournalKind.Quest,
-            "Deliver a letter",
-            "Take it to the harbour master.",
-            new JournalPartiesInput(
-                [new JournalParticipantInput(iva.Id, null)],
-                [new JournalParticipantInput(null, "Ren")])), default);
+        var created = await journal.CreateAsync(ivaPlayer, 7, Fields(
+            ("kind", Text("quest")),
+            ("title", Text("Deliver a letter")),
+            ("participants", Array(
+                Participant("first", ("characterId", Text(iva.Id.ToString()))),
+                Participant("second", ("name", Text("Ren")))))), default);
+        Assert.Equal(string.Empty, created.Description);
 
-        await journal.PatchAsync(gm, 7, created.Id, null, new StrictJournalPatchRequest(
-            created.Revision,
-            default,
-            default,
-            Json(JsonSerializer.Serialize(new[]
-            {
-                new
-                {
-                    op = "replace",
-                    side = "second",
-                    index = 0,
-                    participant = new { characterId = ren.Id }
-                }
-            })),
-            default), default);
+        var replaced = await journal.ReplaceSideAsync(
+            gm, 7, created.Metadata.Id, "second",
+            [Participant(("characterId", Text(ren.Id.ToString())))], default);
+        Assert.False(replaced.ScopeLost);
+        Assert.Equal(iva.Id, Assert.Single(replaced.Metadata!.Participants, x => x.Side == "first").CharacterId);
+        Assert.Equal(ren.Id, Assert.Single(replaced.Metadata.Participants, x => x.Side == "second").CharacterId);
 
-        var ivaView = await journal.GetAsync(ivaPlayer, 7, created.Id, iva.Id, default);
-        var hiddenRen = Assert.Single(ivaView.Parties.Second);
+        var ivaView = await journal.GetAsync(ivaPlayer, 7, created.Metadata.Id, default);
+        var hiddenRen = Assert.Single(ivaView.Metadata.Participants, x => x.Side == "second");
         Assert.Equal("Ren", hiddenRen.Name);
         Assert.Null(hiddenRen.CharacterId);
+        Assert.True(hiddenRen.Restricted);
+        Assert.True(ivaView.Metadata.CanManage);
 
-        await journal.PatchAsync(ivaPlayer, 7, created.Id, iva.Id, new StrictJournalPatchRequest(
-            ivaView.Revision,
-            default,
-            Json("\"Meet at dawn.\""),
-            default,
-            default), default);
+        var changedData = await journal.PatchDataAsync(
+            ivaPlayer, 7, created.Metadata.Id,
+            Fields(("description", Text("Meet at dawn."))), default);
+        Assert.Equal("Meet at dawn.", changedData.Description);
+        await AssertFailure(ApplicationFailureCategory.Forbidden, "journal_write_denied", () =>
+            journal.PutDataAsync(renPlayer, 7, created.Metadata.Id,
+                Fields(("description", Text("Unauthorized edit."))), default));
 
-        var renView = await journal.GetAsync(renPlayer, 7, created.Id, ren.Id, default);
+        var ivaAfterEdit = await journal.GetAsync(ivaPlayer, 7, created.Metadata.Id, default);
+        Assert.Equal("Meet at dawn.", ivaAfterEdit.Description);
+        Assert.Null(Assert.Single(ivaAfterEdit.Metadata.Participants, x => x.Side == "second").CharacterId);
+        var renView = await journal.GetAsync(renPlayer, 7, created.Metadata.Id, default);
         Assert.Equal("Meet at dawn.", renView.Description);
-        Assert.Equal(ren.Id, Assert.Single(renView.Parties.Second).CharacterId);
+        Assert.Equal(ren.Id, Assert.Single(renView.Metadata.Participants, x => x.Side == "second").CharacterId);
+        Assert.False(renView.Metadata.CanManage);
     }
 
-    private static JsonElement Json(string value)
+    private static WritableFields Fields(params (string Name, WritableFieldValue Value)[] fields) =>
+        new(fields.ToDictionary(x => x.Name, x => x.Value));
+
+    private static WritableFieldValue Text(string value) =>
+        new(WritableFieldValueKind.String, StringValue: value);
+
+    private static WritableFieldValue Object(params (string Name, WritableFieldValue Value)[] fields) =>
+        new(WritableFieldValueKind.Object, ObjectValue: fields.ToDictionary(x => x.Name, x => x.Value));
+
+    private static WritableFieldValue Array(params WritableFieldValue[] values) =>
+        new(WritableFieldValueKind.Array, ArrayValue: values);
+
+    private static WritableFieldValue Participant(string side, (string Name, WritableFieldValue Value) identity) =>
+        Object(("side", Text(side)), identity);
+
+    private static WritableFieldValue Participant((string Name, WritableFieldValue Value) identity) =>
+        Object(identity);
+
+    private static async Task AssertFailure(
+        ApplicationFailureCategory category,
+        string code,
+        Func<Task> action)
     {
-        using var document = JsonDocument.Parse(value);
-        return document.RootElement.Clone();
+        var exception = await Assert.ThrowsAsync<ApplicationFailureException>(action);
+        Assert.Equal(category, exception.Category);
+        Assert.Equal(code, exception.Code);
     }
 
-    private sealed class FakeJournalStore(IReadOnlyCollection<CharacterMetadata> characters) : IJournalStore
+    internal sealed class FakeJournalStore : IJournalStore
     {
-        private readonly Dictionary<Guid, CharacterMetadata> _characters = characters.ToDictionary(x => x.Id);
-        private readonly Dictionary<Guid, JournalRecord> _records = [];
+        private readonly Dictionary<Guid, JournalRecord> records = [];
+        private readonly Dictionary<Guid, List<JournalParticipant>> participants = [];
 
-        public Task<IReadOnlyList<JournalRecord>> ListAsync(int campaignId, Guid? characterId, JournalKind? kind, bool? closed, CancellationToken ct) =>
+        public void Seed(JournalRecord record, IReadOnlyList<JournalParticipant> links)
+        {
+            records.Add(record.Id, record);
+            participants.Add(record.Id, links.ToList());
+        }
+
+        public Task<JournalListPage> ListAsync(JournalListFilter filter, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
 
-        public Task<JournalRecord?> GetAsync(int campaignId, Guid id, Guid? characterId, CancellationToken ct)
+        public Task<JournalRecord?> GetAsync(int campaignId, Guid recordId, CancellationToken cancellationToken) =>
+            Task.FromResult(records.TryGetValue(recordId, out var record) && record.CampaignId == campaignId ? record : null);
+
+        public Task<IReadOnlyList<JournalParticipant>> GetParticipantsAsync(
+            int campaignId,
+            IReadOnlyCollection<Guid> recordIds,
+            CancellationToken cancellationToken)
         {
-            if (!_records.TryGetValue(id, out var record) || record.CampaignId != campaignId ||
-                characterId is { } scoped && !record.Participants.Any(x => x.CharacterId == scoped))
-                return Task.FromResult<JournalRecord?>(null);
-            return Task.FromResult<JournalRecord?>(record);
+            var ids = recordIds.ToHashSet();
+            return Task.FromResult<IReadOnlyList<JournalParticipant>>(participants
+                .Where(x => ids.Contains(x.Key) && records[x.Key].CampaignId == campaignId)
+                .SelectMany(x => x.Value)
+                .ToArray());
         }
 
-        public Task<JournalRecord> CreateAsync(JournalRecord record, CancellationToken ct)
+        public Task<JournalRecordSnapshot> CreateAsync(
+            JournalRecord record,
+            IReadOnlyList<JournalParticipant> links,
+            CancellationToken cancellationToken)
         {
-            PopulateCharacterNames(record);
-            _records.Add(record.Id, record);
-            return Task.FromResult(record);
+            Seed(record, links);
+            return Task.FromResult(new JournalRecordSnapshot(record, links));
         }
 
-        public async Task<JournalWriteResult> UpdateAsync(int campaignId, Guid id, Guid? characterId, IReadOnlyCollection<Guid> targetCharacterIds, long expectedRevision, Func<JournalRecord, Task> validate, Action<JournalRecord> change, CancellationToken ct)
+        public async Task<JournalRecordSnapshot?> UpdateMetadataAsync(
+            int campaignId,
+            Guid recordId,
+            Func<JournalRecord, IReadOnlyList<JournalParticipant>, CancellationToken, Task> validateAndChange,
+            CancellationToken cancellationToken)
         {
-            if (await GetAsync(campaignId, id, characterId, ct) is not { } record) return JournalWriteResult.NotFound;
-            if (record.Revision != expectedRevision) return JournalWriteResult.Conflict;
-            await validate(record);
-            change(record);
-            PopulateCharacterNames(record);
-            record.Revision++;
-            return characterId is { } scoped && !record.Participants.Any(x => x.CharacterId == scoped)
-                ? JournalWriteResult.ScopeLost
-                : JournalWriteResult.Updated;
+            if (await GetAsync(campaignId, recordId, cancellationToken) is not { } record)
+                return null;
+            var links = participants[recordId];
+            await validateAndChange(record, links, cancellationToken);
+            return new JournalRecordSnapshot(record, links.ToArray());
         }
 
-        public Task<JournalWriteResult> DeleteAsync(int campaignId, Guid id, Guid? characterId, long expectedRevision, CancellationToken ct) =>
+        public async Task<JournalRecordSnapshot?> ReplaceSideAsync(
+            int campaignId,
+            Guid recordId,
+            JournalSide side,
+            IReadOnlyList<JournalParticipant> replacements,
+            Func<JournalRecord, IReadOnlyList<JournalParticipant>, CancellationToken, Task> validate,
+            CancellationToken cancellationToken)
+        {
+            if (await GetAsync(campaignId, recordId, cancellationToken) is not { } record)
+                return null;
+            var links = participants[recordId];
+            await validate(record, links, cancellationToken);
+            var updated = links.Where(x => x.Side != side).Concat(replacements).ToList();
+            participants[recordId] = updated;
+            return new JournalRecordSnapshot(record, updated.ToArray());
+        }
+
+        public Task<bool> DeleteAsync(
+            int campaignId,
+            Guid recordId,
+            Func<JournalRecord, IReadOnlyList<JournalParticipant>, CancellationToken, Task> validate,
+            CancellationToken cancellationToken) =>
             throw new NotSupportedException();
+    }
 
-        private void PopulateCharacterNames(JournalRecord record)
+    internal sealed class FakeJournalCharacterReadStore(SheetServiceTests.FakeResourceStore resources) : IJournalCharacterReadStore
+    {
+        public Task<IReadOnlyList<JournalCharacterAccess>> ReadAsync(
+            int campaignId,
+            IReadOnlyCollection<Guid> characterIds,
+            int? userId,
+            CancellationToken cancellationToken)
         {
-            foreach (var participant in record.Participants)
-                participant.Character = participant.CharacterId is { } id ? _characters.GetValueOrDefault(id) : null;
+            var ids = characterIds.ToHashSet();
+            var result = resources.Characters
+                .Where(character => character.CampaignId == campaignId && ids.Contains(character.Id))
+                .Select(character =>
+                {
+                    var assignment = userId is int id
+                        ? resources.Assignments.SingleOrDefault(x =>
+                            x.CampaignId == campaignId && x.CharacterId == character.Id && x.UserId == id)
+                        : null;
+                    return new JournalCharacterAccess(character.Id, character.Name, assignment?.CanWrite);
+                })
+                .ToArray();
+            return Task.FromResult<IReadOnlyList<JournalCharacterAccess>>(result);
+        }
+    }
+
+    internal sealed class FakeJournalDataStore : IJournalDataStore
+    {
+        private readonly Dictionary<(int CampaignId, Guid RecordId), string> descriptions = [];
+
+        public Task<string?> GetDescriptionAsync(int campaignId, Guid recordId, CancellationToken cancellationToken) =>
+            Task.FromResult(descriptions.GetValueOrDefault((campaignId, recordId)));
+
+        public Task SetDescriptionAsync(int campaignId, Guid recordId, string description, CancellationToken cancellationToken)
+        {
+            descriptions[(campaignId, recordId)] = description;
+            return Task.CompletedTask;
+        }
+
+        public Task DeleteAsync(int campaignId, Guid recordId, CancellationToken cancellationToken)
+        {
+            descriptions.Remove((campaignId, recordId));
+            return Task.CompletedTask;
         }
     }
 }

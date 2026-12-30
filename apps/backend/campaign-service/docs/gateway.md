@@ -4,7 +4,7 @@ Gateway exposes the campaign-service API one-to-one: the external path and upstr
 
 Template, formula, and View definitions now use `/api/campaigns/{campaignId}/system/...`; the previous campaign-root `/template`, `/formulas`, and `/views` address families have no aliases or redirects. Presentation routes remain under `/presentation`.
 
-Campaign deletion is available on the existing `/api/campaigns/{campaignId}` route as `DELETE` with required `expectedRevision`. Gateway forwards the verified subject and query unchanged; campaign-service applies its campaign-admin rules and returns `204`, `404`, `409`, or `503 deletion_outcome_unknown`.
+`GET` and `POST` use `/api/campaigns`. The campaign resource supports `GET`, `PUT`, `PATCH` and `DELETE` without a revision parameter. Membership and settings routes are listed in [campaigns](campaigns.md). There is no campaign creation-status route.
 
 Template routes are singleton paths: `GET`/`PUT /api/campaigns/{campaignId}/system/template`, `GET`/`PUT .../system/template/content`, and `GET`/`PUT .../system/template/virtual-fields`. No plural template catalog, create POST, or template-GUID route is proxied. The former `/template` paths are no longer served. This is a route-contract change only; Gateway/BFF authentication, verified identity forwarding, request/response passthrough, and body/query transport are unchanged.
 
@@ -35,35 +35,9 @@ Virtual-field inputs use ordinary `bindings` only; the separate parent-field pro
 
 Formula definitions are proxied under `/api/campaigns/{campaignId}/system/formulas`, including metadata and content routes. Formula deletion is available on `/api/campaigns/{campaignId}/system/formulas/{formulaId}` with `DELETE`; Gateway forwards the required `expectedRevision` query and verified subject unchanged. Campaign-service enforces admin access and rejects deletion with `409 formula_in_use` while template or custom virtual fields still reference the formula.
 
-## Campaign calendar
+## Calendar and journal
 
-The calendar is exposed one-to-one under `/api/campaigns/{campaignId}/chronology`:
-`GET`, `POST`, `PUT`, and `DELETE /calendar`; `GET /calendar/month`;
-`PUT /day`; and `POST /day/commands`. The command route accepts the `shift` command.
-These routes use the standard authenticated campaign proxy, forward only the
-verified `X-Subject`, and pass request bodies, query values, upstream status, and
-response headers through without campaign-specific rewrites. Campaign Service
-allows campaign members to read and enforces administrator access for writes.
-Calendar routes are not registered in the Gateway PAT route policy. See the
-[Campaign Calendar API](calendar.md) for request and response fields, revision
-semantics, errors, and the recorded verification scope.
-
-## Campaign journal
-
-Journal routes are explicitly proxied one-to-one under
-`/api/campaigns/{campaignId}/chronology`: `GET`/`POST /records`,
-`GET /records/due`, `GET`/`PATCH`/`DELETE /records/{recordId}`,
-`GET`/`POST /statuses`, and `GET`/`PUT`/`DELETE /statuses/{statusId}`.
-The `due` collection route is registered separately from record-ID routes. The
-proxy forwards the verified `X-Subject`, query, and body and passes upstream status
-and response headers through. Campaign Service applies record visibility and
-write permissions, and status-administration rules. These routes are not PAT-enabled.
-See the [Journal API](journal.md) for record, status, deadline, and revision behavior.
-
-The existing calendar `PUT` and `DELETE` routes remain unchanged externally.
-Campaign Service coordinates them with journal deadlines; rule replacement may
-return `409 journal_deadline_conflict`, and deletion converts live dates to historical
-text. Gateway forwards these responses without rewriting them.
+The [calendar](calendar.md) and [journal](journal.md) use `/api/campaigns/{campaignId}/calendar` and `/api/campaigns/{campaignId}/journal` directly. There are no `/chronology` aliases. Use `POST /calendar/commands` to shift the date and `GET /journal?year=3&month=2` to list deadlines. Neither family is PAT-enabled.
 
 
 ## Authentication and identity
@@ -72,10 +46,12 @@ Protected campaign routes require the Gateway's existing Bearer authentication t
 
 ## Request and response forwarding
 
-Campaign routes do not configure query/body rewrites or body skipping. Request query parameters and bodies are forwarded as provided by the Gateway proxy mechanism. This includes endpoint-specific inputs such as `expectedRevision` query values and `characterId` on `GET .../system/views/{viewId}/sources`; creation `requestId` is a JSON body field, distinct from the tracing `X-Request-ID` header.
+Campaign routes do not configure query/body rewrites or body skipping. Forward `application/merge-patch+json` for PATCH. Retained resources such as characters still use `expectedRevision` and creation `requestId`; campaigns do not. `X-Request-ID` is a tracing header.
+
+For campaign discovery with a scoped PAT, Gateway adds `campaignId` to the verified user subject. Campaign Service applies this restriction before counting and paging. The response hook rejects malformed or out-of-scope results with `502` instead of filtering the returned page.
 
 The campaign response hook uses the PyApiGate response builder's `passthrough` contract. It delegates upstream status and response headers—including `Location` and `application/problem+json` content type—to that standard response handling. JSON response semantics are preserved; byte-for-byte JSON serialization equality is not promised. No campaign DTO wrapping is applied.
 
-The two current-permissions reads are `GET /api/campaigns/{campaignId}/permissions` and `GET /api/campaigns/{campaignId}/characters/{characterId}/permissions`; each is an authenticated one-to-one proxy with the verified `X-Subject` and no parameter injection. See the [permissions contract](permissions.md).
+`GET /api/campaigns/{campaignId}` includes campaign permissions. `GET /api/campaigns/{campaignId}/characters/{characterId}/permissions` remains a separate [character permissions read](permissions.md).
 
 For the supported methods and domain contracts, see [campaigns and members](campaigns.md), [templates](templates.md), [characters](characters.md), [catalog](catalog.md), [character catalog entries](character-catalog.md), [catalog groups](catalog-groups.md), [world materials and system rules](world-content.md), [formulas and virtual fields](formulas.md), and [views and presentation contexts](views.md).

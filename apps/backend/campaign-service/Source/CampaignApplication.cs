@@ -3,7 +3,6 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using System.Text.Json.Serialization;
-using Pomelo.EntityFrameworkCore.MySql.Infrastructure;
 using Tdn.Campaigns.Campaigns;
 using Tdn.Campaigns.Configuration;
 using Tdn.Campaigns.Http;
@@ -16,8 +15,9 @@ using Tdn.Campaigns.WorldContent;
 using MongoDB.Driver;
 using StackExchange.Redis;
 using Tdn.Campaigns.Operations;
-using Tdn.Campaigns.Calendar;
 using Tdn.Campaigns.Journal;
+using Tdn.Campaigns.Calendars;
+using Tdn.Campaigns.Persistence.Migrations;
 
 namespace Tdn.Campaigns;
 
@@ -34,8 +34,10 @@ public static class CampaignApplication
         var mongoDatabase = builder.Configuration["MONGO_DATABASE"] ?? string.Empty;
 
         builder.Services.AddProblemDetails();
+        builder.Services.AddExceptionHandler<CampaignApiExceptionHandler>();
         builder.Services.AddExceptionHandler<CampaignExceptionHandler>();
         builder.Services.AddControllers()
+            .AddApplicationPart(typeof(CampaignsController).Assembly)
             .AddJsonOptions(options =>
             {
                 options.JsonSerializerOptions.PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase;
@@ -90,20 +92,30 @@ public static class CampaignApplication
         builder.Services.AddDbContext<CampaignDbContext>((services, options) =>
         {
             var database = services.GetRequiredService<IOptions<CampaignDatabaseOptions>>().Value;
-            options.UseMySql(database.ConnectionString, new MySqlServerVersion(Version.Parse(database.ServerVersion)));
+            options.UseCampaignMySql(database.ConnectionString, Version.Parse(database.ServerVersion));
         });
         builder.Services.AddScoped<ICampaignStore, EfCampaignStore>();
-        builder.Services.AddScoped<CampaignService>();
-        builder.Services.AddScoped<CampaignDeletionService>();
-        builder.Services.AddScoped<ICalendarStore, EfCalendarStore>();
-        builder.Services.AddScoped<CalendarService>();
-        builder.Services.AddScoped<IJournalStore, EfJournalStore>();
-        builder.Services.AddScoped<IJournalStatusStore>(services => (EfJournalStore)services.GetRequiredService<IJournalStore>());
-        builder.Services.AddScoped<IJournalStatusAssignmentStore>(services => (EfJournalStore)services.GetRequiredService<IJournalStore>());
-        builder.Services.AddScoped<IJournalDeadlineStore>(services => (EfJournalStore)services.GetRequiredService<IJournalStore>());
-        builder.Services.AddScoped<CampaignCalendarTransaction>();
-        builder.Services.AddScoped<JournalService>();
-        builder.Services.AddScoped<JournalCalendarCoordinator>();
+        builder.Services.AddScoped<CampaignApplicationService>();
+        builder.Services.AddScoped<ICampaignDeletionStore, EfCampaignDeletionStore>();
+        builder.Services.AddScoped<ICampaignDeletionCleanup, MongoCampaignDeletionCleanup>();
+        builder.Services.AddScoped<CampaignDeletionApplicationService>();
+        builder.Services.AddScoped<ICampaignAccess, CampaignAccessService>();
+        builder.Services.AddScoped<ICampaignMembershipStore, EfCampaignMembershipStore>();
+        builder.Services.AddScoped<CampaignMembershipApplicationService>();
+        builder.Services.AddScoped<ICampaignSettingsStore, MongoCampaignSettingsStore>();
+        builder.Services.AddScoped(services => new CampaignSettingsApplicationService(
+            services.GetRequiredService<ICampaignAccess>(),
+            services.GetRequiredService<ICampaignSettingsStore>(),
+            services.GetRequiredService<IOptions<SheetOptions>>().Value.MembersCanReadDefinitions));
+        builder.Services.AddScoped<ICampaignDefinitionReadAccess>(services =>
+            services.GetRequiredService<CampaignSettingsApplicationService>());
+        builder.Services.AddScoped<ICampaignCalendarStore, MongoCampaignCalendarStore>();
+        builder.Services.AddScoped<CampaignCalendarApplicationService>();
+        builder.Services.AddScoped<EfJournalStore>();
+        builder.Services.AddScoped<IJournalStore>(services => services.GetRequiredService<EfJournalStore>());
+        builder.Services.AddScoped<IJournalCharacterReadStore>(services => services.GetRequiredService<EfJournalStore>());
+        builder.Services.AddScoped<IJournalDataStore, MongoJournalDataStore>();
+        builder.Services.AddScoped<JournalApplicationService>();
         builder.Services.AddOptions<SheetOptions>()
             .Configure(options =>
             {
@@ -152,9 +164,7 @@ public static class CampaignApplication
         builder.Services.AddScoped<ViewService>();
         builder.Services.AddScoped<PresentationService>();
         builder.Services.AddScoped<PresentationDeletionFence>();
-        builder.Services.AddScoped<ILegacyCatalogCleanup, LegacyCatalogCleanup>();
-        if (applyMigrations) builder.Services.AddHostedService<DatabaseMigrationService>();
-        builder.Services.AddHostedService<LegacyCatalogCleanupService>();
+        builder.Services.AddCampaignMigrationRunner();
 
         var app = builder.Build();
         app.UseExceptionHandler();

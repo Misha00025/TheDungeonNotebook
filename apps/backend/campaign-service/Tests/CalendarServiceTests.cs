@@ -1,6 +1,6 @@
-using System.Text.Json;
 using Tdn.Campaigns.Access;
-using Tdn.Campaigns.Calendar;
+using Tdn.Campaigns.Calendars;
+using Tdn.Campaigns.Common;
 
 namespace CampaignService.Tests;
 
@@ -20,18 +20,10 @@ public sealed class CalendarServiceTests
             ],
             new(3, 5),
             new(new(3, 1, 1), 3));
-        var store = new FakeCalendarStore(new CalendarEntity
-        {
-            CampaignId = 7,
-            Revision = 1,
-            RulesJson = JsonSerializer.Serialize(rules, new JsonSerializerOptions(JsonSerializerDefaults.Web)),
-            CurrentYear = 3,
-            CurrentMonth = 1,
-            CurrentDay = 30
-        });
-        var service = new CalendarService(new Tdn.Campaigns.Campaigns.CampaignService(fixture.Campaigns), store);
+        var store = new FakeCampaignCalendarStore(7, new CampaignCalendar(rules, new GameDate(3, 1, 30)));
+        var service = new CampaignCalendarApplicationService(fixture.Access, store);
 
-        var month = await service.GetMonthAsync(new Subject(SubjectType.User, 200), 7, 3, 2, default);
+        var month = await service.GetMonthAsync(7, new Subject(SubjectType.User, 200), 3, 2, default);
 
         Assert.Equal("Thaw", month.Months[month.Month - 1]);
         Assert.Equal(2, month.DayCount);
@@ -52,54 +44,58 @@ public sealed class CalendarServiceTests
             ],
             new(3, 5),
             new(new(3, 1, 1), 3));
-        var store = new FakeCalendarStore(new CalendarEntity
-        {
-            CampaignId = 7,
-            Revision = 1,
-            RulesJson = JsonSerializer.Serialize(rules, new JsonSerializerOptions(JsonSerializerDefaults.Web)),
-            CurrentYear = 3,
-            CurrentMonth = 1,
-            CurrentDay = 30
-        });
-        var service = new CalendarService(new Tdn.Campaigns.Campaigns.CampaignService(fixture.Campaigns), store);
+        var store = new FakeCampaignCalendarStore(7, new CampaignCalendar(rules, new GameDate(3, 1, 30)));
+        var service = new CampaignCalendarApplicationService(fixture.Access, store);
 
-        var updated = await service.ShiftAsync(new Subject(SubjectType.User, 100), 7, new(1, "shift", 3), default);
-        var month = await service.GetMonthAsync(new Subject(SubjectType.User, 200), 7, 3, 2, default);
+        var updated = await service.ShiftAsync(7, new Subject(SubjectType.User, 100), ShiftFields(3), default);
+        var month = await service.GetMonthAsync(7, new Subject(SubjectType.User, 200), 3, 2, default);
 
-        Assert.Equal(new CalendarDate(3, 2, 2), updated.CurrentDate);
+        Assert.Equal(new GameDate(3, 2, 2), updated.CurrentDate);
         Assert.Equal(5, updated.CurrentWeekday);
-        Assert.Equal(3, store.Entity.CurrentYear);
-        Assert.Equal(2, store.Entity.CurrentMonth);
-        Assert.Equal(2, store.Entity.CurrentDay);
+        Assert.Equal(new GameDate(3, 2, 2), store.Calendar!.CurrentDate);
         Assert.Equal("Thaw", month.Months[month.Month - 1]);
         Assert.Equal(2, month.DayCount);
     }
 
-    private sealed class FakeCalendarStore(CalendarEntity entity) : ICalendarStore
+    private static WritableFields ShiftFields(int days) => new(new Dictionary<string, WritableFieldValue>
     {
-        public CalendarEntity Entity => entity;
+        ["command"] = new(WritableFieldValueKind.String, StringValue: "shift"),
+        ["days"] = new(WritableFieldValueKind.Integer, IntegerValue: days)
+    });
+}
 
-        public Task<CalendarEntity?> GetAsync(int campaignId, CancellationToken ct) =>
-            Task.FromResult<CalendarEntity?>(campaignId == entity.CampaignId ? entity : null);
+internal sealed class FakeCampaignCalendarStore(int campaignId, CampaignCalendar? calendar) : ICampaignCalendarStore
+{
+    public CampaignCalendar? Calendar { get; private set; } = calendar;
 
-        public Task<(CalendarWriteResult Result, CalendarEntity? Entity)> CreateAsync(int campaignId, CalendarRules rules, CalendarDate date, CancellationToken ct) =>
-            throw new NotSupportedException();
+    public Task<CampaignCalendar?> GetAsync(int id, CancellationToken cancellationToken) =>
+        Task.FromResult(id == campaignId ? Calendar : null);
 
-        public Task<(CalendarWriteResult Result, CalendarEntity? Entity)> ReplaceRulesAsync(int campaignId, long expected, CalendarRules rules, CancellationToken ct) =>
-            throw new NotSupportedException();
+    public Task<bool> CreateAsync(int id, CampaignCalendar created, CancellationToken cancellationToken)
+    {
+        if (id != campaignId || Calendar is not null)
+            return Task.FromResult(false);
+        Calendar = created;
+        return Task.FromResult(true);
+    }
 
-        public Task<(CalendarWriteResult Result, CalendarEntity? Entity)> SetDateAsync(int campaignId, long expected, CalendarDate date, CancellationToken ct)
-        {
-            if (campaignId != entity.CampaignId) return Task.FromResult((CalendarWriteResult.CampaignMissing, (CalendarEntity?)null));
-            if (entity.Revision != expected) return Task.FromResult((CalendarWriteResult.Conflict, (CalendarEntity?)null));
-            entity.Revision++;
-            entity.CurrentYear = date.Year;
-            entity.CurrentMonth = date.Month;
-            entity.CurrentDay = date.Day;
-            return Task.FromResult((CalendarWriteResult.Success, (CalendarEntity?)entity));
-        }
+    public Task<bool> ReplaceIfUnchangedAsync(
+        int id,
+        CampaignCalendar expected,
+        CampaignCalendar replacement,
+        CancellationToken cancellationToken)
+    {
+        if (id != campaignId || Calendar != expected)
+            return Task.FromResult(false);
+        Calendar = replacement;
+        return Task.FromResult(true);
+    }
 
-        public Task<CalendarWriteResult> DeleteAsync(int campaignId, long expected, CancellationToken ct) =>
-            throw new NotSupportedException();
+    public Task<bool> DeleteIfUnchangedAsync(int id, CampaignCalendar expected, CancellationToken cancellationToken)
+    {
+        if (id != campaignId || Calendar != expected)
+            return Task.FromResult(false);
+        Calendar = null;
+        return Task.FromResult(true);
     }
 }

@@ -1,6 +1,6 @@
 # Formulas, virtual fields, and computed sheets
 
-All routes are scoped to `/api/campaigns/{campaignId:int}`. Requests use `Content-Type: application/json` and the required JSON `X-Subject` header described in [the campaigns API](campaigns.md). A global Admin, matching Group, or campaign administrator may write definitions. Definition reads use `Access:MembersCanReadDefinitions`; when enabled (default), a campaign member can read definitions. Character routes use the same character assignment/write rules as [character sheets](characters.md). Campaigns and resources outside the subject's scope return `404`; insufficient scoped rights return `403`.
+All routes are scoped to `/api/campaigns/{campaignId:int}`. Requests use `Content-Type: application/json` and the required JSON `X-Subject` header described in [the campaigns API](campaigns.md). A global Admin, matching Group, or campaign administrator may write definitions. Member reads use the [effective campaign setting](campaigns.md#settings). Character routes use the same character assignment/write rules as [character sheets](characters.md). Campaigns and resources outside the subject's scope return `404`; insufficient scoped rights return `403`.
 
 Example headers:
 

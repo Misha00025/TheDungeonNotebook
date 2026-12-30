@@ -33,5 +33,5 @@ public sealed class TemplatesController(SheetService sheets, VirtualFieldService
     public async Task<ActionResult<VirtualFieldsEnvelope>> UpdateVirtualFields(int campaignId, [FromBody] TemplateVirtualFieldsUpdateRequest request, CancellationToken cancellationToken) =>
         Ok(await virtualFields.UpdateTemplateFieldsAsync(ReadSubject(), campaignId, request, cancellationToken));
 
-    private Subject? ReadSubject() => SubjectReader.Parse(Request.Headers["X-Subject"].FirstOrDefault());
+    private Subject? ReadSubject() => SubjectReader.Parse(Request.Headers["X-Subject"]);
 }

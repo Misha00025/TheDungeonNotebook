@@ -24,5 +24,5 @@ public sealed class CatalogGroupsController(CatalogGroupService<ItemCatalog> gro
     public async Task<ActionResult<CatalogGroupEntriesEnvelope>> Entries(int campaignId, Guid groupId, CancellationToken ct) =>
         Ok(await groups.GetEntriesAsync(ReadSubject(), campaignId, groupId, ct));
 
-    private Subject? ReadSubject() => SubjectReader.Parse(Request.Headers["X-Subject"].FirstOrDefault());
+    private Subject? ReadSubject() => SubjectReader.Parse(Request.Headers["X-Subject"]);
 }

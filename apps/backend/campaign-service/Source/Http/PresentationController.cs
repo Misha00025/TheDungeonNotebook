@@ -22,5 +22,5 @@ public sealed class PresentationController(PresentationService presentation) : C
         [FromQuery, Required] string? contextKey, CancellationToken cancellationToken) =>
         Ok(await presentation.ResolveAsync(ReadSubject(), campaignId, contextKey!, cancellationToken));
 
-    private Subject? ReadSubject() => SubjectReader.Parse(Request.Headers["X-Subject"].FirstOrDefault());
+    private Subject? ReadSubject() => SubjectReader.Parse(Request.Headers["X-Subject"]);
 }

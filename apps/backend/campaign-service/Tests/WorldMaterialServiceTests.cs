@@ -15,7 +15,7 @@ public sealed class WorldMaterialServiceTests
         var campaignFixture = SheetServiceTests.CreateFixture();
         var store = new FakeWorldMaterialStore();
         var service = new WorldMaterialService(
-            new Tdn.Campaigns.Campaigns.CampaignService(campaignFixture.Campaigns),
+            campaignFixture.Access,
             store,
             Options.Create(new WorldContentOptions { RootPath = Path.GetTempPath() }),
             campaignFixture.Operations);
@@ -59,7 +59,7 @@ public sealed class WorldMaterialServiceTests
         var store = new FakeWorldMaterialStore();
         var root = Path.Combine(Path.GetTempPath(), "tdn-world-material-tests-" + Guid.NewGuid().ToString("N"));
         var service = new WorldMaterialService(
-            new Tdn.Campaigns.Campaigns.CampaignService(campaignFixture.Campaigns),
+            campaignFixture.Access,
             store,
             Options.Create(new WorldContentOptions { RootPath = root }),
             campaignFixture.Operations);
@@ -117,7 +117,7 @@ public sealed class WorldMaterialServiceTests
         var store = new FakeWorldMaterialStore();
         var root = Path.Combine(Path.GetTempPath(), "tdn-world-material-tests-" + Guid.NewGuid().ToString("N"));
         var service = new WorldMaterialService(
-            new Tdn.Campaigns.Campaigns.CampaignService(campaignFixture.Campaigns),
+            campaignFixture.Access,
             store,
             Options.Create(new WorldContentOptions { RootPath = root }),
             campaignFixture.Operations);
@@ -182,7 +182,7 @@ public sealed class WorldMaterialServiceTests
         var store = new FakeWorldMaterialStore();
         var root = Path.Combine(Path.GetTempPath(), "tdn-world-material-tests-" + Guid.NewGuid().ToString("N"));
         var service = new WorldMaterialService(
-            new Tdn.Campaigns.Campaigns.CampaignService(campaignFixture.Campaigns),
+            campaignFixture.Access,
             store,
             Options.Create(new WorldContentOptions { RootPath = root }),
             campaignFixture.Operations);
@@ -261,7 +261,7 @@ public sealed class WorldMaterialServiceTests
         var store = new FakeWorldMaterialStore();
         var root = Path.Combine(Path.GetTempPath(), "tdn-world-material-tests-" + Guid.NewGuid().ToString("N"));
         var service = new WorldMaterialService(
-            new Tdn.Campaigns.Campaigns.CampaignService(campaignFixture.Campaigns),
+            campaignFixture.Access,
             store,
             Options.Create(new WorldContentOptions { RootPath = root }),
             campaignFixture.Operations);

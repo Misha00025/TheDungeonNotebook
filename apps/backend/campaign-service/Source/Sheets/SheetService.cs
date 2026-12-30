@@ -6,15 +6,17 @@ using Tdn.Campaigns.Access;
 using Tdn.Campaigns.Campaigns;
 using Tdn.Campaigns.Configuration;
 using Tdn.Campaigns.Computation;
+using Tdn.Campaigns.Characters;
 using Tdn.Campaigns.Persistence;
 
 namespace Tdn.Campaigns.Sheets;
 
 public sealed class SheetService(
-    CampaignService campaignService,
+    ICampaignAccess campaignService,
     IResourceStore resources,
     IContentStore content,
-    IOptions<SheetOptions> options)
+    IOptions<SheetOptions> options,
+    ICampaignDefinitionReadAccess definitionReadAccess)
 {
     private const string TemplateCollection = "campaignTemplates";
     private static readonly Guid TemplateResourceId = Guid.Empty;
@@ -273,9 +275,7 @@ public sealed class SheetService(
 
     private async Task RequireDefinitionsReadAsync(Subject? subject, int campaignId, CancellationToken cancellationToken)
     {
-        var access = await campaignService.GetAccessAsync(subject, campaignId, cancellationToken);
-        if (!access.IsAdmin && !options.Value.MembersCanReadDefinitions)
-            throw Forbidden();
+        await definitionReadAccess.EnsureReadAsync(subject, campaignId, cancellationToken);
     }
 
     public async Task EnsureDefinitionsReadAsync(Subject? subject, int campaignId, CancellationToken cancellationToken) =>
@@ -314,12 +314,16 @@ public sealed class SheetService(
     {
         var access = await campaignService.GetAccessAsync(subject, campaignId, cancellationToken);
         var character = await RequireCharacterAsync(campaignId, characterId, cancellationToken);
-        if (access.IsAdmin)
-            return (character, access, true);
-        var assignment = await resources.GetAssignmentAsync(campaignId, characterId, access.Subject.Id, cancellationToken);
-        if (assignment is null)
+        var assignment = access.IsAdmin
+            ? null
+            : await resources.GetAssignmentAsync(campaignId, characterId, access.Subject.Id, cancellationToken);
+        var decision = CharacterAccessRules.Resolve(
+            access.IsAdmin,
+            characterExists: true,
+            assignmentCanWrite: assignment?.CanWrite);
+        if (!decision.CanRead)
             throw Forbidden();
-        return (character, access, assignment.CanWrite);
+        return (character, access, decision.CanWrite);
     }
 
     private async Task<CharacterMetadata> RequireCharacterAsync(int campaignId, Guid characterId, CancellationToken cancellationToken) =>

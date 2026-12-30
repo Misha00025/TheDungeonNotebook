@@ -337,7 +337,7 @@ public sealed class CatalogServiceTests
         var sheets = shared ?? SheetServiceTests.CreateFixture();
         var store = new FakeCatalogStore<T>();
         var records = new FakeCharacterCatalogStore<T>(store, (_, _) => true, store);
-        var campaigns = new Tdn.Campaigns.Campaigns.CampaignService(sheets.Campaigns);
+        var campaigns = sheets.Access;
         var service = new CatalogService<T>(campaigns, store, sheets.Content, records, sheets.Operations);
         return new Fixture<T>(sheets, store, records, service, new CatalogGroupService<T>(campaigns, service, store, sheets.Content));
     }

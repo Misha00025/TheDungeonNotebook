@@ -1,4 +1,5 @@
 import asyncio
+import json
 import subprocess
 import sys
 import textwrap
@@ -431,7 +432,7 @@ class PersonalAccessTokenTests(unittest.TestCase):
         self.assertEqual("Silver Key", upstream.entries[entry_id]["entry"]["name"])
         self.assertEqual(attributes, upstream.entries[entry_id]["content"]["data"]["attributes"])
 
-    def test_scoped_pat_reads_updates_filters_and_revalidates_current_grants(self):
+    def test_scoped_pat_reads_updates_validates_campaign_list_and_revalidates_current_grants(self):
         upstream = []
 
         def allow(method, path, route_path, params, account_result=PAT):
@@ -461,19 +462,39 @@ class PersonalAccessTokenTests(unittest.TestCase):
             {**CAMPAIGN_SCOPE, "kind": "lore", "id": "9"},
         )
 
-        campaign = {"id": 7, "name": "Selected", "metadataRevision": 3}
-        other_campaign = {"id": 8, "name": "Other", "metadataRevision": 6}
+        campaign = {"id": 7, "name": "Selected"}
+        other_campaign = {"id": 8, "name": "Other"}
         listing = request_context(
             "GET", "/api/campaigns", "/api/campaigns", {},
             PAT,
         )
         self.assertIsNotNone(make_validator(listing)(listing))
-        listing.response = CampaignResponseBuilder([campaign, other_campaign])
+        self.assertEqual(
+            {"type": "user", "id": 41, "campaignId": 7},
+            json.loads(listing.state["x_subject"]),
+        )
+        listing.response = CampaignResponseBuilder([campaign])
+        listing.response.headers["X-Total-Count"] = "1"
         asyncio.run(handle_campaign_response(listing))
         self.assertEqual(listing.response.body, [campaign])
         self.assertEqual(listing.response.status_code, 200)
+        self.assertTrue(listing.response.passthrough_called)
+        self.assertEqual(
+            {
+                "Content-Length": "stale",
+                "ETag": '"stale"',
+                "X-Total-Count": "1",
+            },
+            listing.response.headers,
+        )
+
+        listing.response = CampaignResponseBuilder([other_campaign])
+        listing.response.headers["X-Total-Count"] = "1"
+        asyncio.run(handle_campaign_response(listing))
+        self.assertEqual(502, listing.response.status_code)
+        self.assertEqual({"error": "upstream_invalid_response"}, listing.response.body)
         self.assertFalse(listing.response.passthrough_called)
-        self.assertEqual(listing.response.headers, {})
+        self.assertEqual({}, listing.response.headers)
 
         forbidden_requests = (
             (

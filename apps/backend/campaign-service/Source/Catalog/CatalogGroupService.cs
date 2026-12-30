@@ -5,7 +5,7 @@ using Tdn.Campaigns.Sheets;
 
 namespace Tdn.Campaigns.Catalog;
 
-public sealed class CatalogGroupService<TCatalog>(CampaignService campaigns, CatalogService<TCatalog> catalog, ICatalogStore<TCatalog> entries, IContentStore content) where TCatalog : ICatalogType
+public sealed class CatalogGroupService<TCatalog>(ICampaignAccess campaigns, CatalogService<TCatalog> catalog, ICatalogStore<TCatalog> entries, IContentStore content) where TCatalog : ICatalogType
 {
     private static string Collection => TCatalog.GroupsCollection;
 

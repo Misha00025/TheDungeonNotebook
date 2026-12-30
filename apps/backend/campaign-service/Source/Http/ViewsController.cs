@@ -48,5 +48,5 @@ public sealed class ViewsController(ViewService views) : ControllerBase
         [FromQuery, Required] Guid? characterId, CancellationToken cancellationToken)
         => Ok(await views.GetSourcesAsync(ReadSubject(), campaignId, viewId, characterId!.Value, cancellationToken));
 
-    private Subject? ReadSubject() => SubjectReader.Parse(Request.Headers["X-Subject"].FirstOrDefault());
+    private Subject? ReadSubject() => SubjectReader.Parse(Request.Headers["X-Subject"]);
 }

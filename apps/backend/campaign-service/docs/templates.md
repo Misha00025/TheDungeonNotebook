@@ -2,7 +2,7 @@
 
 Each campaign has exactly one `TemplateMetadata` row. `CampaignId` is both its primary key and a restrictive foreign key to `Campaigns.Id`; the campaign navigation is one-to-one. Campaign creation stores the campaign, its initial template metadata, and its first administrator in the same SQL save. The initial template name matches the campaign name and `metadataRevision` starts at `1`. There is no separate template create, list, delete, resource-ID, or key endpoint.
 
-These routes use `/api/campaigns/{campaignId:int}` and the JSON `X-Subject` contract in [the API overview](README.md). A global Admin or matching Group can administer definitions. A User must be a campaign member and an admin member to write; members may read definitions when `Access:MembersCanReadDefinitions` is enabled (default). The setting does not grant access to unassigned character sheets. Missing or out-of-scope campaigns return `404`; insufficient rights return `403`.
+These routes use `/api/campaigns/{campaignId:int}` and the JSON `X-Subject` contract in [campaigns](campaigns.md). A global Admin, matching Group or campaign administrator can write definitions. Ordinary members may read definitions when the [effective campaign setting](campaigns.md#settings) allows it. The setting does not grant access to unassigned character sheets. Missing or out-of-scope campaigns return `404`; insufficient rights return `403`.
 
 Template virtual fields and formulas are documented in [formulas, virtual fields, and computed sheets](formulas.md).
 

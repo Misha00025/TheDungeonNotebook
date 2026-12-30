@@ -54,6 +54,9 @@ internal static class EfCatalogRecordOperations
 
     internal static async Task<bool> LockAsync(CampaignDbContext db, string table, string idColumn, int campaignId, Guid? id, CancellationToken ct)
     {
+        if (table == "Campaign" && id is null)
+            return await CampaignRowLock.LockAsync(db.Database.CurrentTransaction!.GetDbTransaction(), campaignId, ct);
+
         await using var command = db.Database.GetDbConnection().CreateCommand();
         command.Transaction = db.Database.CurrentTransaction!.GetDbTransaction();
         command.CommandText = id is null

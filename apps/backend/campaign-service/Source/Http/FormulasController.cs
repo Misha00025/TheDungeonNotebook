@@ -44,5 +44,5 @@ public sealed class FormulasController(FormulaService formulas) : ControllerBase
     public async Task<ActionResult<FormulaContentEnvelope>> UpdateContent(int campaignId, Guid formulaId, [FromBody] FormulaContentUpdateRequest request, CancellationToken cancellationToken) =>
         Ok(await formulas.UpdateContentAsync(ReadSubject(), campaignId, formulaId, request, cancellationToken));
 
-    private Subject? ReadSubject() => SubjectReader.Parse(Request.Headers["X-Subject"].FirstOrDefault());
+    private Subject? ReadSubject() => SubjectReader.Parse(Request.Headers["X-Subject"]);
 }

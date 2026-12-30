@@ -60,7 +60,7 @@ Virtual-field input has the shape `{id?,key,title,description,resultType,formula
 
 ## Access and errors
 
-Existing permissions continue to apply: global Admin and matching Group can administer the campaign; campaign admins can write template definitions; member definition reads follow `Access:MembersCanReadDefinitions`. Campaign and character access checks remain scoped and are not widened. Gateway/BFF identity and transport contracts are unchanged. Mongo unknown-write outcomes remain safe `503 content_write_outcome_unknown`; revision conflicts remain `409`.
+Global Admin and matching Group can administer the campaign; campaign admins can write template definitions. Member definition reads follow the [effective campaign setting](campaigns.md#settings). This does not grant access to unassigned characters. Mongo unknown-write outcomes remain `503 content_write_outcome_unknown`; revision conflicts remain `409`.
 
 ## Web integration touchpoints
 

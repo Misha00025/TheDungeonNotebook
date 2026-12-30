@@ -61,7 +61,9 @@ PATs can be selected and managed through the Account API exposed by the BFF. Thi
 
 ## Campaign Service routes
 
-Campaign Service routes are forwarded one-to-one under `/api/campaigns/...`; the upstream path is identical to the external path. Protected routes use the existing Account Service authentication and forward only the verified `X-Subject`. This includes `GET /api/campaigns/{campaignId}/permissions` and `GET /api/campaigns/{campaignId}/characters/{characterId}/permissions`; neither has parameter injection. Gateway does not inject `userId` or rewrite request bodies and does not wrap campaign responses. The active methods are defined in [`configs/routes.yaml`](configs/routes.yaml); see the Campaign Service [Gateway routing contract](../campaign-service/docs/gateway.md), [permissions contract](../campaign-service/docs/permissions.md), and [contribution rules](../campaign-service/CONTRIBUTING.md).
+Campaign Service routes are forwarded one-to-one under `/api/campaigns/...`. Gateway forwards the verified `X-Subject`, not client identity headers. For scoped PAT discovery it adds `campaignId` alongside the user identity. Campaign Service applies the scope before counting and paging. The response hook rejects malformed or out-of-scope results with `502` rather than trimming the returned array.
+
+`GET /api/campaigns/{campaignId}` includes campaign permissions. Character permissions still use `GET /api/campaigns/{campaignId}/characters/{characterId}/permissions`. See the [Gateway routing contract](../campaign-service/docs/gateway.md), [permissions contract](../campaign-service/docs/permissions.md), and [contribution rules](../campaign-service/CONTRIBUTING.md).
 
 Character deletion uses `DELETE /api/campaigns/{campaignId}/characters/{characterId}?expectedRevision={revision}` on the existing character route. Gateway forwards the verified subject and revision unchanged; the service enforces admin-only access.
 
@@ -72,7 +74,7 @@ Character Markdown content uses explicit `GET`, `PUT`, and `DELETE` methods on `
 
 `POST /api/campaigns/{campaignId}/bestiary/commands` forwards the `CreateCharacterFromCreature` command and preserves the generated ordinary character's `Location`. It uses the same Bestiary access rules.
 
-Campaign deletion uses `DELETE /api/campaigns/{campaignId}?expectedRevision={revision}` on the existing campaign route. Gateway forwards the verified subject and revision unchanged; campaign-service enforces campaign-admin access and removes campaign-owned SQL, MongoDB, and world-content data.
+[Campaigns, membership and settings](../campaign-service/docs/campaigns.md) do not use revision parameters. Campaign deletion uses `DELETE /api/campaigns/{campaignId}`. Campaign creation has no request-ID lookup route.
 
 The template proxy exposes only GET/PUT on `/api/campaigns/{campaignId}/system/template`, `/system/template/content`, and `/system/template/virtual-fields`. The former `/template` paths are not active; plural template catalog/create routes and template-GUID routes are also not active. Gateway/BFF transport and verified `X-Subject` forwarding are unchanged; see the [singleton-template Web handoff](../campaign-service/docs/singleton-template-web.md) for client contract changes.
 
@@ -94,8 +96,6 @@ View definitions are proxied under `/api/campaigns/{campaignId}/system/views`, i
 
 Formula definitions are proxied under `/api/campaigns/{campaignId}/system/formulas`, including metadata and content routes. Formula deletion uses `DELETE /api/campaigns/{campaignId}/system/formulas/{formulaId}?expectedRevision={revision}`. Gateway forwards the verified subject and query unchanged; the service requires admin access and rejects deletion while virtual-field references remain.
 
-Campaign calendar routes are proxied one-to-one under `/api/campaigns/{campaignId}/chronology`: calendar reads and writes, month reads, exact day setting, and `POST /day/commands` for signed shifts. Gateway forwards the verified `X-Subject`, query, and body without rewriting the campaign responses. Campaign Service grants reads to campaign members and restricts writes to administrators. Calendar rule replacement can be rejected when it invalidates a live journal deadline; calendar deletion converts live deadlines to historical text. Calendar routes are not PAT-enabled; see the Campaign Service [calendar API](../campaign-service/docs/calendar.md).
-
-Campaign journal routes are also proxied one-to-one under `/api/campaigns/{campaignId}/chronology`: `GET`/`POST /records`, `GET /records/due`, `GET`/`PATCH`/`DELETE /records/{recordId}`, `GET`/`POST /statuses`, and `GET`/`PUT`/`DELETE /statuses/{statusId}`. The `due` route is explicit and distinct from record IDs. Gateway forwards the verified `X-Subject`, query, and body without rewriting responses. Campaign Service applies record visibility, author/character write permissions, and administrator-only status-definition writes. These routes are not PAT-enabled; see the Campaign Service [Journal API](../campaign-service/docs/journal.md).
+The [calendar](../campaign-service/docs/calendar.md) and [journal](../campaign-service/docs/journal.md) use `/api/campaigns/{campaignId}/calendar` and `/api/campaigns/{campaignId}/journal`. There are no chronology aliases or status resources. Use `POST /calendar/commands` for shifts and `GET /journal?year=3&month=2` for deadline lists. Neither family is PAT-enabled.
 
 **Внимание:** root-команда `make test` очищает тестовые данные баз данных перед запуском интеграционных тестов.

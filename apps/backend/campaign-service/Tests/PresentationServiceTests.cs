@@ -2,6 +2,7 @@ using System.Text.Json;
 using Tdn.Campaigns.Access;
 using Tdn.Campaigns.Campaigns;
 using Tdn.Campaigns.Computation;
+using Tdn.Campaigns.Common;
 using Tdn.Campaigns.Views;
 
 namespace CampaignService.Tests;
@@ -18,9 +19,10 @@ public class PresentationServiceTests
             new ComputedSheetService(fixture.Resources, fixture.Content, fixture.Sheets), new PresentationDeletionFence(fixture.Content), fixture.Operations);
         var service = new PresentationService(fixture.Resources, fixture.Content, fixture.Sheets, views);
 
-        var denied = await Assert.ThrowsAsync<DomainException>(() => service.GetAsync(new Subject(SubjectType.User, 200), 7, default));
+        var denied = await Assert.ThrowsAsync<ApplicationFailureException>(() => service.GetAsync(new Subject(SubjectType.User, 200), 7, default));
 
-        Assert.Equal(403, denied.StatusCode);
+        Assert.Equal(ApplicationFailureCategory.Forbidden, denied.Category);
+        Assert.Equal("forbidden", denied.Code);
         Assert.Equal(0, fixture.Content.ReadCount);
     }
 

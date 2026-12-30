@@ -23,7 +23,9 @@ public class HostingTests
 
         Assert.True(new CampaignDatabaseOptions().ApplyMigrations);
         Assert.True(app.Services.GetRequiredService<IOptions<CampaignDatabaseOptions>>().Value.ApplyMigrations);
-        Assert.Single(app.Services.GetServices<IHostedService>().OfType<DatabaseMigrationService>());
+        var hostedServices = app.Services.GetServices<IHostedService>().ToArray();
+        Assert.Single(hostedServices, service => service.GetType().Name == "CampaignMigrationHostedService");
+        Assert.DoesNotContain(hostedServices, service => service is LegacyCatalogCleanupService);
     }
 
     [Theory]
@@ -39,7 +41,9 @@ public class HostingTests
         ]);
 
         Assert.Equal(expected, app.Services.GetRequiredService<IOptions<CampaignDatabaseOptions>>().Value.ApplyMigrations);
-        Assert.Equal(expected ? 1 : 0, app.Services.GetServices<IHostedService>().OfType<DatabaseMigrationService>().Count());
+        var hostedServices = app.Services.GetServices<IHostedService>().ToArray();
+        Assert.Single(hostedServices, service => service.GetType().Name == "CampaignMigrationHostedService");
+        Assert.DoesNotContain(hostedServices, service => service is LegacyCatalogCleanupService);
     }
 
     [Fact]
@@ -53,7 +57,9 @@ public class HostingTests
         ]);
 
         var exception = Assert.Throws<OptionsValidationException>(() =>
-            app.Services.GetRequiredService<IOptions<CampaignDatabaseOptions>>().Value);
+        {
+            _ = app.Services.GetRequiredService<IOptions<CampaignDatabaseOptions>>().Value;
+        });
 
         Assert.Contains("Database:ApplyMigrations must be a boolean.", exception.Failures);
     }

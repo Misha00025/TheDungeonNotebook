@@ -8,6 +8,14 @@ namespace Tdn.Campaigns.Persistence;
 
 public sealed class MongoContentStore(IMongoDatabase database) : IContentStore
 {
+    internal static readonly string[] CampaignOwnedCollections =
+    [
+        "campaignTemplates", "characterSheets", "formulaContents", "viewContents", "campaignPresentationConfigs",
+        "itemAttributeDefinitions", "itemContents", "characterItemContents", "itemGroups",
+        "skillAttributeDefinitions", "skillContents", "characterSkillContents", "skillGroups",
+        "bestiarySheets", "bestiaryItemGroups", "bestiarySkillGroups"
+    ];
+
     public async Task<ContentEnvelope<T>?> GetAsync<T>(string collection, int campaignId, Guid resourceId, CancellationToken cancellationToken)
     {
         var document = await database.GetCollection<BsonDocument>(collection)
@@ -101,16 +109,9 @@ public sealed class MongoContentStore(IMongoDatabase database) : IContentStore
 
     public async Task DeleteCampaignAsync(int campaignId, CancellationToken cancellationToken)
     {
-        string[] collections =
-        [
-            "campaignTemplates", "characterSheets", "formulaContents", "viewContents", "campaignPresentationConfigs",
-            "itemAttributeDefinitions", "itemContents", "characterItemContents", "itemGroups",
-            "skillAttributeDefinitions", "skillContents", "characterSkillContents", "skillGroups",
-            "bestiarySheets", "bestiaryItemGroups", "bestiarySkillGroups"
-        ];
         try
         {
-            foreach (var collection in collections)
+            foreach (var collection in CampaignOwnedCollections)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 await database.GetCollection<BsonDocument>(collection)

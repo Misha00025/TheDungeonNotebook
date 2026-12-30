@@ -62,5 +62,5 @@ public sealed class BestiaryCatalogController(
         "skills" => skillGroups,
         _ => throw new Tdn.Campaigns.Campaigns.DomainException(404, "not_found", "The requested resource was not found.")
     };
-    private Subject? ReadSubject() => SubjectReader.Parse(Request.Headers["X-Subject"].FirstOrDefault());
+    private Subject? ReadSubject() => SubjectReader.Parse(Request.Headers["X-Subject"]);
 }

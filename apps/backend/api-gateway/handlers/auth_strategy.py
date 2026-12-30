@@ -116,7 +116,17 @@ def account_service_factory(config):
                         "campaign_id": campaign_id,
                         "permissions": permissions,
                     }
-                ctx.state["x_subject"] = json.dumps({"type": "user", "id": account_id})
+                subject = {"type": "user", "id": account_id}
+                route = ctx.request._req.scope.get("route")
+                if (
+                    pat is not None
+                    and campaign_id is not None
+                    and ctx.request.method == "GET"
+                    and route is not None
+                    and getattr(route, "path", None) == "/api/campaigns"
+                ):
+                    subject["campaignId"] = campaign_id
+                ctx.state["x_subject"] = json.dumps(subject)
                 return {"accountId": account_id, "userId": account_id, "sub": str(account_id)}
             if "accountId" in payload or not _identifier(group_id):
                 raise ValueError

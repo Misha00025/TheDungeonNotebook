@@ -16,5 +16,5 @@ public sealed class SkillCatalogGroupsController(CatalogGroupService<SkillCatalo
     public async Task<ActionResult<CatalogGroupConfigurationEnvelope>> Update(int campaignId, [FromBody] CatalogGroupsUpdateRequest request, CancellationToken ct) => Ok(await groups.UpdateConfigurationAsync(ReadSubject(), campaignId, request, ct));
     [HttpGet("{groupId:guid}/entries")]
     public async Task<ActionResult<CatalogGroupEntriesEnvelope>> Entries(int campaignId, Guid groupId, CancellationToken ct) => Ok(await groups.GetEntriesAsync(ReadSubject(), campaignId, groupId, ct));
-    private Subject? ReadSubject() => SubjectReader.Parse(Request.Headers["X-Subject"].FirstOrDefault());
+    private Subject? ReadSubject() => SubjectReader.Parse(Request.Headers["X-Subject"]);
 }

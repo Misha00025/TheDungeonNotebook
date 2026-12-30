@@ -1,6 +1,6 @@
 # Views and presentation contexts
 
-Routes use `/api/campaigns/{campaignId:int}`. Every request must include `X-Subject` with the service's existing subject JSON contract. Campaign administrators may create and update Views and presentation configuration. Other campaign members may read definitions only when `Access:MembersCanReadDefinitions` is enabled. Source projection additionally requires access to the requested character; it never searches other characters.
+Routes use `/api/campaigns/{campaignId:int}`. Every request must include `X-Subject` with the service's existing subject JSON contract. Campaign administrators may create and update Views and presentation configuration. Other members may read definitions only when the [effective campaign setting](campaigns.md#settings) allows it. Source projection additionally requires access to the requested character; it never searches other characters.
 
 The service stores View metadata in SQL and View content/configuration in MongoDB. Metadata revisions start at `1`; content revisions start at `1` on insert and increase by one on a successful compare-and-swap. Presentation configuration has one MongoDB document per campaign and uses `Guid.Empty` as its internal resource identifier. A missing document reads as revision `0` with empty dictionaries and does not create a document.
 

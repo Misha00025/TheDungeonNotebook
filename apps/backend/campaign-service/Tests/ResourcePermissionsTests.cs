@@ -4,10 +4,11 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Tdn.Campaigns.Access;
 using Tdn.Campaigns.Campaigns;
+using Tdn.Campaigns.Common;
 using Tdn.Campaigns.Computation;
 using Tdn.Campaigns.Http;
 using Tdn.Campaigns.Sheets;
-using CampaignApplicationService = Tdn.Campaigns.Campaigns.CampaignService;
+using CampaignApplicationService = Tdn.Campaigns.Campaigns.CampaignApplicationService;
 
 namespace CampaignService.Tests;
 
@@ -22,15 +23,18 @@ public sealed class ResourcePermissionsTests
     public async Task CampaignPermissionsUseCurrentMembershipAndCampaignScope()
     {
         var fixture = SheetServiceTests.CreateFixture();
-        var service = new CampaignApplicationService(fixture.Campaigns);
+        var service = fixture.CampaignService();
 
-        Assert.Equal(new ResourcePermissionsDto(true, true, true), await service.GetPermissionsAsync(CampaignAdmin, 7, default));
-        Assert.Equal(new ResourcePermissionsDto(true, false, false), await service.GetPermissionsAsync(Member, 7, default));
-        Assert.Equal(new ResourcePermissionsDto(true, true, true), await service.GetPermissionsAsync(Group, 7, default));
-        Assert.Equal(new ResourcePermissionsDto(true, true, true), await service.GetPermissionsAsync(Admin, 7, default));
-        await AssertStatus(404, () => service.GetPermissionsAsync(new Subject(SubjectType.User, 999), 7, default));
-        await AssertStatus(404, () => service.GetPermissionsAsync(new Subject(SubjectType.Group, 8), 7, default));
-        await AssertStatus(404, () => service.GetPermissionsAsync(Admin, 999, default));
+        Assert.Equal(new ResourcePermissionsDto(true, true, true), await GetCampaignPermissions(service, CampaignAdmin, 7));
+        Assert.Equal(new ResourcePermissionsDto(true, false, false), await GetCampaignPermissions(service, Member, 7));
+        Assert.Equal(new ResourcePermissionsDto(true, true, true), await GetCampaignPermissions(service, Group, 7));
+        Assert.Equal(new ResourcePermissionsDto(true, true, true), await GetCampaignPermissions(service, Admin, 7));
+        await AssertFailure(ApplicationFailureCategory.NotFound, "not_found",
+            () => service.GetAsync(new Subject(SubjectType.User, 999), 7, default));
+        await AssertFailure(ApplicationFailureCategory.NotFound, "not_found",
+            () => service.GetAsync(new Subject(SubjectType.Group, 8), 7, default));
+        await AssertFailure(ApplicationFailureCategory.NotFound, "not_found",
+            () => service.GetAsync(Admin, 999, default));
         await AssertInvalidSubjects(service);
     }
 
@@ -56,9 +60,12 @@ public sealed class ResourcePermissionsTests
 
         var unassigned = SeedCharacter(fixture, 7);
         await AssertStatus(403, () => fixture.Sheets.GetCharacterPermissionsAsync(Member, 7, unassigned.Id, default));
-        await AssertStatus(403, () => fixture.Sheets.GetCharacterPermissionsAsync(null, 7, character.Id, default));
-        await AssertStatus(403, () => fixture.Sheets.GetCharacterPermissionsAsync(new Subject((SubjectType)99, 1), 7, character.Id, default));
-        await AssertStatus(404, () => fixture.Sheets.GetCharacterPermissionsAsync(new Subject(SubjectType.User, 202), 8, character.Id, default));
+        await AssertFailure(ApplicationFailureCategory.Unauthenticated, "authentication_required",
+            () => fixture.Sheets.GetCharacterPermissionsAsync(null, 7, character.Id, default));
+        await AssertFailure(ApplicationFailureCategory.Forbidden, "forbidden",
+            () => fixture.Sheets.GetCharacterPermissionsAsync(new Subject((SubjectType)99, 1), 7, character.Id, default));
+        await AssertFailure(ApplicationFailureCategory.NotFound, "not_found",
+            () => fixture.Sheets.GetCharacterPermissionsAsync(new Subject(SubjectType.User, 202), 8, character.Id, default));
         await AssertStatus(404, () => fixture.Sheets.GetCharacterPermissionsAsync(Member, 8, character.Id, default));
         await AssertStatus(404, () => fixture.Sheets.GetCharacterPermissionsAsync(Member, 7, Guid.NewGuid(), default));
     }
@@ -73,7 +80,6 @@ public sealed class ResourcePermissionsTests
         var readCount = fixture.Content.ReadCount;
         var writeCount = fixture.Content.WriteCount;
         var characterRevision = character.MetadataRevision;
-        var campaignRevision = fixture.Campaigns.Campaigns.Single(x => x.Id == 7).MetadataRevision;
 
         Assert.Equal(new ResourcePermissionsDto(true, true, false), await fixture.Sheets.GetCharacterPermissionsAsync(Member, 7, character.Id, default));
         assignment.CanWrite = false;
@@ -82,19 +88,19 @@ public sealed class ResourcePermissionsTests
         await AssertStatus(403, () => fixture.Sheets.GetCharacterPermissionsAsync(Member, 7, character.Id, default));
 
         fixture.Resources.Assignments.Add(assignment);
-        fixture.Campaigns.Members.Single(x => x.UserId == 200).IsAdmin = true;
-        Assert.Equal(new ResourcePermissionsDto(true, true, true), await fixture.CampaignsService().GetPermissionsAsync(Member, 7, default));
+        fixture.Campaigns.SeedMember(7, 200, true);
+        Assert.Equal(new ResourcePermissionsDto(true, true, true), await GetCampaignPermissions(fixture.CampaignService(), Member, 7));
         Assert.Equal(new ResourcePermissionsDto(true, true, true), await fixture.Sheets.GetCharacterPermissionsAsync(Member, 7, character.Id, default));
-        fixture.Campaigns.Members.Single(x => x.UserId == 200).IsAdmin = false;
-        Assert.Equal(new ResourcePermissionsDto(true, false, false), await fixture.CampaignsService().GetPermissionsAsync(Member, 7, default));
+        fixture.Campaigns.SeedMember(7, 200, false);
+        Assert.Equal(new ResourcePermissionsDto(true, false, false), await GetCampaignPermissions(fixture.CampaignService(), Member, 7));
         Assert.Equal(new ResourcePermissionsDto(true, false, false), await fixture.Sheets.GetCharacterPermissionsAsync(Member, 7, character.Id, default));
 
-        fixture.Campaigns.Members.RemoveAll(x => x.UserId == 200);
-        await AssertStatus(404, () => fixture.Sheets.GetCharacterPermissionsAsync(Member, 7, character.Id, default));
+        fixture.Campaigns.RemoveMember(7, 200);
+        await AssertFailure(ApplicationFailureCategory.NotFound, "not_found",
+            () => fixture.Sheets.GetCharacterPermissionsAsync(Member, 7, character.Id, default));
         Assert.Equal(readCount, fixture.Content.ReadCount);
         Assert.Equal(writeCount, fixture.Content.WriteCount);
         Assert.Equal(characterRevision, character.MetadataRevision);
-        Assert.Equal(campaignRevision, fixture.Campaigns.Campaigns.Single(x => x.Id == 7).MetadataRevision);
     }
 
     [Fact]
@@ -104,11 +110,12 @@ public sealed class ResourcePermissionsTests
         var character = SeedCharacter(fixture, 7);
         fixture.Resources.Assignments.Add(new CharacterAssignment { CampaignId = 7, CharacterId = character.Id, UserId = 200, CanWrite = true });
 
-        Assert.Equal(new ResourcePermissionsDto(true, false, false), await fixture.CampaignsService().GetPermissionsAsync(Member, 7, default));
+        Assert.Equal(new ResourcePermissionsDto(true, false, false), await GetCampaignPermissions(fixture.CampaignService(), Member, 7));
         Assert.Equal(new ResourcePermissionsDto(true, true, false), await fixture.Sheets.GetCharacterPermissionsAsync(Member, 7, character.Id, default));
-        await AssertStatus(403, () => fixture.CampaignsService().ListMembersAsync(Member, 7, default));
+        await AssertFailure(ApplicationFailureCategory.Forbidden, "forbidden",
+            () => fixture.Memberships.ListAsync(Member, 7, default));
         await AssertStatus(403, () => fixture.Sheets.ListAssignmentsAsync(Member, 7, character.Id, default));
-        Assert.Equal(2, (await fixture.CampaignsService().ListMembersAsync(CampaignAdmin, 7, default)).Count);
+        Assert.Equal(2, (await fixture.Memberships.ListAsync(CampaignAdmin, 7, default)).Count);
         Assert.Single(await fixture.Sheets.ListAssignmentsAsync(CampaignAdmin, 7, character.Id, default));
         var updated = await fixture.Sheets.UpdateCharacterAsync(Member, 7, character.Id,
             new CharacterUpdateRequest { Name = "Updated", Importance = Importance.Secondary, ExpectedRevision = 1 }, default);
@@ -117,8 +124,8 @@ public sealed class ResourcePermissionsTests
         fixture.Resources.Assignments.Single().CanWrite = false;
         await AssertStatus(403, () => fixture.Sheets.UpdateCharacterAsync(Member, 7, character.Id,
             new CharacterUpdateRequest { Name = "Denied", Importance = Importance.Secondary, ExpectedRevision = 2 }, default));
-        await AssertStatus(403, () => fixture.CampaignsService().RenameAsync(Member, 7,
-            new RenameCampaignRequest { Name = "Denied", ExpectedRevision = 1 }, default));
+        await AssertFailure(ApplicationFailureCategory.Forbidden, "forbidden",
+            () => fixture.CampaignService().PatchAsync(Member, 7, NameFields("Denied"), default));
     }
 
     [Fact]
@@ -127,18 +134,13 @@ public sealed class ResourcePermissionsTests
         var fixture = SheetServiceTests.CreateFixture();
         var character = SeedCharacter(fixture, 7);
         fixture.Resources.Assignments.Add(new CharacterAssignment { CampaignId = 7, CharacterId = character.Id, UserId = 200, CanWrite = false });
-        var campaignController = new CampaignsController(fixture.CampaignsService(),
-            new CampaignDeletionService(fixture.CampaignsService(), fixture.Campaigns, fixture.Content, null!));
         var computedSheets = new ComputedSheetService(fixture.Resources, fixture.Content, fixture.Sheets);
         var characterController = new CharactersController(fixture.Sheets, null!, null!, null!, computedSheets);
-        SetSubject(campaignController, Member);
         SetSubject(characterController, Member);
 
-        AssertNoStore(typeof(CampaignsController).GetMethod(nameof(CampaignsController.Permissions))!);
+        Assert.Equal("{\"type\":0,\"id\":200}", characterController.HttpContext.Request.Headers["X-Subject"].ToString());
         AssertNoStore(typeof(CharactersController).GetMethod(nameof(CharactersController.Permissions))!);
-        Assert.Equal(new[] { "campaignId", "cancellationToken" }, typeof(CampaignsController).GetMethod(nameof(CampaignsController.Permissions))!.GetParameters().Select(x => x.Name));
         Assert.Equal(new[] { "campaignId", "characterId", "cancellationToken" }, typeof(CharactersController).GetMethod(nameof(CharactersController.Permissions))!.GetParameters().Select(x => x.Name));
-        AssertControllerResult(await campaignController.Permissions(7, default), new ResourcePermissionsDto(true, false, false));
         AssertControllerResult(await characterController.Permissions(7, character.Id, default), new ResourcePermissionsDto(true, false, false));
     }
 
@@ -152,7 +154,7 @@ public sealed class ResourcePermissionsTests
         Assert.Equal(JsonValueKind.False, permissions.GetProperty("canWrite").ValueKind);
         Assert.Equal(JsonValueKind.False, permissions.GetProperty("canManageAccess").ValueKind);
 
-        AssertNoPermissions(JsonSerializer.Serialize(new CampaignDto(7, "Campaign", 1), new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+        AssertNoPermissions(JsonSerializer.Serialize(new CampaignMetadata(7, "Campaign"), new JsonSerializerOptions(JsonSerializerDefaults.Web)));
         AssertNoPermissions(JsonSerializer.Serialize(new CharacterMetadataDto(Guid.NewGuid(), 7, "Character", Importance.Background, 1), new JsonSerializerOptions(JsonSerializerDefaults.Web)));
         AssertNoPermissions(JsonSerializer.Serialize(new CharacterSheetEnvelope(1, 1, string.Empty, []), new JsonSerializerOptions(JsonSerializerDefaults.Web)));
     }
@@ -166,9 +168,25 @@ public sealed class ResourcePermissionsTests
 
     private static async Task AssertInvalidSubjects(CampaignApplicationService service)
     {
-        foreach (var value in new string?[] { null, "", "{", "{}", "{\"Type\":99,\"Id\":1}" })
-            await AssertStatus(403, () => service.GetPermissionsAsync(SubjectReader.Parse(value), 7, default));
+        await AssertFailure(ApplicationFailureCategory.Unauthenticated, "authentication_required",
+            () => service.GetAsync(null, 7, default));
+        await AssertFailure(ApplicationFailureCategory.Forbidden, "forbidden",
+            () => service.GetAsync(new Subject((SubjectType)99, 1), 7, default));
     }
+
+    private static async Task<ResourcePermissionsDto> GetCampaignPermissions(
+        CampaignApplicationService service,
+        Subject subject,
+        int campaignId)
+    {
+        var campaign = await service.GetAsync(subject, campaignId, default);
+        return new ResourcePermissionsDto(true, campaign.Permissions.CanWrite, campaign.Permissions.CanManageAccess);
+    }
+
+    private static WritableFields NameFields(string name) => new(new Dictionary<string, WritableFieldValue>
+    {
+        ["name"] = new(WritableFieldValueKind.String, StringValue: name)
+    });
 
     private static async Task AssertStatus(int status, Func<Task> action)
     {
@@ -176,10 +194,23 @@ public sealed class ResourcePermissionsTests
         Assert.Equal(status, exception.StatusCode);
     }
 
+    private static async Task AssertFailure(
+        ApplicationFailureCategory category,
+        string code,
+        Func<Task> action)
+    {
+        var exception = await Assert.ThrowsAsync<ApplicationFailureException>(action);
+        Assert.Equal(category, exception.Category);
+        Assert.Equal(code, exception.Code);
+    }
+
     private static void SetSubject(ControllerBase controller, Subject subject)
     {
         controller.ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() };
-        controller.HttpContext.Request.Headers["X-Subject"] = JsonSerializer.Serialize(subject);
+        controller.HttpContext.Request.Headers["X-Subject"] = JsonSerializer.Serialize(subject, new JsonSerializerOptions(JsonSerializerDefaults.Web)
+        {
+            DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull
+        });
     }
 
     private static void AssertNoStore(System.Reflection.MethodInfo action)
@@ -205,5 +236,5 @@ public sealed class ResourcePermissionsTests
 
 internal static class ResourcePermissionsTestExtensions
 {
-    internal static CampaignApplicationService CampaignsService(this SheetServiceTests.Fixture fixture) => new(fixture.Campaigns);
+    internal static CampaignApplicationService CampaignService(this SheetServiceTests.Fixture fixture) => new(fixture.Campaigns);
 }

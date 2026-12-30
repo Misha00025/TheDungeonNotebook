@@ -16,7 +16,7 @@ public sealed class EfBestiaryGenerationStore(CampaignDbContext db) : IBestiaryG
         CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
-        if (!await EfCatalogRecordOperations.LockAsync(db, "Campaigns", "Id", campaignId, null, ct) ||
+        if (!await EfCatalogRecordOperations.LockAsync(db, "Campaign", "Id", campaignId, null, ct) ||
             !await EfCatalogRecordOperations.LockAsync(db, "BestiaryCreatures", "Id", campaignId, creatureId, ct))
             throw new DomainException(404, "not_found", "The requested resource was not found.", creatureId);
         return await action(new Session(db, campaignId, creatureId, transaction));

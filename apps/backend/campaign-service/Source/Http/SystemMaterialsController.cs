@@ -57,5 +57,5 @@ public sealed class SystemMaterialsController(WorldMaterialService materials) : 
         return NoContent();
     }
 
-    private Subject? ReadSubject() => SubjectReader.Parse(Request.Headers["X-Subject"].FirstOrDefault());
+    private Subject? ReadSubject() => SubjectReader.Parse(Request.Headers["X-Subject"]);
 }

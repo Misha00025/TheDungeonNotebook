@@ -12,7 +12,7 @@ using Tdn.Campaigns.Persistence;
 namespace Tdn.Campaigns.WorldContent;
 
 public sealed class WorldMaterialService(
-    CampaignService campaigns,
+    ICampaignAccess campaigns,
     IWorldMaterialStore store,
     IOptions<WorldContentOptions> options,
     RedisOperationExecutor? operations = null)

@@ -17,9 +17,15 @@ PLACEHOLDER_CONSTRAINT = re.compile(r":(?:int|guid)\b")
 
 def controller_endpoints():
     endpoints = set()
-    controller_files = sorted((CAMPAIGN_SERVICE / "Source" / "Http").glob("*Controller.cs"))
-    if not controller_files:
-        raise AssertionError(f"no campaign-service controller files found in {CAMPAIGN_SERVICE / 'Source' / 'Http'}")
+    controller_files = []
+    for source_root in (
+        CAMPAIGN_SERVICE / "Source" / "Http",
+        CAMPAIGN_SERVICE / "Source" / "Campaign.Api" / "Http",
+    ):
+        source_files = sorted(source_root.glob("*Controller.cs"))
+        if not source_files:
+            raise AssertionError(f"no campaign-service controller files found in {source_root}")
+        controller_files.extend(source_files)
     for file_path in controller_files:
         source = file_path.read_text()
         routes = ROUTE_ATTRIBUTE.findall(source)
@@ -38,19 +44,25 @@ def controller_endpoints():
                 raise AssertionError(f"{file_path} contains an unsupported [Http{method.title()}(...)] argument format")
             values = QUOTED_VALUE.findall(argument)
             suffix = values[0] if values else ""
-            path = "/".join(part.strip("/") for part in (routes[0], suffix) if part.strip("/"))
-            path = "/" + PLACEHOLDER_CONSTRAINT.sub("", path)
-            endpoint = (method, path)
-            if endpoint in endpoints:
-                raise AssertionError(f"duplicate campaign-service endpoint {method} {path} in {file_path}")
-            endpoints.add(endpoint)
+            path = suffix if suffix.startswith("/") else "/".join(
+                part.strip("/") for part in (routes[0], suffix) if part.strip("/")
+            )
+            path = "/" + PLACEHOLDER_CONSTRAINT.sub("", path.lstrip("/"))
+            path = path.replace("/bestiary/{creatureId}/", "/bestiary/{id}/")
+            pattern = "{kind:regex(^(items|skills)$)}"
+            paths = [path.replace(pattern, kind) for kind in ("items", "skills")] if pattern in path else [path]
+            for expanded_path in paths:
+                endpoint = (method, expanded_path)
+                if endpoint in endpoints:
+                    raise AssertionError(f"duplicate campaign-service endpoint {method} {expanded_path} in {file_path}")
+                endpoints.add(endpoint)
     if not endpoints:
         raise AssertionError("no campaign-service controller endpoints were discovered")
     return endpoints
 
 
 class CampaignRouteTests(unittest.TestCase):
-    def test_creation_status_routes_are_absent_while_campaign_creation_status_remains(self):
+    def test_creation_status_routes_are_absent(self):
         config = yaml.safe_load((GATEWAY / "configs" / "routes.yaml").read_text())
         routes = {route["path"]: route for route in config["routes"] if isinstance(route, dict)}
         removed = (
@@ -68,8 +80,7 @@ class CampaignRouteTests(unittest.TestCase):
                 self.assertNotIn(("GET", path), PAT_ROUTE_GRANTS)
 
         campaign_creation = "/api/campaigns/creation/{requestId}"
-        self.assertEqual(["GET"], routes[campaign_creation]["methods"])
-        self.assertEqual(campaign_creation, routes[campaign_creation]["proxy"]["path"])
+        self.assertNotIn(campaign_creation, routes)
         self.assertNotIn(("GET", campaign_creation), PAT_ROUTE_GRANTS)
 
         create_routes = {
@@ -156,25 +167,22 @@ class CampaignRouteTests(unittest.TestCase):
             self.assertNotIn(key, route)
             self.assertNotIn(key, route["proxy"])
 
-    def test_permissions_routes_are_read_only_subject_scoped_proxies(self):
+    def test_campaign_permissions_are_absent_and_character_permissions_are_unchanged(self):
         config = yaml.safe_load((GATEWAY / "configs" / "routes.yaml").read_text())
         routes = {route["path"]: route for route in config["routes"] if isinstance(route, dict)}
-        paths = (
-            "/api/campaigns/{campaignId}/permissions",
-            "/api/campaigns/{campaignId}/characters/{characterId}/permissions",
-        )
-        for path in paths:
-            route = routes[path]
-            self.assertEqual(["GET"], route["methods"])
-            self.assertEqual(path, route["proxy"]["path"])
-            self.assertEqual("{state.x_subject}", route["proxy"]["headers"]["X-Subject"])
-            self.assertEqual("campaign_upstream", route["pre_request_handler"])
-            self.assertEqual("campaign_response", route["response_handler"])
-            self.assertEqual("required", route["auth"])
-            self.assertNotIn("params", route)
-            self.assertNotIn("access", route)
+        self.assertNotIn("/api/campaigns/{campaignId}/permissions", routes)
+        path = "/api/campaigns/{campaignId}/characters/{characterId}/permissions"
+        route = routes[path]
+        self.assertEqual(["GET"], route["methods"])
+        self.assertEqual(path, route["proxy"]["path"])
+        self.assertEqual("{state.x_subject}", route["proxy"]["headers"]["X-Subject"])
+        self.assertEqual("campaign_upstream", route["pre_request_handler"])
+        self.assertEqual("campaign_response", route["response_handler"])
+        self.assertEqual("required", route["auth"])
+        self.assertNotIn("params", route)
+        self.assertNotIn("access", route)
 
-    def test_gateway_campaign_routes_match_all_controller_actions(self):
+    def test_gateway_campaign_routes_match_all_controller_actions_across_source_areas(self):
         config = yaml.safe_load((GATEWAY / "configs" / "routes.yaml").read_text())
         campaign_routes = [route for route in config["routes"] if isinstance(route, dict) and route.get("proxy", {}).get("service") == "campaign"]
         actual = []

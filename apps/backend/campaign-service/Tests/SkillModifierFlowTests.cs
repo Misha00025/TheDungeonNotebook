@@ -17,7 +17,7 @@ public class SkillModifierFlowTests
     {
         var fixture = CharacterCatalogTestFixture<SkillCatalog>.Create();
         var catalog = new CatalogService<SkillCatalog>(
-            new Tdn.Campaigns.Campaigns.CampaignService(fixture.Sheets.Campaigns),
+            fixture.Sheets.Access,
             fixture.CatalogStore,
             fixture.Sheets.Content,
             fixture.Store,

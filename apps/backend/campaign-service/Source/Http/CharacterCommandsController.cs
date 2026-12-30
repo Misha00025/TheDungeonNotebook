@@ -16,5 +16,5 @@ public sealed class CharacterCommandsController(CharacterCatalogService<SkillCat
         CancellationToken ct) =>
         Ok(await skills.SetSkillActiveAsync(ReadSubject(), campaignId, characterId, request, ct));
 
-    private Subject? ReadSubject() => SubjectReader.Parse(Request.Headers["X-Subject"].FirstOrDefault());
+    private Subject? ReadSubject() => SubjectReader.Parse(Request.Headers["X-Subject"]);
 }

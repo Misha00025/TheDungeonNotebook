@@ -32,5 +32,5 @@ public sealed class CharacterSkillCatalogController(CharacterCatalogService<Skil
         await catalog.DeleteAsync(ReadSubject(), campaignId, characterId, entryId, expectedRevision!.Value, ct);
         return NoContent();
     }
-    private Subject? ReadSubject() => SubjectReader.Parse(Request.Headers["X-Subject"].FirstOrDefault());
+    private Subject? ReadSubject() => SubjectReader.Parse(Request.Headers["X-Subject"]);
 }

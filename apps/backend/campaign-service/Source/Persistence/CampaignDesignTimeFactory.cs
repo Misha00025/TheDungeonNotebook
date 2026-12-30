@@ -1,7 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using Microsoft.Extensions.Configuration;
-using Pomelo.EntityFrameworkCore.MySql.Infrastructure;
 
 namespace Tdn.Campaigns.Persistence;
 
@@ -23,9 +22,8 @@ public sealed class CampaignDesignTimeFactory : IDesignTimeDbContextFactory<Camp
         var versionText = configuration["MySql:ServerVersion"] ?? "8.0.36";
         if (!Version.TryParse(versionText, out var version))
             throw new InvalidOperationException("MySql:ServerVersion must be a valid version.");
-        var options = new DbContextOptionsBuilder<CampaignDbContext>()
-            .UseMySql(connectionString ?? string.Empty, new MySqlServerVersion(version))
-            .Options;
-        return new CampaignDbContext(options);
+        var builder = new DbContextOptionsBuilder<CampaignDbContext>();
+        builder.UseCampaignMySql(connectionString ?? string.Empty, version);
+        return new CampaignDbContext(builder.Options);
     }
 }

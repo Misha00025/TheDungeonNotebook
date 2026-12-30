@@ -78,7 +78,7 @@ Admin only. The path `userId` must identify a current member of this campaign; a
 
 Admin only. `expectedRevision` is required int64 >= 1. Success is `204`; missing assignment/character is `404`; stale revision is `409`; non-admin is `403`.
 
-Character assignments use restrictive foreign keys to campaign membership. Explicitly delete a member's character assignments before deleting that campaign membership; otherwise membership deletion returns `409` (`member_has_assignments`). Character deletion explicitly removes only assignments owned by that character.
+Removing a membership removes that user's assignments in the same campaign before deleting the membership. Character deletion removes only that character's assignments. Its [journal](journal.md) links retain the last character name, side and position without the character ID.
 
 ## Publication, revisions, and failures
 

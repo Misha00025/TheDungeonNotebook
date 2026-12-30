@@ -4,6 +4,7 @@ using Tdn.Campaigns.Access;
 using Tdn.Campaigns.Campaigns;
 using Tdn.Campaigns.Computation;
 using Tdn.Campaigns.Configuration;
+using Tdn.Campaigns.Common;
 using Tdn.Campaigns.Operations;
 using Tdn.Campaigns.Persistence;
 using Tdn.Campaigns.Sheets;
@@ -147,10 +148,33 @@ public class SheetServiceTests
     {
         var fixture = CreateFixture(membersCanReadDefinitions: false);
         var formulas = new FormulaService(fixture.Resources, fixture.Content, fixture.Sheets);
-        var forbidden = await Assert.ThrowsAsync<DomainException>(() => formulas.ListAsync(Member, 7, default));
-        Assert.Equal(403, forbidden.StatusCode);
-        var missing = await Assert.ThrowsAsync<DomainException>(() => formulas.ListAsync(new Subject(SubjectType.User, 999), 7, default));
-        Assert.Equal(404, missing.StatusCode);
+        var forbidden = await Assert.ThrowsAsync<ApplicationFailureException>(() => formulas.ListAsync(Member, 7, default));
+        Assert.Equal(ApplicationFailureCategory.Forbidden, forbidden.Category);
+        Assert.Equal("forbidden", forbidden.Code);
+        var missing = await Assert.ThrowsAsync<ApplicationFailureException>(() => formulas.ListAsync(new Subject(SubjectType.User, 999), 7, default));
+        Assert.Equal(ApplicationFailureCategory.NotFound, missing.Category);
+        Assert.Equal("not_found", missing.Code);
+    }
+
+    [Fact]
+    public async Task CampaignDefinitionReadSettingChangeIsImmediateAndCampaignScoped()
+    {
+        var fixture = CreateFixture(membersCanReadDefinitions: true);
+        fixture.Campaigns.SeedCampaign(8);
+        fixture.Campaigns.SeedMember(8, 200, false);
+        fixture.Resources.SeedMember(8, 200);
+        await fixture.SettingsStore.SetMembersCanReadDefinitionsAsync(8, true, default);
+        var member = new Subject(SubjectType.User, 200);
+        var before = await fixture.Sheets.GetTemplateContentAsync(member, 7, default);
+        Assert.Equal(7, before.CampaignId);
+
+        await fixture.Settings.PatchAsync(Admin, 7, DefinitionAccessPatch(false), default);
+
+        var forbidden = await Assert.ThrowsAsync<ApplicationFailureException>(
+            () => fixture.Sheets.GetTemplateContentAsync(member, 7, default));
+        Assert.Equal(ApplicationFailureCategory.Forbidden, forbidden.Category);
+        Assert.Equal("forbidden", forbidden.Code);
+        Assert.Equal(8, (await fixture.Sheets.GetTemplateContentAsync(member, 8, default)).CampaignId);
     }
 
     [Fact]
@@ -428,10 +452,20 @@ public class SheetServiceTests
         Assert.Equal(reads + 1, fixture.Content.ReadCount);
 
         var readsAfterCanonicalReads = fixture.Content.ReadCount;
-        Assert.Equal(404, (await Assert.ThrowsAsync<DomainException>(() => fixture.Sheets.GetTemplateContentAsync(new Subject(SubjectType.User, 999), 7, default))).StatusCode);
-        Assert.Equal(404, (await Assert.ThrowsAsync<DomainException>(() => fixture.Sheets.GetTemplateContentAsync(new Subject(SubjectType.Group, 8), 7, default))).StatusCode);
-        var noDefinitionRead = CreateService(fixture.Campaigns, fixture.Resources, fixture.Content, false);
-        Assert.Equal(403, (await Assert.ThrowsAsync<DomainException>(() => noDefinitionRead.GetTemplateContentAsync(Member, 7, default))).StatusCode);
+        var missingMember = await Assert.ThrowsAsync<ApplicationFailureException>(() =>
+            fixture.Sheets.GetTemplateContentAsync(new Subject(SubjectType.User, 999), 7, default));
+        Assert.Equal(ApplicationFailureCategory.NotFound, missingMember.Category);
+        Assert.Equal("not_found", missingMember.Code);
+        var missingGroup = await Assert.ThrowsAsync<ApplicationFailureException>(() =>
+            fixture.Sheets.GetTemplateContentAsync(new Subject(SubjectType.Group, 8), 7, default));
+        Assert.Equal(ApplicationFailureCategory.NotFound, missingGroup.Category);
+        Assert.Equal("not_found", missingGroup.Code);
+        var noDefinitionRead = CreateService(fixture.Access, fixture.Resources, fixture.Content,
+            new CampaignSettingsApplicationService(fixture.Access, new FakeCampaignSettingsStore(), false));
+        var forbidden = await Assert.ThrowsAsync<ApplicationFailureException>(() =>
+            noDefinitionRead.GetTemplateContentAsync(Member, 7, default));
+        Assert.Equal(ApplicationFailureCategory.Forbidden, forbidden.Category);
+        Assert.Equal("forbidden", forbidden.Code);
         Assert.Equal(readsAfterCanonicalReads, fixture.Content.ReadCount);
     }
 
@@ -446,7 +480,8 @@ public class SheetServiceTests
 
         await fixture.Sheets.UpsertAssignmentAsync(Admin, 7, character.Id, 200, new AssignmentRequest { CanWrite = false, ExpectedRevision = 0 }, default);
         Assert.Single(await fixture.Sheets.ListAssignmentsAsync(Admin, 7, character.Id, default));
-        var restrictive = CreateService(fixture.Campaigns, fixture.Resources, fixture.Content, false);
+        var restrictive = CreateService(fixture.Access, fixture.Resources, fixture.Content,
+            new CampaignSettingsApplicationService(fixture.Access, new FakeCampaignSettingsStore(), false));
         await restrictive.GetCharacterSheetAsync(Member, 7, character.Id, default);
         Assert.Equal(character.Id, (await fixture.Sheets.GetCharacterAsync(Member, 7, character.Id, default)).Id);
         await fixture.Sheets.GetCharacterSheetAsync(Member, 7, character.Id, default);
@@ -634,7 +669,11 @@ public class SheetServiceTests
         resources.SeedMember(7, 100);
         resources.SeedMember(7, 200);
         var content = new FakeContentStore();
-        var sheets = CreateService(campaigns, resources, content, membersCanReadDefinitions);
+        var access = new CampaignAccessService(campaigns);
+        var settingsStore = new FakeCampaignSettingsStore();
+        var settings = new CampaignSettingsApplicationService(access, settingsStore, membersCanReadDefinitions);
+        var memberships = new CampaignMembershipApplicationService(access, campaigns);
+        var sheets = CreateService(access, resources, content, settings);
         var redis = new CharacterCreationExecutorTests.MemoryRedis();
         var operations = new RedisOperationExecutor(
             new Lazy<StackExchange.Redis.IConnectionMultiplexer>(() => redis.Multiplexer),
@@ -644,15 +683,22 @@ public class SheetServiceTests
                 KeyPrefix = "test:",
                 Retention = TimeSpan.FromMinutes(5)
             }));
-        return new Fixture(campaigns, resources, content, sheets, operations);
+        return new Fixture(campaigns, resources, content, sheets, operations, access, settingsStore, settings, memberships);
     }
 
     internal static FormulaService CreateFormulaService(Fixture fixture) =>
         new(fixture.Resources, fixture.Content, fixture.Sheets, fixture.Operations);
 
-    private static SheetService CreateService(FakeCampaignStore campaigns, FakeResourceStore resources, FakeContentStore content, bool membersCanReadDefinitions) =>
-        new(new Tdn.Campaigns.Campaigns.CampaignService(campaigns), resources, content,
-            Options.Create(new SheetOptions { DefaultImportance = "background", MembersCanReadDefinitions = membersCanReadDefinitions }));
+    private static SheetService CreateService(ICampaignAccess campaigns, FakeResourceStore resources, FakeContentStore content, ICampaignDefinitionReadAccess definitionReadAccess) =>
+        new(campaigns, resources, content, Options.Create(new SheetOptions { DefaultImportance = "background" }), definitionReadAccess);
+
+    private static WritableFields DefinitionAccessPatch(bool value) => new(new Dictionary<string, WritableFieldValue>
+    {
+        ["access"] = new(WritableFieldValueKind.Object, ObjectValue: new Dictionary<string, WritableFieldValue>
+        {
+            ["membersCanReadDefinitions"] = new(WritableFieldValueKind.Boolean, BooleanValue: value)
+        })
+    });
 
     private static Task<TemplateContentEnvelope> ConfigureTemplate(Fixture fixture, params BaseFieldInput[] fields) =>
         fixture.Sheets.UpdateTemplateContentAsync(Admin, 7,
@@ -695,55 +741,155 @@ public class SheetServiceTests
         fixture.Sheets.SetBaseValueAsync(Admin, 7, characterId, fieldId,
             new BaseValueRequest { Value = Element(value), ExpectedRevision = revision }, default);
 
-    internal sealed record Fixture(FakeCampaignStore Campaigns, FakeResourceStore Resources, FakeContentStore Content, SheetService Sheets, RedisOperationExecutor Operations);
+    internal sealed record Fixture(
+        FakeCampaignStore Campaigns,
+        FakeResourceStore Resources,
+        FakeContentStore Content,
+        SheetService Sheets,
+        RedisOperationExecutor Operations,
+        ICampaignAccess Access,
+        FakeCampaignSettingsStore SettingsStore,
+        CampaignSettingsApplicationService Settings,
+        CampaignMembershipApplicationService Memberships);
 
-    internal sealed class FakeCampaignStore : ICampaignStore
+    internal sealed class FakeCampaignStore : ICampaignStore, ICampaignMembershipStore
     {
         private readonly FakeResourceStore _resources;
-        public List<Campaign> Campaigns { get; } = [];
-        public List<CampaignMember> Members { get; } = [];
         private int _nextId = 1;
-
-        public FakeCampaignStore(FakeResourceStore resources) => _resources = resources;
+        public List<CampaignMetadata> Campaigns { get; } = [];
+        public List<CampaignMember> Members { get; } = [];
+        public int CampaignReads { get; private set; }
+        public FakeCampaignStore(FakeResourceStore resources)
+        {
+            _resources = resources;
+            resources.CampaignStore = this;
+        }
 
         public void SeedCampaign(int id)
         {
-            var campaign = new Campaign { Id = id, Name = $"Campaign {id}", CreationRequestId = Guid.NewGuid(), CreatedByType = SubjectType.User, CreatedById = 100 };
-            var template = new TemplateMetadata { CampaignId = id, Campaign = campaign, Name = campaign.Name };
-            campaign.Template = template;
-            Campaigns.Add(campaign);
-            _resources.Templates.Add(template);
+            var name = $"Campaign {id}";
+            Campaigns.Add(new CampaignMetadata(id, name));
+            _resources.Templates.Add(new TemplateMetadata { CampaignId = id, Name = name });
             _nextId = Math.Max(_nextId, id + 1);
         }
 
-        public void SeedMember(int campaignId, int userId, bool isAdmin) => Members.Add(new CampaignMember { CampaignId = campaignId, UserId = userId, IsAdmin = isAdmin });
-        public Task<Campaign?> GetCampaignAsync(int campaignId, CancellationToken cancellationToken) => Task.FromResult(Campaigns.SingleOrDefault(x => x.Id == campaignId));
-        public Task<IReadOnlyList<Campaign>> GetAllCampaignsAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<Campaign>>(Campaigns.ToArray());
-        public Task<IReadOnlyList<Campaign>> GetCampaignsForUserAsync(int userId, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<Campaign>>(Campaigns.Where(c => Members.Any(m => m.CampaignId == c.Id && m.UserId == userId)).ToArray());
-        public Task<Campaign?> GetCampaignForUserAsync(int campaignId, int userId, CancellationToken cancellationToken) => Task.FromResult(Campaigns.SingleOrDefault(c => c.Id == campaignId && Members.Any(m => m.CampaignId == c.Id && m.UserId == userId)));
-        public Task<Campaign?> GetCampaignByRequestAsync(Guid requestId, CancellationToken cancellationToken) => Task.FromResult(Campaigns.SingleOrDefault(x => x.CreationRequestId == requestId));
-        public Task<CampaignMember?> GetMemberAsync(int campaignId, int userId, CancellationToken cancellationToken) => Task.FromResult(Members.SingleOrDefault(x => x.CampaignId == campaignId && x.UserId == userId));
-        public Task<IReadOnlyList<CampaignMember>> GetMembersAsync(int campaignId, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<CampaignMember>>(Members.Where(x => x.CampaignId == campaignId).ToArray());
-        public Task<Campaign> CreateAsync(Campaign campaign, int administratorUserId, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<bool> RenameAsync(int campaignId, string name, long expectedRevision, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<MemberUpdateResult> UpsertMemberAsync(int campaignId, int userId, bool isAdmin, long expectedRevision, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<bool> DeleteMemberAsync(int campaignId, int userId, long expectedRevision, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public async Task<CampaignDeletionResult> DeleteCampaignAsync(int campaignId, long expectedRevision, Func<Task> externalCleanup, CancellationToken cancellationToken)
+        public void SeedMember(int campaignId, int userId, bool isAdmin)
         {
+            var member = Members.SingleOrDefault(x => x.CampaignId == campaignId && x.UserId == userId);
+            if (member is null)
+                Members.Add(new CampaignMember { CampaignId = campaignId, UserId = userId, IsAdmin = isAdmin });
+            else
+                member.IsAdmin = isAdmin;
+        }
+
+        public void RemoveMember(int campaignId, int userId) =>
+            Members.RemoveAll(x => x.CampaignId == campaignId && x.UserId == userId);
+
+        public Task<CampaignAccessSnapshot?> GetAccessSnapshotAsync(int campaignId, int? userId, CancellationToken cancellationToken)
+        {
+            CampaignReads++;
             var campaign = Campaigns.SingleOrDefault(x => x.Id == campaignId);
-            if (campaign is null) return CampaignDeletionResult.NotFound;
-            if (campaign.MetadataRevision != expectedRevision) return CampaignDeletionResult.RevisionConflict;
-            await externalCleanup();
-            Campaigns.Remove(campaign);
-            Members.RemoveAll(x => x.CampaignId == campaignId);
-            _resources.DeleteCampaign(campaignId);
-            return CampaignDeletionResult.Deleted;
+            return Task.FromResult(campaign is null
+                ? null
+                : new CampaignAccessSnapshot(
+                    campaign,
+                    userId is int id ? Members.SingleOrDefault(x => x.CampaignId == campaignId && x.UserId == id)?.IsAdmin : null));
+        }
+
+        public Task<CampaignListResult> ListAsync(CampaignListFilter filter, CancellationToken cancellationToken)
+        {
+            IEnumerable<CampaignMetadata> campaigns = Campaigns;
+            if (filter.SubjectType == SubjectType.User)
+                campaigns = campaigns.Where(c => Members.Any(m => m.CampaignId == c.Id && m.UserId == filter.SubjectId));
+            if (filter.CampaignId is int campaignId)
+                campaigns = campaigns.Where(c => c.Id == campaignId);
+            if (filter.Search is not null)
+                campaigns = campaigns.Where(c => c.Name.Contains(filter.Search, StringComparison.OrdinalIgnoreCase));
+            campaigns = filter.Sort == CampaignSort.Name
+                ? campaigns.OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
+                : campaigns.OrderBy(c => c.Id);
+            if (filter.Range.Direction == ListDirection.Descending)
+                campaigns = campaigns.Reverse();
+            var result = campaigns.ToArray();
+            var total = result.Length;
+            result = result.Skip(filter.Range.Offset).Take(filter.Range.Limit ?? int.MaxValue).ToArray();
+            return Task.FromResult(new CampaignListResult(result, total));
+        }
+
+        public Task<CampaignMetadata> CreateAsync(string name, int? administratorUserId, CancellationToken cancellationToken)
+        {
+            var campaign = new CampaignMetadata(_nextId++, name);
+            Campaigns.Add(campaign);
+            _resources.Templates.Add(new TemplateMetadata { CampaignId = campaign.Id, Name = name });
+            if (administratorUserId is int userId)
+                SeedMember(campaign.Id, userId, true);
+            return Task.FromResult(campaign);
+        }
+
+        public Task<CampaignMetadata?> RenameAsync(int campaignId, string name, CancellationToken cancellationToken)
+        {
+            var index = Campaigns.FindIndex(x => x.Id == campaignId);
+            if (index < 0)
+                return Task.FromResult<CampaignMetadata?>(null);
+            var renamed = Campaigns[index] with { Name = name };
+            Campaigns[index] = renamed;
+            var template = _resources.Templates.Single(x => x.CampaignId == campaignId);
+            template.Name = name;
+            return Task.FromResult<CampaignMetadata?>(renamed);
+        }
+
+        public Task<IReadOnlyList<CampaignMembership>> ListAsync(int campaignId, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<CampaignMembership>>(
+                Members.Where(x => x.CampaignId == campaignId).Select(x => new CampaignMembership(x.UserId, x.IsAdmin)).ToArray());
+
+        public Task<MembershipMutationResult> ChangeAsync(
+            Subject subject,
+            int campaignId,
+            int userId,
+            bool? isAdmin,
+            Action<MembershipChangeContext> authorizeAndValidate,
+            CancellationToken cancellationToken)
+        {
+            var caller = Campaigns.SingleOrDefault(x => x.Id == campaignId) is { } campaign
+                ? new CampaignAccessSnapshot(
+                    campaign,
+                    subject.Type == SubjectType.User
+                        ? Members.SingleOrDefault(x => x.CampaignId == campaignId && x.UserId == subject.Id)?.IsAdmin
+                        : null)
+                : null;
+            var target = Members.SingleOrDefault(x => x.CampaignId == campaignId && x.UserId == userId);
+            authorizeAndValidate(new MembershipChangeContext(
+                caller,
+                target is null ? null : new MembershipTarget(target.UserId, target.IsAdmin),
+                Members.Count(x => x.CampaignId == campaignId && x.IsAdmin)));
+
+            if (isAdmin is null)
+            {
+                RemoveMember(campaignId, userId);
+                return Task.FromResult(new MembershipMutationResult(null, false));
+            }
+
+            var created = target is null;
+            SeedMember(campaignId, userId, isAdmin.Value);
+            return Task.FromResult(new MembershipMutationResult(new CampaignMembership(userId, isAdmin.Value), created));
+        }
+    }
+
+    internal sealed class FakeCampaignSettingsStore : ICampaignSettingsStore
+    {
+        private readonly Dictionary<int, CampaignSettings> settings = [];
+        public Task<CampaignSettings?> GetAsync(int campaignId, CancellationToken cancellationToken) =>
+            Task.FromResult(settings.GetValueOrDefault(campaignId));
+        public Task SetMembersCanReadDefinitionsAsync(int campaignId, bool value, CancellationToken cancellationToken)
+        {
+            settings[campaignId] = new CampaignSettings(new CampaignDefinitionAccessSettings(value));
+            return Task.CompletedTask;
         }
     }
 
     internal sealed class FakeResourceStore : IResourceStore
     {
-        private readonly HashSet<(int CampaignId, int UserId)> _members = [];
+        public FakeCampaignStore? CampaignStore { get; set; }
         public List<TemplateMetadata> Templates { get; } = [];
         public List<CharacterMetadata> Characters { get; } = [];
         public List<CharacterAssignment> Assignments { get; } = [];
@@ -756,7 +902,11 @@ public class SheetServiceTests
         public int ViewCreates { get; private set; }
         public Action<int, Guid>? DeleteCharacterDependents { get; set; }
 
-        public void SeedMember(int campaignId, int userId) => _members.Add((campaignId, userId));
+        public void SeedMember(int campaignId, int userId)
+        {
+            if (CampaignStore is { } campaigns && !campaigns.Members.Any(x => x.CampaignId == campaignId && x.UserId == userId))
+                campaigns.SeedMember(campaignId, userId, false);
+        }
         public void DeleteCampaign(int campaignId)
         {
             Templates.RemoveAll(x => x.CampaignId == campaignId);
@@ -764,7 +914,6 @@ public class SheetServiceTests
             Assignments.RemoveAll(x => x.CampaignId == campaignId);
             Formulas.RemoveAll(x => x.CampaignId == campaignId);
             Views.RemoveAll(x => x.CampaignId == campaignId);
-            _members.RemoveWhere(x => x.CampaignId == campaignId);
         }
         public Task<TemplateMetadata?> GetTemplateAsync(int campaignId, CancellationToken cancellationToken) => Task.FromResult(Templates.SingleOrDefault(x => x.CampaignId == campaignId));
 
@@ -816,7 +965,8 @@ public class SheetServiceTests
 
         public Task<IReadOnlyList<CharacterAssignment>> ListAssignmentsAsync(int campaignId, Guid characterId, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<CharacterAssignment>>(Assignments.Where(x => x.CampaignId == campaignId && x.CharacterId == characterId).ToArray());
         public Task<CharacterAssignment?> GetAssignmentAsync(int campaignId, Guid characterId, int userId, CancellationToken cancellationToken) => Task.FromResult(Assignments.SingleOrDefault(x => x.CampaignId == campaignId && x.CharacterId == characterId && x.UserId == userId));
-        public Task<bool> IsCampaignMemberAsync(int campaignId, int userId, CancellationToken cancellationToken) => Task.FromResult(_members.Contains((campaignId, userId)));
+        public Task<bool> IsCampaignMemberAsync(int campaignId, int userId, CancellationToken cancellationToken) =>
+            Task.FromResult(CampaignStore?.Members.Any(x => x.CampaignId == campaignId && x.UserId == userId) == true);
 
         public Task<MemberUpdateResult> UpsertAssignmentAsync(int campaignId, Guid characterId, int userId, bool canWrite, long expectedRevision, CancellationToken cancellationToken)
         {

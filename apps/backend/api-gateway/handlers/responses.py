@@ -78,28 +78,35 @@ async def handle_user_create(ctx: RouteContext):
 @register_response_handler("campaign_response")
 async def handle_campaign_response(ctx: RouteContext):
     pat = getattr(ctx, "state", {}).get("verified_pat")
+    route = ctx.request._req.scope.get("route")
     if (
         pat is not None
         and pat["campaign_id"] is not None
         and ctx.request.method == "GET"
-        and str(ctx.request.url.path) == "/api/campaigns"
+        and route is not None
+        and getattr(route, "path", None) == "/api/campaigns"
         and ctx.response.status_code == 200
     ):
         body = ctx.response.body
-        if not isinstance(body, list) or any(
-            not isinstance(item, dict)
-            or type(item.get("id")) is not int
-            or not isinstance(item.get("name"), str)
-            or type(item.get("metadataRevision")) is not int
+        valid = isinstance(body, list) and len(body) <= 1 and all(
+            isinstance(item, dict)
+            and set(item) == {"id", "name"}
+            and type(item["id"]) is int
+            and isinstance(item["name"], str)
+            and bool(item["name"].strip())
+            and item["id"] == pat["campaign_id"]
             for item in body
-        ):
+        )
+        headers = getattr(ctx.response, "headers", {})
+        total = headers.get("X-Total-Count") if hasattr(headers, "get") else None
+        if total is not None:
+            valid = valid and total in ("0", "1") and int(total) >= len(body)
+        if not valid:
             ctx.response.set_status(502)
             ctx.response.set_json({"error": "upstream_invalid_response"})
-        else:
-            ctx.response.set_json([
-                item for item in body if item["id"] == pat["campaign_id"]
-            ])
-        ctx.response.remove_header("Content-Length")
-        ctx.response.remove_header("ETag")
+            for header in ("Content-Length", "ETag", "X-Total-Count"):
+                ctx.response.remove_header(header)
+            return
+        ctx.response.passthrough()
         return
     ctx.response.passthrough()
