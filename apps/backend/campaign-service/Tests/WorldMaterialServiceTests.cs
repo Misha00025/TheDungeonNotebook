@@ -3,7 +3,12 @@ using System.Security.Cryptography;
 using System.Text;
 using Tdn.Campaigns.Access;
 using Tdn.Campaigns.Campaigns;
+using Tdn.Campaigns.Common;
+using Tdn.Campaigns.Materials;
+using Tdn.Campaigns.Persistence;
 using Tdn.Campaigns.WorldContent;
+using LegacyWorldMaterial = Tdn.Campaigns.WorldContent.WorldMaterial;
+using NewWorldMaterial = Tdn.Campaigns.Materials.WorldMaterial;
 
 namespace CampaignService.Tests;
 
@@ -13,43 +18,29 @@ public sealed class WorldMaterialServiceTests
     public async Task MemberSearchReturnsPublishedTitleMatchWithoutMatchingTagAndHidesUnpublishedMatch()
     {
         var campaignFixture = SheetServiceTests.CreateFixture();
-        var store = new FakeWorldMaterialStore();
-        var service = new WorldMaterialService(
+        var store = new FakeMaterialStore();
+        var root = Path.Combine(Path.GetTempPath(), "tdn-material-search-" + Guid.NewGuid().ToString("N"));
+        var service = new MaterialApplicationService(
             campaignFixture.Access,
             store,
-            Options.Create(new WorldContentOptions { RootPath = Path.GetTempPath() }),
-            campaignFixture.Operations);
-        var publishedId = Guid.NewGuid();
-        var unpublishedId = Guid.NewGuid();
+            new EmptyMaterialSettingsStore(),
+            new MaterialFiles(Options.Create(new WorldContentOptions { RootPath = root })));
+        var visible = Material.Create(MaterialArea.World, Guid.NewGuid(), 7, "Серебряная башня", "На берегу реки.", null, ["архив"]);
+        visible.Change(visible.Title, visible.Description, visible.TypeKey, visible.Tags, true);
+        store.Add(visible);
+        store.Add(Material.Create(MaterialArea.World, Guid.NewGuid(), 7, "Серебряная долина", "Скрытый материал.", null, ["архив"]));
+        store.Add(Material.Create(MaterialArea.System, Guid.NewGuid(), 7, "Серебряная система", "", null, ["архив"]));
+        store.Add(Material.Create(MaterialArea.World, Guid.NewGuid(), 8, "Серебряная кампания", "", null, ["архив"]));
 
-        await store.CreateAsync(new WorldMaterial
-        {
-            Id = publishedId,
-            CampaignId = 7,
-            Kind = "locations",
-            Title = "Серебряная башня",
-            Description = "На берегу реки.",
-            Tags = System.Text.Json.JsonSerializer.Serialize(new[] { "архив" }),
-            IsPublished = true
-        }, default);
-        await store.CreateAsync(new WorldMaterial
-        {
-            Id = unpublishedId,
-            CampaignId = 7,
-            Kind = "locations",
-            Title = "Серебряная долина",
-            Description = "Скрытый материал.",
-            Tags = System.Text.Json.JsonSerializer.Serialize(new[] { "архив" }),
-            IsPublished = false
-        }, default);
+        var page = await service.ListAsync(new Subject(SubjectType.User, 200), 7, MaterialArea.World,
+            new MaterialListQuery(Search: " СЕРЕБРЯН "), default);
 
-        var results = await service.ListAsync(new Subject(SubjectType.User, 200), 7, "locations", " СЕРЕБРЯН ", default);
-
-        var result = Assert.Single(results);
-        Assert.Equal(publishedId, result.Id);
+        var result = Assert.Single(page.Items);
+        Assert.Equal(1, page.Total);
+        Assert.Equal(visible.Id, result.Id);
         Assert.Equal("Серебряная башня", result.Title);
         Assert.Equal(new[] { "архив" }, result.Tags);
-        Assert.True(result.IsPublished);
+        Assert.True(result.IsPublic);
     }
 
     [Fact]
@@ -111,68 +102,40 @@ public sealed class WorldMaterialServiceTests
     }
 
     [Fact]
-    public async Task LocationCreationRetryReplaysOriginalServerResourceAndBodyVersion()
+    public async Task LocationCreationCreatesIndependentMaterialWithoutDocuments()
     {
         var campaignFixture = SheetServiceTests.CreateFixture();
-        var store = new FakeWorldMaterialStore();
-        var root = Path.Combine(Path.GetTempPath(), "tdn-world-material-tests-" + Guid.NewGuid().ToString("N"));
-        var service = new WorldMaterialService(
+        var store = new FakeMaterialStore();
+        var root = Path.Combine(Path.GetTempPath(), "tdn-material-create-" + Guid.NewGuid().ToString("N"));
+        var service = new MaterialApplicationService(
             campaignFixture.Access,
             store,
-            Options.Create(new WorldContentOptions { RootPath = root }),
-            campaignFixture.Operations);
+            new EmptyMaterialSettingsStore(),
+            new MaterialFiles(Options.Create(new WorldContentOptions { RootPath = root })));
         var master = new Subject(SubjectType.User, 100);
-        var requestId = Guid.NewGuid();
-        const string body = "# Original location\n\nThe old road ends at the pass.";
-        var request = new WorldMaterialCreateRequest
-        {
-            RequestId = requestId,
-            Title = "Original title",
-            Description = "Original description",
-            Tags = ["mountain", "road"],
-            Body = body
-        };
+        var fields = MaterialFields("Original title", "Original description", ["mountain", "road"], typeKey: "location");
+        var original = await service.CreateAsync(master, 7, MaterialArea.World, fields, default);
+        await service.PutAsync(master, 7, MaterialArea.World, original.Id,
+            MaterialFields("Current title", "Current description", ["changed"], isPublic: true, typeKey: "location"), default);
 
-        try
-        {
-            var original = await service.CreateAsync(master, 7, "locations", request, default);
-            var resourceId = original.Material.Id;
-            var bodyPath = Path.Combine(root, "7", resourceId.ToString("N") + ".md");
-            var requestIdBodyPath = Path.Combine(root, "7", requestId.ToString("N") + ".md");
+        var createdAgain = await service.CreateAsync(master, 7, MaterialArea.World, fields, default);
 
-            await service.UpdateAsync(master, 7, "locations", resourceId, new WorldMaterialUpdateRequest
-            {
-                Title = "Current title",
-                Description = "Current description",
-                Tags = ["changed"],
-                IsPublished = false,
-                ExpectedRevision = 1
-            }, default);
-
-            var retry = await service.CreateAsync(master, 7, "locations", request, default);
-
-            Assert.NotEqual(requestId, resourceId);
-            Assert.Equal(resourceId, retry.Material.Id);
-            Assert.Equal("Original title", retry.Material.Title);
-            Assert.Equal("Original description", retry.Material.Description);
-            Assert.Equal(new[] { "mountain", "road" }, retry.Material.Tags);
-            Assert.Equal(original.Material.CampaignId, retry.Material.CampaignId);
-            Assert.Equal(original.Material.Kind, retry.Material.Kind);
-            Assert.Equal(original.Material.IsPublished, retry.Material.IsPublished);
-            Assert.Equal(original.Material.MetadataRevision, retry.Material.MetadataRevision);
-            Assert.Equal(original.BodyVersion, retry.BodyVersion);
-            Assert.Equal("Current title", (await service.GetAsync(master, 7, "locations", resourceId, default)).Title);
-            Assert.Equal(1, store.Count);
-            Assert.Equal(1, store.CreateCount);
-            Assert.True(File.Exists(bodyPath));
-            Assert.False(File.Exists(requestIdBodyPath));
-            Assert.Equal(bodyPath, Assert.Single(Directory.GetFiles(Path.Combine(root, "7"), "*.md")));
-            Assert.Equal(body, await File.ReadAllTextAsync(bodyPath));
-        }
-        finally
-        {
-            if (Directory.Exists(root)) Directory.Delete(root, true);
-        }
+        Assert.NotEqual(Guid.Empty, original.Id);
+        Assert.NotEqual(Guid.Empty, createdAgain.Id);
+        Assert.NotEqual(original.Id, createdAgain.Id);
+        var savedOriginal = await service.GetAsync(master, 7, MaterialArea.World, original.Id, default);
+        Assert.Equal("Current title", savedOriginal.Title);
+        Assert.Equal("Current description", savedOriginal.Description);
+        Assert.Equal(new[] { "changed" }, savedOriginal.Tags);
+        Assert.Equal("location", savedOriginal.TypeKey);
+        Assert.Equal("Original title", createdAgain.Title);
+        Assert.Equal("Original description", createdAgain.Description);
+        Assert.Equal(new[] { "mountain", "road" }, createdAgain.Tags);
+        Assert.Equal("location", createdAgain.TypeKey);
+        Assert.Equal(7, createdAgain.CampaignId);
+        Assert.False(createdAgain.IsPublic);
+        Assert.Equal(2, store.Materials.Count);
+        Assert.False(Directory.Exists(root));
     }
 
     [Fact]
@@ -355,27 +318,87 @@ public sealed class WorldMaterialServiceTests
         }
     }
 
+    private static WritableFields MaterialFields(
+        string title,
+        string description,
+        string[] tags,
+        bool? isPublic = null,
+        string? typeKey = null)
+    {
+        var values = new Dictionary<string, WritableFieldValue>
+        {
+            ["title"] = new(WritableFieldValueKind.String, StringValue: title),
+            ["description"] = new(WritableFieldValueKind.String, StringValue: description),
+            ["tags"] = new(WritableFieldValueKind.Array, ArrayValue: tags
+                .Select(tag => new WritableFieldValue(WritableFieldValueKind.String, StringValue: tag)).ToArray()),
+            ["typeKey"] = new(typeKey is null ? WritableFieldValueKind.Null : WritableFieldValueKind.String, StringValue: typeKey)
+        };
+        if (isPublic is bool value)
+            values["isPublic"] = new(WritableFieldValueKind.Boolean, BooleanValue: value);
+        return new WritableFields(values);
+    }
+
+    private sealed class FakeMaterialStore : IMaterialStore
+    {
+        public List<Material> Materials { get; } = [];
+        public Task<MaterialPage> ListAsync(MaterialArea area, MaterialListFilter filter, CancellationToken cancellationToken)
+        {
+            var query = Materials.Where(material => IsInScope(material, area, filter.CampaignId, filter.IsAdmin));
+            if (filter.TypeKey is not null)
+                query = query.Where(material => material.TypeKey == filter.TypeKey);
+            if (filter.Tag is not null)
+                query = query.Where(material => material.Tags.Contains(filter.Tag, StringComparer.Ordinal));
+            if (filter.Search is not null)
+                query = query.Where(material =>
+                    material.Title.Contains(filter.Search, StringComparison.OrdinalIgnoreCase) ||
+                    material.Description.Contains(filter.Search, StringComparison.OrdinalIgnoreCase) ||
+                    material.Tags.Any(tag => tag.Contains(filter.Search, StringComparison.OrdinalIgnoreCase)));
+            var selected = query.ToArray();
+            return Task.FromResult(new MaterialPage(selected, selected.Length));
+        }
+
+        public Task<Material?> GetAsync(MaterialArea area, int campaignId, Guid materialId, bool isAdmin, CancellationToken cancellationToken) =>
+            Task.FromResult(Materials.SingleOrDefault(material =>
+                material.Id == materialId && IsInScope(material, area, campaignId, isAdmin)));
+
+        private static bool IsInScope(Material material, MaterialArea area, int campaignId, bool isAdmin) =>
+            material.CampaignId == campaignId &&
+            (area == MaterialArea.World ? material is NewWorldMaterial : material is SystemMaterial) &&
+            (isAdmin || material.IsPublic);
+
+        public void Add(Material material) => Materials.Add(material);
+        public void Remove(Material material) => Materials.Remove(material);
+        public Task<TResult> WithCampaignLockAsync<TResult>(int campaignId, Func<CancellationToken, Task<TResult>> operation, CancellationToken cancellationToken) =>
+            operation(cancellationToken);
+    }
+
+    private sealed class EmptyMaterialSettingsStore : IMaterialSettingsStore
+    {
+        public Task<MaterialSettings?> GetAsync(MaterialArea area, int campaignId, CancellationToken cancellationToken) =>
+            Task.FromResult<MaterialSettings?>(null);
+    }
+
     private sealed class FakeWorldMaterialStore : IWorldMaterialStore
     {
-        private readonly Dictionary<(int CampaignId, string Scope, string Kind, Guid Id), WorldMaterial> materials = [];
+        private readonly Dictionary<(int CampaignId, string Scope, string Kind, Guid Id), LegacyWorldMaterial> materials = [];
         public int Count => materials.Count;
         public int CreateCount { get; private set; }
 
-        public Task<IReadOnlyList<WorldMaterial>> ListAsync(int campaignId, string kind, CancellationToken ct) =>
+        public Task<IReadOnlyList<LegacyWorldMaterial>> ListAsync(int campaignId, string kind, CancellationToken ct) =>
             ListAsync(campaignId, "world", kind, ct);
 
-        public Task<IReadOnlyList<WorldMaterial>> ListAsync(int campaignId, string scope, string kind, CancellationToken ct) =>
-            Task.FromResult<IReadOnlyList<WorldMaterial>>(materials.Values
+        public Task<IReadOnlyList<LegacyWorldMaterial>> ListAsync(int campaignId, string scope, string kind, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<LegacyWorldMaterial>>(materials.Values
                 .Where(x => x.CampaignId == campaignId && x.Scope == scope && x.Kind == kind)
                 .ToArray());
 
-        public Task<WorldMaterial?> GetAsync(int campaignId, string kind, Guid id, CancellationToken ct) =>
+        public Task<LegacyWorldMaterial?> GetAsync(int campaignId, string kind, Guid id, CancellationToken ct) =>
             GetAsync(campaignId, "world", kind, id, ct);
 
-        public Task<WorldMaterial?> GetAsync(int campaignId, string scope, string kind, Guid id, CancellationToken ct) =>
+        public Task<LegacyWorldMaterial?> GetAsync(int campaignId, string scope, string kind, Guid id, CancellationToken ct) =>
             Task.FromResult(materials.TryGetValue((campaignId, scope, kind, id), out var material) ? material : null);
 
-        public Task<WorldMaterial> CreateAsync(WorldMaterial material, CancellationToken ct)
+        public Task<LegacyWorldMaterial> CreateAsync(LegacyWorldMaterial material, CancellationToken ct)
         {
             CreateCount++;
             materials.Add((material.CampaignId, material.Scope, material.Kind, material.Id), material);

@@ -51,6 +51,8 @@ def controller_endpoints():
             path = path.replace("/bestiary/{creatureId}/", "/bestiary/{id}/")
             pattern = "{kind:regex(^(items|skills)$)}"
             paths = [path.replace(pattern, kind) for kind in ("items", "skills")] if pattern in path else [path]
+            pattern = "{area:regex(^(world|system)$)}"
+            paths = [expanded.replace(pattern, area) for expanded in paths for area in ("world", "system")] if pattern in path else paths
             for expanded_path in paths:
                 endpoint = (method, expanded_path)
                 if endpoint in endpoints:
@@ -71,6 +73,8 @@ class CampaignRouteTests(unittest.TestCase):
             "/api/campaigns/{campaignId}/catalog/skills/creation/{requestId}",
             "/api/campaigns/{campaignId}/world/{kind}/creation/{requestId}",
             "/api/campaigns/{campaignId}/system/materials/rules/creation/{requestId}",
+            "/api/campaigns/{campaignId}/world/materials/creation/{requestId}",
+            "/api/campaigns/{campaignId}/system/materials/creation/{requestId}",
             "/api/campaigns/{campaignId}/system/formulas/creation/{requestId}",
             "/api/campaigns/{campaignId}/system/views/creation/{requestId}",
         )
@@ -87,8 +91,8 @@ class CampaignRouteTests(unittest.TestCase):
             "/api/campaigns/{campaignId}/characters": ("characters.create", ["GET", "POST"]),
             "/api/campaigns/{campaignId}/catalog/items": ("catalog.create", ["GET", "POST"]),
             "/api/campaigns/{campaignId}/catalog/skills": ("catalog.create", ["GET", "POST"]),
-            "/api/campaigns/{campaignId}/world/{kind}": ("world.create", ["GET", "POST"]),
-            "/api/campaigns/{campaignId}/system/materials/rules": ("system.create", ["GET", "POST"]),
+            "/api/campaigns/{campaignId}/world/materials": ("world.create", ["GET", "POST"]),
+            "/api/campaigns/{campaignId}/system/materials": ("system.create", ["GET", "POST"]),
             "/api/campaigns/{campaignId}/system/formulas": ("system.create", ["GET", "POST"]),
             "/api/campaigns/{campaignId}/system/views": ("system.create", ["GET", "POST"]),
         }
@@ -137,35 +141,63 @@ class CampaignRouteTests(unittest.TestCase):
 
     def test_world_material_list_and_create_use_existing_subject_scoped_proxy(self):
         config = yaml.safe_load((GATEWAY / "configs" / "routes.yaml").read_text())
-        path = "/api/campaigns/{campaignId}/world/{kind}"
-        route = next(route for route in config["routes"] if isinstance(route, dict) and route.get("path") == path)
-
-        self.assertEqual(["GET", "POST"], route["methods"])
-        self.assertEqual("campaign", route["proxy"]["service"])
-        self.assertEqual(path, route["proxy"]["path"])
-        self.assertEqual({"X-Subject": "{state.x_subject}"}, route["proxy"]["headers"])
-        self.assertEqual("campaign_upstream", route["pre_request_handler"])
-        self.assertEqual("campaign_response", route["response_handler"])
-        self.assertEqual("required", route["auth"])
-        for key in ("params", "query", "body", "access"):
-            self.assertNotIn(key, route)
-            self.assertNotIn(key, route["proxy"])
+        routes = {route["path"]: route for route in config["routes"] if isinstance(route, dict)}
+        for area in ("world", "system"):
+            path = f"/api/campaigns/{{campaignId}}/{area}/materials"
+            route = routes[path]
+            self.assertEqual(["GET", "POST"], route["methods"])
+            self.assertEqual({f"{area}.read"}, PAT_ROUTE_GRANTS[("GET", path)])
+            self.assertEqual({f"{area}.create"}, PAT_ROUTE_GRANTS[("POST", path)])
+            self.assertEqual("campaign", route["proxy"]["service"])
+            self.assertEqual(path, route["proxy"]["path"])
+            self.assertEqual({"X-Subject": "{state.x_subject}"}, route["proxy"]["headers"])
+            self.assertEqual("campaign_upstream", route["pre_request_handler"])
+            self.assertEqual("campaign_response", route["response_handler"])
+            self.assertEqual("required", route["auth"])
+            for key in ("params", "query", "body", "access"):
+                self.assertNotIn(key, route)
+                self.assertNotIn(key, route["proxy"])
 
     def test_world_material_secrets_route_supports_get_put_delete_without_rewrites(self):
         config = yaml.safe_load((GATEWAY / "configs" / "routes.yaml").read_text())
-        path = "/api/campaigns/{campaignId}/world/{kind}/{id}/secrets"
-        route = next(route for route in config["routes"] if isinstance(route, dict) and route.get("path") == path)
-
-        self.assertEqual(["GET", "PUT", "DELETE"], route["methods"])
-        self.assertEqual("campaign", route["proxy"]["service"])
-        self.assertEqual(path, route["proxy"]["path"])
-        self.assertEqual({"X-Subject": "{state.x_subject}"}, route["proxy"]["headers"])
-        self.assertEqual("campaign_upstream", route["pre_request_handler"])
-        self.assertEqual("campaign_response", route["response_handler"])
-        self.assertEqual("required", route["auth"])
-        for key in ("params", "query", "body", "access"):
-            self.assertNotIn(key, route)
-            self.assertNotIn(key, route["proxy"])
+        routes = {route["path"]: route for route in config["routes"] if isinstance(route, dict)}
+        route_order = [route["path"] for route in config["routes"] if isinstance(route, dict)]
+        for area in ("world", "system"):
+            base = f"/api/campaigns/{{campaignId}}/{area}/materials"
+            self.assertLess(route_order.index(base + "/settings"), route_order.index(base + "/{materialId}"))
+            for suffix, methods in (
+                ("/settings", ["GET"]),
+                ("/{materialId}", ["GET", "PUT", "PATCH", "DELETE"]),
+            ):
+                path = base + suffix
+                route = routes[path]
+                self.assertEqual(methods, route["methods"])
+                grants = {
+                    "GET": {f"{area}.read"},
+                    "PUT": {f"{area}.update"},
+                    "PATCH": {f"{area}.update"},
+                    "DELETE": {f"{area}.delete"},
+                }
+                for method in methods:
+                    self.assertEqual(grants[method], PAT_ROUTE_GRANTS[(method, path)])
+                self.assertEqual("campaign", route["proxy"]["service"])
+                self.assertEqual(path, route["proxy"]["path"])
+                self.assertEqual({"X-Subject": "{state.x_subject}"}, route["proxy"]["headers"])
+                self.assertEqual("campaign_upstream", route["pre_request_handler"])
+                self.assertEqual("campaign_response", route["response_handler"])
+                self.assertEqual("required", route["auth"])
+                for key in ("params", "query", "body", "access"):
+                    self.assertNotIn(key, route)
+                    self.assertNotIn(key, route["proxy"])
+        for prefix in (
+            "/api/campaigns/{campaignId}/world/{kind}",
+            "/api/campaigns/{campaignId}/system/materials/rules",
+        ):
+            self.assertFalse(any(path == prefix or path.startswith(prefix + "/") for path in routes))
+            self.assertFalse(any(
+                path == prefix or path.startswith(prefix + "/")
+                for _, path in PAT_ROUTE_GRANTS
+            ))
 
     def test_campaign_permissions_are_absent_and_character_permissions_are_unchanged(self):
         config = yaml.safe_load((GATEWAY / "configs" / "routes.yaml").read_text())

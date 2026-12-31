@@ -31,14 +31,16 @@ public sealed class CampaignSettingsApplicationService(
     ICampaignSettingsStore store,
     bool defaultMembersCanReadDefinitions) : ICampaignDefinitionReadAccess
 {
-    public async Task<CampaignSettings> GetAsync(
+    private readonly ScopedSettings<CampaignSettings> scopedSettings = new(
+        campaignAccess,
+        store.GetAsync,
+        () => Settings(defaultMembersCanReadDefinitions));
+
+    public Task<CampaignSettings> GetAsync(
         Subject? subject,
         int campaignId,
-        CancellationToken cancellationToken)
-    {
-        await campaignAccess.GetAccessAsync(subject, campaignId, cancellationToken);
-        return await GetEffectiveAsync(campaignId, cancellationToken);
-    }
+        CancellationToken cancellationToken) =>
+        scopedSettings.GetAsync(subject, campaignId, cancellationToken);
 
     public async Task<CampaignSettings> PutAsync(
         Subject? subject,
@@ -62,7 +64,7 @@ public sealed class CampaignSettingsApplicationService(
         var value = ReadPatchValue(fields);
         if (value is bool setting)
             await store.SetMembersCanReadDefinitionsAsync(campaignId, setting, cancellationToken);
-        return await GetEffectiveAsync(campaignId, cancellationToken);
+        return await scopedSettings.GetEffectiveAsync(campaignId, cancellationToken);
     }
 
     public async Task EnsureReadAsync(
@@ -73,8 +75,8 @@ public sealed class CampaignSettingsApplicationService(
         var access = await campaignAccess.GetAccessAsync(subject, campaignId, cancellationToken);
         if (access.IsAdmin)
             return;
-        var settings = await store.GetAsync(campaignId, cancellationToken);
-        if (!(settings?.Access.MembersCanReadDefinitions ?? defaultMembersCanReadDefinitions))
+        var settings = await scopedSettings.GetEffectiveAsync(campaignId, cancellationToken);
+        if (!settings.Access.MembersCanReadDefinitions)
             throw Failure(ApplicationFailureCategory.Forbidden, "forbidden", "The operation is not permitted.");
     }
 
@@ -87,10 +89,6 @@ public sealed class CampaignSettingsApplicationService(
         if (!access.CanManageAccess)
             throw Failure(ApplicationFailureCategory.Forbidden, "forbidden", "The operation is not permitted.");
     }
-
-    private async Task<CampaignSettings> GetEffectiveAsync(int campaignId, CancellationToken cancellationToken) =>
-        await store.GetAsync(campaignId, cancellationToken) ??
-        Settings(defaultMembersCanReadDefinitions);
 
     private static bool ReadCompleteValue(WritableFields fields)
     {

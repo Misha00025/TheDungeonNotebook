@@ -78,28 +78,24 @@ class RulesHttpUpstreamStub:
     def request(self, method, path, body=None):
         self.calls.append((method, path, body))
         parts = path.split("/")
-        if method == "POST" and path == "/api/campaigns/7/system/materials/rules":
+        if method == "POST" and path == "/api/campaigns/7/system/materials":
             rule = {
+                "id": "3f48a3ea-4a2f-4bb3-9eb3-a5b1d83b3675",
+                "campaignId": 7,
                 **body,
-                "isPublished": False,
-                "metadataRevision": 1,
+                "isPublic": False,
             }
-            self.rules[rule["requestId"]] = rule
+            self.rules[rule["id"]] = rule
             return 201, rule
-        if len(parts) == 8 and parts[6] == "rules" and method == "PUT":
-            rule = self.rules[parts[7]]
+        if len(parts) == 7 and parts[5] == "materials" and method == "PUT":
+            rule = self.rules[parts[6]]
             rule.update(body)
-            rule["metadataRevision"] += 1
             return 200, rule
-        if len(parts) == 9 and parts[6] == "rules" and parts[8] == "body" and method == "GET":
-            rule = self.rules[parts[7]]
-            if not rule["isPublished"]:
+        if len(parts) == 7 and parts[5] == "materials" and method == "GET":
+            rule = self.rules[parts[6]]
+            if not rule["isPublic"]:
                 return 404, None
-            return 200, {"body": rule["body"]}
-        if len(parts) == 9 and parts[6] == "rules" and parts[8] == "body" and method == "PUT":
-            rule = self.rules[parts[7]]
-            rule["body"] = body["body"]
-            return 200, {"body": rule["body"]}
+            return 200, rule
         raise AssertionError(f"unexpected upstream request: {method} {path}")
 
 
@@ -202,21 +198,23 @@ class PersonalAccessTokenTests(unittest.TestCase):
 
     def test_scoped_pat_can_manage_world_material_secrets_only_with_grant_and_campaign_scope(self):
         grants = ["world.read", "world.update", "world.delete"]
+        material_id = "64a58e82-7e42-4dac-91c3-461edc9aad2e"
+        path = f"/api/campaigns/7/world/materials/{material_id}"
         allowed_requests = (
             ("GET", "world.read"),
             ("PUT", "world.update"),
             ("DELETE", "world.delete"),
         )
         upstream = []
-        route_path = "/api/campaigns/{campaignId}/world/{kind}/{id}/secrets"
+        route_path = "/api/campaigns/{campaignId}/world/materials/{materialId}"
 
         for method, grant in allowed_requests:
             token = {**PAT, "permissions": [grant]}
             context = request_context(
                 method,
-                f"/api/campaigns/7/world/lore/9/secrets",
+                path,
                 route_path,
-                {**CAMPAIGN_SCOPE, "kind": "lore", "id": "9"},
+                {**CAMPAIGN_SCOPE, "materialId": material_id},
                 token,
             )
             principal = make_validator(context)(context)
@@ -227,17 +225,17 @@ class PersonalAccessTokenTests(unittest.TestCase):
         self.assertEqual(
             upstream,
             [
-                ("GET", "/api/campaigns/7/world/lore/9/secrets"),
-                ("PUT", "/api/campaigns/7/world/lore/9/secrets"),
-                ("DELETE", "/api/campaigns/7/world/lore/9/secrets"),
+                ("GET", path),
+                ("PUT", path),
+                ("DELETE", path),
             ],
         )
 
         missing_grant = request_context(
             "GET",
-            "/api/campaigns/7/world/lore/9/secrets",
+            path,
             route_path,
-            {**CAMPAIGN_SCOPE, "kind": "lore", "id": "9"},
+            {**CAMPAIGN_SCOPE, "materialId": material_id},
             {**PAT, "permissions": ["world.update", "world.delete"]},
         )
         with self.assertRaises(HTTPException) as raised:
@@ -247,9 +245,9 @@ class PersonalAccessTokenTests(unittest.TestCase):
 
         other_campaign = request_context(
             "GET",
-            "/api/campaigns/8/world/lore/9/secrets",
+            f"/api/campaigns/8/world/materials/{material_id}",
             route_path,
-            {"campaignId": "8", "kind": "lore", "id": "9"},
+            {"campaignId": "8", "materialId": material_id},
             {**PAT, "permissions": grants},
         )
         with self.assertRaises(HTTPException) as raised:
@@ -262,10 +260,8 @@ class PersonalAccessTokenTests(unittest.TestCase):
         upstream = RulesHttpUpstreamStub()
         grants = ["system.create", "system.update", "system.read"]
         rule_id = "3f48a3ea-4a2f-4bb3-9eb3-a5b1d83b3675"
-        collection_path = "/api/campaigns/7/system/materials/rules"
+        collection_path = "/api/campaigns/7/system/materials"
         item_path = f"{collection_path}/{rule_id}"
-        body_path = f"{item_path}/body"
-        markdown = "# Emberfall Rules\n\n## Momentum\n\nA hero gains momentum after a risky success."
 
         def send(method, path, route_path, path_params, permissions, body=None):
             context = request_context(
@@ -282,62 +278,61 @@ class PersonalAccessTokenTests(unittest.TestCase):
         create_status, draft = send(
             "POST",
             collection_path,
-            "/api/campaigns/{campaignId}/system/materials/rules",
+            "/api/campaigns/{campaignId}/system/materials",
             CAMPAIGN_SCOPE,
             grants,
             {
-                "requestId": rule_id,
                 "title": "Emberfall Rules",
                 "description": "Rules for momentum.",
                 "tags": ["combat"],
-                "body": markdown,
+                "typeKey": "rule",
             },
         )
         self.assertEqual(201, create_status)
-        self.assertFalse(draft["isPublished"])
-        self.assertEqual(markdown, draft["body"])
+        self.assertFalse(draft["isPublic"])
+        self.assertEqual(rule_id, draft["id"])
+        self.assertEqual("rule", draft["typeKey"])
 
         publish_status, published = send(
             "PUT",
             item_path,
-            "/api/campaigns/{campaignId}/system/materials/rules/{id}",
-            {**CAMPAIGN_SCOPE, "id": rule_id},
+            "/api/campaigns/{campaignId}/system/materials/{materialId}",
+            {**CAMPAIGN_SCOPE, "materialId": rule_id},
             grants,
             {
                 "title": "Emberfall Rules",
                 "description": "Rules for momentum.",
                 "tags": ["combat"],
-                "isPublished": True,
-                "expectedRevision": 1,
+                "typeKey": "rule",
+                "isPublic": True,
             },
         )
         self.assertEqual(200, publish_status)
-        self.assertTrue(published["isPublished"])
-        self.assertEqual(2, published["metadataRevision"])
+        self.assertTrue(published["isPublic"])
 
         read_status, read_body = send(
             "GET",
-            body_path,
-            "/api/campaigns/{campaignId}/system/materials/rules/{id}/body",
-            {**CAMPAIGN_SCOPE, "id": rule_id},
+            item_path,
+            "/api/campaigns/{campaignId}/system/materials/{materialId}",
+            {**CAMPAIGN_SCOPE, "materialId": rule_id},
             ["system.read"],
         )
         self.assertEqual(200, read_status)
-        self.assertEqual(markdown, read_body["body"])
+        self.assertEqual("Emberfall Rules", read_body["title"])
 
         upstream_call_count = len(upstream.calls)
         denied = request_context(
             "PUT",
-            body_path,
-            "/api/campaigns/{campaignId}/system/materials/rules/{id}/body",
-            {**CAMPAIGN_SCOPE, "id": rule_id},
+            item_path,
+            "/api/campaigns/{campaignId}/system/materials/{materialId}",
+            {**CAMPAIGN_SCOPE, "materialId": rule_id},
             {**PAT, "permissions": ["system.read"]},
         )
         with self.assertRaises(HTTPException) as raised:
             make_validator(denied)(denied)
         self.assertEqual(403, raised.exception.status_code)
         self.assertEqual(upstream_call_count, len(upstream.calls))
-        self.assertEqual(markdown, upstream.rules[rule_id]["body"])
+        self.assertTrue(upstream.rules[rule_id]["isPublic"])
 
     def test_catalog_pat_grants_are_separate_for_item_creation_read_and_update(self):
         upstream = ItemCatalogHttpUpstreamStub()
@@ -434,6 +429,7 @@ class PersonalAccessTokenTests(unittest.TestCase):
 
     def test_scoped_pat_reads_updates_validates_campaign_list_and_revalidates_current_grants(self):
         upstream = []
+        material_id = "64a58e82-7e42-4dac-91c3-461edc9aad2e"
 
         def allow(method, path, route_path, params, account_result=PAT):
             context = request_context(method, path, route_path, params, account_result)
@@ -445,9 +441,9 @@ class PersonalAccessTokenTests(unittest.TestCase):
 
         allow(
             "GET",
-            "/api/campaigns/7/world/lore",
-            "/api/campaigns/{campaignId}/world/{kind}",
-            {**CAMPAIGN_SCOPE, "kind": "lore"},
+            "/api/campaigns/7/world/materials",
+            "/api/campaigns/{campaignId}/world/materials",
+            CAMPAIGN_SCOPE,
         )
         allow(
             "GET",
@@ -457,9 +453,9 @@ class PersonalAccessTokenTests(unittest.TestCase):
         )
         allow(
             "PUT",
-            "/api/campaigns/7/world/lore/9",
-            "/api/campaigns/{campaignId}/world/{kind}/{id}",
-            {**CAMPAIGN_SCOPE, "kind": "lore", "id": "9"},
+            f"/api/campaigns/7/world/materials/{material_id}",
+            "/api/campaigns/{campaignId}/world/materials/{materialId}",
+            {**CAMPAIGN_SCOPE, "materialId": material_id},
         )
 
         campaign = {"id": 7, "name": "Selected"}
@@ -506,9 +502,9 @@ class PersonalAccessTokenTests(unittest.TestCase):
             ),
             (
                 "GET",
-                "/api/campaigns/8/world/lore",
-                "/api/campaigns/{campaignId}/world/{kind}",
-                {"campaignId": "8", "kind": "lore"},
+                "/api/campaigns/8/world/materials",
+                "/api/campaigns/{campaignId}/world/materials",
+                {"campaignId": "8"},
                 PAT,
             ),
             (
@@ -530,9 +526,9 @@ class PersonalAccessTokenTests(unittest.TestCase):
         revoked = {**PAT, "permissions": ["world.read"]}
         context = request_context(
             "PUT",
-            "/api/campaigns/7/world/lore/9",
-            "/api/campaigns/{campaignId}/world/{kind}/{id}",
-            {**CAMPAIGN_SCOPE, "kind": "lore", "id": "9"},
+            f"/api/campaigns/7/world/materials/{material_id}",
+            "/api/campaigns/{campaignId}/world/materials/{materialId}",
+            {**CAMPAIGN_SCOPE, "materialId": material_id},
             revoked,
         )
         with self.assertRaises(HTTPException) as raised:

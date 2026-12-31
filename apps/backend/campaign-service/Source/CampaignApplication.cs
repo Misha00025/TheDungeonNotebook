@@ -19,6 +19,7 @@ using Tdn.Campaigns.Journal;
 using Tdn.Campaigns.Calendars;
 using Tdn.Campaigns.Calendars.V1;
 using Tdn.Campaigns.Persistence.Migrations;
+using Tdn.Campaigns.Materials;
 
 namespace Tdn.Campaigns;
 
@@ -147,8 +148,11 @@ public static class CampaignApplication
         builder.Services.AddScoped<IAppliedModifierProvider, SkillAppliedModifierProvider>();
         builder.Services.AddScoped(typeof(CatalogService<>));
         builder.Services.Configure<WorldContentOptions>(builder.Configuration.GetSection("WorldContent"));
-        builder.Services.AddScoped<IWorldMaterialStore, EfWorldMaterialStore>();
-        builder.Services.AddScoped<WorldMaterialService>();
+        builder.Services.AddScoped<IMaterialStore, EfMaterialStore>();
+        builder.Services.AddScoped<IMaterialSettingsStore, MongoMaterialSettingsStore>();
+        builder.Services.AddScoped<MaterialFiles>();
+        builder.Services.AddScoped<IMaterialFileCleanup>(services => services.GetRequiredService<MaterialFiles>());
+        builder.Services.AddScoped<MaterialApplicationService>();
         builder.Services.AddScoped(typeof(CharacterCatalogService<>));
         builder.Services.AddScoped(typeof(BestiaryCatalogService<>));
         builder.Services.AddScoped(typeof(BestiaryGroupService<>));

@@ -11,6 +11,8 @@ using Tdn.Campaigns.Persistence;
 
 namespace Tdn.Campaigns.WorldContent;
 
+public sealed class WorldMaterialDuplicateException : Exception { }
+
 public sealed class WorldMaterialService(
     ICampaignAccess campaigns,
     IWorldMaterialStore store,

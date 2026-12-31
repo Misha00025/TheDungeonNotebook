@@ -91,6 +91,9 @@ public sealed class EfCampaignDeletionStore(
             await db.WorldMaterials
                 .Where(material => material.CampaignId == campaignId)
                 .ExecuteDeleteAsync(cancellationToken);
+            await db.SystemMaterials
+                .Where(material => material.CampaignId == campaignId)
+                .ExecuteDeleteAsync(cancellationToken);
             await db.CampaignMembers
                 .Where(member => member.CampaignId == campaignId)
                 .ExecuteDeleteAsync(cancellationToken);

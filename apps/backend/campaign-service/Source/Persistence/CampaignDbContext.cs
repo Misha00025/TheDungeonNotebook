@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Tdn.Campaigns.Campaigns;
 using Tdn.Campaigns.Sheets;
 using Tdn.Campaigns.Catalog;
-using Tdn.Campaigns.WorldContent;
+using Tdn.Campaigns.Materials;
 using Tdn.Campaigns.Journal;
 
 namespace Tdn.Campaigns.Persistence;
@@ -24,6 +24,7 @@ public sealed class CampaignDbContext(DbContextOptions<CampaignDbContext> option
     public DbSet<BestiaryCatalogChoice<ItemCatalog>> BestiaryItems => Set<BestiaryCatalogChoice<ItemCatalog>>();
     public DbSet<BestiaryCatalogChoice<SkillCatalog>> BestiarySkills => Set<BestiaryCatalogChoice<SkillCatalog>>();
     public DbSet<WorldMaterial> WorldMaterials => Set<WorldMaterial>();
+    public DbSet<SystemMaterial> SystemMaterials => Set<SystemMaterial>();
     public DbSet<JournalRecord> JournalRecords => Set<JournalRecord>();
     public DbSet<JournalParticipant> JournalParticipants => Set<JournalParticipant>();
 
@@ -112,22 +113,9 @@ public sealed class CampaignDbContext(DbContextOptions<CampaignDbContext> option
         ConfigureCatalog<SkillCatalog>(modelBuilder);
         ConfigureBestiaryChoice<ItemCatalog>(modelBuilder);
         ConfigureBestiaryChoice<SkillCatalog>(modelBuilder);
-        var material = modelBuilder.Entity<WorldMaterial>();
-        material.ToTable("WorldMaterials", table => table.HasCheckConstraint("CK_WorldMaterials_MetadataRevision", "MetadataRevision >= 1"));
-        material.HasKey(x => x.Id);
-        material.HasAlternateKey(x => new { x.CampaignId, x.Id });
-        material.Property(x => x.Id).ValueGeneratedNever();
-        material.Property(x => x.Kind).IsRequired().HasColumnType("varchar(32)");
-        material.Property(x => x.Scope).IsRequired().HasColumnType("varchar(32)").HasDefaultValue("world");
-        material.Property(x => x.Title).IsRequired().HasColumnType("longtext");
-        material.Property(x => x.Description).IsRequired().HasColumnType("longtext");
-        material.Property(x => x.Tags).IsRequired().HasColumnType("longtext");
-        material.Property(x => x.IsPublished).IsRequired().HasDefaultValue(false);
-        material.Property(x => x.MetadataRevision).IsRequired().IsConcurrencyToken();
-        material.HasIndex(x => new { x.CampaignId, x.Scope, x.Kind });
-        material.HasOne(x => x.Campaign).WithMany().HasForeignKey(x => x.CampaignId)
-            .OnDelete(DeleteBehavior.Restrict)
-            .HasConstraintName("FK_WorldMaterials_Campaign_CampaignId");
+        modelBuilder.Ignore<Material>();
+        ConfigureMaterial<WorldMaterial>(modelBuilder, "WorldMaterial");
+        ConfigureMaterial<SystemMaterial>(modelBuilder, "SystemMaterial");
 
         var journal = modelBuilder.Entity<JournalRecord>();
         journal.ToTable("JournalRecord", table =>
@@ -227,5 +215,46 @@ public sealed class CampaignDbContext(DbContextOptions<CampaignDbContext> option
         choice.HasIndex(x => new { x.CampaignId, x.CatalogEntryId });
         choice.HasOne(x => x.Creature).WithMany().HasForeignKey(x => new { x.CampaignId, x.CreatureId }).HasPrincipalKey(x => new { x.CampaignId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         choice.HasOne(x => x.CatalogEntry).WithMany().HasForeignKey(x => new { x.CampaignId, x.CatalogEntryId }).HasPrincipalKey(x => new { x.CampaignId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+    }
+
+    private static void ConfigureMaterial<T>(ModelBuilder modelBuilder, string tableName) where T : Material
+    {
+        var material = modelBuilder.Entity<T>();
+        material.HasBaseType((Type?)null);
+        material.ToTable(tableName);
+        material.HasKey(x => x.Id);
+        material.Property(x => x.Id).HasColumnType("char(36)").ValueGeneratedNever();
+        material.Property(x => x.CampaignId).IsRequired();
+        material.Property(x => x.Title).IsRequired().HasColumnType("longtext");
+        material.Property(x => x.Description).IsRequired().HasColumnType("longtext");
+        material.Property(x => x.TypeKey).IsRequired(false).HasColumnType("longtext");
+        var tags = material.Property(x => x.Tags)
+            .IsRequired()
+            .HasColumnType("json")
+            .HasConversion<string>(
+                value => System.Text.Json.JsonSerializer.Serialize(
+                    value,
+                    System.Text.Json.JsonSerializerOptions.Default),
+                value => DeserializeMaterialTags(value));
+        tags.Metadata.SetValueComparer(new Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<string[]>(
+            (left, right) => left == right || left != null && right != null && left.SequenceEqual(right),
+            value => value.Aggregate(0, (hash, tag) => HashCode.Combine(hash, tag.GetHashCode(StringComparison.Ordinal))),
+            value => value.ToArray()));
+        material.Property(x => x.IsPublic).IsRequired().HasColumnType("tinyint(1)").HasDefaultValue(false);
+        material.HasIndex(x => new { x.CampaignId, x.IsPublic })
+            .HasDatabaseName($"IX_{tableName}_CampaignId_IsPublic");
+        material.HasOne<Campaign>().WithMany().HasForeignKey(x => x.CampaignId)
+            .OnDelete(DeleteBehavior.Restrict)
+            .HasConstraintName($"FK_{tableName}_Campaign_CampaignId");
+    }
+
+    private static string[] DeserializeMaterialTags(string value)
+    {
+        var tags = System.Text.Json.JsonSerializer.Deserialize<string[]>(
+            value,
+            System.Text.Json.JsonSerializerOptions.Default);
+        if (tags is null || tags.Any(string.IsNullOrEmpty))
+            throw new InvalidOperationException("Stored material tags must be an array of non-empty strings.");
+        return tags;
     }
 }

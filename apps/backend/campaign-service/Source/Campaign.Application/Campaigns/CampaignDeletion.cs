@@ -1,5 +1,6 @@
 using Tdn.Campaigns.Access;
 using Tdn.Campaigns.Common;
+using Tdn.Campaigns.Materials;
 
 namespace Tdn.Campaigns.Campaigns;
 
@@ -26,7 +27,9 @@ public interface ICampaignDeletionCleanup
 
     Task DeleteRetainedContentAsync(int campaignId, CancellationToken cancellationToken);
 
-    Task DeleteWorldContentAsync(int campaignId, CancellationToken cancellationToken);
+    Task DeleteMaterialSettingsAsync(MaterialArea area, int campaignId, CancellationToken cancellationToken);
+
+    Task DeleteMaterialContentAsync(int campaignId, CancellationToken cancellationToken);
 }
 
 public sealed class CampaignDeletionApplicationService(
@@ -57,7 +60,11 @@ public sealed class CampaignDeletionApplicationService(
         await PostCommitCleanup.TryAsync(ct => cleanup.DeleteCalendarAsync(campaignId, ct));
         await PostCommitCleanup.TryAsync(ct => cleanup.DeleteJournalDataAsync(deleted.JournalRecordIds, ct));
         await PostCommitCleanup.TryAsync(ct => cleanup.DeleteRetainedContentAsync(campaignId, ct));
-        await PostCommitCleanup.TryAsync(ct => cleanup.DeleteWorldContentAsync(campaignId, ct));
+        await PostCommitCleanup.TryAsync(ct =>
+            cleanup.DeleteMaterialSettingsAsync(MaterialArea.World, campaignId, ct));
+        await PostCommitCleanup.TryAsync(ct =>
+            cleanup.DeleteMaterialSettingsAsync(MaterialArea.System, campaignId, ct));
+        await PostCommitCleanup.TryAsync(ct => cleanup.DeleteMaterialContentAsync(campaignId, ct));
     }
 
     private static void RequireAdministrator(CampaignAccess access)

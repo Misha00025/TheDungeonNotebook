@@ -86,36 +86,15 @@ for _scope in ("items", "skills"):
         _add("PUT", _catalog + _suffix, "catalog.update")
     _add("DELETE", _catalog + "/{entryId}", "catalog.delete")
 
-for _path in (
-    "/api/campaigns/{campaignId}/world/{kind}",
-    "/api/campaigns/{campaignId}/world/{kind}/{id}",
-    "/api/campaigns/{campaignId}/world/{kind}/{id}/body",
-    "/api/campaigns/{campaignId}/world/{kind}/{id}/secrets",
-):
-    _add("GET", _path, _WORLD + "." + _READ)
-_add("POST", "/api/campaigns/{campaignId}/world/{kind}", _WORLD + "." + _CREATE)
-for _path in (
-    "/api/campaigns/{campaignId}/world/{kind}/{id}",
-    "/api/campaigns/{campaignId}/world/{kind}/{id}/body",
-    "/api/campaigns/{campaignId}/world/{kind}/{id}/secrets",
-):
-    _add("PUT", _path, _WORLD + "." + _UPDATE)
-_add("DELETE", "/api/campaigns/{campaignId}/world/{kind}/{id}", _WORLD + "." + _DELETE)
-_add("DELETE", "/api/campaigns/{campaignId}/world/{kind}/{id}/secrets", _WORLD + "." + _DELETE)
-
-_add("GET", "/api/campaigns/{campaignId}/system/materials/rules", _SYSTEM + "." + _READ)
-_add("POST", "/api/campaigns/{campaignId}/system/materials/rules", _SYSTEM + "." + _CREATE)
-for _path in (
-    "/api/campaigns/{campaignId}/system/materials/rules/{id}",
-    "/api/campaigns/{campaignId}/system/materials/rules/{id}/body",
-    "/api/campaigns/{campaignId}/system/materials/rules/{id}/secrets",
-):
-    _add("GET", _path, _SYSTEM + "." + _READ)
-_add("PUT", "/api/campaigns/{campaignId}/system/materials/rules/{id}", _SYSTEM + "." + _UPDATE)
-_add("PUT", "/api/campaigns/{campaignId}/system/materials/rules/{id}/body", _SYSTEM + "." + _UPDATE)
-_add("PUT", "/api/campaigns/{campaignId}/system/materials/rules/{id}/secrets", _SYSTEM + "." + _UPDATE)
-_add("DELETE", "/api/campaigns/{campaignId}/system/materials/rules/{id}", _SYSTEM + "." + _DELETE)
-_add("DELETE", "/api/campaigns/{campaignId}/system/materials/rules/{id}/secrets", _SYSTEM + "." + _DELETE)
+for _area in (_WORLD, _SYSTEM):
+    _base = f"/api/campaigns/{{campaignId}}/{_area}/materials"
+    _add("GET", _base, _area + "." + _READ)
+    _add("POST", _base, _area + "." + _CREATE)
+    _add("GET", _base + "/settings", _area + "." + _READ)
+    _add("GET", _base + "/{materialId}", _area + "." + _READ)
+    _add("PUT", _base + "/{materialId}", _area + "." + _UPDATE)
+    _add("PATCH", _base + "/{materialId}", _area + "." + _UPDATE)
+    _add("DELETE", _base + "/{materialId}", _area + "." + _DELETE)
 
 for _path in (
     "/api/campaigns/{campaignId}/system/template",
@@ -159,9 +138,6 @@ _VALID_GRANTS = {
     for domain in ("characters", "world", "system", "catalog")
     for action in ("read", "create", "update", "delete")
 }
-_WORLD_KINDS = {"locations", "organizations", "lore"}
-
-
 def route_pat_grants(ctx):
     request = ctx.request._req
     route = request.scope.get("route")
@@ -179,9 +155,6 @@ def route_pat_grants(ctx):
         parsed_id = int(campaign_id)
         if not 1 <= parsed_id <= 2147483647 or str(parsed_id) != campaign_id:
             raise HTTPException(status_code=403, detail={"error": "insufficient_scope"})
-    kind = params.get("kind")
-    if kind is not None and route.path.startswith("/api/campaigns/{campaignId}/world/") and kind not in _WORLD_KINDS:
-        raise HTTPException(status_code=403, detail={"error": "insufficient_scope"})
     return grants
 
 

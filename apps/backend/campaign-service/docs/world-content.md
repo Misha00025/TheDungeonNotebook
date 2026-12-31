@@ -1,44 +1,58 @@
-# World materials
+# World and system materials
 
-World materials are campaign-scoped records in the SQL `WorldMaterials` table, separate from item and skill catalogs. The supported `kind` path values are exactly `locations`, `organizations`, and `lore`.
+Each campaign has two independent collections. Use the same operations on either collection `E`:
 
-All endpoints are under `/api/campaigns/{campaignId}/world/{kind}`:
+- `/api/campaigns/{campaignId}/world/materials`
+- `/api/campaigns/{campaignId}/system/materials`
 
-| Method and path | Contract |
-| --- | --- |
-| `GET /` | List visible cards; optional `?search=` searches titles, descriptions, and individual tags. Bodies are not read. |
-| `POST /` | Create with `requestId`, `title`, `description`, `tags`, and `body`. Publication starts false. Returns `201` and the material card/body version. |
-| `GET /{id}` | Read one visible material card. |
-| `PUT /{id}` | Update `title`, `description`, `tags`, `isPublished`, and `expectedRevision`. |
-| `DELETE /{id}?expectedRevision=` | Delete the metadata row and then remove its body file. |
-| `GET /{id}/body` | Read `{ body, bodyVersion }`. |
-| `PUT /{id}/body` | Update `{ body, expectedVersion }`; returns the body and its new version. |
-| `GET /{id}/secrets` | Administrator-only read returning `{ body, bodyVersion }`; an absent secret returns `{ body: null, bodyVersion: null }` without creating a file. |
-| `PUT /{id}/secrets` | Administrator-only update with `{ body, expectedVersion }`. `body` is required and may be empty; `expectedVersion` is required but may be `null` to create only when no secret exists. A non-empty SHA-256 version updates only on a match. Returns the saved body and version. |
-| `DELETE /{id}/secrets?expectedVersion=` | Administrator-only deletion of the secret file if its non-empty SHA-256 version matches; returns `204`. |
+`R` is `E/{materialId}`. The campaign ID is an integer and the material ID is a UUID. A type is a label within a collection, not part of the address.
 
-Titles must contain non-whitespace characters. Description, tags, and body are required; description and body may be empty. Tags are non-empty strings and are preserved as supplied. Search trims surrounding whitespace and treats an absent or empty value as an ordinary list; otherwise it matches a literal substring using ordinal, case-insensitive comparison in the title, description, or any individual tag. The `tag` query parameter is not supported. Metadata revisions and body versions are independent. Body versions are lowercase hexadecimal SHA-256 of the file's UTF-8 bytes.
+| Request | Result |
+|---|---|
+| `GET E` | `200` array of visible cards |
+| `POST E` | `201` private card and `Location` pointing to `R` |
+| `GET E/settings` | `200` ordered type list |
+| `GET R` | `200` visible card |
+| `PUT R` | `200` card after replacing its writable fields |
+| `PATCH R` | `200` card after applying the supplied changes |
+| `DELETE R` | `204` after the SQL deletion commits |
 
-Creation requires current campaign-administrator access before Redis reservation. The request's `requestId` identifies the idempotent operation; a separate server-generated GUID identifies the SQL material and its body, secret, and lock paths. POST retains its existing `201` response shape `{ material, bodyVersion }` and `Location`; an explicit matching retry replays the original response snapshot within the configured retention without a second publication.
+Campaign administrators, the matching Group and a trusted global Admin can manage and read all cards. Other members can read the type list and only public cards. The campaign's definition-read setting does not restrict system materials. Members get `403` for administrator-only actions. An inaccessible campaign, a private card requested by an ordinary member, and an ID outside the addressed collection all return `404`.
 
-Redis stores the operation fingerprint and the original metadata/body-version response snapshot for the configured retention (five minutes by default); it does not store the submitted body, secret content, credentials, or tokens. The fingerprint covers the complete accepted payload (`title`, `description`, ordered `tags`, and `body`) without trimming or otherwise normalizing those values. Changed payload under the same request ID returns `409 already_published`; a matching active operation returns `409 content_already_prepared`. Unknown publication outcomes use `503 publication_outcome_unknown`, preserving `requestId` separately from `resourceId` (which is omitted when unknown).
+## Cards
 
-Campaign access is required. Campaign administrators (campaign master, matching Group, or global Admin) can create, edit, publish, delete, and read all materials. Other campaign members can read only published materials. Non-members follow the existing campaign `404` access contract. Unknown kinds and unavailable/unpublished materials are `404`.
+List items, reads, creates and edits have the same JSON shape:
 
-Each body is stored as UTF-8 Markdown at `{WorldContent:RootPath}/{campaignId}/{guid}.md`; the administrator-only secret is a separate UTF-8 Markdown file at `{WorldContent:RootPath}/{campaignId}/{guid}.gm.md`. Secret content is not included in cards, search, or publication. Titles, kinds, and request paths do not form filesystem paths. The default root path is the relative `world-content`. The existing per-material lock file serializes creation, body/secret replacement, and deletion across processes. Deleting a material removes its regular and secret body files; deleting a campaign removes its campaign directory recursively. SQL metadata and files do not share a transaction. A failed SQL publication with an unknown outcome returns `publication_outcome_unknown` and retains the prepared file. Missing published regular body files are content errors, not empty bodies. Secret operations require campaign access and administrator rights; members receive `403` before secret-file existence is checked, while non-members retain the campaign `404` access contract.
+```json
+{
+  "id": "d702ae90-334f-4bfc-a4aa-4aebbb918dcd",
+  "campaignId": 15,
+  "title": "North Gate",
+  "description": "",
+  "typeKey": "location",
+  "tags": ["bridge", "north"],
+  "isPublic": false
+}
+```
 
-The route proxy definitions are in the Gateway [`routes.yaml`](../../api-gateway/configs/routes.yaml), with the routing overview in [`gateway.md`](gateway.md).
+Send `application/json` for POST and PUT. Both require a non-blank `title`, a string `description` and an array `tags` of non-empty strings. `""` is valid for the description, and `[]` for tags. Tag spelling, order and duplicates are preserved. `typeKey` is optional and must be an exact key in this collection or `null`. The response includes `typeKey` even when it is `null`.
 
-## System rules
+POST assigns the ID and creates a private card without documents. Do not send `isPublic` on creation. Each POST is independent: do not replay a create blindly after `503 write_outcome_unknown`. PUT requires `isPublic` and clears an omitted `typeKey`. Neither operation accepts a request ID or revision.
 
-System rules reuse the same metadata, publication, revision, Markdown body, and administrator-only secret behavior. They are stored in `WorldMaterials` with `Scope = system` and `Kind = rules`; existing world records retain the default `Scope = world`. The system API has the fixed base path `/api/campaigns/{campaignId}/system/materials/rules`; it does not accept a kind selector.
+Send `application/merge-patch+json` for PATCH. Omitted fields keep their values. For example, `{"isPublic":true,"typeKey":null}` makes the card public and clears its type without changing its tags. Arrays replace the entire list. Duplicate, unknown and read-only fields are rejected.
 
-| Method and path | Contract |
-| --- | --- |
-| `GET /` and `POST /` | List visible rules (optional `search`) and create an unpublished rule using the same request and response DTOs as world materials. |
-| `GET /{id}` and `PUT /{id}` | Read a visible card and update/publish it using the same metadata revision contract. |
-| `DELETE /{id}?expectedRevision=` | Delete rule metadata and both existing Markdown files. |
-| `GET /{id}/body` and `PUT /{id}/body` | Read or replace the Markdown body using its independent SHA-256 body version. |
-| `GET /{id}/secrets`, `PUT /{id}/secrets`, `DELETE /{id}/secrets?expectedVersion=` | Administrator-only secret operations, with the same version contract as world materials. |
+## Search and pagination
 
-Campaign administrators can create, edit, publish, and read drafts. Other members can read only published rules; they cannot write or access secrets. Rule creation uses its own `system.rules.create` idempotency scope and the same server-generated resource ID and snapshot replay with five-minute default retention. Campaign deletion continues to remove every material scope and the shared campaign directory. Bodies remain at the existing `WorldContent:RootPath/{campaignId}/{guid}.md` and `.gm.md` paths; the root configuration and volume are unchanged.
+`GET E?search=gate&typeKey=location&tag=north&limit=10` combines all three filters. Search trims the query and matches a literal case-insensitive substring in the title, description or a single tag. Blank search terms do not filter. `typeKey` and `tag` are exact, case-sensitive matches. Multiple matching tags do not duplicate a card.
+
+Sort by `title` (default) or `id`, with `order=asc` (default) or `desc`. Title ties use ascending ID. `offset` starts at zero and `limit` must be positive when supplied. Without a limit the response includes all remaining results. Supplying either pagination parameter adds `X-Total-Count` for the visible filtered set before pagination.
+
+## Collection settings
+
+`GET E/settings` returns `{"types":[{"key":"rule","name":"Правило"}]}` for a system collection with no saved settings. The initial world list contains `lore` (Лор), `organization` (Организация) and `location` (Локация), in that order. A saved empty list stays empty. Reading defaults does not create a settings document.
+
+## Storage and deletion
+
+The active SQL tables are `WorldMaterial` and `SystemMaterial`. MongoDB stores each campaign's settings separately in `worldMaterialSettings` and `systemMaterialSettings`. Cards and search results contain no Markdown.
+
+After a confirmed deletion the service attempts to remove the material's main and GM files independently. Campaign deletion removes both live collections and attempts to clear their settings and the campaign's directory under `WorldContent:RootPath/content`. Cleanup failures do not undo a committed deletion. The [migration sources](../README.md#startup-and-migration) are not cleanup targets.

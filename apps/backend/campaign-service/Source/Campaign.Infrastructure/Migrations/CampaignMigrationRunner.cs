@@ -20,8 +20,12 @@ internal sealed class CampaignMigrationRunner(
 {
     private const string DataMigrationTable = "DataMigration";
     private const string EfHistoryTable = "__CampaignMigrationsHistory";
-    private static readonly string[] StepIds = [CampaignCalendarJournalStep.Id];
-    private static readonly string[] EfMigrationIds = [CampaignCalendarJournalStep.EfMigrationId];
+    private static readonly MigrationPlan[] Steps =
+    [
+        new(CampaignCalendarJournalStep.Id, CampaignCalendarJournalStep.EfMigrationId),
+        new(WorldSystemMaterialsStep.Id, WorldSystemMaterialsStep.EfMigrationId)
+    ];
+    private static readonly string[] EfMigrationIds = Steps.Select(step => step.EfMigrationId).ToArray();
 
     public async Task RunAsync(CancellationToken cancellationToken)
     {
@@ -48,77 +52,100 @@ internal sealed class CampaignMigrationRunner(
                 ? await ReadDataMigrationAsync(connection, cancellationToken)
                 : Array.Empty<DataMigrationRecord>();
             var completedCount = ValidateDataMigrationPrefix(records);
-            ValidateEfHistoryPrefix(efHistory);
+            ValidateHistoryPair(records, efHistory, completedCount);
             if (records.Count == 0 && (efHistory.Exists || efHistory.Ids.Count != 0))
                 throw new InvalidOperationException("Target EF history exists without owned data-migration history.");
-            if (completedCount > 0 && efHistory.Ids.Count != EfMigrationIds.Length)
-                throw new InvalidOperationException("Completed data-migration history does not have a current target EF history.");
 
             if (!databaseOptions.Value.ApplyMigrations)
             {
-                if (completedCount != StepIds.Length || efHistory.Ids.Count != EfMigrationIds.Length)
+                if (completedCount != Steps.Length || records.Count != Steps.Length || efHistory.Ids.Count != Steps.Length)
                     throw new InvalidOperationException("Migrations are disabled and the campaign database is not fully current.");
-                foreach (var id in StepIds)
-                    logger.LogInformation("Campaign data migration {MigrationId} skipped; history is current.", id);
+                foreach (var step in Steps)
+                    logger.LogInformation("Campaign data migration {MigrationId} skipped; history is current.", step.Id);
                 return;
             }
 
-            if (completedCount == StepIds.Length)
+            for (var index = 0; index < completedCount; index++)
             {
-                foreach (var id in StepIds)
-                    logger.LogInformation("Campaign data migration {MigrationId} skipped; already applied.", id);
-                return;
+                logger.LogInformation("Campaign data migration {MigrationId} skipped; already applied.", Steps[index].Id);
             }
 
-            await AssertLockOwnedAsync(connection, lockName, cancellationToken);
-            var step = services.GetRequiredService<CampaignCalendarJournalStep>();
-            currentStepId = CampaignCalendarJournalStep.Id;
-            var existing = records.SingleOrDefault(record => record.Id == CampaignCalendarJournalStep.Id);
-            var mode = await step.PreflightAsync(existing?.SourceKind, cancellationToken);
-            if (existing is not null && !string.Equals(mode, existing.SourceKind, StringComparison.Ordinal))
-                throw new InvalidOperationException("Campaign migration preflight disagrees with its recorded mode.");
-            if (mode is not ("empty" or "upgrade"))
-                throw new InvalidOperationException("Campaign migration preflight returned an unsupported source mode.");
-            if (mode == "upgrade")
-                await step.CaptureSourceNextCampaignIdAsync(cancellationToken);
-
-            if (!dataMigrationTableExists)
+            for (var index = completedCount; index < Steps.Length; index++)
             {
                 await AssertLockOwnedAsync(connection, lockName, cancellationToken);
-                await CreateDataMigrationTableAsync(connection, cancellationToken);
-                await ValidateDataMigrationTableAsync(connection, cancellationToken);
-            }
+                var plan = Steps[index];
+                currentStepId = plan.Id;
+                var step = ResolveStep(plan.Id);
+                var existing = records.SingleOrDefault(record => record.Id == plan.Id);
 
-            if (existing is null)
-            {
                 await AssertLockOwnedAsync(connection, lockName, cancellationToken);
-                await CampaignMigrationSql.ExecuteAsync(
-                    connection,
-                    $"INSERT INTO `{DataMigrationTable}` (`Id`, `SourceKind`, `AppliedAt`) VALUES (@id, @sourceKind, NULL)",
-                    cancellationToken,
-                    new CampaignSqlParameter("@id", CampaignCalendarJournalStep.Id, DbType.String),
-                    new CampaignSqlParameter("@sourceKind", mode, DbType.String));
+                var mode = await step.PreflightAsync(existing?.SourceKind, cancellationToken);
+                if (existing is not null && !string.Equals(mode, existing.SourceKind, StringComparison.Ordinal))
+                    throw new InvalidOperationException("Campaign migration preflight disagrees with its recorded mode.");
+                if (index == 0 ? mode is not ("empty" or "upgrade") : mode != "upgrade")
+                    throw new InvalidOperationException("Campaign migration preflight returned an unsupported source mode.");
+                if (index == 0 && mode == "upgrade")
+                {
+                    await AssertLockOwnedAsync(connection, lockName, cancellationToken);
+                    await (step.CaptureSourceNextCampaignIdAsync
+                        ?? throw new InvalidOperationException("Campaign migration source capture is not configured."))(cancellationToken);
+                }
+
+                if (!dataMigrationTableExists)
+                {
+                    await AssertLockOwnedAsync(connection, lockName, cancellationToken);
+                    await CreateDataMigrationTableAsync(connection, cancellationToken);
+                    await ValidateDataMigrationTableAsync(connection, cancellationToken);
+                    dataMigrationTableExists = true;
+                }
+
+                if (existing is null)
+                {
+                    await AssertLockOwnedAsync(connection, lockName, cancellationToken);
+                    await CampaignMigrationSql.ExecuteAsync(
+                        connection,
+                        $"INSERT INTO `{DataMigrationTable}` (`Id`, `SourceKind`, `AppliedAt`) VALUES (@id, @sourceKind, NULL)",
+                        cancellationToken,
+                        new CampaignSqlParameter("@id", plan.Id, DbType.String),
+                        new CampaignSqlParameter("@sourceKind", mode, DbType.String));
+                }
+
+                logger.LogInformation("Campaign data migration {MigrationId} started.", plan.Id);
+                await AssertLockOwnedAsync(connection, lockName, cancellationToken);
+                await step.PrepareSchemaAsync(mode, cancellationToken);
+                await AssertLockOwnedAsync(connection, lockName, cancellationToken);
+                await step.CopyAsync(mode, cancellationToken);
+                await AssertLockOwnedAsync(connection, lockName, cancellationToken);
+                await step.RebindAsync(mode, cancellationToken);
+                await AssertLockOwnedAsync(connection, lockName, cancellationToken);
+                await step.RecordEfBaselineAsync(cancellationToken);
+                await AssertLockOwnedAsync(connection, lockName, cancellationToken);
+                await step.VerifyAsync(mode, cancellationToken);
+                await AssertLockOwnedAsync(connection, lockName, cancellationToken);
+
+                var currentEfHistory = await ReadEfHistoryAsync(connection, requireTable: true, cancellationToken);
+                var expectedEfCount = index + 1;
+                if (currentEfHistory.Ids.Count != expectedEfCount ||
+                    !currentEfHistory.Ids.SequenceEqual(EfMigrationIds.Take(expectedEfCount), StringComparer.Ordinal))
+                    throw new InvalidOperationException("Campaign data migration completed without its target EF baseline.");
+                await MarkAppliedAsync(connection, lockName, plan.Id, mode, cancellationToken);
+                logger.LogInformation("Campaign data migration {MigrationId} applied.", plan.Id);
+
+                records = await ReadDataMigrationAsync(connection, cancellationToken);
+                completedCount = ValidateDataMigrationPrefix(records);
+                efHistory = await ReadEfHistoryAsync(connection, requireTable: true, cancellationToken);
+                ValidateHistoryPair(records, efHistory, completedCount);
+                if (completedCount != index + 1)
+                    throw new InvalidOperationException("Campaign migration predecessor completion was not confirmed.");
             }
 
-            logger.LogInformation("Campaign data migration {MigrationId} started.", CampaignCalendarJournalStep.Id);
-            await AssertLockOwnedAsync(connection, lockName, cancellationToken);
-            await step.PrepareSchemaAsync(mode, cancellationToken);
-            await AssertLockOwnedAsync(connection, lockName, cancellationToken);
-            await step.CopyAsync(mode, cancellationToken);
-            await AssertLockOwnedAsync(connection, lockName, cancellationToken);
-            await step.RebindAsync(mode, cancellationToken);
-            await AssertLockOwnedAsync(connection, lockName, cancellationToken);
-            await step.RecordEfBaselineAsync(cancellationToken);
-            await AssertLockOwnedAsync(connection, lockName, cancellationToken);
-            await step.VerifyAsync(mode, cancellationToken);
-            await AssertLockOwnedAsync(connection, lockName, cancellationToken);
-
-            var currentEfHistory = await ReadEfHistoryAsync(connection, requireTable: true, cancellationToken);
-            ValidateEfHistoryPrefix(currentEfHistory);
-            if (currentEfHistory.Ids.Count != EfMigrationIds.Length)
-                throw new InvalidOperationException("Campaign data migration completed without the target EF baseline.");
-            await MarkAppliedAsync(connection, lockName, cancellationToken);
-            logger.LogInformation("Campaign data migration {MigrationId} applied.", CampaignCalendarJournalStep.Id);
+            var finalRecords = await ReadDataMigrationAsync(connection, cancellationToken);
+            var finalEfHistory = await ReadEfHistoryAsync(connection, requireTable: true, cancellationToken);
+            if (ValidateDataMigrationPrefix(finalRecords) != Steps.Length ||
+                finalRecords.Count != Steps.Length ||
+                finalEfHistory.Ids.Count != Steps.Length)
+                throw new InvalidOperationException("Campaign migration chain is not fully applied.");
+            ValidateHistoryPair(finalRecords, finalEfHistory, Steps.Length);
         }
         catch (OperationCanceledException)
         {
@@ -168,8 +195,53 @@ internal sealed class CampaignMigrationRunner(
     private void ValidatePackagedSteps()
     {
         var actual = db.GetService<IMigrationsAssembly>().Migrations.Keys.OrderBy(id => id, StringComparer.Ordinal).ToArray();
-        if (!actual.SequenceEqual(EfMigrationIds, StringComparer.Ordinal))
+        if (!actual.SequenceEqual(EfMigrationIds.OrderBy(id => id, StringComparer.Ordinal), StringComparer.Ordinal))
             throw new InvalidOperationException("The packaged target EF migration list does not match the data-migration plan.");
+    }
+
+    private MigrationStep ResolveStep(string id)
+    {
+        if (id == CampaignCalendarJournalStep.Id)
+        {
+            var step = services.GetRequiredService<CampaignCalendarJournalStep>();
+            return new MigrationStep(
+                step.PreflightAsync,
+                step.PrepareSchemaAsync,
+                step.CopyAsync,
+                step.RebindAsync,
+                step.RecordEfBaselineAsync,
+                step.VerifyAsync,
+                step.CaptureSourceNextCampaignIdAsync);
+        }
+
+        if (id == WorldSystemMaterialsStep.Id)
+        {
+            var step = services.GetRequiredService<WorldSystemMaterialsStep>();
+            return new MigrationStep(
+                step.PreflightAsync,
+                step.PrepareSchemaAsync,
+                step.CopyAsync,
+                step.RebindAsync,
+                step.RecordEfBaselineAsync,
+                step.VerifyAsync,
+                null);
+        }
+
+        throw new InvalidOperationException("Campaign migration step is not packaged.");
+    }
+
+    private static void ValidateHistoryPair(
+        IReadOnlyList<DataMigrationRecord> records,
+        TargetEfHistory history,
+        int completedCount)
+    {
+        ValidateEfHistoryPrefix(history);
+        var hasStartedStep = records.Count == completedCount + 1;
+        var allowedCount = completedCount + (hasStartedStep ? 1 : 0);
+        if (history.Ids.Count != completedCount &&
+            !(hasStartedStep && history.Ids.Count == allowedCount &&
+              string.Equals(history.Ids[^1], Steps[completedCount].EfMigrationId, StringComparison.Ordinal)))
+            throw new InvalidOperationException("Data and target EF migration histories are not a matching prefix.");
     }
 
     private static async Task<string> ReadDatabaseNameAsync(
@@ -248,7 +320,7 @@ internal sealed class CampaignMigrationRunner(
         await ValidateDataMigrationTableAsync(connection, cancellationToken);
         return await CampaignMigrationSql.ReadAsync(
             connection,
-            $"SELECT `Id`, `SourceKind`, `AppliedAt` FROM `{DataMigrationTable}`",
+            $"SELECT `Id`, `SourceKind`, `AppliedAt` FROM `{DataMigrationTable}` ORDER BY `Id`",
             reader => new DataMigrationRecord(
                 reader.GetString(0),
                 reader.GetString(1),
@@ -258,17 +330,17 @@ internal sealed class CampaignMigrationRunner(
 
     private static int ValidateDataMigrationPrefix(IReadOnlyList<DataMigrationRecord> records)
     {
-        if (records.Count > StepIds.Length)
+        if (records.Count > Steps.Length)
             throw new InvalidOperationException("Campaign data-migration history has more rows than packaged steps.");
 
         var byId = records.ToDictionary(record => record.Id, StringComparer.Ordinal);
         var completed = 0;
         for (var index = 0; index < records.Count; index++)
         {
-            var expectedId = StepIds[index];
+            var expectedId = Steps[index].Id;
             if (!byId.TryGetValue(expectedId, out var record))
                 throw new InvalidOperationException("Campaign data-migration history is not a strict ordered prefix.");
-            if (record.SourceKind is not ("empty" or "upgrade"))
+            if (index == 0 ? record.SourceKind is not ("empty" or "upgrade") : record.SourceKind != "upgrade")
                 throw new InvalidOperationException("Campaign data-migration history contains an unsupported source mode.");
             if (record.AppliedAt is not null)
             {
@@ -448,6 +520,8 @@ internal sealed class CampaignMigrationRunner(
     private static async Task MarkAppliedAsync(
         DbConnection connection,
         string lockName,
+        string id,
+        string mode,
         CancellationToken cancellationToken)
     {
         await AssertLockOwnedAsync(connection, lockName, cancellationToken);
@@ -458,7 +532,7 @@ internal sealed class CampaignMigrationRunner(
                 $"UPDATE `{DataMigrationTable}` SET `AppliedAt` = @appliedAt WHERE `Id` = @id AND `AppliedAt` IS NULL",
                 cancellationToken,
                 new CampaignSqlParameter("@appliedAt", DateTime.UtcNow, DbType.DateTime),
-                new CampaignSqlParameter("@id", CampaignCalendarJournalStep.Id, DbType.String));
+                new CampaignSqlParameter("@id", id, DbType.String));
             if (updated == 1)
                 return;
         }
@@ -470,11 +544,20 @@ internal sealed class CampaignMigrationRunner(
 
         await AssertLockOwnedAsync(connection, lockName, CancellationToken.None);
         var records = await ReadDataMigrationAsync(connection, CancellationToken.None);
-        var record = records.SingleOrDefault(item => item.Id == CampaignCalendarJournalStep.Id);
-        if (record?.AppliedAt is null || record.SourceKind is not ("empty" or "upgrade"))
+        var record = records.SingleOrDefault(item => item.Id == id);
+        if (record?.AppliedAt is null || record.SourceKind != mode)
             throw new InvalidOperationException("Campaign migration completion was not confirmed.");
     }
 
+    private sealed record MigrationPlan(string Id, string EfMigrationId);
+    private sealed record MigrationStep(
+        Func<string?, CancellationToken, Task<string>> PreflightAsync,
+        Func<string, CancellationToken, Task> PrepareSchemaAsync,
+        Func<string, CancellationToken, Task> CopyAsync,
+        Func<string, CancellationToken, Task> RebindAsync,
+        Func<CancellationToken, Task> RecordEfBaselineAsync,
+        Func<string, CancellationToken, Task> VerifyAsync,
+        Func<CancellationToken, Task>? CaptureSourceNextCampaignIdAsync);
     private sealed record DataMigrationRecord(string Id, string SourceKind, DateTime? AppliedAt);
     private sealed record TargetEfHistory(bool Exists, IReadOnlyList<string> Ids);
     private sealed record MigrationColumn(

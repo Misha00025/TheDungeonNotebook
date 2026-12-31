@@ -1,6 +1,8 @@
 using Microsoft.Extensions.Options;
 using Tdn.Campaigns.Access;
 using Tdn.Campaigns.Campaigns;
+using Tdn.Campaigns.Materials;
+using Tdn.Campaigns.Persistence;
 using Tdn.Campaigns.Sheets;
 using Tdn.Campaigns.WorldContent;
 
@@ -24,21 +26,26 @@ public sealed class CampaignDeletionServiceTests
         await fixture.Content.CreateAsync("campaignTemplates", 8, Guid.Empty, new TemplateContent("B", []), default);
 
         var root = Path.Combine(Path.GetTempPath(), "tdn-campaign-deletion-" + Guid.NewGuid().ToString("N"));
-        var campaignDirectoryA = Path.Combine(root, "7");
-        var campaignDirectoryB = Path.Combine(root, "8");
-        Directory.CreateDirectory(campaignDirectoryA);
-        Directory.CreateDirectory(campaignDirectoryB);
-        var bodyA = Path.Combine(campaignDirectoryA, "material.md");
-        var bodyB = Path.Combine(campaignDirectoryB, "material.md");
+        var archiveDirectoryA = Path.Combine(root, "7");
+        var liveDirectoryA = Path.Combine(root, "content", "7");
+        var liveDirectoryB = Path.Combine(root, "content", "8");
+        Directory.CreateDirectory(archiveDirectoryA);
+        Directory.CreateDirectory(liveDirectoryA);
+        Directory.CreateDirectory(liveDirectoryB);
+        var archiveBodyA = Path.Combine(archiveDirectoryA, "material.md");
+        var bodyA = Path.Combine(liveDirectoryA, "world-materials", "material.md");
+        var bodyB = Path.Combine(liveDirectoryB, "system-materials", "material.md");
+        Directory.CreateDirectory(Path.GetDirectoryName(bodyA)!);
+        Directory.CreateDirectory(Path.GetDirectoryName(bodyB)!);
+        await File.WriteAllTextAsync(archiveBodyA, "Retained archive");
         await File.WriteAllTextAsync(bodyA, "Campaign A");
         await File.WriteAllTextAsync(bodyB, "Campaign B");
 
         try
         {
-            var worldMaterials = new WorldMaterialService(fixture.Access, new UnusedWorldMaterialStore(),
-                Options.Create(new WorldContentOptions { RootPath = root }));
+            var materialFiles = new MaterialFiles(Options.Create(new WorldContentOptions { RootPath = root }));
             var store = new FakeCampaignDeletionStore(fixture);
-            var cleanup = new FakeCampaignDeletionCleanup(fixture.Content, worldMaterials);
+            var cleanup = new FakeCampaignDeletionCleanup(fixture.Content, materialFiles);
             var deletion = new CampaignDeletionApplicationService(fixture.Access, store, cleanup);
 
             await deletion.DeleteAsync(CampaignAdmin, 7, default);
@@ -50,11 +57,17 @@ public sealed class CampaignDeletionServiceTests
             Assert.True(fixture.Content.Contains("characterSheets", 8, characterB));
             Assert.False(fixture.Content.Contains("campaignTemplates", 7, Guid.Empty));
             Assert.True(fixture.Content.Contains("campaignTemplates", 8, Guid.Empty));
-            Assert.False(Directory.Exists(campaignDirectoryA));
+            Assert.False(Directory.Exists(liveDirectoryA));
+            Assert.True(File.Exists(archiveBodyA));
+            Assert.Equal("Retained archive", await File.ReadAllTextAsync(archiveBodyA));
             Assert.True(File.Exists(bodyB));
             Assert.Equal("Campaign B", await File.ReadAllTextAsync(bodyB));
             Assert.True(cleanup.CampaignId.HasValue);
             Assert.Equal(7, cleanup.CampaignId.Value);
+            Assert.DoesNotContain((7, MaterialArea.World), cleanup.Settings);
+            Assert.DoesNotContain((7, MaterialArea.System), cleanup.Settings);
+            Assert.Contains((8, MaterialArea.World), cleanup.Settings);
+            Assert.Contains((8, MaterialArea.System), cleanup.Settings);
         }
         finally
         {
@@ -87,9 +100,11 @@ public sealed class CampaignDeletionServiceTests
 
     private sealed class FakeCampaignDeletionCleanup(
         SheetServiceTests.FakeContentStore content,
-        WorldMaterialService worldMaterials) : ICampaignDeletionCleanup
+        MaterialFiles materialFiles) : ICampaignDeletionCleanup
     {
         public int? CampaignId { get; private set; }
+        public HashSet<(int CampaignId, MaterialArea Area)> Settings { get; } =
+            [(7, MaterialArea.World), (7, MaterialArea.System), (8, MaterialArea.World), (8, MaterialArea.System)];
 
         public Task DeleteSettingsAsync(int campaignId, CancellationToken cancellationToken) => Task.CompletedTask;
         public Task DeleteCalendarAsync(int campaignId, CancellationToken cancellationToken) => Task.CompletedTask;
@@ -101,16 +116,13 @@ public sealed class CampaignDeletionServiceTests
             await content.DeleteCampaignAsync(campaignId, cancellationToken);
         }
 
-        public Task DeleteWorldContentAsync(int campaignId, CancellationToken cancellationToken) =>
-            worldMaterials.DeleteCampaignBodiesAsync(campaignId, cancellationToken);
-    }
+        public Task DeleteMaterialSettingsAsync(MaterialArea area, int campaignId, CancellationToken cancellationToken)
+        {
+            Settings.Remove((campaignId, area));
+            return Task.CompletedTask;
+        }
 
-    private sealed class UnusedWorldMaterialStore : IWorldMaterialStore
-    {
-        public Task<IReadOnlyList<WorldMaterial>> ListAsync(int campaignId, string kind, CancellationToken ct) => throw new NotSupportedException();
-        public Task<WorldMaterial?> GetAsync(int campaignId, string kind, Guid id, CancellationToken ct) => throw new NotSupportedException();
-        public Task<WorldMaterial> CreateAsync(WorldMaterial material, CancellationToken ct) => throw new NotSupportedException();
-        public Task<bool> UpdateAsync(int campaignId, string kind, Guid id, string title, string description, string tags, bool isPublished, long expectedRevision, CancellationToken ct) => throw new NotSupportedException();
-        public Task<bool> DeleteAsync(int campaignId, string kind, Guid id, long expectedRevision, CancellationToken ct) => throw new NotSupportedException();
+        public Task DeleteMaterialContentAsync(int campaignId, CancellationToken cancellationToken) =>
+            materialFiles.DeleteCampaignAsync(campaignId, cancellationToken);
     }
 }

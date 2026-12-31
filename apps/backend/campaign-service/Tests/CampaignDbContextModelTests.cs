@@ -7,6 +7,7 @@ using Pomelo.EntityFrameworkCore.MySql.Infrastructure;
 using Tdn.Campaigns.Campaigns;
 using Tdn.Campaigns.Catalog;
 using Tdn.Campaigns.Journal;
+using Tdn.Campaigns.Materials;
 using Tdn.Campaigns.Persistence;
 using Tdn.Campaigns.Sheets;
 
@@ -54,12 +55,17 @@ public sealed class CampaignDbContextModelTests
         Assert.DoesNotContain("DROP TABLE", script);
 
         var migrationAssembly = context.GetService<IMigrationsAssembly>();
-        Assert.Equal(new[] { "20261229000100_CampaignCalendarJournal" }, migrationAssembly.Migrations.Keys);
-        var active = migrationAssembly.CreateMigration(
-            migrationAssembly.Migrations["20261229000100_CampaignCalendarJournal"],
-            context.Database.ProviderName!);
-        Assert.All(active.UpOperations, operation => Assert.IsNotType<DropTableOperation>(operation));
-        Assert.All(active.UpOperations, operation => Assert.IsNotType<DropForeignKeyOperation>(operation));
+        Assert.Equal(new[] { "20261229000100_CampaignCalendarJournal", "20261231000100_WorldSystemMaterials" }, migrationAssembly.Migrations.Keys);
+        foreach (var migrationId in migrationAssembly.Migrations.Keys)
+        {
+            var migration = migrationAssembly.CreateMigration(migrationAssembly.Migrations[migrationId], context.Database.ProviderName!);
+            Assert.All(migration.UpOperations, operation => Assert.IsNotType<DropTableOperation>(operation));
+            Assert.All(migration.UpOperations, operation => Assert.IsNotType<DropForeignKeyOperation>(operation));
+        }
+        var activeModel = context.GetService<IDesignTimeModel>().Model;
+        Assert.Equal("WorldMaterial", activeModel.FindEntityType(typeof(WorldMaterial))!.GetTableName());
+        Assert.Equal("SystemMaterial", activeModel.FindEntityType(typeof(SystemMaterial))!.GetTableName());
+        Assert.Null(activeModel.FindEntityType("Tdn.Campaigns.WorldContent.WorldMaterial"));
     }
 
     [Fact]
@@ -67,7 +73,7 @@ public sealed class CampaignDbContextModelTests
     {
         using var context = CreateContext();
         var migrations = context.GetService<IMigrationsAssembly>();
-        Assert.Equal(new[] { "20261229000100_CampaignCalendarJournal" }, migrations.Migrations.Keys);
+        Assert.Equal(new[] { "20261229000100_CampaignCalendarJournal", "20261231000100_WorldSystemMaterials" }, migrations.Migrations.Keys);
         var migration = migrations.Migrations["20261229000100_CampaignCalendarJournal"];
         var instance = migrations.CreateMigration(migration, context.Database.ProviderName!);
         var frozenTarget = instance.TargetModel;
@@ -83,10 +89,20 @@ public sealed class CampaignDbContextModelTests
         Assert.Equal("CampaignMember", frozenTarget.FindEntityType(typeof(CampaignMember))!.GetTableName());
         Assert.Equal("JournalRecord", frozenTarget.FindEntityType(typeof(JournalRecord))!.GetTableName());
         Assert.Equal("JournalParticipant", frozenTarget.FindEntityType(typeof(JournalParticipant))!.GetTableName());
+        Assert.Equal("WorldMaterials", frozenTarget.FindEntityType("Tdn.Campaigns.WorldContent.WorldMaterial")!.GetTableName());
+        Assert.Null(frozenTarget.FindEntityType("Tdn.Campaigns.Materials.WorldMaterial"));
+        Assert.Null(frozenTarget.FindEntityType("Tdn.Campaigns.Materials.SystemMaterial"));
         Assert.DoesNotContain(frozenTarget.GetEntityTypes(), entity => entity.GetTableName() is "ItemAdditionReceipts" or "SkillAdditionReceipts");
         Assert.NotSame(snapshot, frozenTarget);
         Assert.Null(frozenTarget.FindEntityType(typeof(CatalogEntry<>)));
         Assert.Null(frozenTarget.FindEntityType(typeof(CharacterCatalogEntry<>)));
+
+        var next = migrations.CreateMigration(
+            migrations.Migrations["20261231000100_WorldSystemMaterials"],
+            context.Database.ProviderName!);
+        Assert.Equal("WorldMaterial", next.TargetModel.FindEntityType("Tdn.Campaigns.Materials.WorldMaterial")!.GetTableName());
+        Assert.Equal("SystemMaterial", next.TargetModel.FindEntityType("Tdn.Campaigns.Materials.SystemMaterial")!.GetTableName());
+        Assert.Null(next.TargetModel.FindEntityType("Tdn.Campaigns.WorldContent.WorldMaterial"));
     }
 
     [Fact]

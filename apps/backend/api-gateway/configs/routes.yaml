@@ -605,43 +605,10 @@ routes:
     auth: required
     methods: [GET, POST]
 
-  - path: /api/campaigns/{campaignId}/system/materials/rules/{id}/body
+  - path: /api/campaigns/{campaignId}/world/materials
     proxy:
       service: campaign
-      path: /api/campaigns/{campaignId}/system/materials/rules/{id}/body
-      headers:
-        X-Subject: "{state.x_subject}"
-    pre_request_handler: campaign_upstream
-    response_handler: campaign_response
-    auth: required
-    methods: [GET, PUT]
-
-  - path: /api/campaigns/{campaignId}/system/materials/rules/{id}/secrets
-    proxy:
-      service: campaign
-      path: /api/campaigns/{campaignId}/system/materials/rules/{id}/secrets
-      headers:
-        X-Subject: "{state.x_subject}"
-    pre_request_handler: campaign_upstream
-    response_handler: campaign_response
-    auth: required
-    methods: [GET, PUT, DELETE]
-
-  - path: /api/campaigns/{campaignId}/system/materials/rules/{id}
-    proxy:
-      service: campaign
-      path: /api/campaigns/{campaignId}/system/materials/rules/{id}
-      headers:
-        X-Subject: "{state.x_subject}"
-    pre_request_handler: campaign_upstream
-    response_handler: campaign_response
-    auth: required
-    methods: [GET, PUT, DELETE]
-
-  - path: /api/campaigns/{campaignId}/system/materials/rules
-    proxy:
-      service: campaign
-      path: /api/campaigns/{campaignId}/system/materials/rules
+      path: /api/campaigns/{campaignId}/world/materials
       headers:
         X-Subject: "{state.x_subject}"
     pre_request_handler: campaign_upstream
@@ -649,49 +616,60 @@ routes:
     auth: required
     methods: [GET, POST]
 
-  - path: /api/campaigns/{campaignId}/world/{kind}/{id}/body
+  - path: /api/campaigns/{campaignId}/world/materials/settings
     proxy:
       service: campaign
-      path: /api/campaigns/{campaignId}/world/{kind}/{id}/body
+      path: /api/campaigns/{campaignId}/world/materials/settings
       headers:
         X-Subject: "{state.x_subject}"
     pre_request_handler: campaign_upstream
     response_handler: campaign_response
     auth: required
-    methods: [GET, PUT]
+    methods: [GET]
 
-  - path: /api/campaigns/{campaignId}/world/{kind}/{id}/secrets
+  - path: /api/campaigns/{campaignId}/world/materials/{materialId}
     proxy:
       service: campaign
-      path: /api/campaigns/{campaignId}/world/{kind}/{id}/secrets
+      path: /api/campaigns/{campaignId}/world/materials/{materialId}
       headers:
         X-Subject: "{state.x_subject}"
     pre_request_handler: campaign_upstream
     response_handler: campaign_response
     auth: required
-    methods: [GET, PUT, DELETE]
+    methods: [GET, PUT, PATCH, DELETE]
 
-  - path: /api/campaigns/{campaignId}/world/{kind}/{id}
+  - path: /api/campaigns/{campaignId}/system/materials
     proxy:
       service: campaign
-      path: /api/campaigns/{campaignId}/world/{kind}/{id}
-      headers:
-        X-Subject: "{state.x_subject}"
-    pre_request_handler: campaign_upstream
-    response_handler: campaign_response
-    auth: required
-    methods: [GET, PUT, DELETE]
-
-  - path: /api/campaigns/{campaignId}/world/{kind}
-    proxy:
-      service: campaign
-      path: /api/campaigns/{campaignId}/world/{kind}
+      path: /api/campaigns/{campaignId}/system/materials
       headers:
         X-Subject: "{state.x_subject}"
     pre_request_handler: campaign_upstream
     response_handler: campaign_response
     auth: required
     methods: [GET, POST]
+
+  - path: /api/campaigns/{campaignId}/system/materials/settings
+    proxy:
+      service: campaign
+      path: /api/campaigns/{campaignId}/system/materials/settings
+      headers:
+        X-Subject: "{state.x_subject}"
+    pre_request_handler: campaign_upstream
+    response_handler: campaign_response
+    auth: required
+    methods: [GET]
+
+  - path: /api/campaigns/{campaignId}/system/materials/{materialId}
+    proxy:
+      service: campaign
+      path: /api/campaigns/{campaignId}/system/materials/{materialId}
+      headers:
+        X-Subject: "{state.x_subject}"
+    pre_request_handler: campaign_upstream
+    response_handler: campaign_response
+    auth: required
+    methods: [GET, PUT, PATCH, DELETE]
 
   - path: /api/campaigns/{campaignId}/catalog/items/{entryId}
     proxy:

@@ -8,7 +8,7 @@ The separate item and skill catalog APIs, schemas, and content contracts are doc
 
 Character-attached catalog records, quantities, local values, and Redis-backed add idempotency are documented in [`docs/character-catalog.md`](docs/character-catalog.md).
 
-Campaign-scoped world materials (locations, organizations, lore) and system rules with file-backed Markdown bodies are documented in [`docs/world-content.md`](docs/world-content.md). Configure `WorldContent:RootPath` to select their shared storage root; the default is the relative path `world-content`.
+[World and system materials](docs/world-content.md) have separate campaign collections. Types are selected by key, not by URL.
 
 Independent item and skill group navigation and conditional membership are documented in [`docs/catalog-groups.md`](docs/catalog-groups.md).
 
@@ -16,7 +16,7 @@ Independent item and skill group navigation and conditional membership are docum
 
 - `CampaignService.sln` — service solution
 - `Source/Campaign.Host` — startup and composition, including the controllers in `Source/Http`
-- `Source/Campaign.Api` — campaign, membership, settings, calendar and journal HTTP endpoints
+- `Source/Campaign.Api` — campaign, membership, settings, calendar, journal and material HTTP endpoints
 - `Source/Campaign.Application` and `Source/Campaign.Domain` — use cases, access decisions and domain rules
 - `Source/Campaign.Infrastructure/Migrations` — startup runner, data migration, active EF baseline and snapshot
 - `Source/Sheets/` — template and character-sheet domain and application code
@@ -57,11 +57,13 @@ Views store a typed Layout/Widget tree and opaque native JSON parameters. The ba
 
 ## Data storage and publication boundaries
 
-SQL stores campaign and member records, one shared-primary-key `CampaignTemplates` metadata row per campaign, separate item and skill definitions/character records (four tables total), world-material metadata, other resource metadata, and character assignments. MongoDB stores content in `campaignTemplates` (one document per campaign, created by the first content update), `characterSheets`, `formulaContents`, `viewContents`, `campaignPresentationConfigs`, and eight catalog collections: `itemAttributeDefinitions`, `itemContents`, `characterItemContents`, `itemGroups`, `skillAttributeDefinitions`, `skillContents`, `characterSkillContents`, and `skillGroups`. Item and skill application logic is generic/shared, but their persisted data and group/schema revisions are independent. Current point reads use MongoDB's standard unique `_id` index, whose value combines campaign ID and the internal resource key; singleton documents use `Guid.Empty` as their resource ID. The template has no public resource selector. The service does not rely on user-created indexes or full collection scans to establish publication. Mongo `contentRevision` and SQL `metadataRevision` are independent. View `params` and context parameters remain native JSON values. World-material bodies are UTF-8 Markdown files below `WorldContent:RootPath`, partitioned by campaign ID and material GUID; SQL metadata and files do not share a transaction.
+SQL stores campaign and member records, one shared-primary-key `CampaignTemplates` metadata row per campaign, separate item and skill definitions/character records (four tables total), other resource metadata, and character assignments. MongoDB stores content in `campaignTemplates` (one document per campaign, created by the first content update), `characterSheets`, `formulaContents`, `viewContents`, `campaignPresentationConfigs`, and eight catalog collections: `itemAttributeDefinitions`, `itemContents`, `characterItemContents`, `itemGroups`, `skillAttributeDefinitions`, `skillContents`, `characterSkillContents`, and `skillGroups`. Item and skill application logic is generic/shared, but their persisted data and group/schema revisions are independent. Point reads for these collections use MongoDB's standard unique `_id` index, whose value combines campaign ID and the internal resource key; singleton documents use `Guid.Empty` as their resource ID. The template has no public resource selector. The service does not rely on user-created indexes or full collection scans to establish publication. Mongo `contentRevision` and SQL `metadataRevision` are independent. View `params` and context parameters remain native JSON values.
+
+Material cards use the SQL tables `WorldMaterial` and `SystemMaterial`. Collection settings use `worldMaterialSettings` and `systemMaterialSettings` in MongoDB, keyed by campaign ID. Live Markdown files are under `WorldContent:RootPath/content/{campaignId}/world-materials` or `system-materials`. SQL deletion commits before file and settings cleanup.
 
 Campaign settings and calendars use MongoDB collections `campaignSettings` and `campaignCalendars` keyed by campaign ID. Journal metadata and ordered links use SQL `JournalRecord` and `JournalParticipant`. Descriptions use MongoDB `journalRecords` keyed by record UUID. A missing description reads as an empty string. These resources have no client revisions.
 
-SQL and MongoDB do not share a transaction. Character, formula, View and catalog content is prepared before SQL publication; unpublished remnants are not automatically removed. The template SQL row is created with the campaign and its content on first edit. Character, formula, View, shared catalog-definition, world-material/system-rule and character-attached item/skill creation use request IDs distinct from server resource IDs. Within the Redis retention window a completed request can be replayed with the same ID and payload. This does not apply to campaign creation.
+SQL and MongoDB do not share a transaction. Character, formula, View and catalog content is prepared before SQL publication; unpublished remnants are not automatically removed. The template SQL row is created with the campaign and its content on first edit. Character, formula, View, shared catalog-definition and character-attached item/skill creation use request IDs distinct from server resource IDs. Within the Redis retention window a completed request can be replayed with the same ID and payload. This does not apply to campaign or material creation.
 
 ## Startup and migration
 
@@ -69,7 +71,9 @@ Before upgrading, stop the old writer and back up the stores together. The MySQL
 
 Before serving HTTP, the host checks `DataMigration` and `__CampaignMigrationsHistory`. `001_CampaignCalendarJournal` initializes empty stores or upgrades the supported legacy schema ending at `20261218000400_JournalDeadlines`. It copies campaigns and membership to `Campaign` and `CampaignMember`, moves calendars and journal data, rebinds retained relationships and verifies the result. The target EF baseline is `20261229000100_CampaignCalendarJournal`. The old EF history and archived source rows are not live data. Startup no longer purges legacy catalogs.
 
-An unfinished step has a null `AppliedAt`. Restarting resumes it without replacing divergent target data. A mismatch stops startup. Completed steps are skipped. With `Database__ApplyMigrations=false`, startup still checks both histories and refuses an incomplete database. An EF-only update cannot replace the cross-store migration.
+`002_WorldSystemMaterials` follows `001` under the same lock, including on an empty installation. It reads the live `WorldMaterials` table, maps the four original categories to `lore`, `organization`, `location` and `rule`, and copies the cards and Markdown to the two collections. After verifying the copies it detaches the old table's campaign foreign key. The source rows and original numeric directories under `WorldContent:RootPath` remain outside the live data. The matching EF migration is `20261231000100_WorldSystemMaterials`.
+
+An unfinished step has a null `AppliedAt`. Restarting resumes it without replacing divergent target data. A mismatch stops startup. Completed steps are skipped. With `Database__ApplyMigrations=false`, startup requires both completed data steps and their matching EF rows. An EF-only update cannot replace the cross-store migration.
 
 Step `001` owns its EF target model and the list of retained collections. It shares the V1 calendar rules, BSON codec and MongoDB format with the current stores. When changing these formats or calculations, preserve the V1 implementations for existing upgrades and introduce the change in a later migration. Do not make a historical migration depend on the latest EF snapshot.
 
@@ -83,17 +87,17 @@ Step `001` owns its EF target model and the list of retained collections. It sha
 | `MONGO_CONNECTION_STRING` | Required MongoDB connection string | No default; configure for service startup |
 | `MONGO_DATABASE` | Required MongoDB database name | No default; configure for service startup |
 | `Characters:DefaultImportance` | Default importance when creating a character | `background` |
-| `CampaignOperations:ConnectionString` | Redis connection for character, formula, View, shared catalog-definition, character inventory, and world-material/system-rule creation idempotency | Required |
+| `CampaignOperations:ConnectionString` | Redis connection for character, formula, View, shared catalog-definition and character inventory creation idempotency | Required |
 | `CampaignOperations:KeyPrefix` | Prefix for campaign operation keys | `tdn:campaign:character-create:` |
 | `CampaignOperations:Retention` | Positive retention and running lease duration | `00:05:00` |
 | `Access:MembersCanReadDefinitions` | Default member access to definitions unless overridden for a campaign | `true` |
-| `WorldContent:RootPath` | Root directory for world-material Markdown bodies | `world-content` (relative to the service process working directory) |
+| `WorldContent:RootPath` | Persistent root for live and retained world and system Markdown | `world-content` (relative to the service process working directory) |
 | `urls` / `ASPNETCORE_URLS` | Listening URL configuration | Not set by the service; Kestrel uses standard defaults |
 | `ASPNETCORE_ENVIRONMENT` | ASP.NET Core environment | `Production` when not set |
 | `Logging:LogLevel` | Logging thresholds | Root `appsettings.json`: `Default=Warning`, `Tdn.Api=Information`, `Microsoft.AspNetCore.Hosting.Diagnostics=Information` |
 | `AllowedHosts` | Host filtering | `*` from root `appsettings.json` |
 
-The standard backend Compose files run a dedicated `campaign-redis`, separate from `bff-redis`, on the private `backend-network` without a host port. Its AOF data is persisted at `apps/backend/campaign-redis-data` for the local Compose or `deploy/backend/data/campaign-redis` for deploy Compose. `CAMPAIGN_REDIS_DATA_DIRECTORY` selects the local bind path. `CAMPAIGN_OPERATIONS_KEY_PREFIX` and `CAMPAIGN_OPERATIONS_RETENTION` configure the key prefix and positive retention duration (default five minutes). Campaign Service receives the Redis connection through `CampaignOperations__ConnectionString`; Redis admission failure prevents participating character, formula, View, shared catalog-definition, character inventory, or world-material/system-rule create flows from beginning their Mongo/file/SQL writes. Standalone service deployments must provide that connection themselves.
+The standard backend Compose files run a dedicated `campaign-redis`, separate from `bff-redis`, on the private `backend-network` without a host port. Its AOF data is persisted at `apps/backend/campaign-redis-data` for the local Compose or `deploy/backend/data/campaign-redis` for deploy Compose. `CAMPAIGN_REDIS_DATA_DIRECTORY` selects the local bind path. `CAMPAIGN_OPERATIONS_KEY_PREFIX` and `CAMPAIGN_OPERATIONS_RETENTION` configure the key prefix and positive retention duration (default five minutes). Campaign Service receives the Redis connection through `CampaignOperations__ConnectionString`; Redis admission failure prevents participating character, formula, View, shared catalog-definition and character inventory create flows from beginning their writes. Standalone service deployments must provide that connection themselves.
 
 Configure `MYSQL_CONNECTION_STRING`, `MONGO_CONNECTION_STRING`, `MONGO_DATABASE` and `CampaignOperations__ConnectionString` before starting.
 

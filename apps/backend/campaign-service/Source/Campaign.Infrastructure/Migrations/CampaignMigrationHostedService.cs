@@ -35,6 +35,7 @@ public static class CampaignMigrationServiceCollectionExtensions
                 db.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrationsSqlGenerator>(),
                 db.GetService<Microsoft.EntityFrameworkCore.Migrations.IHistoryRepository>());
         });
+        services.AddScoped<WorldSystemMaterialsStep>();
         services.AddHostedService<CampaignMigrationHostedService>();
         return services;
     }

@@ -22,14 +22,14 @@ The PAT route policy is in [`pat_policy.py`](pat_policy.py). Its allowed operati
 | `characters.create` | Character creation, skill assignment, and item assignment when combined with `characters.update` |
 | `characters.update` | Character updates, base values, custom virtual fields/overrides, character item/skill attributes and item quantity, and skill activation commands |
 | `characters.delete` | Character, base-value, override, item, and skill deletion |
-| `world.read` | Location, organization, and lore collection/resource/body/secrets reads |
-| `world.create` | Location, organization, and lore creation |
-| `world.update` | Location, organization, and lore updates, including publishing and secrets replacement |
-| `world.delete` | Location, organization, and lore/secrets deletion |
-| `system.read` | Template, view, formula, and published system-rule reads |
-| `system.create` | View, formula, and system-rule creation |
-| `system.update` | Template, view, formula, and system-rule updates |
-| `system.delete` | View, formula, and system-rule deletion |
+| `world.read` | World material lists, cards and collection settings |
+| `world.create` | World material creation |
+| `world.update` | World card edits, including visibility |
+| `world.delete` | World material deletion |
+| `system.read` | Template, view and formula reads; system material lists, cards and collection settings |
+| `system.create` | View, formula and system material creation |
+| `system.update` | Template, view, formula and system card edits |
+| `system.delete` | View, formula and system material deletion |
 | `catalog.read` | Item/skill definitions, definition content, schemas, group summaries/configuration, and group entries |
 | `catalog.create` | Item/skill definition creation |
 | `catalog.update` | Item/skill metadata/content, full schema replacement, and full group-configuration replacement |
@@ -84,9 +84,7 @@ Character items and skills use separate explicit routes under `/api/campaigns/{c
 
 Skill activation uses `POST /api/campaigns/{campaignId}/characters/{characterId}/commands`. The route is passed through with the verified `X-Subject`; PAT callers need the `characters.update` grant.
 
-World materials are proxied one-to-one under `/api/campaigns/{campaignId}/world/{kind}`, including metadata, `/body`, and explicit `/{id}/secrets` routes (`GET`, `PUT`, `DELETE`). Routes use the existing campaign upstream/response hooks and verified `X-Subject`; query parameters and bodies are not rewritten, so list `search` and secret `expectedVersion` pass through unchanged. The former exact `tag` filter is not part of the service contract. The supported kinds and service behavior are documented in the campaign-service [world content contract](../campaign-service/docs/world-content.md).
-
-System rules are proxied one-to-one under `/api/campaigns/{campaignId}/system/materials/rules`, including collection, metadata, `/body`, and `/secrets` routes. They use the same campaign hooks and verified `X-Subject`; query parameters and bodies pass through unchanged. The literal `rules` route is separately authorized and is not covered by the world kind policy.
+[World and system materials](../campaign-service/docs/world-content.md) use `/api/campaigns/{campaignId}/world/materials` and `/api/campaigns/{campaignId}/system/materials`. Each collection has explicit list, create, settings read and card routes. The proxy uses the verified subject and does not rewrite filters or merge patches. The old `/world/{kind}` and `/system/materials/rules` route families are not registered.
 
 Item and skill groups use separate route families under `/api/campaigns/{campaignId}/catalog/items/groups` and `/catalog/skills/groups`. Campaign administrators manage groups through full-configuration PUT with `expectedRevision`; omitting a group and its descendants removes them while preserving catalog definitions and instances. See the campaign-service [catalog groups contract](../campaign-service/docs/catalog-groups.md).
 
