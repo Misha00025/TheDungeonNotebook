@@ -8,6 +8,7 @@ from app.engine.registry import register_pre_request_handler
 from app.engine.proxy_request import RequestBuilder
 from handlers.trusted import INTERNAL_SERVICE_KEY
 from pat_policy import (
+    MATERIAL_CONTENT_TYPE_SCOPE_KEY,
     PAT_EMPTY_SECRETS_SCOPE_KEY,
     route_pat_grants,
     validate_pat_metadata,
@@ -64,6 +65,9 @@ async def trusted_upstream(ctx, req: RequestBuilder):
 async def campaign_upstream(ctx, req: RequestBuilder):
     await trusted_upstream(ctx, req)
     req.remove_header("X-Internal-Service-Key")
+    scope = ctx.request._req.scope
+    if MATERIAL_CONTENT_TYPE_SCOPE_KEY in scope:
+        req.set_header("Content-Type", scope[MATERIAL_CONTENT_TYPE_SCOPE_KEY])
 
 
 @register_auth_strategy("account_service")

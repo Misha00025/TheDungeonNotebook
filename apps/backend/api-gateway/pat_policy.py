@@ -9,9 +9,11 @@ _CREATE = "create"
 _UPDATE = "update"
 _DELETE = "delete"
 PAT_EMPTY_SECRETS_SCOPE_KEY = "_tdn_pat_empty_secrets"
+MATERIAL_CONTENT_TYPE_SCOPE_KEY = "_tdn_material_content_type"
 
 MATERIAL_DOCUMENT_PATHS = set()
 PAT_SECRET_CLEAR_GRANTS = {}
+MATERIAL_JSON_PATHS = set()
 
 
 PAT_ROUTE_GRANTS = {
@@ -92,17 +94,22 @@ for _scope in ("items", "skills"):
 
 for _area in (_WORLD, _SYSTEM):
     _base = f"/api/campaigns/{{campaignId}}/{_area}/materials"
+    MATERIAL_JSON_PATHS.add(_base)
     _add("GET", _base, _area + "." + _READ)
     _add("POST", _base, _area + "." + _CREATE)
-    _add("GET", _base + "/settings", _area + "." + _READ)
-    _add("PUT", _base + "/settings", _area + "." + _UPDATE)
-    _add("PATCH", _base + "/settings", _area + "." + _UPDATE)
-    _add("GET", _base + "/{materialId}", _area + "." + _READ)
-    _add("PUT", _base + "/{materialId}", _area + "." + _UPDATE)
-    _add("PATCH", _base + "/{materialId}", _area + "." + _UPDATE)
-    _add("DELETE", _base + "/{materialId}", _area + "." + _DELETE)
+    _settings_path = _base + "/settings"
+    MATERIAL_JSON_PATHS.add(_settings_path)
+    _add("GET", _settings_path, _area + "." + _READ)
+    _add("PUT", _settings_path, _area + "." + _UPDATE)
+    _add("PATCH", _settings_path, _area + "." + _UPDATE)
+    _material_path = _base + "/{materialId}"
+    MATERIAL_JSON_PATHS.add(_material_path)
+    _add("GET", _material_path, _area + "." + _READ)
+    _add("PUT", _material_path, _area + "." + _UPDATE)
+    _add("PATCH", _material_path, _area + "." + _UPDATE)
+    _add("DELETE", _material_path, _area + "." + _DELETE)
     for _document in ("content", "secrets"):
-        _document_path = _base + "/{materialId}/" + _document
+        _document_path = _material_path + "/" + _document
         MATERIAL_DOCUMENT_PATHS.add(_document_path)
         _add("GET", _document_path, _area + "." + _READ)
         _add("PUT", _document_path, _area + "." + _UPDATE)

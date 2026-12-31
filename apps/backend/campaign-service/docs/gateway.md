@@ -46,7 +46,7 @@ Protected campaign routes require the Gateway's existing Bearer authentication t
 
 ## Request and response forwarding
 
-Campaign routes do not configure query/body rewrites or body skipping. Forward `application/merge-patch+json` for PATCH. Retained resources such as characters still use `expectedRevision` and creation `requestId`; campaigns do not. `X-Request-ID` is a tracing header.
+Campaign routes do not configure query/body rewrites or body skipping. Forward `application/merge-patch+json` for PATCH. Material card and settings writes bypass the proxy's JSON parser so that Campaign Service can detect duplicate fields in the original body. Retained resources such as characters still use `expectedRevision` and creation `requestId`; campaigns do not. `X-Request-ID` is a tracing header.
 
 For campaign discovery with a scoped PAT, Gateway adds `campaignId` to the verified user subject. Campaign Service applies this restriction before counting and paging. The response hook rejects malformed or out-of-scope results with `502` instead of filtering the returned page.
 

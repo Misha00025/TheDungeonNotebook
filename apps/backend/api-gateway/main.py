@@ -9,6 +9,8 @@ from ingress import IngressIdentitySanitizer
 from pat_policy import (
     PAT_EMPTY_SECRETS_SCOPE_KEY,
     MATERIAL_DOCUMENT_PATHS,
+    MATERIAL_CONTENT_TYPE_SCOPE_KEY,
+    MATERIAL_JSON_PATHS,
     PAT_ROUTE_GRANTS,
     PAT_SECRET_CLEAR_GRANTS,
 )
@@ -70,16 +72,25 @@ for route in app.routes:
         else:
             downstream_send = send
 
-        if method == "PUT" and canonical in MATERIAL_DOCUMENT_PATHS:
+        document_put = method == "PUT" and canonical in MATERIAL_DOCUMENT_PATHS
+        json_write = method in ("POST", "PUT", "PATCH") and canonical in MATERIAL_JSON_PATHS
+        if document_put or json_write:
             content_types = Headers(scope=scope).getlist("content-type")
-            if len(content_types) > 1 or any("json" in value.lower() for value in content_types):
+            has_json_type = bool(content_types) and "json" in content_types[0].lower()
+            if len(content_types) > 1 or (document_put and has_json_type):
                 response = JSONResponse(
                     {"error": "unsupported_media_type"},
                     status_code=415,
-                    headers={"Cache-Control": "no-store"} if ambiguous is not None else None,
                 )
                 await response(scope, receive, downstream_send)
                 return
+            if json_write and has_json_type:
+                scope[MATERIAL_CONTENT_TYPE_SCOPE_KEY] = content_types[0]
+                scope["headers"] = [
+                    (name, value)
+                    for name, value in scope["headers"]
+                    if name.lower() != b"content-type"
+                ]
 
         downstream_receive = receive
         if ambiguous is False and method == "PUT" and ("PUT", canonical) in PAT_SECRET_CLEAR_GRANTS:

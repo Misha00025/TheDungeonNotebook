@@ -86,6 +86,8 @@ Skill activation uses `POST /api/campaigns/{campaignId}/characters/{characterId}
 
 [World and system materials](../campaign-service/docs/world-content.md) use `/api/campaigns/{campaignId}/world/materials` and `/api/campaigns/{campaignId}/system/materials`. Each collection has explicit list, create and card routes. Use GET, PUT and PATCH on the collection's `/settings` for the ordered type list. The proxy uses the verified subject and does not rewrite filters or merge patches. The old `/world/{kind}` and `/system/materials/rules` route families are not registered.
 
+Gateway forwards material card and settings writes as the original bytes with the client's `Content-Type`. Campaign Service parses the JSON and rejects duplicate properties, including those in type entries.
+
 Use GET and PUT on `/{materialId}/content` and `/{materialId}/secrets` with `text/markdown; charset=utf-8`. A zero-byte PUT clears the selected document. A whitespace-only body is a write, not a clear. Clearing the main text still requires `update`. Campaign Service restricts Secrets and all document writes to campaign administrators regardless of token grants.
 
 Item and skill groups use separate route families under `/api/campaigns/{campaignId}/catalog/items/groups` and `/catalog/skills/groups`. Campaign administrators manage groups through full-configuration PUT with `expectedRevision`; omitting a group and its descendants removes them while preserving catalog definitions and instances. See the campaign-service [catalog groups contract](../campaign-service/docs/catalog-groups.md).
