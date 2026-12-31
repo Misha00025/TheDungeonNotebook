@@ -2,7 +2,9 @@ from app.engine.context import RouteContext
 from app.engine.registry import register_response_handler
 from app.engine.status import ok, forbidden
 from starlette.responses import Response
+from starlette.datastructures import Headers
 from handlers.trusted import trusted_headers
+from pat_policy import MATERIAL_DOCUMENT_PATHS
 
 
 def get_user_id(jwt_payload: dict | None) -> str | None:
@@ -77,8 +79,23 @@ async def handle_user_create(ctx: RouteContext):
 
 @register_response_handler("campaign_response")
 async def handle_campaign_response(ctx: RouteContext):
+    request = getattr(ctx, "request", None)
+    route = getattr(getattr(request, "_req", None), "scope", {}).get("route")
+    if (
+        request is not None
+        and request.method == "GET"
+        and route is not None
+        and getattr(route, "path", None) in MATERIAL_DOCUMENT_PATHS
+        and ctx.response.status_code == 200
+    ):
+        raw_response = ctx.response._base
+        ctx.response.set_body(raw_response.content)
+        content_type = Headers(raw_response.headers).get("content-type")
+        if content_type is not None:
+            ctx.response.set_header("Content-Type", content_type)
+        return
+
     pat = getattr(ctx, "state", {}).get("verified_pat")
-    route = ctx.request._req.scope.get("route")
     if (
         pat is not None
         and pat["campaign_id"] is not None

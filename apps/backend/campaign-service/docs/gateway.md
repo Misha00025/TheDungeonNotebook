@@ -12,6 +12,8 @@ Item routes are explicitly proxied one-to-one under `/api/campaigns/{campaignId}
 
 [World and system materials](world-content.md) use `/api/campaigns/{campaignId}/world/materials` and `/api/campaigns/{campaignId}/system/materials`. Each collection supports GET and POST, `/settings` supports GET, and `/{materialId}` supports GET, PUT, PATCH and DELETE. The literal settings route precedes the ID route. Token grants use `world.*` or `system.*` according to the collection. There are no fixed-kind aliases.
 
+`/{materialId}/content` and `/{materialId}/secrets` support GET and PUT of raw UTF-8 Markdown. GET requires the collection's `read` grant for PATs. PUT requires `update` except when clearing Secrets, which requires `delete` instead. Gateway distinguishes zero bytes from whitespace using the request body, not `Content-Length`. Campaign Service checks administrator rights separately.
+
 Character deletion is proxied on the existing character metadata route as `DELETE /api/campaigns/{campaignId}/characters/{characterId}?expectedRevision={revision}`. Gateway forwards the verified subject and query unchanged; campaign-service enforces administrator access and returns `204`, `404`, `409`, or an explicit `503` unknown deletion outcome.
 
 Skill activation commands use `POST /api/campaigns/{campaignId}/characters/{characterId}/commands`. Gateway forwards the request body unchanged and supplies only the verified `X-Subject`; the command is authorized by campaign-service character-write rules.
@@ -48,7 +50,7 @@ Campaign routes do not configure query/body rewrites or body skipping. Forward `
 
 For campaign discovery with a scoped PAT, Gateway adds `campaignId` to the verified user subject. Campaign Service applies this restriction before counting and paging. The response hook rejects malformed or out-of-scope results with `502` instead of filtering the returned page.
 
-The campaign response hook uses the PyApiGate response builder's `passthrough` contract. It delegates upstream status and response headers—including `Location`, `X-Total-Count` and `application/problem+json` content type—to that standard response handling. JSON response semantics are preserved; byte-for-byte JSON serialization equality is not promised. No campaign DTO wrapping is applied.
+For successful material document reads, the campaign response hook returns the upstream bytes and content type directly, even when the text looks like JSON. Other responses use PyApiGate's `passthrough` handling for status and headers, including `Location`, `X-Total-Count` and `application/problem+json`. JSON response semantics are preserved; byte-for-byte JSON serialization equality is not promised. No campaign DTO wrapping is applied.
 
 `GET /api/campaigns/{campaignId}` includes campaign permissions. `GET /api/campaigns/{campaignId}/characters/{characterId}/permissions` remains a separate [character permissions read](permissions.md).
 

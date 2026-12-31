@@ -8,8 +8,50 @@ public sealed class MaterialApplicationService(
     ICampaignAccess campaignAccess,
     IMaterialStore store,
     IMaterialSettingsStore settings,
-    IMaterialFileCleanup cleanup)
+    IMaterialFiles files)
 {
+    public async Task<byte[]> GetDocumentAsync(
+        Subject? subject,
+        int campaignId,
+        MaterialArea area,
+        Guid materialId,
+        MaterialDocument document,
+        CancellationToken cancellationToken)
+    {
+        await RequireDocumentOwnerAsync(
+            subject, campaignId, area, materialId, document, requireAdmin: false, cancellationToken: cancellationToken);
+        return await files.ReadAsync(area, campaignId, materialId, document, cancellationToken);
+    }
+
+    public async Task PutDocumentAsync(
+        Subject? subject,
+        int campaignId,
+        MaterialArea area,
+        Guid materialId,
+        MaterialDocument document,
+        byte[] content,
+        CancellationToken cancellationToken)
+    {
+        await RequireDocumentOwnerAsync(
+            subject, campaignId, area, materialId, document, requireAdmin: true, cancellationToken: cancellationToken);
+        if (!System.Text.Unicode.Utf8.IsValid(content))
+            throw Invalid("invalid_request", "The Markdown document must be valid UTF-8.");
+
+        using var staged = content.Length == 0
+            ? null
+            : await files.PrepareAsync(area, campaignId, materialId, document, content, cancellationToken);
+        await WithAdminAsync(subject, campaignId, async ct =>
+        {
+            if (await store.GetAsync(area, campaignId, materialId, isAdmin: true, ct) is null)
+                throw NotFound();
+            if (staged is null)
+                await files.DeleteAsync(area, campaignId, materialId, document, ct);
+            else
+                staged.Publish();
+            return true;
+        }, cancellationToken);
+    }
+
     public async Task<MaterialPage> ListAsync(
         Subject? subject,
         int campaignId,
@@ -111,9 +153,9 @@ public sealed class MaterialApplicationService(
         if (!deleted)
             throw NotFound();
 
-        await PostCommitCleanup.TryAsync(ct => cleanup.DeleteAsync(
+        await PostCommitCleanup.TryAsync(ct => files.DeleteAsync(
             area, campaignId, materialId, MaterialDocument.Content, ct));
-        await PostCommitCleanup.TryAsync(ct => cleanup.DeleteAsync(
+        await PostCommitCleanup.TryAsync(ct => files.DeleteAsync(
             area, campaignId, materialId, MaterialDocument.Secrets, ct));
     }
 
@@ -165,6 +207,22 @@ public sealed class MaterialApplicationService(
             RequireAdmin(access);
             return await operation(ct);
         }, cancellationToken);
+    }
+
+    private async Task<Material> RequireDocumentOwnerAsync(
+        Subject? subject,
+        int campaignId,
+        MaterialArea area,
+        Guid materialId,
+        MaterialDocument document,
+        bool requireAdmin,
+        CancellationToken cancellationToken)
+    {
+        var access = await campaignAccess.GetAccessAsync(subject, campaignId, cancellationToken);
+        if (requireAdmin || document == MaterialDocument.Secrets)
+            RequireAdmin(access);
+        return await store.GetAsync(area, campaignId, materialId, access.IsAdmin, cancellationToken)
+            ?? throw NotFound();
     }
 
     private async Task RequireSelectionAsync(

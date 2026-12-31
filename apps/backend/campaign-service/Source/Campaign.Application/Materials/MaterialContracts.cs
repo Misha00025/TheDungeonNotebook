@@ -67,12 +67,32 @@ public interface IMaterialSettingsStore
         CancellationToken cancellationToken);
 }
 
-public interface IMaterialFileCleanup
+public interface IMaterialFiles
 {
+    Task<byte[]> ReadAsync(
+        MaterialArea area,
+        int campaignId,
+        Guid materialId,
+        MaterialDocument document,
+        CancellationToken cancellationToken);
+
+    Task<IMaterialFileStage> PrepareAsync(
+        MaterialArea area,
+        int campaignId,
+        Guid materialId,
+        MaterialDocument document,
+        byte[] content,
+        CancellationToken cancellationToken);
+
     Task DeleteAsync(
         MaterialArea area,
         int campaignId,
         Guid materialId,
         MaterialDocument document,
         CancellationToken cancellationToken);
+}
+
+public interface IMaterialFileStage : IDisposable
+{
+    void Publish();
 }

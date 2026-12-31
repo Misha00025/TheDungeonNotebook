@@ -5,7 +5,7 @@ import unittest
 import yaml
 
 from test_support import GATEWAY
-from pat_policy import PAT_ROUTE_GRANTS
+from pat_policy import PAT_ROUTE_GRANTS, PAT_SECRET_CLEAR_GRANTS
 
 
 CAMPAIGN_SERVICE = GATEWAY.parent / "campaign-service"
@@ -158,7 +158,7 @@ class CampaignRouteTests(unittest.TestCase):
                 self.assertNotIn(key, route)
                 self.assertNotIn(key, route["proxy"])
 
-    def test_world_material_secrets_route_supports_get_put_delete_without_rewrites(self):
+    def test_material_routes_support_exact_methods_and_grants_without_rewrites(self):
         config = yaml.safe_load((GATEWAY / "configs" / "routes.yaml").read_text())
         routes = {route["path"]: route for route in config["routes"] if isinstance(route, dict)}
         route_order = [route["path"] for route in config["routes"] if isinstance(route, dict)]
@@ -168,6 +168,8 @@ class CampaignRouteTests(unittest.TestCase):
             for suffix, methods in (
                 ("/settings", ["GET"]),
                 ("/{materialId}", ["GET", "PUT", "PATCH", "DELETE"]),
+                ("/{materialId}/content", ["GET", "PUT"]),
+                ("/{materialId}/secrets", ["GET", "PUT"]),
             ):
                 path = base + suffix
                 route = routes[path]
@@ -178,8 +180,14 @@ class CampaignRouteTests(unittest.TestCase):
                     "PATCH": {f"{area}.update"},
                     "DELETE": {f"{area}.delete"},
                 }
+                if suffix.endswith("/content"):
+                    grants = {"GET": {f"{area}.read"}, "PUT": {f"{area}.update"}}
+                elif suffix.endswith("/secrets"):
+                    grants = {"GET": {f"{area}.read"}, "PUT": {f"{area}.update"}}
                 for method in methods:
                     self.assertEqual(grants[method], PAT_ROUTE_GRANTS[(method, path)])
+                if suffix.endswith("/secrets"):
+                    self.assertEqual(f"{area}.delete", PAT_SECRET_CLEAR_GRANTS[("PUT", path)])
                 self.assertEqual("campaign", route["proxy"]["service"])
                 self.assertEqual(path, route["proxy"]["path"])
                 self.assertEqual({"X-Subject": "{state.x_subject}"}, route["proxy"]["headers"])

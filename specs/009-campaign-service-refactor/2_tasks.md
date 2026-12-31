@@ -22,9 +22,9 @@ Deliver A → B → C. Each iteration includes Campaign Service and Gateway. Fol
 
 **Result:** A member can read the main text of a public material but never Secrets. Editing or clearing either document preserves the other, the card and its visibility.
 
-- [ ] T044 [S3] In `Source/Campaign.Application/Materials/` and `Source/Campaign.Infrastructure/` implement one document workflow for both collections. Check authority and ownership before file access. Stage valid UTF-8 bytes beside the destination, recheck under the campaign lock, then replace or clear only the selected file. Distinguish absence from failure.
-- [ ] T045 [S7] Expose raw GET and PUT on `/content` and `/secrets` in `MaterialsController.cs` and `Gateway/configs/routes.yaml`. In `Gateway/main.py`, `Gateway/handlers/auth_strategy.py` and `Gateway/pat_policy.py` use the actual bytes of a Secrets PUT to require `delete` for zero bytes and `update` otherwise. Forward the same bytes without parsing or trimming.
-- [ ] T046 [S3] Retire remaining obsolete material types in `Source/WorldContent/` as their last callers switch. After the gate, adapt the combined world and system scenarios in `Tests/WorldMaterialServiceTests.cs` and the affected Gateway route, hook and token scenarios. Retain exact text, isolation, visibility and denial assertions. Finish the iteration builds and documentation.
+- [x] T044 [S3] In `Source/Campaign.Application/Materials/` and `Source/Campaign.Infrastructure/` implement one document workflow for both collections. Check authority and ownership before file access. Stage valid UTF-8 bytes beside the destination, recheck under the campaign lock, then replace or clear only the selected file. Distinguish absence from failure.
+- [x] T045 [S7] Expose raw GET and PUT on `/content` and `/secrets` in `MaterialsController.cs` and `Gateway/configs/routes.yaml`. In `Gateway/main.py`, `Gateway/handlers/auth_strategy.py` and `Gateway/pat_policy.py` use the actual bytes of a Secrets PUT to require `delete` for zero bytes and `update` otherwise. Forward the same bytes without parsing or trimming.
+- [x] T046 [S3] Retire remaining obsolete material types in `Source/WorldContent/` as their last callers switch. After the gate, adapt the combined world and system scenarios in `Tests/WorldMaterialServiceTests.cs` and the affected Gateway route, hook and token scenarios. Retain exact text, isolation, visibility and denial assertions. Finish the iteration builds and documentation.
 
 ## C — Configure material types (26 operations)
 

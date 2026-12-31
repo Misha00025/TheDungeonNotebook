@@ -638,6 +638,28 @@ routes:
     auth: required
     methods: [GET, PUT, PATCH, DELETE]
 
+  - path: /api/campaigns/{campaignId}/world/materials/{materialId}/content
+    proxy:
+      service: campaign
+      path: /api/campaigns/{campaignId}/world/materials/{materialId}/content
+      headers:
+        X-Subject: "{state.x_subject}"
+    pre_request_handler: campaign_upstream
+    response_handler: campaign_response
+    auth: required
+    methods: [GET, PUT]
+
+  - path: /api/campaigns/{campaignId}/world/materials/{materialId}/secrets
+    proxy:
+      service: campaign
+      path: /api/campaigns/{campaignId}/world/materials/{materialId}/secrets
+      headers:
+        X-Subject: "{state.x_subject}"
+    pre_request_handler: campaign_upstream
+    response_handler: campaign_response
+    auth: required
+    methods: [GET, PUT]
+
   - path: /api/campaigns/{campaignId}/system/materials
     proxy:
       service: campaign
@@ -670,6 +692,28 @@ routes:
     response_handler: campaign_response
     auth: required
     methods: [GET, PUT, PATCH, DELETE]
+
+  - path: /api/campaigns/{campaignId}/system/materials/{materialId}/content
+    proxy:
+      service: campaign
+      path: /api/campaigns/{campaignId}/system/materials/{materialId}/content
+      headers:
+        X-Subject: "{state.x_subject}"
+    pre_request_handler: campaign_upstream
+    response_handler: campaign_response
+    auth: required
+    methods: [GET, PUT]
+
+  - path: /api/campaigns/{campaignId}/system/materials/{materialId}/secrets
+    proxy:
+      service: campaign
+      path: /api/campaigns/{campaignId}/system/materials/{materialId}/secrets
+      headers:
+        X-Subject: "{state.x_subject}"
+    pre_request_handler: campaign_upstream
+    response_handler: campaign_response
+    auth: required
+    methods: [GET, PUT]
 
   - path: /api/campaigns/{campaignId}/catalog/items/{entryId}
     proxy:

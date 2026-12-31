@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net.Http.Headers;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using Tdn.Campaigns.Access;
@@ -116,7 +117,76 @@ public sealed class MaterialsController(MaterialApplicationService materials) : 
         return NoContent();
     }
 
+    [HttpGet("{materialId:guid}/content")]
+    public Task<IActionResult> GetContent(
+        int campaignId,
+        [FromRoute] MaterialArea area,
+        Guid materialId,
+        CancellationToken cancellationToken) =>
+        GetDocument(campaignId, area, materialId, MaterialDocument.Content, cancellationToken);
+
+    [HttpPut("{materialId:guid}/content")]
+    [Consumes("text/markdown")]
+    public Task<IActionResult> PutContent(
+        int campaignId,
+        [FromRoute] MaterialArea area,
+        Guid materialId,
+        CancellationToken cancellationToken) =>
+        PutDocument(campaignId, area, materialId, MaterialDocument.Content, cancellationToken);
+
+    [HttpGet("{materialId:guid}/secrets")]
+    public Task<IActionResult> GetSecrets(
+        int campaignId,
+        [FromRoute] MaterialArea area,
+        Guid materialId,
+        CancellationToken cancellationToken) =>
+        GetDocument(campaignId, area, materialId, MaterialDocument.Secrets, cancellationToken);
+
+    [HttpPut("{materialId:guid}/secrets")]
+    [Consumes("text/markdown")]
+    public Task<IActionResult> PutSecrets(
+        int campaignId,
+        [FromRoute] MaterialArea area,
+        Guid materialId,
+        CancellationToken cancellationToken) =>
+        PutDocument(campaignId, area, materialId, MaterialDocument.Secrets, cancellationToken);
+
+    private async Task<IActionResult> GetDocument(
+        int campaignId,
+        MaterialArea area,
+        Guid materialId,
+        MaterialDocument document,
+        CancellationToken cancellationToken) =>
+        File(
+            await materials.GetDocumentAsync(
+                ReadSubject(), campaignId, area, materialId, document, cancellationToken),
+            "text/markdown; charset=utf-8");
+
+    private async Task<IActionResult> PutDocument(
+        int campaignId,
+        MaterialArea area,
+        Guid materialId,
+        MaterialDocument document,
+        CancellationToken cancellationToken)
+    {
+        ValidateMarkdownContentType();
+        await using var buffer = new MemoryStream();
+        await Request.Body.CopyToAsync(buffer, cancellationToken);
+        await materials.PutDocumentAsync(
+            ReadSubject(), campaignId, area, materialId, document, buffer.ToArray(), cancellationToken);
+        return NoContent();
+    }
+
     private Subject? ReadSubject() => SubjectReader.Parse(Request.Headers["X-Subject"]);
+
+    private void ValidateMarkdownContentType()
+    {
+        if (!MediaTypeHeaderValue.TryParse(Request.ContentType, out var contentType) ||
+            !string.Equals(contentType.MediaType, "text/markdown", StringComparison.OrdinalIgnoreCase) ||
+            !string.IsNullOrWhiteSpace(contentType.CharSet) &&
+            !string.Equals(contentType.CharSet.Trim('"'), "utf-8", StringComparison.OrdinalIgnoreCase))
+            throw new CampaignApiInputException("invalid_request", "The request must use UTF-8 text/markdown.");
+    }
 
     private static string AreaPath(MaterialArea area) =>
         area switch

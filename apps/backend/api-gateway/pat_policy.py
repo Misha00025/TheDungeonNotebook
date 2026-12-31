@@ -8,6 +8,10 @@ _READ = "read"
 _CREATE = "create"
 _UPDATE = "update"
 _DELETE = "delete"
+PAT_EMPTY_SECRETS_SCOPE_KEY = "_tdn_pat_empty_secrets"
+
+MATERIAL_DOCUMENT_PATHS = set()
+PAT_SECRET_CLEAR_GRANTS = {}
 
 
 PAT_ROUTE_GRANTS = {
@@ -95,6 +99,13 @@ for _area in (_WORLD, _SYSTEM):
     _add("PUT", _base + "/{materialId}", _area + "." + _UPDATE)
     _add("PATCH", _base + "/{materialId}", _area + "." + _UPDATE)
     _add("DELETE", _base + "/{materialId}", _area + "." + _DELETE)
+    for _document in ("content", "secrets"):
+        _document_path = _base + "/{materialId}/" + _document
+        MATERIAL_DOCUMENT_PATHS.add(_document_path)
+        _add("GET", _document_path, _area + "." + _READ)
+        _add("PUT", _document_path, _area + "." + _UPDATE)
+        if _document == "secrets":
+            PAT_SECRET_CLEAR_GRANTS[("PUT", _document_path)] = _area + "." + _DELETE
 
 for _path in (
     "/api/campaigns/{campaignId}/system/template",
@@ -138,7 +149,7 @@ _VALID_GRANTS = {
     for domain in ("characters", "world", "system", "catalog")
     for action in ("read", "create", "update", "delete")
 }
-def route_pat_grants(ctx):
+def route_pat_grants(ctx, empty_secrets=None):
     request = ctx.request._req
     route = request.scope.get("route")
     if route is None or not hasattr(route, "path"):
@@ -146,6 +157,12 @@ def route_pat_grants(ctx):
     grants = PAT_ROUTE_GRANTS.get((request.method, route.path), ...)
     if grants is ...:
         raise HTTPException(status_code=403, detail={"error": "insufficient_scope"})
+    secret_clear_grant = PAT_SECRET_CLEAR_GRANTS.get((request.method, route.path))
+    if secret_clear_grant is not None:
+        if type(empty_secrets) is not bool:
+            raise HTTPException(status_code=403, detail={"error": "insufficient_scope"})
+        if empty_secrets:
+            grants = {secret_clear_grant}
 
     params = request.scope.get("path_params", {})
     campaign_id = params.get("campaignId")

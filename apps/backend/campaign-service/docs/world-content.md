@@ -16,6 +16,10 @@ Each campaign has two independent collections. Use the same operations on either
 | `PUT R` | `200` card after replacing its writable fields |
 | `PATCH R` | `200` card after applying the supplied changes |
 | `DELETE R` | `204` after the SQL deletion commits |
+| `GET R/content` | `200` main Markdown for a visible card |
+| `PUT R/content` | `204` after replacing or clearing the main text |
+| `GET R/secrets` | `200` GM-only Markdown |
+| `PUT R/secrets` | `204` after replacing or clearing Secrets |
 
 Campaign administrators, the matching Group and a trusted global Admin can manage and read all cards. Other members can read the type list and only public cards. The campaign's definition-read setting does not restrict system materials. Members get `403` for administrator-only actions. An inaccessible campaign, a private card requested by an ordinary member, and an ID outside the addressed collection all return `404`.
 
@@ -50,6 +54,14 @@ Sort by `title` (default) or `id`, with `order=asc` (default) or `desc`. Title t
 ## Collection settings
 
 `GET E/settings` returns `{"types":[{"key":"rule","name":"Правило"}]}` for a system collection with no saved settings. The initial world list contains `lore` (Лор), `organization` (Организация) and `location` (Локация), in that order. A saved empty list stays empty. Reading defaults does not create a settings document.
+
+## Markdown documents
+
+Use `text/markdown; charset=utf-8` for PUT requests and expect the same media type on successful GETs. Send the text directly, not a JSON string or object. Whitespace and line endings are preserved. A zero-byte PUT clears the addressed document. An absent document on an accessible card reads as `200` with zero bytes. A storage failure is not an empty document.
+
+Administrators can read and write both documents on private and public cards. Other members can read only the main text of a public card. They get `404` for private main text and `403` for Secrets or either write. Editing a document changes neither the other document nor the card's visibility. There are no document revisions, PATCH or DELETE operations.
+
+After creating a card, use its returned address for subsequent document writes. If a write fails, keep the card ID and resolve the state of that document before retrying.
 
 ## Storage and deletion
 

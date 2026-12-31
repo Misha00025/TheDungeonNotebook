@@ -7,7 +7,11 @@ from app.engine.registry import register_auth_strategy
 from app.engine.registry import register_pre_request_handler
 from app.engine.proxy_request import RequestBuilder
 from handlers.trusted import INTERNAL_SERVICE_KEY
-from pat_policy import route_pat_grants, validate_pat_metadata
+from pat_policy import (
+    PAT_EMPTY_SECRETS_SCOPE_KEY,
+    route_pat_grants,
+    validate_pat_metadata,
+)
 
 
 def _secret(name):
@@ -101,7 +105,8 @@ def account_service_factory(config):
                     raise ValueError
                 if pat is not None:
                     campaign_id, permissions = pat
-                    required = route_pat_grants(ctx)
+                    empty_secrets = ctx.request._req.scope.get(PAT_EMPTY_SECRETS_SCOPE_KEY)
+                    required = route_pat_grants(ctx, empty_secrets)
                     if campaign_id is not None and required is not None:
                         params = ctx.request._req.scope.get("path_params", {})
                         raw_campaign_id = params.get("campaignId")

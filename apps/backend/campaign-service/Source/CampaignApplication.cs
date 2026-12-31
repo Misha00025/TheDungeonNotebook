@@ -151,7 +151,7 @@ public static class CampaignApplication
         builder.Services.AddScoped<IMaterialStore, EfMaterialStore>();
         builder.Services.AddScoped<IMaterialSettingsStore, MongoMaterialSettingsStore>();
         builder.Services.AddScoped<MaterialFiles>();
-        builder.Services.AddScoped<IMaterialFileCleanup>(services => services.GetRequiredService<MaterialFiles>());
+        builder.Services.AddScoped<IMaterialFiles>(services => services.GetRequiredService<MaterialFiles>());
         builder.Services.AddScoped<MaterialApplicationService>();
         builder.Services.AddScoped(typeof(CharacterCatalogService<>));
         builder.Services.AddScoped(typeof(BestiaryCatalogService<>));

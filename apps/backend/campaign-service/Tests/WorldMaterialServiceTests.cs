@@ -1,5 +1,4 @@
 using Microsoft.Extensions.Options;
-using System.Security.Cryptography;
 using System.Text;
 using Tdn.Campaigns.Access;
 using Tdn.Campaigns.Campaigns;
@@ -7,8 +6,6 @@ using Tdn.Campaigns.Common;
 using Tdn.Campaigns.Materials;
 using Tdn.Campaigns.Persistence;
 using Tdn.Campaigns.WorldContent;
-using LegacyWorldMaterial = Tdn.Campaigns.WorldContent.WorldMaterial;
-using NewWorldMaterial = Tdn.Campaigns.Materials.WorldMaterial;
 
 namespace CampaignService.Tests;
 
@@ -47,53 +44,47 @@ public sealed class WorldMaterialServiceTests
     public async Task CampaignMasterPublishesPrivateLocationForMemberWithExactMarkdownBody()
     {
         var campaignFixture = SheetServiceTests.CreateFixture();
-        var store = new FakeWorldMaterialStore();
+        var store = new FakeMaterialStore();
         var root = Path.Combine(Path.GetTempPath(), "tdn-world-material-tests-" + Guid.NewGuid().ToString("N"));
-        var service = new WorldMaterialService(
+        var service = new MaterialApplicationService(
             campaignFixture.Access,
             store,
-            Options.Create(new WorldContentOptions { RootPath = root }),
-            campaignFixture.Operations);
+            new EmptyMaterialSettingsStore(),
+            new MaterialFiles(Options.Create(new WorldContentOptions { RootPath = root })));
         var master = new Subject(SubjectType.User, 100);
         var member = new Subject(SubjectType.User, 200);
-        var requestId = Guid.NewGuid();
         const string body = "# The Ashen Keep\n\n## Outer Wall\n\nA black stone curtain.\n\n### Gatehouse\n\nThe portcullis is sealed.";
 
         try
         {
-            var created = await service.CreateAsync(master, 7, "locations", new WorldMaterialCreateRequest
-            {
-                RequestId = requestId,
-                Title = "The Ashen Keep",
-                Description = "A fortress above the pass.",
-                Tags = ["fortress"],
-                Body = body
-            }, default);
+            var created = await service.CreateAsync(master, 7, MaterialArea.World,
+                MaterialFields("The Ashen Keep", "A fortress above the pass.", ["fortress"], typeKey: "location"), default);
+            var id = created.Id;
+            Assert.False(created.IsPublic);
+            Assert.False(Directory.Exists(root));
+            await service.PutDocumentAsync(master, 7, MaterialArea.World, id, MaterialDocument.Content,
+                Encoding.UTF8.GetBytes(body), default);
+            var privateList = await service.ListAsync(member, 7, MaterialArea.World, new MaterialListQuery(), default);
+            Assert.Empty(privateList.Items);
+            Assert.Equal(0, privateList.Total);
+            var privateCard = await Assert.ThrowsAsync<ApplicationFailureException>(() =>
+                service.GetAsync(member, 7, MaterialArea.World, id, default));
+            Assert.Equal(ApplicationFailureCategory.NotFound, privateCard.Category);
+            Assert.Equal("not_found", privateCard.Code);
+            var privateRead = await Assert.ThrowsAsync<ApplicationFailureException>(() =>
+                service.GetDocumentAsync(member, 7, MaterialArea.World, id, MaterialDocument.Content, default));
+            Assert.Equal(ApplicationFailureCategory.NotFound, privateRead.Category);
+            Assert.Equal("not_found", privateRead.Code);
 
-            var id = created.Material.Id;
-            Assert.NotEqual(requestId, id);
-            Assert.False(created.Material.IsPublished);
-            Assert.Equal(body, await File.ReadAllTextAsync(Path.Combine(root, "7", id.ToString("N") + ".md")));
-            Assert.False(File.Exists(Path.Combine(root, "7", requestId.ToString("N") + ".md")));
-            Assert.Empty(await service.ListAsync(member, 7, "locations", null, default));
-            Assert.Equal(404, (await Assert.ThrowsAsync<DomainException>(() => service.GetAsync(member, 7, "locations", id, default))).StatusCode);
-
-            var published = await service.UpdateAsync(master, 7, "locations", id, new WorldMaterialUpdateRequest
-            {
-                Title = "The Ashen Keep",
-                Description = "A fortress above the pass.",
-                Tags = ["fortress"],
-                IsPublished = true,
-                ExpectedRevision = 1
-            }, default);
-
-            Assert.True(published.IsPublished);
-            var visible = await service.GetAsync(member, 7, "locations", id, default);
+            await service.PatchAsync(master, 7, MaterialArea.World, id, MaterialFields(isPublic: true), default);
+            var visible = await service.GetAsync(member, 7, MaterialArea.World, id, default);
             Assert.Equal("The Ashen Keep", visible.Title);
             Assert.Equal("A fortress above the pass.", visible.Description);
             Assert.Equal(new[] { "fortress" }, visible.Tags);
-            Assert.True(visible.IsPublished);
-            Assert.Equal(body, (await service.GetBodyAsync(member, 7, "locations", id, default)).Body);
+            Assert.Equal("location", visible.TypeKey);
+            Assert.True(visible.IsPublic);
+            Assert.Equal(Encoding.UTF8.GetBytes(body),
+                await service.GetDocumentAsync(member, 7, MaterialArea.World, id, MaterialDocument.Content, default));
         }
         finally
         {
@@ -142,74 +133,67 @@ public sealed class WorldMaterialServiceTests
     public async Task CampaignMasterPublishesPrivateSystemRuleForMemberWithExactMarkdownBody()
     {
         var campaignFixture = SheetServiceTests.CreateFixture();
-        var store = new FakeWorldMaterialStore();
+        var store = new FakeMaterialStore();
         var root = Path.Combine(Path.GetTempPath(), "tdn-world-material-tests-" + Guid.NewGuid().ToString("N"));
-        var service = new WorldMaterialService(
+        var service = new MaterialApplicationService(
             campaignFixture.Access,
             store,
-            Options.Create(new WorldContentOptions { RootPath = root }),
-            campaignFixture.Operations);
+            new EmptyMaterialSettingsStore(),
+            new MaterialFiles(Options.Create(new WorldContentOptions { RootPath = root })));
         var master = new Subject(SubjectType.User, 100);
         var member = new Subject(SubjectType.User, 200);
-        var requestId = Guid.NewGuid();
         const string body = "# Emberfall Rules\n\n## Momentum\n\nA hero gains momentum after a risky success.";
         const string secret = "# GM notes\n\nThe rule's origin is concealed.";
 
         try
         {
-            var created = await service.CreateAsync(master, 7, "system", "rules", new WorldMaterialCreateRequest
-            {
-                RequestId = requestId,
-                Title = "Emberfall Rules",
-                Description = "Rules for momentum.",
-                Tags = ["combat"],
-                Body = body
-            }, default);
+            var created = await service.CreateAsync(master, 7, MaterialArea.System,
+                MaterialFields("Emberfall Rules", "Rules for momentum.", ["combat"], typeKey: "rule"), default);
+            var id = created.Id;
+            await service.PutDocumentAsync(master, 7, MaterialArea.System, id, MaterialDocument.Content,
+                Encoding.UTF8.GetBytes(body), default);
+            await service.PutDocumentAsync(master, 7, MaterialArea.System, id, MaterialDocument.Secrets,
+                Encoding.UTF8.GetBytes(secret), default);
 
-            var id = created.Material.Id;
-            Assert.NotEqual(requestId, id);
-            Assert.False(created.Material.IsPublished);
-            Assert.Equal(body, await File.ReadAllTextAsync(Path.Combine(root, "7", id.ToString("N") + ".md")));
-            Assert.False(File.Exists(Path.Combine(root, "7", requestId.ToString("N") + ".md")));
-            Assert.Empty(await service.ListAsync(member, 7, "system", "rules", null, default));
-            Assert.Equal(404, (await Assert.ThrowsAsync<DomainException>(() =>
-                service.GetAsync(member, 7, "system", "rules", id, default))).StatusCode);
-            Assert.Empty(await service.ListAsync(member, 7, "world", "locations", null, default));
-            Assert.Equal(404, (await Assert.ThrowsAsync<DomainException>(() =>
-                service.GetAsync(member, 7, "world", "locations", id, default))).StatusCode);
+            var privateList = await service.ListAsync(member, 7, MaterialArea.System, new MaterialListQuery(), default);
+            Assert.Empty(privateList.Items);
+            Assert.Equal(0, privateList.Total);
+            var privateRead = await Assert.ThrowsAsync<ApplicationFailureException>(() =>
+                service.GetDocumentAsync(member, 7, MaterialArea.System, id, MaterialDocument.Content, default));
+            Assert.Equal(ApplicationFailureCategory.NotFound, privateRead.Category);
+            Assert.Equal("not_found", privateRead.Code);
+            var wrongArea = await Assert.ThrowsAsync<ApplicationFailureException>(() =>
+                service.GetAsync(master, 7, MaterialArea.World, id, default));
+            Assert.Equal(ApplicationFailureCategory.NotFound, wrongArea.Category);
+            Assert.Equal("not_found", wrongArea.Code);
 
-            await service.UpdateSecretAsync(master, 7, "system", "rules", id, new WorldMaterialSecretUpdateRequest
-            {
-                Body = secret,
-                ExpectedVersion = null
-            }, default);
-
-            var published = await service.UpdateAsync(master, 7, "system", "rules", id, new WorldMaterialUpdateRequest
-            {
-                Title = "Emberfall Rules",
-                Description = "Rules for momentum.",
-                Tags = ["combat"],
-                IsPublished = true,
-                ExpectedRevision = 1
-            }, default);
-
-            Assert.True(published.IsPublished);
-            Assert.Equal(2L, published.MetadataRevision);
-            var visible = await service.GetAsync(member, 7, "system", "rules", id, default);
+            await service.PatchAsync(master, 7, MaterialArea.System, id, MaterialFields(isPublic: true), default);
+            var visible = await service.GetAsync(member, 7, MaterialArea.System, id, default);
             Assert.Equal("Emberfall Rules", visible.Title);
-            Assert.True(visible.IsPublished);
-            Assert.Equal(body, (await service.GetBodyAsync(member, 7, "system", "rules", id, default)).Body);
-            Assert.Equal(403, (await Assert.ThrowsAsync<DomainException>(() =>
-                service.GetSecretAsync(member, 7, "system", "rules", id, default))).StatusCode);
-            Assert.Equal(403, (await Assert.ThrowsAsync<DomainException>(() =>
-                service.UpdateBodyAsync(member, 7, "system", "rules", id, new WorldMaterialBodyUpdateRequest
-                {
-                    Body = "member replacement",
-                    ExpectedVersion = created.BodyVersion
-                }, default))).StatusCode);
-            Assert.Empty(await service.ListAsync(member, 7, "world", "locations", null, default));
-            Assert.Equal(404, (await Assert.ThrowsAsync<DomainException>(() =>
-                service.GetAsync(member, 7, "world", "locations", id, default))).StatusCode);
+            Assert.Equal("Rules for momentum.", visible.Description);
+            Assert.Equal("rule", visible.TypeKey);
+            Assert.Equal(new[] { "combat" }, visible.Tags);
+            Assert.True(visible.IsPublic);
+            Assert.Equal(Encoding.UTF8.GetBytes(body),
+                await service.GetDocumentAsync(member, 7, MaterialArea.System, id, MaterialDocument.Content, default));
+            var secretsDenied = await Assert.ThrowsAsync<ApplicationFailureException>(() =>
+                service.GetDocumentAsync(member, 7, MaterialArea.System, id, MaterialDocument.Secrets, default));
+            Assert.Equal(ApplicationFailureCategory.Forbidden, secretsDenied.Category);
+            Assert.Equal("forbidden", secretsDenied.Code);
+
+            var replacementDenied = await Assert.ThrowsAsync<ApplicationFailureException>(() =>
+                service.PutDocumentAsync(member, 7, MaterialArea.System, id, MaterialDocument.Content,
+                    Encoding.UTF8.GetBytes("member replacement"), default));
+            Assert.Equal(ApplicationFailureCategory.Forbidden, replacementDenied.Category);
+            Assert.Equal("forbidden", replacementDenied.Code);
+            var clearDenied = await Assert.ThrowsAsync<ApplicationFailureException>(() =>
+                service.PutDocumentAsync(member, 7, MaterialArea.System, id, MaterialDocument.Secrets, [], default));
+            Assert.Equal(ApplicationFailureCategory.Forbidden, clearDenied.Category);
+            Assert.Equal("forbidden", clearDenied.Code);
+            Assert.Equal(Encoding.UTF8.GetBytes(body),
+                await service.GetDocumentAsync(master, 7, MaterialArea.System, id, MaterialDocument.Content, default));
+            Assert.Equal(Encoding.UTF8.GetBytes(secret),
+                await service.GetDocumentAsync(master, 7, MaterialArea.System, id, MaterialDocument.Secrets, default));
         }
         finally
         {
@@ -221,96 +205,80 @@ public sealed class WorldMaterialServiceTests
     public async Task CampaignMasterManagesSecretWithoutChangingPublishedMaterialVisibleToMember()
     {
         var campaignFixture = SheetServiceTests.CreateFixture();
-        var store = new FakeWorldMaterialStore();
+        var store = new FakeMaterialStore();
         var root = Path.Combine(Path.GetTempPath(), "tdn-world-material-tests-" + Guid.NewGuid().ToString("N"));
-        var service = new WorldMaterialService(
+        var service = new MaterialApplicationService(
             campaignFixture.Access,
             store,
-            Options.Create(new WorldContentOptions { RootPath = root }),
-            campaignFixture.Operations);
+            new EmptyMaterialSettingsStore(),
+            new MaterialFiles(Options.Create(new WorldContentOptions { RootPath = root })));
         var master = new Subject(SubjectType.User, 100);
         var member = new Subject(SubjectType.User, 200);
-        var requestId = Guid.NewGuid();
         const string body = "# Public location\n\nThe old stone bridge.";
         const string secret = "# GM notes\n\nA hidden passage lies below.";
         const string updatedSecret = "# GM notes\n\nThe passage is guarded.";
-        string bodyPath;
-        string secretPath;
 
         try
         {
-            var created = await service.CreateAsync(master, 7, "locations", new WorldMaterialCreateRequest
-            {
-                RequestId = requestId,
-                Title = "Old Bridge",
-                Description = "A crossing over the river.",
-                Tags = ["bridge"],
-                Body = body
-            }, default);
-            var id = created.Material.Id;
-            bodyPath = Path.Combine(root, "7", id.ToString("N") + ".md");
-            secretPath = Path.Combine(root, "7", id.ToString("N") + ".gm.md");
-            Assert.NotEqual(requestId, id);
-            Assert.False(File.Exists(Path.Combine(root, "7", requestId.ToString("N") + ".md")));
-            await service.UpdateAsync(master, 7, "locations", id, new WorldMaterialUpdateRequest
-            {
-                Title = "Old Bridge",
-                Description = "A crossing over the river.",
-                Tags = ["bridge"],
-                IsPublished = true,
-                ExpectedRevision = 1
-            }, default);
+            var created = await service.CreateAsync(master, 7, MaterialArea.World,
+                MaterialFields("Old Bridge", "A crossing over the river.", ["bridge"], typeKey: "location"), default);
+            var id = created.Id;
+            await service.PutDocumentAsync(master, 7, MaterialArea.World, id, MaterialDocument.Content,
+                Encoding.UTF8.GetBytes(body), default);
+            await service.PatchAsync(master, 7, MaterialArea.World, id, MaterialFields(isPublic: true), default);
 
-            var absent = await service.GetSecretAsync(master, 7, "locations", id, default);
-            Assert.Null(absent.Body);
-            Assert.Null(absent.BodyVersion);
-            Assert.False(File.Exists(secretPath));
+            Assert.Empty(await service.GetDocumentAsync(master, 7, MaterialArea.World, id, MaterialDocument.Secrets, default));
+            await service.PutDocumentAsync(master, 7, MaterialArea.World, id, MaterialDocument.Secrets,
+                Encoding.UTF8.GetBytes(secret), default);
+            Assert.Equal(Encoding.UTF8.GetBytes(secret),
+                await service.GetDocumentAsync(master, 7, MaterialArea.World, id, MaterialDocument.Secrets, default));
+            await service.PutDocumentAsync(master, 7, MaterialArea.World, id, MaterialDocument.Secrets,
+                Encoding.UTF8.GetBytes(updatedSecret), default);
 
-            var createdSecret = await service.UpdateSecretAsync(master, 7, "locations", id, new WorldMaterialSecretUpdateRequest
-            {
-                Body = secret,
-                ExpectedVersion = null
-            }, default);
-            var secretVersion = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(secret))).ToLowerInvariant();
-            Assert.Equal(secret, createdSecret.Body);
-            Assert.Equal(secretVersion, createdSecret.BodyVersion);
-            Assert.Equal(secret, await File.ReadAllTextAsync(secretPath));
-            var readSecret = await service.GetSecretAsync(master, 7, "locations", id, default);
-            Assert.Equal(secret, readSecret.Body);
-            Assert.Equal(secretVersion, readSecret.BodyVersion);
+            var deniedRead = await Assert.ThrowsAsync<ApplicationFailureException>(() =>
+                service.GetDocumentAsync(member, 7, MaterialArea.World, id, MaterialDocument.Secrets, default));
+            Assert.Equal(ApplicationFailureCategory.Forbidden, deniedRead.Category);
+            Assert.Equal("forbidden", deniedRead.Code);
+            var deniedWrite = await Assert.ThrowsAsync<ApplicationFailureException>(() =>
+                service.PutDocumentAsync(member, 7, MaterialArea.World, id, MaterialDocument.Secrets,
+                    Encoding.UTF8.GetBytes("member replacement"), default));
+            Assert.Equal(ApplicationFailureCategory.Forbidden, deniedWrite.Category);
+            Assert.Equal("forbidden", deniedWrite.Code);
+            var deniedClear = await Assert.ThrowsAsync<ApplicationFailureException>(() =>
+                service.PutDocumentAsync(member, 7, MaterialArea.World, id, MaterialDocument.Secrets, [], default));
+            Assert.Equal(ApplicationFailureCategory.Forbidden, deniedClear.Category);
+            Assert.Equal("forbidden", deniedClear.Code);
 
-            var updated = await service.UpdateSecretAsync(master, 7, "locations", id, new WorldMaterialSecretUpdateRequest
-            {
-                Body = updatedSecret,
-                ExpectedVersion = secretVersion
-            }, default);
-            var updatedVersion = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(updatedSecret))).ToLowerInvariant();
-            Assert.Equal(updatedSecret, updated.Body);
-            Assert.Equal(updatedVersion, updated.BodyVersion);
-            var conflict = await Assert.ThrowsAsync<DomainException>(() => service.UpdateSecretAsync(master, 7, "locations", id, new WorldMaterialSecretUpdateRequest
-            {
-                Body = "stale replacement",
-                ExpectedVersion = secretVersion
-            }, default));
-            Assert.Equal(409, conflict.StatusCode);
-            Assert.Equal(updatedSecret, (await service.GetSecretAsync(master, 7, "locations", id, default)).Body);
+            Assert.Equal(Encoding.UTF8.GetBytes(updatedSecret),
+                await service.GetDocumentAsync(master, 7, MaterialArea.World, id, MaterialDocument.Secrets, default));
+            Assert.Equal(Encoding.UTF8.GetBytes(body),
+                await service.GetDocumentAsync(member, 7, MaterialArea.World, id, MaterialDocument.Content, default));
+            var visible = await service.GetAsync(member, 7, MaterialArea.World, id, default);
+            Assert.Equal("Old Bridge", visible.Title);
+            Assert.Equal("A crossing over the river.", visible.Description);
+            Assert.Equal(new[] { "bridge" }, visible.Tags);
+            Assert.Equal("location", visible.TypeKey);
+            Assert.True(visible.IsPublic);
 
-            Assert.Equal(body, (await service.GetBodyAsync(member, 7, "locations", id, default)).Body);
-            Assert.Equal("Old Bridge", (await service.GetAsync(member, 7, "locations", id, default)).Title);
-            Assert.Equal(403, (await Assert.ThrowsAsync<DomainException>(() => service.GetSecretAsync(member, 7, "locations", id, default))).StatusCode);
-            Assert.Equal(403, (await Assert.ThrowsAsync<DomainException>(() => service.UpdateSecretAsync(member, 7, "locations", id, new WorldMaterialSecretUpdateRequest
-            {
-                Body = "member replacement",
-                ExpectedVersion = updatedVersion
-            }, default))).StatusCode);
-            Assert.Equal(403, (await Assert.ThrowsAsync<DomainException>(() => service.DeleteSecretAsync(member, 7, "locations", id, updatedVersion, default))).StatusCode);
-            Assert.Equal(updatedSecret, (await service.GetSecretAsync(master, 7, "locations", id, default)).Body);
+            await service.PutDocumentAsync(master, 7, MaterialArea.World, id, MaterialDocument.Secrets, [], default);
+            Assert.Empty(await service.GetDocumentAsync(master, 7, MaterialArea.World, id, MaterialDocument.Secrets, default));
+            Assert.Equal(Encoding.UTF8.GetBytes(body),
+                await service.GetDocumentAsync(member, 7, MaterialArea.World, id, MaterialDocument.Content, default));
+            visible = await service.GetAsync(member, 7, MaterialArea.World, id, default);
+            Assert.Equal("Old Bridge", visible.Title);
+            Assert.Equal(new[] { "bridge" }, visible.Tags);
+            Assert.True(visible.IsPublic);
 
-            await service.DeleteSecretAsync(master, 7, "locations", id, updatedVersion, default);
-            Assert.False(File.Exists(secretPath));
-            Assert.Equal(body, await File.ReadAllTextAsync(bodyPath));
-            Assert.Equal(body, (await service.GetBodyAsync(member, 7, "locations", id, default)).Body);
-            Assert.Equal("Old Bridge", (await service.GetAsync(member, 7, "locations", id, default)).Title);
+            await service.PutDocumentAsync(master, 7, MaterialArea.World, id, MaterialDocument.Secrets,
+                Encoding.UTF8.GetBytes(updatedSecret), default);
+            await service.PutDocumentAsync(master, 7, MaterialArea.World, id, MaterialDocument.Content, [], default);
+            Assert.Empty(await service.GetDocumentAsync(member, 7, MaterialArea.World, id, MaterialDocument.Content, default));
+            Assert.Equal(Encoding.UTF8.GetBytes(updatedSecret),
+                await service.GetDocumentAsync(master, 7, MaterialArea.World, id, MaterialDocument.Secrets, default));
+            visible = await service.GetAsync(member, 7, MaterialArea.World, id, default);
+            Assert.Equal("Old Bridge", visible.Title);
+            Assert.Equal(new[] { "bridge" }, visible.Tags);
+            Assert.True(visible.IsPublic);
         }
         finally
         {
@@ -338,6 +306,12 @@ public sealed class WorldMaterialServiceTests
         return new WritableFields(values);
     }
 
+    private static WritableFields MaterialFields(bool isPublic) =>
+        new(new Dictionary<string, WritableFieldValue>
+        {
+            ["isPublic"] = new(WritableFieldValueKind.Boolean, BooleanValue: isPublic)
+        });
+
     private sealed class FakeMaterialStore : IMaterialStore
     {
         public List<Material> Materials { get; } = [];
@@ -363,7 +337,7 @@ public sealed class WorldMaterialServiceTests
 
         private static bool IsInScope(Material material, MaterialArea area, int campaignId, bool isAdmin) =>
             material.CampaignId == campaignId &&
-            (area == MaterialArea.World ? material is NewWorldMaterial : material is SystemMaterial) &&
+            (area == MaterialArea.World ? material is WorldMaterial : material is SystemMaterial) &&
             (isAdmin || material.IsPublic);
 
         public void Add(Material material) => Materials.Add(material);
@@ -378,57 +352,4 @@ public sealed class WorldMaterialServiceTests
             Task.FromResult<MaterialSettings?>(null);
     }
 
-    private sealed class FakeWorldMaterialStore : IWorldMaterialStore
-    {
-        private readonly Dictionary<(int CampaignId, string Scope, string Kind, Guid Id), LegacyWorldMaterial> materials = [];
-        public int Count => materials.Count;
-        public int CreateCount { get; private set; }
-
-        public Task<IReadOnlyList<LegacyWorldMaterial>> ListAsync(int campaignId, string kind, CancellationToken ct) =>
-            ListAsync(campaignId, "world", kind, ct);
-
-        public Task<IReadOnlyList<LegacyWorldMaterial>> ListAsync(int campaignId, string scope, string kind, CancellationToken ct) =>
-            Task.FromResult<IReadOnlyList<LegacyWorldMaterial>>(materials.Values
-                .Where(x => x.CampaignId == campaignId && x.Scope == scope && x.Kind == kind)
-                .ToArray());
-
-        public Task<LegacyWorldMaterial?> GetAsync(int campaignId, string kind, Guid id, CancellationToken ct) =>
-            GetAsync(campaignId, "world", kind, id, ct);
-
-        public Task<LegacyWorldMaterial?> GetAsync(int campaignId, string scope, string kind, Guid id, CancellationToken ct) =>
-            Task.FromResult(materials.TryGetValue((campaignId, scope, kind, id), out var material) ? material : null);
-
-        public Task<LegacyWorldMaterial> CreateAsync(LegacyWorldMaterial material, CancellationToken ct)
-        {
-            CreateCount++;
-            materials.Add((material.CampaignId, material.Scope, material.Kind, material.Id), material);
-            return Task.FromResult(material);
-        }
-
-        public Task<bool> UpdateAsync(int campaignId, string kind, Guid id, string title, string description, string tags, bool isPublished, long expectedRevision, CancellationToken ct)
-            => UpdateAsync(campaignId, "world", kind, id, title, description, tags, isPublished, expectedRevision, ct);
-
-        public Task<bool> UpdateAsync(int campaignId, string scope, string kind, Guid id, string title, string description, string tags, bool isPublished, long expectedRevision, CancellationToken ct)
-        {
-            if (!materials.TryGetValue((campaignId, scope, kind, id), out var material) || material.MetadataRevision != expectedRevision)
-                return Task.FromResult(false);
-            material.Title = title;
-            material.Description = description;
-            material.Tags = tags;
-            material.IsPublished = isPublished;
-            material.MetadataRevision++;
-            return Task.FromResult(true);
-        }
-
-        public Task<bool> DeleteAsync(int campaignId, string kind, Guid id, long expectedRevision, CancellationToken ct)
-            => DeleteAsync(campaignId, "world", kind, id, expectedRevision, ct);
-
-        public Task<bool> DeleteAsync(int campaignId, string scope, string kind, Guid id, long expectedRevision, CancellationToken ct)
-        {
-            var key = (campaignId, scope, kind, id);
-            if (!materials.TryGetValue(key, out var material) || material.MetadataRevision != expectedRevision)
-                return Task.FromResult(false);
-            return Task.FromResult(materials.Remove(key));
-        }
-    }
 }

@@ -8,7 +8,7 @@ The separate item and skill catalog APIs, schemas, and content contracts are doc
 
 Character-attached catalog records, quantities, local values, and Redis-backed add idempotency are documented in [`docs/character-catalog.md`](docs/character-catalog.md).
 
-[World and system materials](docs/world-content.md) have separate campaign collections. Types are selected by key, not by URL.
+[World and system materials](docs/world-content.md) have separate campaign collections. Types are selected by key, not by URL. Each card has independent main and GM-only Markdown documents. Publishing a card shares only its main text with campaign members.
 
 Independent item and skill group navigation and conditional membership are documented in [`docs/catalog-groups.md`](docs/catalog-groups.md).
 

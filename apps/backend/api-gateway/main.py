@@ -6,7 +6,12 @@ from fastapi.routing import APIRoute
 from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
 from ingress import IngressIdentitySanitizer
-from pat_policy import PAT_ROUTE_GRANTS
+from pat_policy import (
+    PAT_EMPTY_SECRETS_SCOPE_KEY,
+    MATERIAL_DOCUMENT_PATHS,
+    PAT_ROUTE_GRANTS,
+    PAT_SECRET_CLEAR_GRANTS,
+)
 
 app = create_app(
     config_path=os.environ.get("APP_CONFIG"),
@@ -50,9 +55,9 @@ for route in app.routes:
 
     async def guarded_route(scope, receive, send, downstream=downstream, canonical=canonical):
         ambiguous = _reserved_pat_attempt(scope)
+        method = scope.get("method", "").upper()
         if ambiguous is not None:
             protected_send = _no_store_send(send)
-            method = scope.get("method", "").upper()
             if ambiguous or (method, canonical) not in PAT_ROUTE_GRANTS:
                 response = JSONResponse(
                     {"error": "insufficient_scope"},
@@ -61,9 +66,45 @@ for route in app.routes:
                 )
                 await response(scope, receive, protected_send)
                 return
-            await downstream(scope, receive, protected_send)
-            return
-        await downstream(scope, receive, send)
+            downstream_send = protected_send
+        else:
+            downstream_send = send
+
+        if method == "PUT" and canonical in MATERIAL_DOCUMENT_PATHS:
+            content_types = Headers(scope=scope).getlist("content-type")
+            if len(content_types) > 1 or any("json" in value.lower() for value in content_types):
+                response = JSONResponse(
+                    {"error": "unsupported_media_type"},
+                    status_code=415,
+                    headers={"Cache-Control": "no-store"} if ambiguous is not None else None,
+                )
+                await response(scope, receive, downstream_send)
+                return
+
+        downstream_receive = receive
+        if ambiguous is False and method == "PUT" and ("PUT", canonical) in PAT_SECRET_CLEAR_GRANTS:
+            while True:
+                first = await receive()
+                if first["type"] == "http.disconnect":
+                    return
+                if first["type"] != "http.request":
+                    continue
+                body = first.get("body", b"")
+                if body or not first.get("more_body", False):
+                    scope[PAT_EMPTY_SECRETS_SCOPE_KEY] = len(body) == 0
+                    break
+
+            replay = True
+
+            async def replay_receive():
+                nonlocal replay
+                if replay:
+                    replay = False
+                    return first
+                return await receive()
+
+            downstream_receive = replay_receive
+        await downstream(scope, downstream_receive, downstream_send)
 
     route.app = guarded_route
 app.add_middleware(IngressIdentitySanitizer)
