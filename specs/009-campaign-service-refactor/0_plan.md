@@ -1,6 +1,6 @@
 # Campaign Service refactor — overall technical specification
 
-**Status:** Plan for review · **Date:** 2026-12-29 · **Specification:** Approved
+**Status:** Plan for review · **Updated:** 2026-12-31 · **Specification:** Approved baseline, Stage 2 additions for review
 
 This document defines the target behavior, ownership, interfaces, storage and transition rules. Sections 1–9 apply to the whole change. Section 10 indexes the agreed domain stages. Each stage has its own numbered plan for implementation and verification. Section 11 defines how to extend the sequence. The end of the scheduled work is **not** a production cutover or completion of the refactor.
 
@@ -31,7 +31,7 @@ Only Host is executable. Api and Infrastructure do not reference one another. Do
 
 Organize each layer by the responsibilities it actually implements: campaigns, characters and assignments, catalog, materials, world, game system, calendar, journal and computation. Do not create empty feature scaffolding. Keep shared mechanisms near their consumers' common owner:
 
-1. **Domain:** keep transport and persistence dependencies, annotations, configuration, file access and HTTP status codes out. Model shared identity fields only where universal. Use specialization for genuine shared models; use composition for common capabilities. `Location`, `Organization`, `Lore` and `Rule` can share `Material` behavior, not a row, owner or lifecycle. A route hierarchy does not dictate inheritance.
+1. **Domain:** keep transport and persistence dependencies, annotations, configuration, file access and HTTP status codes out. Model shared identity fields only where universal. Use specialization for genuine shared models; use composition for common capabilities. `WorldMaterial` and `SystemMaterial` share material behavior but have independent identities and lifecycles. A route hierarchy does not dictate inheritance.
 2. **Application:** authorize, gather inputs, invoke domain rules, persist and return results. Separate reusable entity, collection, Data, document, settings and deletion operations. Use narrow access and read capabilities: a journal operation needing a character name and read rights must not depend on a sheet management service. A skill-specific formula dependency must not become an optional dependency of item operations.
 3. **Infrastructure:** implement Application-owned interfaces. Use one `CampaignDbContext`, Fluent API mappings and shared implementations for equivalent SQL operations. Add persistence models only when structures differ. Keep queries, driver types, physical paths and transaction details outside Application. Do not duplicate EF Core with a generic repository and unit of work. Configure each type's table, collection and file directory in one place.
 4. **Api:** reuse matching HTTP behavior, not just storage utilities. For example, typed material controllers can supply routes to one material contract and workflow. Compose unrelated actions instead of deep controller inheritance. Controllers do not authorize from request bodies, implement business rules or query stores.
@@ -50,11 +50,11 @@ One entity has one identifier and one lifecycle. Metadata determines existence. 
 | Content | Independently edited text belonging to an entity | UTF-8 Markdown under a configurable persistent root: `{root}/{campaignId}/{entityType}/{entityId}.md`. Use stable directories, not names. Do not store paths in the database. |
 | Settings | Configuration shared by a collection, domain or campaign | Separate MongoDB documents per owning scope within the campaign. Do not put every scope into campaign Data. Return defaults without writing when absent. |
 
-Campaign and user IDs are integers. Retain signed user IDs. Other independent campaign entities and identifiable configuration options use UUIDs. The server assigns new IDs. Use `id` for an object's identifier and meaningful names such as `itemId` for links. Preserve existing identities during migration.
+Campaign and user IDs are integers. Retain signed user IDs. Other independent campaign entities use server-assigned UUIDs. Use `id` for an entity's identifier and meaningful names such as `itemId` for links. For options and embedded values that need only local identity, use a stable string `key` unique within the owning collection, separate from the editable `name`. Preserve existing identities during migration.
 
-Use SQL foreign keys for ownership and relationships between independent entities. A simple assignment is identified by its participants: GET the assignment collection, PUT or DELETE the link at `assignments/{userId}`. A character item is an independent instance with its own ID, owner and values referencing a shared definition. Editing it does not edit the definition. An embedded field reference or a stable option ID does not imply a separate resource or SQL table.
+Use SQL foreign keys for ownership and relationships between independent entities. A simple assignment is identified by its participants: GET the assignment collection, PUT or DELETE the link at `assignments/{userId}`. A character item is an independent instance with its own ID, owner and values referencing a shared definition. Editing it does not edit the definition. An embedded field reference or a stable option key does not imply a separate resource or SQL table.
 
-For materials use distinct `Location`, `Organization`, `Lore` and `Rule` tables, not a shared `WorldMaterials` row distinguished by `Kind` and `Scope`. Reuse the common material model, SQL behavior, selection, access rules, public text and restricted document operations. Do not insert a base `Material` row. For item and skill definitions share their common catalog behavior, keeping activation and modifiers specific to skills.
+Use two material tables: `WorldMaterial` and `SystemMaterial`. Material types are configurable options, not tables or entities. Share selection, access, Metadata and document operations across both collections without a base `Material` row. For item and skill definitions share their common catalog behavior, keeping activation and modifiers specific to skills.
 
 **Storage access:** lists use SQL only. Ordinary creation writes only SQL Metadata and required SQL relationships. Single reads add supported Data, not Markdown. Metadata edits write SQL. Data and document operations check owner existence and rights in SQL, then touch their respective store. Additional reads require a domain rule such as checking a field against the template. Do not refetch unrelated parts for a write response. No ordinary CRUD dependency on Redis, request replay, publication leases or cross-store creation batches.
 
@@ -85,7 +85,7 @@ Api preserves merge semantics. Application checks writable properties. Domain va
 
 **Documents.** Use `text/markdown; charset=utf-8` for GET responses and PUT requests. An absent file for an accessible entity returns `200` and empty text; an absent or unreadable owner returns `404`. An empty write removes the file. Otherwise write a temporary file and atomically replace the destination. No document PATCH, DELETE, ID or version. Where supported, `/secrets` has the same operations with independent GM authorization and `{entityId}.gm.md` beside the public file. A failed write to a live document must not be reported as successful cleanup.
 
-**Settings.** GET returns effective settings; PUT replaces; PATCH merges. Return the resulting settings, not a separate option resource. No POST or DELETE. Renaming an option preserves its ID. Reject removing a referenced option with `409 setting_option_in_use` and `usageCount` unless an approved domain-specific rule says otherwise.
+**Settings.** GET returns effective settings; PUT replaces; PATCH merges. Return the resulting settings, not a separate option resource. No POST or DELETE. Renaming an option preserves its key or existing ID and all selections. Reject removing a referenced option with `409 setting_option_in_use` and `usageCount` unless an approved domain-specific rule says otherwise.
 
 **Commands and failures.** Use POST at the action owner's `/commands` for domain operations outside CRUD. Use a flat object such as `{"command":"shift","days":15}` with camelCase command names. Return `201` with entity and `Location` for creation, `200` with a result or `204` without one. Use Problem Details with a stable `code`, not text parsing: `400` invalid input, `401` missing authentication, `403` forbidden action on a readable resource, `404` absent or unreadable resource, `409` domain conflict, `500` unexpected failure, `503` unavailable required dependency.
 
@@ -98,8 +98,8 @@ The following branches are relative to `/api/campaigns/{campaignId}`. They defin
 | Campaign root | `/settings`, `/members`, `/members/{userId}`. No campaign `/data` or `/content`. |
 | `/characters` | Collection `/settings` for default importance. Under `/{characterId}`: `/data`, `/content`, `/sheet`, `/assignments`, `/items`, `/skills`, `/commands`. |
 | `/catalog` | `/items`, `/skills`, `/creatures`. Item and skill `/settings` include their respective attribute definitions. |
-| `/world` | `/locations`, `/organizations`, `/lore` |
-| `/system` | `/template`, `/formulas`, `/views`, `/presentation`, `/materials/rules`. Preserve the materials subdomain even with a single material type. |
+| `/world` | `/materials` with its own `/settings` |
+| `/system` | `/template`, `/formulas`, `/views`, `/presentation`, `/materials` with its own `/settings` |
 | `/calendar` | Singleton calendar and `/commands` |
 | `/journal` | One record collection. `kind` distinguishes quests and promises; `closed` is the only completion flag. Description is Data. No configurable statuses or journal settings resource. |
 
@@ -211,10 +211,11 @@ Development is incremental; a production upgrade is a single Compose update. The
 | Existing templates and assignments | Preserve identity, names and links. Never rerun new-campaign initialization over them. |
 | Existing application defaults | Preserve effective member definition access and character importance at transition in their respective scopes. |
 | `CharacterMetadata`, `characterSheets` | Retain IDs, names and importance; move short description to SQL and Markdown body to a file. Preserve base values, custom fields, overrides and compatibility semantics. |
-| `WorldMaterials` and existing files | Determine target type from SQL scope and kind. Preserve Metadata, public `.md` and restricted `.gm.md` separately. Extract creature Markdown from its sheet as well. |
+| `WorldMaterials` and existing files | Use `Scope` to select the destination table and `Kind` to select a type within that collection. Preserve visibility, tags and the separate main and GM documents per the [Stage 2 mapping](2_plan.md#72-exact-source-mapping). |
+| Creature sheets | Extract creature Markdown from its sheet when migrating creatures. |
 | `JournalRecords`, `JournalParticipants` | Preserve `Closed` verbatim, kind, sides, ordering, authorship, dates and historical text. Move description to Data. Leave `JournalStatuses` and `JournalRecords.StatusId` in the preserved source only; neither determines completion. |
 
-The first migration, `001_CampaignCalendarJournal`, has one completion record for campaign, calendar and journal together. Verify all three before recording success. Stage 1 defines the complete transfer, including retained foreign keys and recovery after partial DDL. Rows for other domains constrain future mappings and are **not** exhaustive migration instructions. For each additional domain, specify every source field's destination, transformation or approved omission, including dependencies and recovery, before its transfer can be released.
+`001_CampaignCalendarJournal` has one completion record for campaign, calendar and journal together. `002_WorldSystemMaterials` consumes its verified result and has one separate completion record for both material collections and their files. Retain the frozen 001 schema and run both steps in order on a direct upgrade. The table above is not exhaustive: each numbered plan must specify every source field's destination, transformation or approved omission, including dependencies and recovery, before its transfer can be released.
 
 ## 8. Public transition and consumers
 
@@ -252,9 +253,10 @@ Each stage replaces one domain or a group of closely related domains and ends wi
 
 | Stage | Plan | Result at the development boundary |
 |---|---|---|
-| 1 — Campaign, calendar and journal | `1_plan.md` | The twelve campaign operations, calendar and journal use the new architecture. One migration transfers all three. Other areas use the new campaign access rules. |
+| 1 — Campaign, calendar and journal | [Stage 1 plan](1_plan.md) | The twelve campaign operations, calendar and journal use the new architecture. One migration transfers all three. Other areas use the new campaign access rules. |
+| 2 — World and system materials | [Stage 2 plan](2_plan.md) · [HTTP contract](2_materials_contract.md) | Both collections support Metadata, independent main and GM documents, visibility, tags and configurable types through 26 operations. One migration transfers both without replaying Stage 1. |
 
-Keep cross-stage requirements here. Put iteration boundaries, affected consumers, transitional dependencies, source mappings and exit evidence in `<stage>_plan.md`. Stage numbers identify work packages, not application versions or per-endpoint migrations. Stage 1 contains A — campaign, B — membership, C — shared and campaign settings, D — game dates and calendar, E — journal entries and participants, F — whole-campaign deletion.
+Keep cross-stage requirements here. Put iteration boundaries, affected consumers, transitional dependencies, source mappings and exit evidence in `<stage>_plan.md`. Stage numbers identify work packages, not application versions or per-endpoint migrations.
 
 ## 11. Boundary for extending this plan
 

@@ -37,6 +37,7 @@
 
 - Компоненты shared не определяют права доступа. Проверяйте разрешение в потребителе перед доступным ему действием; отображение или скрытие control само по себе не заменяет проверку права.
 - Define Web models by domain meaning and commands by user intent. Keep transport formats and request sequencing in the data access layer.
+- For options identified within a collection, keep the stable string `key` on each list element. Use `name` for display and the scoped key for selection. Preserve order and selections on rename; do not convert the list to a dictionary or require UUIDs for local keys.
 - Follow the [Web save error rule](AGENTS.md): preserve unsaved input, retain confirmed changes and report what remains unsaved. Never report an unconfirmed save as successful.
 - Keep internal identifiers, raw payloads and technical error details out of user-facing messages.
 

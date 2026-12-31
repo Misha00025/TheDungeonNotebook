@@ -1,6 +1,6 @@
 # Campaign Service: refactor the service and its public contract
 
-**Status:** Approved · **Date:** 2026-12-29 · **Change:** Enhancement with breaking API and storage changes
+**Status:** Approved baseline (2026-12-29) · Stage 2 additions for review (2026-12-31) · **Change:** Enhancement with breaking API and storage changes
 
 ## Purpose and scope
 
@@ -10,7 +10,7 @@ Keep one deployable Campaign Service. Organize it as five internal .NET projects
 
 The current [API index](../../apps/backend/campaign-service/docs/README.md), [campaign operations](../../apps/backend/campaign-service/docs/campaigns.md), [permissions](../../apps/backend/campaign-service/docs/permissions.md), [character operations](../../apps/backend/campaign-service/docs/characters.md) and [Gateway contract](../../apps/backend/campaign-service/docs/gateway.md) describe the starting point, not the target.
 
-Stage 1 covers campaigns, membership, settings, the campaign calendar and the journal. Replace both calendar and journal in this stage. They share a game-date value, not a lifecycle. Extend the specification and plans as detailed contracts are approved. An absent later stage does not authorize removal of existing behavior, loss of data or release of a partially converted installation.
+Stage 1 covers campaigns, membership, settings, the campaign calendar and the journal. Calendar and journal share a game-date value, not a lifecycle. Stage 2 covers world and system materials. Extend the specification and plans as detailed contracts are approved. An absent later stage does not authorize removal of existing behavior, loss of data or release of a partially converted installation.
 
 ## User and API scenarios
 
@@ -43,6 +43,13 @@ Stage 1 covers campaigns, membership, settings, the campaign calendar and the jo
 * Preserve kind, authorship, sides, participant order, character links, free-text names and the exact `Closed` value on conversion. Omit configurable statuses from this scope. Retain the old status definitions and selections only in the preserved source; never infer completion from them.
 * The journal can interpret dates using campaign calendar rules and supply entries for a month. The calendar has no journal dependency. Removing the entire campaign removes both resources under the campaign deletion rules.
 
+### S2c. Organize world and system materials
+
+* Replace the fixed categories in the [current material interface](../../apps/backend/campaign-service/docs/world-content.md) with two independent collections per campaign. An administrator can manage materials in either collection, assign one local type or none, and use free-form tags. A reader can search titles, descriptions and tags and filter by type and tag without loading Markdown.
+* A campaign starts with lore, organization and location as world types and rule as a system type. An administrator can customize each ordered list independently. Renaming or reordering a type preserves the selected materials. Removing a referenced type fails without changing the list or those selections.
+* A GM-only material is not a draft. Making it public grants campaign members access to its Metadata and main document, never to its GM text. Restricting it again hides it from members, including search results and counts. Editing either document preserves the other document and visibility.
+* Conversion preserves identities, ownership, classification, tags, visibility and both documents. Removing a live material or campaign must not delete the retained source or block on its archived links.
+
 ### S3. Read and edit an entity without resubmitting unrelated parts
 
 * Lists contain accessible Metadata only. Apply access, filters and search before stable sorting and optional pagination. A paginated count never includes inaccessible objects.
@@ -54,7 +61,7 @@ Stage 1 covers campaigns, membership, settings, the campaign calendar and the jo
 
 ### S4. Configure shared values and use relationships
 
-* Editing a named option through its owning scope does not require an independent resource lifecycle. Renaming an option keeps the same ID and existing selections. Removing an option in use is rejected with a conflict and usage count unless an approved domain rule specifies an alternative.
+* Editing a named option through its owning scope does not require an independent resource lifecycle. Renaming an option keeps its scoped key or existing ID and all selections. Removing an option in use is rejected with a conflict and usage count unless an approved domain rule specifies an alternative.
 * A character's item instance has its own identity and values. Editing it does not change the catalog definition. A simple assignment, in contrast, is identified by its two participants. Distinguish both from a reference to a configured value.
 
 ### S5. Delete an entity or a whole campaign
@@ -83,4 +90,4 @@ Gateway must expose the new service methods and paths with verified identity, to
 
 Completion requires the approved scenarios to work through the public contract, migration evidence for the supported source and empty install, compatible affected consumers, required technical checks and documentation of verified behavior. The first planned stages are not the entire refactor. Do not declare the service migrated until all affected source data and consumers are accounted for.
 
-The cumulative chain supports one production source, not arbitrary historical releases. No manual migration workflow, guaranteed deletion worker, additional deployable service or blanket compatibility layer is part of this change. Stage 1 covers the [campaign contract and migration](1_plan.md) and the [calendar and journal contract](1_calendar_journal_contract.md). Detailed character, catalog, formula and view semantics require further design where the shared rules do not determine their behavior.
+The cumulative chain supports one production source, not arbitrary historical releases. No manual migration workflow, guaranteed deletion worker, additional deployable service or blanket compatibility layer is part of this change. Stage 1 covers the [campaign contract and migration](1_plan.md) and the [calendar and journal contract](1_calendar_journal_contract.md). Stage 2 covers the [material architecture and migration](2_plan.md) and [shared material contract](2_materials_contract.md). Detailed character, catalog, formula and view semantics require further design where the shared rules do not determine their behavior.
