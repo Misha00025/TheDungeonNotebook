@@ -166,6 +166,59 @@ public sealed class MaterialApplicationService(
         CancellationToken cancellationToken) =>
         Settings(area).GetAsync(subject, campaignId, cancellationToken);
 
+    public Task<MaterialSettings> PutSettingsAsync(
+        Subject? subject,
+        int campaignId,
+        MaterialArea area,
+        WritableFields fields,
+        CancellationToken cancellationToken) =>
+        ChangeSettingsAsync(subject, campaignId, area, fields, isPut: true, cancellationToken);
+
+    public Task<MaterialSettings> PatchSettingsAsync(
+        Subject? subject,
+        int campaignId,
+        MaterialArea area,
+        WritableFields fields,
+        CancellationToken cancellationToken) =>
+        ChangeSettingsAsync(subject, campaignId, area, fields, isPut: false, cancellationToken);
+
+    private Task<MaterialSettings> ChangeSettingsAsync(
+        Subject? subject,
+        int campaignId,
+        MaterialArea area,
+        WritableFields fields,
+        bool isPut,
+        CancellationToken cancellationToken)
+    {
+        CampaignAccessRules.RequireSubject(subject);
+        return store.WithCampaignLockAsync(campaignId, ct =>
+            Settings(area).ChangeAsync(
+                subject,
+                campaignId,
+                () => ReadSettings(fields, isPut),
+                async (proposed, saveCt) =>
+                {
+                    var current = await Settings(area).GetEffectiveAsync(campaignId, saveCt);
+                    var proposedKeys = proposed.Types.Select(type => type.Key).ToHashSet(StringComparer.Ordinal);
+                    var removedKeys = current.Types
+                        .Select(type => type.Key)
+                        .Where(key => !proposedKeys.Contains(key))
+                        .ToArray();
+                    if (removedKeys.Length != 0)
+                    {
+                        var usage = await store.CountTypeUsageAsync(area, campaignId, removedKeys, saveCt);
+                        foreach (var key in removedKeys)
+                            if (usage.TryGetValue(key, out var usageCount) && usageCount > 0)
+                                throw new SettingOptionInUseException(key, usageCount);
+                    }
+
+                    await settings.SetAsync(area, campaignId, proposed, saveCt);
+                    return proposed;
+                },
+                ct),
+            cancellationToken);
+    }
+
     private Task<Material> ChangeAsync(
         Subject? subject,
         int campaignId,
@@ -345,6 +398,34 @@ public sealed class MaterialApplicationService(
                 throw Invalid("non_writable_field", $"The field '{field}' is not writable.");
     }
 
+    private static MaterialSettings? ReadSettings(WritableFields fields, bool isPut)
+    {
+        CheckFields(fields.Values, "types");
+        if (!fields.Values.TryGetValue("types", out var value))
+        {
+            if (isPut)
+                throw Invalid("invalid_settings", "types is required.");
+            return null;
+        }
+        if (value.Kind != WritableFieldValueKind.Array || value.ArrayValue is null)
+            throw Invalid("invalid_settings", "types must be an array.");
+
+        var types = value.ArrayValue.Select(item =>
+        {
+            if (item.Kind != WritableFieldValueKind.Object || item.ObjectValue is null)
+                throw Invalid("invalid_settings", "Each type must be an object.");
+            CheckFields(item.ObjectValue, "key", "name");
+            if (!item.ObjectValue.TryGetValue("key", out var keyValue) ||
+                !item.ObjectValue.TryGetValue("name", out var nameValue))
+                throw Invalid("invalid_settings", "Each type requires key and name strings.");
+            return new MaterialType(
+                ReadString(keyValue, "invalid_settings", "key"),
+                ReadString(nameValue, "invalid_settings", "name"));
+        }).ToArray();
+
+        return Domain(() => new MaterialSettings(types));
+    }
+
     private static void RequireAdmin(CampaignAccess access)
     {
         if (!access.IsAdmin)
@@ -354,7 +435,7 @@ public sealed class MaterialApplicationService(
                 "The operation is not permitted.");
     }
 
-    private static Material Domain(Func<Material> action)
+    private static T Domain<T>(Func<T> action)
     {
         try
         {

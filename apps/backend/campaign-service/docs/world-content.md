@@ -12,6 +12,8 @@ Each campaign has two independent collections. Use the same operations on either
 | `GET E` | `200` array of visible cards |
 | `POST E` | `201` private card and `Location` pointing to `R` |
 | `GET E/settings` | `200` ordered type list |
+| `PUT E/settings` | `200` settings after replacing the type list |
+| `PATCH E/settings` | `200` settings after applying the supplied changes |
 | `GET R` | `200` visible card |
 | `PUT R` | `200` card after replacing its writable fields |
 | `PATCH R` | `200` card after applying the supplied changes |
@@ -54,6 +56,12 @@ Sort by `title` (default) or `id`, with `order=asc` (default) or `desc`. Title t
 ## Collection settings
 
 `GET E/settings` returns `{"types":[{"key":"rule","name":"Правило"}]}` for a system collection with no saved settings. The initial world list contains `lore` (Лор), `organization` (Организация) and `location` (Локация), in that order. A saved empty list stays empty. Reading defaults does not create a settings document.
+
+Administrators can replace the list with PUT (`application/json`) or PATCH (`application/merge-patch+json`). PUT requires `types`; PATCH with `{}` leaves it unchanged. When present, `types` replaces the whole list. Send `{"types":[]}` to remove all unused types when no materials have a selection. `null` is invalid.
+
+Each entry must contain only `key` and `name`, both non-blank strings. Keys must be unique within the collection and are case-sensitive. Keep the key when renaming or reordering a type. Changing the key counts as removal and addition.
+
+If a removed key is still selected, no part of the change is saved. The service returns `409` with `code: "setting_option_in_use"`, `key` and `usageCount`. The first conflict in the previous list order wins. The count includes private and public cards in this campaign and collection only. Clear or change those selections before removing the type.
 
 ## Markdown documents
 

@@ -20,7 +20,7 @@ public sealed class WorldMaterialServiceTests
         var service = new MaterialApplicationService(
             campaignFixture.Access,
             store,
-            new EmptyMaterialSettingsStore(),
+            new FakeMaterialSettingsStore(),
             new MaterialFiles(Options.Create(new WorldContentOptions { RootPath = root })));
         var visible = Material.Create(MaterialArea.World, Guid.NewGuid(), 7, "Серебряная башня", "На берегу реки.", null, ["архив"]);
         visible.Change(visible.Title, visible.Description, visible.TypeKey, visible.Tags, true);
@@ -49,7 +49,7 @@ public sealed class WorldMaterialServiceTests
         var service = new MaterialApplicationService(
             campaignFixture.Access,
             store,
-            new EmptyMaterialSettingsStore(),
+            new FakeMaterialSettingsStore(),
             new MaterialFiles(Options.Create(new WorldContentOptions { RootPath = root })));
         var master = new Subject(SubjectType.User, 100);
         var member = new Subject(SubjectType.User, 200);
@@ -101,7 +101,7 @@ public sealed class WorldMaterialServiceTests
         var service = new MaterialApplicationService(
             campaignFixture.Access,
             store,
-            new EmptyMaterialSettingsStore(),
+            new FakeMaterialSettingsStore(),
             new MaterialFiles(Options.Create(new WorldContentOptions { RootPath = root })));
         var master = new Subject(SubjectType.User, 100);
         var fields = MaterialFields("Original title", "Original description", ["mountain", "road"], typeKey: "location");
@@ -138,7 +138,7 @@ public sealed class WorldMaterialServiceTests
         var service = new MaterialApplicationService(
             campaignFixture.Access,
             store,
-            new EmptyMaterialSettingsStore(),
+            new FakeMaterialSettingsStore(),
             new MaterialFiles(Options.Create(new WorldContentOptions { RootPath = root })));
         var master = new Subject(SubjectType.User, 100);
         var member = new Subject(SubjectType.User, 200);
@@ -202,6 +202,45 @@ public sealed class WorldMaterialServiceTests
     }
 
     [Fact]
+    public async Task RenamingSelectedMaterialTypePreservesSelectionAndRejectsRemovalWithoutChangingSettings()
+    {
+        var campaignFixture = SheetServiceTests.CreateFixture();
+        var store = new FakeMaterialStore();
+        var settings = new FakeMaterialSettingsStore();
+        var root = Path.Combine(Path.GetTempPath(), "tdn-material-settings-" + Guid.NewGuid().ToString("N"));
+        var service = new MaterialApplicationService(
+            campaignFixture.Access,
+            store,
+            settings,
+            new MaterialFiles(Options.Create(new WorldContentOptions { RootPath = root })));
+        var master = new Subject(SubjectType.User, 100);
+        var initialTypes = new[] { new MaterialType("faction", "Faction"), new MaterialType("region", "Region") };
+
+        await service.PutSettingsAsync(master, 7, MaterialArea.World, MaterialSettingsFields(initialTypes), default);
+        var created = await service.CreateAsync(master, 7, MaterialArea.World,
+            MaterialFields("The Ember Pact", "", [], typeKey: "faction"), default);
+
+        var renamedTypes = new[] { new MaterialType("region", "Territory"), new MaterialType("faction", "Alliance") };
+        await service.PatchSettingsAsync(master, 7, MaterialArea.World, MaterialSettingsFields(renamedTypes), default);
+
+        var renamed = await service.GetSettingsAsync(master, 7, MaterialArea.World, default);
+        Assert.Equal(renamedTypes, renamed.Types);
+        Assert.Equal("faction", (await service.GetAsync(master, 7, MaterialArea.World, created.Id, default)).TypeKey);
+
+        var proposedTypes = new[] { new MaterialType("region", "Realm") };
+        var exception = await Assert.ThrowsAsync<SettingOptionInUseException>(() =>
+            service.PutSettingsAsync(master, 7, MaterialArea.World, MaterialSettingsFields(proposedTypes), default));
+
+        Assert.Equal(ApplicationFailureCategory.Conflict, exception.Category);
+        Assert.Equal("setting_option_in_use", exception.Code);
+        Assert.Equal("faction", exception.Key);
+        Assert.Equal(1, exception.UsageCount);
+        var unchanged = await service.GetSettingsAsync(master, 7, MaterialArea.World, default);
+        Assert.Equal(renamedTypes, unchanged.Types);
+        Assert.Equal("faction", (await service.GetAsync(master, 7, MaterialArea.World, created.Id, default)).TypeKey);
+    }
+
+    [Fact]
     public async Task CampaignMasterManagesSecretWithoutChangingPublishedMaterialVisibleToMember()
     {
         var campaignFixture = SheetServiceTests.CreateFixture();
@@ -210,7 +249,7 @@ public sealed class WorldMaterialServiceTests
         var service = new MaterialApplicationService(
             campaignFixture.Access,
             store,
-            new EmptyMaterialSettingsStore(),
+            new FakeMaterialSettingsStore(),
             new MaterialFiles(Options.Create(new WorldContentOptions { RootPath = root })));
         var master = new Subject(SubjectType.User, 100);
         var member = new Subject(SubjectType.User, 200);
@@ -312,6 +351,17 @@ public sealed class WorldMaterialServiceTests
             ["isPublic"] = new(WritableFieldValueKind.Boolean, BooleanValue: isPublic)
         });
 
+    private static WritableFields MaterialSettingsFields(params MaterialType[] types) =>
+        new(new Dictionary<string, WritableFieldValue>
+        {
+            ["types"] = new(WritableFieldValueKind.Array, ArrayValue: types.Select(type =>
+                new WritableFieldValue(WritableFieldValueKind.Object, ObjectValue: new Dictionary<string, WritableFieldValue>
+                {
+                    ["key"] = new(WritableFieldValueKind.String, StringValue: type.Key),
+                    ["name"] = new(WritableFieldValueKind.String, StringValue: type.Name)
+                })).ToArray())
+        });
+
     private sealed class FakeMaterialStore : IMaterialStore
     {
         public List<Material> Materials { get; } = [];
@@ -335,6 +385,20 @@ public sealed class WorldMaterialServiceTests
             Task.FromResult(Materials.SingleOrDefault(material =>
                 material.Id == materialId && IsInScope(material, area, campaignId, isAdmin)));
 
+        public Task<IReadOnlyDictionary<string, int>> CountTypeUsageAsync(
+            MaterialArea area,
+            int campaignId,
+            IReadOnlyList<string> removedKeys,
+            CancellationToken cancellationToken)
+        {
+            var usage = Materials
+                .Where(material => IsInScope(material, area, campaignId, isAdmin: true) && material.TypeKey is not null)
+                .Where(material => removedKeys.Contains(material.TypeKey!, StringComparer.Ordinal))
+                .GroupBy(material => material.TypeKey!, StringComparer.Ordinal)
+                .ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal);
+            return Task.FromResult<IReadOnlyDictionary<string, int>>(usage);
+        }
+
         private static bool IsInScope(Material material, MaterialArea area, int campaignId, bool isAdmin) =>
             material.CampaignId == campaignId &&
             (area == MaterialArea.World ? material is WorldMaterial : material is SystemMaterial) &&
@@ -346,10 +410,22 @@ public sealed class WorldMaterialServiceTests
             operation(cancellationToken);
     }
 
-    private sealed class EmptyMaterialSettingsStore : IMaterialSettingsStore
+    private sealed class FakeMaterialSettingsStore : IMaterialSettingsStore
     {
+        private readonly Dictionary<(MaterialArea Area, int CampaignId), MaterialSettings> values = [];
+
         public Task<MaterialSettings?> GetAsync(MaterialArea area, int campaignId, CancellationToken cancellationToken) =>
-            Task.FromResult<MaterialSettings?>(null);
+            Task.FromResult(values.GetValueOrDefault((area, campaignId)));
+
+        public Task SetAsync(
+            MaterialArea area,
+            int campaignId,
+            MaterialSettings value,
+            CancellationToken cancellationToken)
+        {
+            values[(area, campaignId)] = value;
+            return Task.CompletedTask;
+        }
     }
 
 }

@@ -625,7 +625,7 @@ routes:
     pre_request_handler: campaign_upstream
     response_handler: campaign_response
     auth: required
-    methods: [GET]
+    methods: [GET, PUT, PATCH]
 
   - path: /api/campaigns/{campaignId}/world/materials/{materialId}
     proxy:
@@ -680,7 +680,7 @@ routes:
     pre_request_handler: campaign_upstream
     response_handler: campaign_response
     auth: required
-    methods: [GET]
+    methods: [GET, PUT, PATCH]
 
   - path: /api/campaigns/{campaignId}/system/materials/{materialId}
     proxy:

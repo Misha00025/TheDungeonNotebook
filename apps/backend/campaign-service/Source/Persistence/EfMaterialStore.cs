@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Tdn.Campaigns.Campaigns;
@@ -50,6 +51,27 @@ public sealed class EfMaterialStore(CampaignDbContext db) : IMaterialStore
         {
             var query = Select(area, campaignId, isAdmin, filter: null);
             return await query.SingleOrDefaultAsync(material => material.Id == materialId, cancellationToken);
+        }
+        catch (Exception exception) when (exception is DbException or DbUpdateException)
+        {
+            throw new CampaignStoreException(writeOutcomeUnknown: false);
+        }
+    }
+
+    public async Task<IReadOnlyDictionary<string, int>> CountTypeUsageAsync(
+        MaterialArea area,
+        int campaignId,
+        IReadOnlyList<string> removedKeys,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var rows = await CountTypeUsage(area, campaignId, removedKeys)
+                .ToListAsync(cancellationToken);
+            return rows.ToDictionary(
+                row => row.TypeKey,
+                row => checked((int)row.UsageCount),
+                StringComparer.Ordinal);
         }
         catch (Exception exception) when (exception is DbException or DbUpdateException)
         {
@@ -160,6 +182,30 @@ public sealed class EfMaterialStore(CampaignDbContext db) : IMaterialStore
             : query;
     }
 
+    private IQueryable<TypeUsageRow> CountTypeUsage(
+        MaterialArea area,
+        int campaignId,
+        IReadOnlyList<string> removedKeys)
+    {
+        var entityType = area switch
+        {
+            MaterialArea.World => db.Model.FindEntityType(typeof(WorldMaterial))!,
+            MaterialArea.System => db.Model.FindEntityType(typeof(SystemMaterial))!,
+            _ => throw new ArgumentOutOfRangeException(nameof(area))
+        };
+        var tableName = entityType.GetTableName()!;
+        var sql =
+            $"SELECT MIN(m.TypeKey) AS TypeKey, COUNT(*) AS UsageCount FROM `{tableName}` AS m " +
+            "JOIN JSON_TABLE({1}, '$[*]' COLUMNS (pos FOR ORDINALITY, " +
+            "type_key LONGTEXT CHARACTER SET utf8mb4 PATH '$')) AS removed " +
+            "ON CAST(m.TypeKey AS BINARY) = CAST(removed.type_key AS BINARY) " +
+            "WHERE m.CampaignId = {0} GROUP BY removed.pos";
+        return db.Database.SqlQueryRaw<TypeUsageRow>(
+            sql,
+            campaignId,
+            JsonSerializer.Serialize(removedKeys));
+    }
+
     private static string AddParameter(List<object> parameters, object value)
     {
         var placeholder = $"{{{parameters.Count}}}";
@@ -169,4 +215,10 @@ public sealed class EfMaterialStore(CampaignDbContext db) : IMaterialStore
 
     private static ApplicationFailureException NotFound() =>
         new(ApplicationFailureCategory.NotFound, "not_found", "The requested resource was not found.");
+
+    private sealed class TypeUsageRow
+    {
+        public string TypeKey { get; set; } = null!;
+        public long UsageCount { get; set; }
+    }
 }

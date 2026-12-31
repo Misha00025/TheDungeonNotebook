@@ -66,6 +66,26 @@ public sealed class MaterialsController(MaterialApplicationService materials) : 
         CancellationToken cancellationToken) =>
         Ok(await materials.GetSettingsAsync(ReadSubject(), campaignId, area, cancellationToken));
 
+    [HttpPut("settings")]
+    [Consumes("application/json")]
+    public async Task<IActionResult> PutSettings(
+        int campaignId,
+        [FromRoute] MaterialArea area,
+        [FromBody] JsonElement body,
+        CancellationToken cancellationToken) =>
+        Ok(await materials.PutSettingsAsync(
+            ReadSubject(), campaignId, area, WritableObjectReader.Parse(body), cancellationToken));
+
+    [HttpPatch("settings")]
+    [Consumes("application/merge-patch+json")]
+    public async Task<IActionResult> PatchSettings(
+        int campaignId,
+        [FromRoute] MaterialArea area,
+        [FromBody] JsonElement body,
+        CancellationToken cancellationToken) =>
+        Ok(await materials.PatchSettingsAsync(
+            ReadSubject(), campaignId, area, WritableObjectReader.Parse(body), cancellationToken));
+
     [HttpGet("{materialId:guid}")]
     public async Task<ActionResult<MaterialResponse>> Get(
         int campaignId,

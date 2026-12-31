@@ -42,30 +42,39 @@ public sealed class CampaignSettingsApplicationService(
         CancellationToken cancellationToken) =>
         scopedSettings.GetAsync(subject, campaignId, cancellationToken);
 
-    public async Task<CampaignSettings> PutAsync(
+    public Task<CampaignSettings> PutAsync(
         Subject? subject,
         int campaignId,
         WritableFields fields,
-        CancellationToken cancellationToken)
-    {
-        await RequireManageAccessAsync(subject, campaignId, cancellationToken);
-        var value = ReadCompleteValue(fields);
-        await store.SetMembersCanReadDefinitionsAsync(campaignId, value, cancellationToken);
-        return Settings(value);
-    }
+        CancellationToken cancellationToken) =>
+        scopedSettings.ChangeAsync(
+            subject,
+            campaignId,
+            () => Settings(ReadCompleteValue(fields)),
+            async (value, ct) =>
+            {
+                await store.SetMembersCanReadDefinitionsAsync(
+                    campaignId, value.Access.MembersCanReadDefinitions, ct);
+                return value;
+            },
+            cancellationToken);
 
-    public async Task<CampaignSettings> PatchAsync(
+    public Task<CampaignSettings> PatchAsync(
         Subject? subject,
         int campaignId,
         WritableFields fields,
-        CancellationToken cancellationToken)
-    {
-        await RequireManageAccessAsync(subject, campaignId, cancellationToken);
-        var value = ReadPatchValue(fields);
-        if (value is bool setting)
-            await store.SetMembersCanReadDefinitionsAsync(campaignId, setting, cancellationToken);
-        return await scopedSettings.GetEffectiveAsync(campaignId, cancellationToken);
-    }
+        CancellationToken cancellationToken) =>
+        scopedSettings.ChangeAsync(
+            subject,
+            campaignId,
+            () => ReadPatchValue(fields) is bool setting ? Settings(setting) : null,
+            async (value, ct) =>
+            {
+                await store.SetMembersCanReadDefinitionsAsync(
+                    campaignId, value.Access.MembersCanReadDefinitions, ct);
+                return await scopedSettings.GetEffectiveAsync(campaignId, ct);
+            },
+            cancellationToken);
 
     public async Task EnsureReadAsync(
         Subject? subject,
@@ -77,16 +86,6 @@ public sealed class CampaignSettingsApplicationService(
             return;
         var settings = await scopedSettings.GetEffectiveAsync(campaignId, cancellationToken);
         if (!settings.Access.MembersCanReadDefinitions)
-            throw Failure(ApplicationFailureCategory.Forbidden, "forbidden", "The operation is not permitted.");
-    }
-
-    private async Task RequireManageAccessAsync(
-        Subject? subject,
-        int campaignId,
-        CancellationToken cancellationToken)
-    {
-        var access = await campaignAccess.GetAccessAsync(subject, campaignId, cancellationToken);
-        if (!access.CanManageAccess)
             throw Failure(ApplicationFailureCategory.Forbidden, "forbidden", "The operation is not permitted.");
     }
 

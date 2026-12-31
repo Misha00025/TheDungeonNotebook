@@ -166,7 +166,7 @@ class CampaignRouteTests(unittest.TestCase):
             base = f"/api/campaigns/{{campaignId}}/{area}/materials"
             self.assertLess(route_order.index(base + "/settings"), route_order.index(base + "/{materialId}"))
             for suffix, methods in (
-                ("/settings", ["GET"]),
+                ("/settings", ["GET", "PUT", "PATCH"]),
                 ("/{materialId}", ["GET", "PUT", "PATCH", "DELETE"]),
                 ("/{materialId}/content", ["GET", "PUT"]),
                 ("/{materialId}/secrets", ["GET", "PUT"]),
@@ -180,9 +180,7 @@ class CampaignRouteTests(unittest.TestCase):
                     "PATCH": {f"{area}.update"},
                     "DELETE": {f"{area}.delete"},
                 }
-                if suffix.endswith("/content"):
-                    grants = {"GET": {f"{area}.read"}, "PUT": {f"{area}.update"}}
-                elif suffix.endswith("/secrets"):
+                if suffix.endswith("/content") or suffix.endswith("/secrets"):
                     grants = {"GET": {f"{area}.read"}, "PUT": {f"{area}.update"}}
                 for method in methods:
                     self.assertEqual(grants[method], PAT_ROUTE_GRANTS[(method, path)])

@@ -49,6 +49,12 @@ public interface IMaterialStore
         bool isAdmin,
         CancellationToken cancellationToken);
 
+    Task<IReadOnlyDictionary<string, int>> CountTypeUsageAsync(
+        MaterialArea area,
+        int campaignId,
+        IReadOnlyList<string> removedKeys,
+        CancellationToken cancellationToken);
+
     void Add(Material material);
 
     void Remove(Material material);
@@ -65,6 +71,22 @@ public interface IMaterialSettingsStore
         MaterialArea area,
         int campaignId,
         CancellationToken cancellationToken);
+
+    Task SetAsync(
+        MaterialArea area,
+        int campaignId,
+        MaterialSettings value,
+        CancellationToken cancellationToken);
+}
+
+public sealed class SettingOptionInUseException(string key, int usageCount)
+    : ApplicationFailureException(
+        ApplicationFailureCategory.Conflict,
+        "setting_option_in_use",
+        "A material type that is still in use cannot be removed.")
+{
+    public string Key { get; } = key;
+    public int UsageCount { get; } = usageCount;
 }
 
 public interface IMaterialFiles

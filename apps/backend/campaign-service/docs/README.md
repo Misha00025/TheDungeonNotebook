@@ -14,7 +14,7 @@ Current API contracts:
 - [Separate item and skill catalogs, schemas, and content](catalog.md)
 - [Character items and skills, quantities, local state, and Redis-backed add idempotency](character-catalog.md)
 - [Independent item and skill groups and conditional selection](catalog-groups.md)
-- [World and system material cards, main text and Secrets](world-content.md)
+- [World and system materials: cards, type settings, main text and Secrets](world-content.md)
 - [API Gateway routing](gateway.md)
 - [Singleton-template Web handoff](singleton-template-web.md)
 

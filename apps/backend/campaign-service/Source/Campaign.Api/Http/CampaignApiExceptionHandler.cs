@@ -6,6 +6,7 @@ using Tdn.Campaigns.Calendars;
 using Tdn.Campaigns.Common;
 using Tdn.Campaigns.Access;
 using Tdn.Campaigns.Journal;
+using Tdn.Campaigns.Materials;
 
 namespace Tdn.Campaigns.Http;
 
@@ -69,6 +70,11 @@ public sealed class CampaignApiExceptionHandler : IExceptionHandler
             Detail = detail
         };
         problem.Extensions["code"] = code;
+        if (exception is SettingOptionInUseException inUse)
+        {
+            problem.Extensions["key"] = inUse.Key;
+            problem.Extensions["usageCount"] = inUse.UsageCount;
+        }
         await httpContext.Response.WriteAsJsonAsync(
             problem,
             options: null,

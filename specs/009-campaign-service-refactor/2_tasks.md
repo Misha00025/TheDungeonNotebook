@@ -30,9 +30,9 @@ Deliver A → B → C. Each iteration includes Campaign Service and Gateway. Fol
 
 **Result:** Administrators can rename and reorder types without changing selections. Removing a referenced key fails with the correct usage count and saves none of the submitted changes.
 
-- [ ] T047 [S4] Extend the shared settings workflow for PUT and PATCH. Validate the complete proposed list, preserve omitted PATCH fields and allow an explicit empty list. Under the same campaign lock as selection changes, count references to removed keys in the addressed collection, including private cards. Reject the first conflict in prior list order or save the complete list in one acknowledged MongoDB write.
-- [ ] T048 [S7] Add settings writes in `MaterialsController.cs`, `Gateway/configs/routes.yaml` and `Gateway/pat_policy.py` under the corresponding update grant. Extend `Source/Campaign.Api/Http/CampaignApiExceptionHandler.cs` with `key` and `usageCount` for `setting_option_in_use`. Preserve unknown write outcomes.
-- [ ] T049 [S4] After the gate, cover the previously untested scenario in `Tests/WorldMaterialServiceTests.cs`: select a type, rename it, attempt its removal and verify the conflict, unchanged selection and unchanged list. Update affected Gateway checks. Finish the iteration builds and documentation.
+- [x] T047 [S4] Extend the shared settings workflow for PUT and PATCH. Validate the complete proposed list, preserve omitted PATCH fields and allow an explicit empty list. Under the same campaign lock as selection changes, count references to removed keys in the addressed collection, including private cards. Reject the first conflict in prior list order or save the complete list in one acknowledged MongoDB write.
+- [x] T048 [S7] Add settings writes in `MaterialsController.cs`, `Gateway/configs/routes.yaml` and `Gateway/pat_policy.py` under the corresponding update grant. Extend `Source/Campaign.Api/Http/CampaignApiExceptionHandler.cs` with `key` and `usageCount` for `setting_option_in_use`. Preserve unknown write outcomes.
+- [x] T049 [S4] After the gate, cover the previously untested scenario in `Tests/WorldMaterialServiceTests.cs`: select a type, rename it, attempt its removal and verify the conflict, unchanged selection and unchanged list. Update affected Gateway checks. Finish the iteration builds and documentation.
 
 ## Stage checkpoint
 

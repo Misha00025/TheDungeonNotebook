@@ -9,7 +9,7 @@ public enum ApplicationFailureCategory
     Conflict
 }
 
-public sealed class ApplicationFailureException(
+public class ApplicationFailureException(
     ApplicationFailureCategory category,
     string code,
     string message) : Exception(message)

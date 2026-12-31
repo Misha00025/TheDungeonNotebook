@@ -95,6 +95,8 @@ for _area in (_WORLD, _SYSTEM):
     _add("GET", _base, _area + "." + _READ)
     _add("POST", _base, _area + "." + _CREATE)
     _add("GET", _base + "/settings", _area + "." + _READ)
+    _add("PUT", _base + "/settings", _area + "." + _UPDATE)
+    _add("PATCH", _base + "/settings", _area + "." + _UPDATE)
     _add("GET", _base + "/{materialId}", _area + "." + _READ)
     _add("PUT", _base + "/{materialId}", _area + "." + _UPDATE)
     _add("PATCH", _base + "/{materialId}", _area + "." + _UPDATE)

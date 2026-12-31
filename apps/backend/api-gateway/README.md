@@ -24,11 +24,11 @@ The PAT route policy is in [`pat_policy.py`](pat_policy.py). Its allowed operati
 | `characters.delete` | Character, base-value, override, item, and skill deletion |
 | `world.read` | World material lists, cards, documents and collection settings |
 | `world.create` | World material creation |
-| `world.update` | World card edits, main text writes and non-empty Secrets writes |
+| `world.update` | World card and type settings edits, main text writes and non-empty Secrets writes |
 | `world.delete` | World material deletion and clearing Secrets |
 | `system.read` | Template, view and formula reads; system material lists, cards, documents and collection settings |
 | `system.create` | View, formula and system material creation |
-| `system.update` | Template, view, formula and system card edits; system main text writes and non-empty Secrets writes |
+| `system.update` | Template, view, formula, system card and type settings edits; system main text writes and non-empty Secrets writes |
 | `system.delete` | View, formula and system material deletion; clearing system material Secrets |
 | `catalog.read` | Item/skill definitions, definition content, schemas, group summaries/configuration, and group entries |
 | `catalog.create` | Item/skill definition creation |
@@ -84,7 +84,7 @@ Character items and skills use separate explicit routes under `/api/campaigns/{c
 
 Skill activation uses `POST /api/campaigns/{campaignId}/characters/{characterId}/commands`. The route is passed through with the verified `X-Subject`; PAT callers need the `characters.update` grant.
 
-[World and system materials](../campaign-service/docs/world-content.md) use `/api/campaigns/{campaignId}/world/materials` and `/api/campaigns/{campaignId}/system/materials`. Each collection has explicit list, create, settings read and card routes. The proxy uses the verified subject and does not rewrite filters or merge patches. The old `/world/{kind}` and `/system/materials/rules` route families are not registered.
+[World and system materials](../campaign-service/docs/world-content.md) use `/api/campaigns/{campaignId}/world/materials` and `/api/campaigns/{campaignId}/system/materials`. Each collection has explicit list, create and card routes. Use GET, PUT and PATCH on the collection's `/settings` for the ordered type list. The proxy uses the verified subject and does not rewrite filters or merge patches. The old `/world/{kind}` and `/system/materials/rules` route families are not registered.
 
 Use GET and PUT on `/{materialId}/content` and `/{materialId}/secrets` with `text/markdown; charset=utf-8`. A zero-byte PUT clears the selected document. A whitespace-only body is a write, not a clear. Clearing the main text still requires `update`. Campaign Service restricts Secrets and all document writes to campaign administrators regardless of token grants.
 
