@@ -46,7 +46,7 @@ public sealed class CampaignDbContextModelTests
 
         var migrator = context.Database.GetService<IMigrator>();
         var script = migrator.GenerateScript();
-        foreach (var table in new[] { "ItemDefinitions", "CharacterItems", "SkillDefinitions", "CharacterSkills" })
+        foreach (var table in new[] { "ItemDefinitions", "CharacterItems", "SkillDefinitions", "CharacterSkills", "CampaignTemplate", "Character", "BestiaryCreature", "CharacterAssignment", "Formula", "View" })
             Assert.Contains($"CREATE TABLE `{table}`", script);
         Assert.DoesNotContain("INSERT INTO `ItemDefinitions`", script);
         Assert.DoesNotContain("INSERT INTO `SkillDefinitions`", script);
@@ -55,7 +55,7 @@ public sealed class CampaignDbContextModelTests
         Assert.DoesNotContain("DROP TABLE", script);
 
         var migrationAssembly = context.GetService<IMigrationsAssembly>();
-        Assert.Equal(new[] { "20261229000100_CampaignCalendarJournal", "20261231000100_WorldSystemMaterials" }, migrationAssembly.Migrations.Keys);
+        Assert.Equal(new[] { "20261229000100_CampaignCalendarJournal", "20261231000100_WorldSystemMaterials", "20270101000100_CharactersAndGameSystem" }, migrationAssembly.Migrations.Keys);
         foreach (var migrationId in migrationAssembly.Migrations.Keys)
         {
             var migration = migrationAssembly.CreateMigration(migrationAssembly.Migrations[migrationId], context.Database.ProviderName!);
@@ -69,22 +69,23 @@ public sealed class CampaignDbContextModelTests
     }
 
     [Fact]
-    public void CampaignCalendarJournalTargetModelIsFrozenAndMatchesSnapshot()
+    public void MigrationTargetModelsAreFrozenAndPreserveHistoricalTableNames()
     {
         using var context = CreateContext();
         var migrations = context.GetService<IMigrationsAssembly>();
-        Assert.Equal(new[] { "20261229000100_CampaignCalendarJournal", "20261231000100_WorldSystemMaterials" }, migrations.Migrations.Keys);
+        Assert.Equal(new[] { "20261229000100_CampaignCalendarJournal", "20261231000100_WorldSystemMaterials", "20270101000100_CharactersAndGameSystem" }, migrations.Migrations.Keys);
         var migration = migrations.Migrations["20261229000100_CampaignCalendarJournal"];
         var instance = migrations.CreateMigration(migration, context.Database.ProviderName!);
         var frozenTarget = instance.TargetModel;
-        var snapshot = context.GetService<IDesignTimeModel>().Model;
+        var snapshot = migrations.ModelSnapshot!.Model;
+        var currentModel = context.GetService<IDesignTimeModel>().Model;
         foreach (var type in new[]
         {
             typeof(Campaign), typeof(CampaignMember), typeof(JournalRecord), typeof(JournalParticipant),
             typeof(CatalogEntry<ItemCatalog>), typeof(CatalogEntry<SkillCatalog>),
             typeof(CharacterCatalogEntry<ItemCatalog>), typeof(CharacterCatalogEntry<SkillCatalog>)
         })
-            Assert.Equal(snapshot.FindEntityType(type)!.GetTableName(), frozenTarget.FindEntityType(type)!.GetTableName());
+            Assert.Equal(currentModel.FindEntityType(type)!.GetTableName(), frozenTarget.FindEntityType(type)!.GetTableName());
         Assert.Equal("Campaign", frozenTarget.FindEntityType(typeof(Campaign))!.GetTableName());
         Assert.Equal("CampaignMember", frozenTarget.FindEntityType(typeof(CampaignMember))!.GetTableName());
         Assert.Equal("JournalRecord", frozenTarget.FindEntityType(typeof(JournalRecord))!.GetTableName());
@@ -96,6 +97,12 @@ public sealed class CampaignDbContextModelTests
         Assert.NotSame(snapshot, frozenTarget);
         Assert.Null(frozenTarget.FindEntityType(typeof(CatalogEntry<>)));
         Assert.Null(frozenTarget.FindEntityType(typeof(CharacterCatalogEntry<>)));
+        Assert.Equal("CampaignTemplates", frozenTarget.FindEntityType("Tdn.Campaigns.Sheets.TemplateMetadata")!.GetTableName());
+        Assert.Equal("CharacterMetadata", frozenTarget.FindEntityType("Tdn.Campaigns.Sheets.CharacterMetadata")!.GetTableName());
+        Assert.Equal("BestiaryCreatures", frozenTarget.FindEntityType("Tdn.Campaigns.Sheets.BestiaryCreature")!.GetTableName());
+        Assert.Equal("CharacterAssignments", frozenTarget.FindEntityType("Tdn.Campaigns.Sheets.CharacterAssignment")!.GetTableName());
+        Assert.Equal("FormulaMetadata", frozenTarget.FindEntityType("Tdn.Campaigns.Sheets.FormulaMetadata")!.GetTableName());
+        Assert.Equal("ViewMetadata", frozenTarget.FindEntityType("Tdn.Campaigns.Sheets.ViewMetadata")!.GetTableName());
 
         var next = migrations.CreateMigration(
             migrations.Migrations["20261231000100_WorldSystemMaterials"],
@@ -103,10 +110,30 @@ public sealed class CampaignDbContextModelTests
         Assert.Equal("WorldMaterial", next.TargetModel.FindEntityType("Tdn.Campaigns.Materials.WorldMaterial")!.GetTableName());
         Assert.Equal("SystemMaterial", next.TargetModel.FindEntityType("Tdn.Campaigns.Materials.SystemMaterial")!.GetTableName());
         Assert.Null(next.TargetModel.FindEntityType("Tdn.Campaigns.WorldContent.WorldMaterial"));
+        Assert.Equal("CampaignTemplates", next.TargetModel.FindEntityType("Tdn.Campaigns.Sheets.TemplateMetadata")!.GetTableName());
+        Assert.Equal("CharacterMetadata", next.TargetModel.FindEntityType("Tdn.Campaigns.Sheets.CharacterMetadata")!.GetTableName());
+        Assert.Equal("BestiaryCreatures", next.TargetModel.FindEntityType("Tdn.Campaigns.Sheets.BestiaryCreature")!.GetTableName());
+        Assert.Equal("CharacterAssignments", next.TargetModel.FindEntityType("Tdn.Campaigns.Sheets.CharacterAssignment")!.GetTableName());
+        Assert.Equal("FormulaMetadata", next.TargetModel.FindEntityType("Tdn.Campaigns.Sheets.FormulaMetadata")!.GetTableName());
+        Assert.Equal("ViewMetadata", next.TargetModel.FindEntityType("Tdn.Campaigns.Sheets.ViewMetadata")!.GetTableName());
+
+        var latest = migrations.CreateMigration(
+            migrations.Migrations["20270101000100_CharactersAndGameSystem"],
+            context.Database.ProviderName!);
+        foreach (var (entityName, clrType) in new[]
+        {
+            ("Tdn.Campaigns.Sheets.TemplateMetadata", typeof(TemplateMetadata)),
+            ("Tdn.Campaigns.Sheets.CharacterMetadata", typeof(CharacterMetadata)),
+            ("Tdn.Campaigns.Sheets.BestiaryCreature", typeof(BestiaryCreature)),
+            ("Tdn.Campaigns.Sheets.CharacterAssignment", typeof(CharacterAssignment)),
+            ("Tdn.Campaigns.Sheets.FormulaMetadata", typeof(FormulaMetadata)),
+            ("Tdn.Campaigns.Sheets.ViewMetadata", typeof(ViewMetadata))
+        })
+            Assert.Equal(currentModel.FindEntityType(clrType)!.GetTableName(), latest.TargetModel.FindEntityType(entityName)!.GetTableName());
     }
 
     [Fact]
-    public void UnaffectedCampaignSheetFormulaAndViewMappingsRemainPresent()
+    public void ActiveCampaignSheetFormulaAndViewMappingsMatchStageThree()
     {
         using var context = CreateContext();
         var model = context.GetService<IDesignTimeModel>().Model;
@@ -116,6 +143,7 @@ public sealed class CampaignDbContextModelTests
         var journalParticipant = model.FindEntityType(typeof(JournalParticipant))!;
         var template = model.FindEntityType(typeof(TemplateMetadata))!;
         var character = model.FindEntityType(typeof(CharacterMetadata))!;
+        var creature = model.FindEntityType(typeof(BestiaryCreature))!;
         var assignment = model.FindEntityType(typeof(CharacterAssignment))!;
         var formula = model.FindEntityType(typeof(FormulaMetadata))!;
         var view = model.FindEntityType(typeof(ViewMetadata))!;
@@ -123,11 +151,12 @@ public sealed class CampaignDbContextModelTests
         Assert.Equal("CampaignMember", member.GetTableName());
         Assert.Equal("JournalRecord", journalRecord.GetTableName());
         Assert.Equal("JournalParticipant", journalParticipant.GetTableName());
-        Assert.Equal("CampaignTemplates", template.GetTableName());
-        Assert.Equal("CharacterMetadata", character.GetTableName());
-        Assert.Equal("CharacterAssignments", assignment.GetTableName());
-        Assert.Equal("FormulaMetadata", formula.GetTableName());
-        Assert.Equal("ViewMetadata", view.GetTableName());
+        Assert.Equal("CampaignTemplate", template.GetTableName());
+        Assert.Equal("Character", character.GetTableName());
+        Assert.Equal("BestiaryCreature", creature.GetTableName());
+        Assert.Equal("CharacterAssignment", assignment.GetTableName());
+        Assert.Equal("Formula", formula.GetTableName());
+        Assert.Equal("View", view.GetTableName());
         Assert.Equal(new[] { nameof(Campaign.Id) }, campaign.FindPrimaryKey()!.Properties.Select(x => x.Name));
         Assert.Equal(new[] { nameof(CampaignMember.CampaignId), nameof(CampaignMember.UserId) }, member.FindPrimaryKey()!.Properties.Select(x => x.Name));
         Assert.Equal(new[] { nameof(JournalRecord.Id) }, journalRecord.FindPrimaryKey()!.Properties.Select(x => x.Name));
@@ -138,10 +167,14 @@ public sealed class CampaignDbContextModelTests
         Assert.Equal(new[] { nameof(CharacterMetadata.CampaignId), nameof(CharacterMetadata.Id) }, character.GetKeys().Single(x => !x.IsPrimaryKey()).Properties.Select(x => x.Name));
         Assert.Equal(new[] { nameof(CharacterAssignment.CampaignId), nameof(CharacterAssignment.CharacterId), nameof(CharacterAssignment.UserId) }, assignment.FindPrimaryKey()!.Properties.Select(x => x.Name));
         Assert.Equal(new[] { nameof(FormulaMetadata.Id) }, formula.FindPrimaryKey()!.Properties.Select(x => x.Name));
-        Assert.Equal(new[] { nameof(FormulaMetadata.CampaignId), nameof(FormulaMetadata.Id) }, formula.GetKeys().Single(x => !x.IsPrimaryKey()).Properties.Select(x => x.Name));
+        Assert.Single(formula.GetKeys());
         Assert.Equal(new[] { nameof(ViewMetadata.Id) }, view.FindPrimaryKey()!.Properties.Select(x => x.Name));
-        Assert.Equal(new[] { nameof(ViewMetadata.CampaignId), nameof(ViewMetadata.Id) }, view.GetKeys().Single(x => !x.IsPrimaryKey()).Properties.Select(x => x.Name));
+        Assert.Single(view.GetKeys());
+        Assert.Equal(new[] { nameof(BestiaryCreature.Id) }, creature.FindPrimaryKey()!.Properties.Select(x => x.Name));
+        Assert.Equal(new[] { nameof(BestiaryCreature.CampaignId), nameof(BestiaryCreature.Id) }, creature.GetKeys().Single(x => !x.IsPrimaryKey()).Properties.Select(x => x.Name));
         Assert.Contains(member.GetIndexes(), x => x.Properties.Select(p => p.Name).SequenceEqual([nameof(CampaignMember.UserId)]));
+        Assert.Contains(formula.GetIndexes(), x => x.Properties.Select(p => p.Name).SequenceEqual([nameof(FormulaMetadata.CampaignId)]));
+        Assert.Contains(view.GetIndexes(), x => x.Properties.Select(p => p.Name).SequenceEqual([nameof(ViewMetadata.CampaignId)]));
         Assert.Equal(DeleteBehavior.Restrict, Assert.Single(member.GetForeignKeys()).DeleteBehavior);
         Assert.Equal(new[] { nameof(CampaignMember.CampaignId) }, Assert.Single(member.GetForeignKeys()).Properties.Select(x => x.Name));
         Assert.Equal(DeleteBehavior.Restrict, Assert.Single(journalRecord.GetForeignKeys()).DeleteBehavior);
@@ -162,11 +195,14 @@ public sealed class CampaignDbContextModelTests
         Assert.Equal(new[] { nameof(FormulaMetadata.CampaignId) }, Assert.Single(formula.GetForeignKeys()).Properties.Select(x => x.Name));
         Assert.Equal(DeleteBehavior.Restrict, Assert.Single(view.GetForeignKeys()).DeleteBehavior);
         Assert.Equal(new[] { nameof(ViewMetadata.CampaignId) }, Assert.Single(view.GetForeignKeys()).Properties.Select(x => x.Name));
-        Assert.True(template.FindProperty(nameof(TemplateMetadata.MetadataRevision))!.IsConcurrencyToken);
-        Assert.True(character.FindProperty(nameof(CharacterMetadata.MetadataRevision))!.IsConcurrencyToken);
-        Assert.True(assignment.FindProperty(nameof(CharacterAssignment.MetadataRevision))!.IsConcurrencyToken);
-        Assert.True(formula.FindProperty(nameof(FormulaMetadata.MetadataRevision))!.IsConcurrencyToken);
-        Assert.True(view.FindProperty(nameof(ViewMetadata.MetadataRevision))!.IsConcurrencyToken);
+        Assert.Equal(DeleteBehavior.Restrict, Assert.Single(creature.GetForeignKeys()).DeleteBehavior);
+        Assert.Equal(new[] { nameof(BestiaryCreature.CampaignId) }, Assert.Single(creature.GetForeignKeys()).Properties.Select(x => x.Name));
+        Assert.Null(template.FindProperty("MetadataRevision"));
+        Assert.Null(character.FindProperty("MetadataRevision"));
+        Assert.Null(creature.FindProperty("MetadataRevision"));
+        Assert.Null(assignment.FindProperty("MetadataRevision"));
+        Assert.Null(formula.FindProperty("MetadataRevision"));
+        Assert.Null(view.FindProperty("MetadataRevision"));
 
         AssertCatalogMappings<ItemCatalog>(model);
         AssertCatalogMappings<SkillCatalog>(model);

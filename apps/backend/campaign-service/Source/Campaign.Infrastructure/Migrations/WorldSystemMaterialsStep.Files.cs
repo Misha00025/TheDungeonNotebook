@@ -1,4 +1,5 @@
 using System.Text;
+using Tdn.Campaigns.Common;
 using Tdn.Campaigns.Materials;
 
 namespace Tdn.Campaigns.Persistence.Migrations;
@@ -16,8 +17,12 @@ internal sealed partial class WorldSystemMaterialsStep
 
     private string TargetPath(SourceMaterial material, MaterialDocument document)
     {
-        var area = material.Scope == "world" ? MaterialArea.World : MaterialArea.System;
-        return files.DocumentPath(area, material.CampaignId, material.Id, document);
+        var owner = material.Scope == "world" ? MarkdownOwner.WorldMaterial : MarkdownOwner.SystemMaterial;
+        return files.DocumentPath(new MarkdownPage(
+            material.CampaignId,
+            material.Id,
+            owner,
+            document == MaterialDocument.Secrets));
     }
 
     private async Task CaptureSourceFilesAsync(CancellationToken cancellationToken)

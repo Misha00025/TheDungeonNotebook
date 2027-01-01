@@ -46,68 +46,70 @@ public sealed class CampaignDbContext(DbContextOptions<CampaignDbContext> option
             .HasConstraintName("FK_CampaignMember_Campaign_CampaignId");
 
         var template = modelBuilder.Entity<TemplateMetadata>();
-        template.ToTable("CampaignTemplates", table => table.HasCheckConstraint("CK_CampaignTemplates_MetadataRevision", "MetadataRevision >= 1"));
+        template.ToTable("CampaignTemplate");
         template.HasKey(x => x.CampaignId);
         template.Property(x => x.CampaignId).ValueGeneratedNever();
         template.Property(x => x.Name).IsRequired().HasColumnType("longtext");
-        template.Property(x => x.MetadataRevision).IsRequired().IsConcurrencyToken();
-        template.HasOne(x => x.Campaign).WithMany().HasForeignKey(x => x.CampaignId)
+        template.Property(x => x.Description).IsRequired().HasColumnType("longtext");
+        template.HasOne<Campaign>().WithMany().HasForeignKey(x => x.CampaignId)
             .OnDelete(DeleteBehavior.Restrict)
-            .HasConstraintName("FK_CampaignTemplates_Campaign_CampaignId");
+            .HasConstraintName("FK_CampaignTemplate_Campaign_CampaignId");
 
         var character = modelBuilder.Entity<CharacterMetadata>();
-        character.ToTable("CharacterMetadata", table => table.HasCheckConstraint("CK_CharacterMetadata_MetadataRevision", "MetadataRevision >= 1"));
+        character.ToTable("Character");
         character.HasKey(x => x.Id);
         character.HasAlternateKey(x => new { x.CampaignId, x.Id });
+        character.Property(x => x.Id).HasColumnType("char(36)").ValueGeneratedNever();
         character.Property(x => x.Name).IsRequired().HasColumnType("longtext");
+        character.Property(x => x.Description).IsRequired().HasColumnType("longtext");
         character.Property(x => x.Importance).IsRequired();
-        character.Property(x => x.MetadataRevision).IsRequired().IsConcurrencyToken();
-        character.HasOne(x => x.Campaign).WithMany().HasForeignKey(x => x.CampaignId)
+        character.HasOne<Campaign>().WithMany().HasForeignKey(x => x.CampaignId)
             .OnDelete(DeleteBehavior.Restrict)
-            .HasConstraintName("FK_CharacterMetadata_Campaign_CampaignId");
+            .HasConstraintName("FK_Character_Campaign_CampaignId");
 
         var creature = modelBuilder.Entity<BestiaryCreature>();
-        creature.ToTable("BestiaryCreatures", table => table.HasCheckConstraint("CK_BestiaryCreatures_MetadataRevision", "MetadataRevision >= 1"));
+        creature.ToTable("BestiaryCreature");
         creature.HasKey(x => x.Id);
         creature.HasAlternateKey(x => new { x.CampaignId, x.Id });
-        creature.Property(x => x.Id).ValueGeneratedNever();
+        creature.Property(x => x.Id).HasColumnType("char(36)").ValueGeneratedNever();
         creature.Property(x => x.Name).IsRequired().HasColumnType("longtext");
-        creature.Property(x => x.MetadataRevision).IsRequired().IsConcurrencyToken();
-        creature.HasOne(x => x.Campaign).WithMany().HasForeignKey(x => x.CampaignId)
+        creature.Property(x => x.Description).IsRequired().HasColumnType("longtext");
+        creature.HasOne<Campaign>().WithMany().HasForeignKey(x => x.CampaignId)
             .OnDelete(DeleteBehavior.Restrict)
-            .HasConstraintName("FK_BestiaryCreatures_Campaign_CampaignId");
+            .HasConstraintName("FK_BestiaryCreature_Campaign_CampaignId");
 
         var assignment = modelBuilder.Entity<CharacterAssignment>();
-        assignment.ToTable("CharacterAssignments", table => table.HasCheckConstraint("CK_CharacterAssignments_MetadataRevision", "MetadataRevision >= 1"));
+        assignment.ToTable("CharacterAssignment");
         assignment.HasKey(x => new { x.CampaignId, x.CharacterId, x.UserId });
         assignment.Property(x => x.CanWrite).IsRequired();
-        assignment.Property(x => x.MetadataRevision).IsRequired().IsConcurrencyToken();
-        assignment.HasOne(x => x.Character).WithMany().HasForeignKey(x => new { x.CampaignId, x.CharacterId }).HasPrincipalKey(x => new { x.CampaignId, x.Id }).OnDelete(DeleteBehavior.Restrict);
-        assignment.HasOne(x => x.CampaignMember).WithMany()
+        assignment.HasIndex(x => new { x.CampaignId, x.UserId });
+        assignment.HasOne<CharacterMetadata>().WithMany().HasForeignKey(x => new { x.CampaignId, x.CharacterId }).HasPrincipalKey(x => new { x.CampaignId, x.Id }).OnDelete(DeleteBehavior.Restrict)
+            .HasConstraintName("FK_CharacterAssignment_Character_CampaignId_CharacterId");
+        assignment.HasOne<CampaignMember>().WithMany()
             .HasForeignKey(x => new { x.CampaignId, x.UserId })
             .HasPrincipalKey(x => new { x.CampaignId, x.UserId })
             .OnDelete(DeleteBehavior.Restrict)
-            .HasConstraintName("FK_CharacterAssignments_CampaignMember_CampaignId_UserId");
+            .HasConstraintName("FK_CharacterAssignment_CampaignMember_CampaignId_UserId");
 
         var formula = modelBuilder.Entity<FormulaMetadata>();
-        formula.ToTable("FormulaMetadata", table => table.HasCheckConstraint("CK_FormulaMetadata_MetadataRevision", "MetadataRevision >= 1"));
+        formula.ToTable("Formula");
         formula.HasKey(x => x.Id);
-        formula.HasAlternateKey(x => new { x.CampaignId, x.Id });
+        formula.Property(x => x.Id).HasColumnType("char(36)").ValueGeneratedNever();
         formula.Property(x => x.Name).IsRequired().HasColumnType("longtext");
-        formula.Property(x => x.MetadataRevision).IsRequired().IsConcurrencyToken();
-        formula.HasOne(x => x.Campaign).WithMany().HasForeignKey(x => x.CampaignId)
+        formula.HasIndex(x => x.CampaignId);
+        formula.HasOne<Campaign>().WithMany().HasForeignKey(x => x.CampaignId)
             .OnDelete(DeleteBehavior.Restrict)
-            .HasConstraintName("FK_FormulaMetadata_Campaign_CampaignId");
+            .HasConstraintName("FK_Formula_Campaign_CampaignId");
 
         var view = modelBuilder.Entity<ViewMetadata>();
-        view.ToTable("ViewMetadata", table => table.HasCheckConstraint("CK_ViewMetadata_MetadataRevision", "MetadataRevision >= 1"));
+        view.ToTable("View");
         view.HasKey(x => x.Id);
-        view.HasAlternateKey(x => new { x.CampaignId, x.Id });
+        view.Property(x => x.Id).HasColumnType("char(36)").ValueGeneratedNever();
         view.Property(x => x.Name).IsRequired().HasColumnType("longtext");
-        view.Property(x => x.MetadataRevision).IsRequired().IsConcurrencyToken();
-        view.HasOne(x => x.Campaign).WithMany().HasForeignKey(x => x.CampaignId)
+        view.HasIndex(x => x.CampaignId);
+        view.HasOne<Campaign>().WithMany().HasForeignKey(x => x.CampaignId)
             .OnDelete(DeleteBehavior.Restrict)
-            .HasConstraintName("FK_ViewMetadata_Campaign_CampaignId");
+            .HasConstraintName("FK_View_Campaign_CampaignId");
 
         ConfigureCatalog<ItemCatalog>(modelBuilder);
         ConfigureCatalog<SkillCatalog>(modelBuilder);
@@ -163,7 +165,7 @@ public sealed class CampaignDbContext(DbContextOptions<CampaignDbContext> option
             .HasForeignKey(x => new { x.CampaignId, x.CharacterId })
             .HasPrincipalKey(x => new { x.CampaignId, x.Id })
             .OnDelete(DeleteBehavior.Restrict)
-            .HasConstraintName("FK_JournalParticipant_CharacterMetadata_CampaignId_CharacterId");
+            .HasConstraintName("FK_JournalParticipant_Character_CampaignId_CharacterId");
     }
 
     private static void ConfigureCatalog<TCatalog>(ModelBuilder modelBuilder) where TCatalog : ICatalogType
@@ -195,7 +197,8 @@ public sealed class CampaignDbContext(DbContextOptions<CampaignDbContext> option
         characterEntry.Property(x => x.MetadataRevision).IsRequired().IsConcurrencyToken();
         characterEntry.HasIndex(x => new { x.CampaignId, x.CharacterId, x.CatalogEntryId });
         characterEntry.HasIndex(x => new { x.CampaignId, x.CatalogEntryId });
-        characterEntry.HasOne(x => x.Character).WithMany().HasForeignKey(x => new { x.CampaignId, x.CharacterId }).HasPrincipalKey(x => new { x.CampaignId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        characterEntry.HasOne(x => x.Character).WithMany().HasForeignKey(x => new { x.CampaignId, x.CharacterId }).HasPrincipalKey(x => new { x.CampaignId, x.Id }).OnDelete(DeleteBehavior.Restrict)
+            .HasConstraintName($"FK_{TCatalog.CharacterEntriesTable}_Character_CampaignId_CharacterId");
         characterEntry.HasOne(x => x.CatalogEntry).WithMany().HasForeignKey(x => new { x.CampaignId, x.CatalogEntryId }).HasPrincipalKey(x => new { x.CampaignId, x.Id }).OnDelete(DeleteBehavior.Restrict);
 
     }
@@ -213,7 +216,8 @@ public sealed class CampaignDbContext(DbContextOptions<CampaignDbContext> option
         choice.Property(x => x.MetadataRevision).IsRequired().IsConcurrencyToken();
         choice.HasIndex(x => new { x.CampaignId, x.CreatureId });
         choice.HasIndex(x => new { x.CampaignId, x.CatalogEntryId });
-        choice.HasOne(x => x.Creature).WithMany().HasForeignKey(x => new { x.CampaignId, x.CreatureId }).HasPrincipalKey(x => new { x.CampaignId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        choice.HasOne(x => x.Creature).WithMany().HasForeignKey(x => new { x.CampaignId, x.CreatureId }).HasPrincipalKey(x => new { x.CampaignId, x.Id }).OnDelete(DeleteBehavior.Restrict)
+            .HasConstraintName($"FK_{table}_BestiaryCreature_CampaignId_CreatureId");
         choice.HasOne(x => x.CatalogEntry).WithMany().HasForeignKey(x => new { x.CampaignId, x.CatalogEntryId }).HasPrincipalKey(x => new { x.CampaignId, x.Id }).OnDelete(DeleteBehavior.Restrict);
     }
 

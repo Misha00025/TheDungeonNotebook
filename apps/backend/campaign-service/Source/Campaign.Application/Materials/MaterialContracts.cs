@@ -88,33 +88,3 @@ public sealed class SettingOptionInUseException(string key, int usageCount)
     public string Key { get; } = key;
     public int UsageCount { get; } = usageCount;
 }
-
-public interface IMaterialFiles
-{
-    Task<byte[]> ReadAsync(
-        MaterialArea area,
-        int campaignId,
-        Guid materialId,
-        MaterialDocument document,
-        CancellationToken cancellationToken);
-
-    Task<IMaterialFileStage> PrepareAsync(
-        MaterialArea area,
-        int campaignId,
-        Guid materialId,
-        MaterialDocument document,
-        byte[] content,
-        CancellationToken cancellationToken);
-
-    Task DeleteAsync(
-        MaterialArea area,
-        int campaignId,
-        Guid materialId,
-        MaterialDocument document,
-        CancellationToken cancellationToken);
-}
-
-public interface IMaterialFileStage : IDisposable
-{
-    void Publish();
-}

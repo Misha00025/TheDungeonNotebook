@@ -15,16 +15,15 @@ Independent item and skill group navigation and conditional membership are docum
 ## Structure
 
 - `CampaignService.sln` — service solution
-- `Source/Campaign.Host` — startup and composition, including the controllers in `Source/Http`
-- `Source/Campaign.Api` — campaign, membership, settings, calendar, journal and material HTTP endpoints
-- `Source/Campaign.Application` and `Source/Campaign.Domain` — use cases, access decisions and domain rules
+- `Source/Campaign.Host` — startup and composition, including the catalog and skill command controllers in `Source/Http`
+- `Source/Campaign.Api/Http` — campaign, membership, settings, calendar, journal, materials, game system, character and creature endpoints
+- `Source/Campaign.Application` — use cases, access checks and storage interfaces
+- `Source/Campaign.Domain` — domain rules, including keyed fields, sheet calculations, creature generation and Layout validation
 - `Source/Campaign.Infrastructure/Migrations` — startup runner, data migration, active EF baseline and snapshot
-- `Source/Sheets/` — template and character-sheet domain and application code
+- `Source/Campaign.Infrastructure/Documents` — shared Markdown file operations
 - `Source/Catalog/` — campaign-scoped item/skill catalog and typed attribute validation
 - `Source/Catalog/CharacterCatalogService.cs` and `Source/Persistence/EfCharacterCatalogStore.cs` — character entries, Redis-backed operation replay, and SQL row locks
-- `Source/Computation/` — formula and virtual-field calculation services
-- `Source/Views/` — saved view trees, declared-source projection, and presentation contexts
-- `Source/Persistence/MongoContentStore.cs` — document storage for template, character, formula, view, presentation, and catalog content
+- `Source/Persistence` — SQL stores and guards, MongoDB adapters and cleanup. `MongoSheetDataStore` stores game system and sheet data; `MongoContentStore` handles catalog documents.
 - `Tests/` — unit tests
 - `config/` — configuration example
 - `.config/dotnet-tools.json` — local `dotnet-ef` tool manifest
@@ -53,17 +52,21 @@ Configuration uses standard ASP.NET Core providers. Root `appsettings.json` is f
 
 Mongo settings are validated on startup. `Access:MembersCanReadDefinitions` supplies the default for [per-campaign settings](docs/campaigns.md#settings). It does not grant access to another user's unassigned character sheet.
 
-Views store a typed Layout/Widget tree and opaque native JSON parameters. The backend validates node structure and declared field sources, and can project only those sources for a specifically requested character. It does not render Views, interpret widget formats, or execute presentation/context parameters. Presentation defaults select a View by campaign and context key; they do not assign a selection to characters or templates.
+[Views](docs/views.md) store ordered Layout trees with opaque JSON parameters. Presentation resolution returns the selected view and context parameters. Clients read the [character sheet](docs/characters.md#sheets) separately and match field keys themselves.
 
 ## Data storage and publication boundaries
 
-SQL stores campaign and member records, one shared-primary-key `CampaignTemplates` metadata row per campaign, separate item and skill definitions/character records (four tables total), other resource metadata, and character assignments. MongoDB stores content in `campaignTemplates` (one document per campaign, created by the first content update), `characterSheets`, `formulaContents`, `viewContents`, `campaignPresentationConfigs`, and eight catalog collections: `itemAttributeDefinitions`, `itemContents`, `characterItemContents`, `itemGroups`, `skillAttributeDefinitions`, `skillContents`, `characterSkillContents`, and `skillGroups`. Item and skill application logic is generic/shared, but their persisted data and group/schema revisions are independent. Point reads for these collections use MongoDB's standard unique `_id` index, whose value combines campaign ID and the internal resource key; singleton documents use `Guid.Empty` as their resource ID. The template has no public resource selector. The service does not rely on user-created indexes or full collection scans to establish publication. Mongo `contentRevision` and SQL `metadataRevision` are independent. View `params` and context parameters remain native JSON values.
+MySQL owns identities, Metadata and relationships. `CampaignTemplate` uses the campaign ID as its primary key. `Character`, `BestiaryCreature`, `Formula` and `View` have independent UUIDs. `CharacterAssignment` links characters to campaign members. Short descriptions belong to Metadata, not to the Markdown page.
 
-Material cards use the SQL tables `WorldMaterial` and `SystemMaterial`. Collection settings use `worldMaterialSettings` and `systemMaterialSettings` in MongoDB, keyed by campaign ID. Live Markdown files are under `WorldContent:RootPath/content/{campaignId}/world-materials` or `system-materials`. SQL deletion commits before file and settings cleanup.
+MongoDB stores `templateData`, `characterSettings` and `presentationSettings` by campaign ID and `characterData`, `creatureData`, `formulaData` and `viewData` by owner UUID. Fields use case-sensitive keys. Internal type history determines whether a stored value still applies. [Catalogs](docs/catalog.md) and [inventory](docs/character-catalog.md) retain their own revisions. Skills use `keyedSkillContents` and `keyedCharacterSkillContents`, including the formula snapshots captured at activation.
+
+Material cards use the SQL tables `WorldMaterial` and `SystemMaterial`. Collection settings use `worldMaterialSettings` and `systemMaterialSettings` in MongoDB, keyed by campaign ID. Live Markdown files are under `WorldContent:RootPath/content/{campaignId}/` in `world-materials`, `system-materials`, `characters` or `creatures`. Only materials have GM-only pages.
 
 Campaign settings and calendars use MongoDB collections `campaignSettings` and `campaignCalendars` keyed by campaign ID. Journal metadata and ordered links use SQL `JournalRecord` and `JournalParticipant`. Descriptions use MongoDB `journalRecords` keyed by record UUID. A missing description reads as an empty string. These resources have no client revisions.
 
-SQL and MongoDB do not share a transaction. Character, formula, View and catalog content is prepared before SQL publication; unpublished remnants are not automatically removed. The template SQL row is created with the campaign and its content on first edit. Character, formula, View, shared catalog-definition and character-attached item/skill creation use request IDs distinct from server resource IDs. Within the Redis retention window a completed request can be replayed with the same ID and payload. This does not apply to campaign or material creation.
+MySQL, MongoDB and files do not share a transaction. New templates, ordinary characters, creatures and views need no empty Data document. Formula creation prepares required Data before inserting the SQL owner. [Generation](docs/bestiary.md#create-a-character-from-a-creature) prepares any initial values, page and local inventory documents before committing the character and inventory rows together. An uncertain commit does not trigger deletion of prepared data. After confirmed SQL deletion the service attempts to clean up the deleted owner's live documents and files.
+
+Ordinary character, creature, formula and view creation does not use Redis or accept a request ID. Generation, catalog definition creation, inventory additions and creature choice additions use Redis to recognize repeated requests during retention.
 
 ## Startup and migration
 
@@ -73,7 +76,9 @@ Before serving HTTP, the host checks `DataMigration` and `__CampaignMigrationsHi
 
 `002_WorldSystemMaterials` follows `001` under the same lock, including on an empty installation. It reads the live `WorldMaterials` table, maps the four original categories to `lore`, `organization`, `location` and `rule`, and copies the cards and Markdown to the two collections. After verifying the copies it detaches the old table's campaign foreign key. The source rows and original numeric directories under `WorldContent:RootPath` remain outside the live data. The matching EF migration is `20261231000100_WorldSystemMaterials`.
 
-An unfinished step has a null `AppliedAt`. Restarting resumes it without replacing divergent target data. A mismatch stops startup. Completed steps are skipped. With `Database__ApplyMigrations=false`, startup requires both completed data steps and their matching EF rows. An EF-only update cannot replace the cross-store migration.
+`003_CharactersAndGameSystem` follows `002`. It copies Metadata and assignments, converts field references to keys in definitions, stored values, creature rules and skill snapshots, and moves character and creature Markdown to files. Widget nodes become Layout nodes with the original parameters, keyed sources and format retained in `params.legacyWidget`. Personal virtual fields and per-character formula overrides are not carried into the live model. The step verifies the copies before switching journal, inventory and creature choice foreign keys to the new owners. It detaches the archived owners from live campaigns and members. The matching EF migration is `20270101000100_CharactersAndGameSystem`.
+
+An unfinished step has a null `AppliedAt`. Restarting resumes it without replacing divergent target data. A mismatch stops startup. Completed steps are skipped. With `Database__ApplyMigrations=false`, startup requires all three completed data steps and their matching EF rows. An EF-only update cannot replace the cross-store migration.
 
 Step `001` owns its EF target model and the list of retained collections. It shares the V1 calendar rules, BSON codec and MongoDB format with the current stores. When changing these formats or calculations, preserve the V1 implementations for existing upgrades and introduce the change in a later migration. Do not make a historical migration depend on the latest EF snapshot.
 
@@ -87,17 +92,17 @@ Step `001` owns its EF target model and the list of retained collections. It sha
 | `MONGO_CONNECTION_STRING` | Required MongoDB connection string | No default; configure for service startup |
 | `MONGO_DATABASE` | Required MongoDB database name | No default; configure for service startup |
 | `Characters:DefaultImportance` | Default importance when creating a character | `background` |
-| `CampaignOperations:ConnectionString` | Redis connection for character, formula, View, shared catalog-definition and character inventory creation idempotency | Required |
+| `CampaignOperations:ConnectionString` | Redis connection for generation, catalog, inventory and creature choice request IDs | Required |
 | `CampaignOperations:KeyPrefix` | Prefix for campaign operation keys | `tdn:campaign:character-create:` |
 | `CampaignOperations:Retention` | Positive retention and running lease duration | `00:05:00` |
 | `Access:MembersCanReadDefinitions` | Default member access to definitions unless overridden for a campaign | `true` |
-| `WorldContent:RootPath` | Persistent root for live and retained world and system Markdown | `world-content` (relative to the service process working directory) |
+| `WorldContent:RootPath` | Persistent root for material, character and creature Markdown and retained source files | `world-content` (relative to the service process working directory) |
 | `urls` / `ASPNETCORE_URLS` | Listening URL configuration | Not set by the service; Kestrel uses standard defaults |
 | `ASPNETCORE_ENVIRONMENT` | ASP.NET Core environment | `Production` when not set |
 | `Logging:LogLevel` | Logging thresholds | Root `appsettings.json`: `Default=Warning`, `Tdn.Api=Information`, `Microsoft.AspNetCore.Hosting.Diagnostics=Information` |
 | `AllowedHosts` | Host filtering | `*` from root `appsettings.json` |
 
-The standard backend Compose files run a dedicated `campaign-redis`, separate from `bff-redis`, on the private `backend-network` without a host port. Its AOF data is persisted at `apps/backend/campaign-redis-data` for the local Compose or `deploy/backend/data/campaign-redis` for deploy Compose. `CAMPAIGN_REDIS_DATA_DIRECTORY` selects the local bind path. `CAMPAIGN_OPERATIONS_KEY_PREFIX` and `CAMPAIGN_OPERATIONS_RETENTION` configure the key prefix and positive retention duration (default five minutes). Campaign Service receives the Redis connection through `CampaignOperations__ConnectionString`; Redis admission failure prevents participating character, formula, View, shared catalog-definition and character inventory create flows from beginning their writes. Standalone service deployments must provide that connection themselves.
+The standard backend Compose files run a dedicated `campaign-redis`, separate from `bff-redis`, on the private `backend-network` without a host port. Its AOF data is persisted at `apps/backend/campaign-redis-data` for the local Compose or `deploy/backend/data/campaign-redis` for deploy Compose. `CAMPAIGN_REDIS_DATA_DIRECTORY` selects the local bind path. `CAMPAIGN_OPERATIONS_KEY_PREFIX` and `CAMPAIGN_OPERATIONS_RETENTION` configure the key prefix and positive retention duration (default five minutes). Standalone deployments must supply `CampaignOperations__ConnectionString`.
 
 Configure `MYSQL_CONNECTION_STRING`, `MONGO_CONNECTION_STRING`, `MONGO_DATABASE` and `CampaignOperations__ConnectionString` before starting.
 

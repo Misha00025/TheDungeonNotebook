@@ -32,6 +32,7 @@ public sealed class EfCampaignMembershipStore(CampaignDbContext db, ICampaignSto
         {
             transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             await CampaignRowLock.LockAsync(transaction.GetDbTransaction(), campaignId, cancellationToken);
+            await CampaignMemberRowLock.LockAsync(transaction.GetDbTransaction(), campaignId, userId, cancellationToken);
 
             var caller = await campaignStore.GetAccessSnapshotAsync(
                 campaignId,

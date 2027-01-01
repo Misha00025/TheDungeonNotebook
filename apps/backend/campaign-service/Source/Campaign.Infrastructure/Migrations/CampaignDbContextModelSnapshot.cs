@@ -8,5 +8,5 @@ namespace Tdn.Campaigns.Persistence.Migrations;
 public sealed class CampaignDbContextModelSnapshot : ModelSnapshot
 {
     protected override void BuildModel(ModelBuilder modelBuilder) =>
-        WorldSystemMaterialsModel.BuildModel(modelBuilder);
+        CharactersAndGameSystemModel.BuildModel(modelBuilder);
 }

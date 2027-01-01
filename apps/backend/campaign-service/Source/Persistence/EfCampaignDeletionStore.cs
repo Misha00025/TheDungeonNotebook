@@ -48,6 +48,22 @@ public sealed class EfCampaignDeletionStore(
                 .Where(record => record.CampaignId == campaignId)
                 .Select(record => record.Id)
                 .ToArrayAsync(cancellationToken);
+            var characterIds = await db.CharacterMetadata.AsNoTracking()
+                .Where(character => character.CampaignId == campaignId)
+                .Select(character => character.Id)
+                .ToArrayAsync(cancellationToken);
+            var creatureIds = await db.BestiaryCreatures.AsNoTracking()
+                .Where(creature => creature.CampaignId == campaignId)
+                .Select(creature => creature.Id)
+                .ToArrayAsync(cancellationToken);
+            var formulaIds = await db.FormulaMetadata.AsNoTracking()
+                .Where(formula => formula.CampaignId == campaignId)
+                .Select(formula => formula.Id)
+                .ToArrayAsync(cancellationToken);
+            var viewIds = await db.ViewMetadata.AsNoTracking()
+                .Where(view => view.CampaignId == campaignId)
+                .Select(view => view.Id)
+                .ToArrayAsync(cancellationToken);
 
             await db.CharacterAssignments
                 .Where(assignment => assignment.CampaignId == campaignId)
@@ -115,7 +131,7 @@ public sealed class EfCampaignDeletionStore(
                 throw new CampaignStoreException(writeOutcomeUnknown: true);
             }
 
-            return new CampaignDeletionResult(recordIds);
+            return new CampaignDeletionResult(recordIds, characterIds, creatureIds, formulaIds, viewIds);
         }
         catch (OperationCanceledException)
         {

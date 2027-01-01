@@ -8,9 +8,9 @@ import unittest
 from fastapi import FastAPI, HTTPException
 from fastapi.routing import APIRoute
 
-from handlers.responses import handle_campaign_response
-from pat_policy import PAT_EMPTY_SECRETS_SCOPE_KEY
 from test_support import GATEWAY, FakeContext, FakeResponse, make_validator
+from handlers.responses import handle_campaign_response
+from pat_policy import PAT_EMPTY_DOCUMENT_SCOPE_KEY
 
 
 CAMPAIGN_SCOPE = {"campaignId": "7"}
@@ -155,42 +155,52 @@ class PersonalAccessTokenTests(unittest.TestCase):
     def test_scoped_pat_can_manage_character_content_only_with_matching_grant_and_campaign_scope(self):
         route_path = "/api/campaigns/{campaignId}/characters/{characterId}/content"
         path = "/api/campaigns/7/characters/12/content"
-        allowed_requests = (
-            ("GET", "characters.read"),
-            ("PUT", "characters.update"),
-            ("DELETE", "characters.delete"),
-        )
         upstream = []
 
-        for method, grant in allowed_requests:
+        read = request_context(
+            "GET",
+            path,
+            route_path,
+            {**CAMPAIGN_SCOPE, "characterId": "12"},
+            {**PAT, "permissions": ["characters.read"]},
+        )
+        self.assertIsNotNone(make_validator(read)(read))
+        self.assertEqual(len(read.services.account.calls), 1)
+        upstream.append(("GET", path, None))
+
+        def send(body, grant):
             context = request_context(
-                method,
+                "PUT",
                 path,
                 route_path,
                 {**CAMPAIGN_SCOPE, "characterId": "12"},
                 {**PAT, "permissions": [grant]},
             )
+            context.request._req.scope[PAT_EMPTY_DOCUMENT_SCOPE_KEY] = len(body) == 0
             principal = make_validator(context)(context)
             self.assertIsNotNone(principal)
             self.assertEqual(len(context.services.account.calls), 1)
-            upstream.append((method, path))
+            upstream.append(("PUT", path, body))
 
-        self.assertEqual(
-            upstream,
-            [("GET", path), ("PUT", path), ("DELETE", path)],
-        )
+        nonempty = b"  # Character notes\r\n\r\n "
+        send(nonempty, "characters.update")
+        send(b"", "characters.delete")
+        self.assertEqual([("GET", path, None), ("PUT", path, nonempty), ("PUT", path, b"")], upstream)
 
-        missing_grant = request_context(
-            "PUT",
-            path,
-            route_path,
-            {**CAMPAIGN_SCOPE, "characterId": "12"},
-            {**PAT, "permissions": ["characters.read", "characters.delete"]},
-        )
-        with self.assertRaises(HTTPException) as raised:
-            make_validator(missing_grant)(missing_grant)
-        self.assertEqual(raised.exception.status_code, 403)
-        self.assertEqual(len(missing_grant.services.account.calls), 1)
+        for body, grant in ((b"notes", "characters.delete"), (b"", "characters.update")):
+            denied = request_context(
+                "PUT",
+                path,
+                route_path,
+                {**CAMPAIGN_SCOPE, "characterId": "12"},
+                {**PAT, "permissions": [grant]},
+            )
+            denied.request._req.scope[PAT_EMPTY_DOCUMENT_SCOPE_KEY] = len(body) == 0
+            with self.subTest(body=body, grant=grant):
+                with self.assertRaises(HTTPException) as raised:
+                    make_validator(denied)(denied)
+                self.assertEqual(raised.exception.status_code, 403)
+                self.assertEqual(len(denied.services.account.calls), 1)
 
         other_campaign = request_context(
             "GET",
@@ -203,7 +213,7 @@ class PersonalAccessTokenTests(unittest.TestCase):
             make_validator(other_campaign)(other_campaign)
         self.assertEqual(raised.exception.status_code, 403)
         self.assertEqual(len(other_campaign.services.account.calls), 1)
-        self.assertEqual(upstream, [("GET", path), ("PUT", path), ("DELETE", path)])
+        self.assertEqual(upstream, [("GET", path, None), ("PUT", path, nonempty), ("PUT", path, b"")])
 
     def test_scoped_pat_reads_and_writes_world_material_secrets_with_body_specific_grants(self):
         material_id = "64a58e82-7e42-4dac-91c3-461edc9aad2e"
@@ -229,7 +239,7 @@ class PersonalAccessTokenTests(unittest.TestCase):
                 {**CAMPAIGN_SCOPE, "materialId": material_id},
                 {**PAT, "permissions": permissions},
             )
-            context.request._req.scope[PAT_EMPTY_SECRETS_SCOPE_KEY] = len(body) == 0
+            context.request._req.scope[PAT_EMPTY_DOCUMENT_SCOPE_KEY] = len(body) == 0
             principal = make_validator(context)(context)
             self.assertIsNotNone(principal)
             self.assertEqual(len(context.services.account.calls), 1)
@@ -251,7 +261,7 @@ class PersonalAccessTokenTests(unittest.TestCase):
                 {**CAMPAIGN_SCOPE, "materialId": material_id},
                 {**PAT, "permissions": permissions},
             )
-            denied.request._req.scope[PAT_EMPTY_SECRETS_SCOPE_KEY] = len(body) == 0
+            denied.request._req.scope[PAT_EMPTY_DOCUMENT_SCOPE_KEY] = len(body) == 0
             with self.subTest(body=body, permissions=permissions):
                 with self.assertRaises(HTTPException) as raised:
                     make_validator(denied)(denied)
@@ -576,31 +586,68 @@ class PersonalAccessTokenTests(unittest.TestCase):
         self.assertEqual(len(upstream), 3)
         self.assertEqual(len(listing.services.account.calls), 1)
 
-    def test_real_fastapi_route_wrapper_preserves_secret_put_bytes_and_blocks_public_pat(self):
+    def test_real_fastapi_route_wrapper_preserves_document_bytes_and_validates_mixed_field_patch(self):
         script = textwrap.dedent(
             r"""
             import sys
             import types
 
             from fastapi import FastAPI
-            from fastapi import Request
+            from fastapi import HTTPException, Request, Response
             from fastapi.testclient import TestClient
-            from pat_policy import PAT_EMPTY_SECRETS_SCOPE_KEY
+
+            sys.path.insert(0, "tests")
+            from test_support import FakeContext, FakeResponse, make_validator
+            from pat_policy import (
+                PAT_EMPTY_DOCUMENT_SCOPE_KEY,
+                PAT_FIELD_GRANTS_SCOPE_KEY,
+                PAT_ROUTE_GRANTS,
+            )
 
             sys.path.insert(0, ".")
             calls = []
+            published = []
             fake_app = types.ModuleType("app")
 
             def create_app(config_path=None):
-                from pat_policy import PAT_ROUTE_GRANTS
-
                 application = FastAPI()
 
                 async def endpoint(request: Request):
+                    if request.method == "PATCH" and request.url.path.endswith("/fields"):
+                        body = await request.body()
+                        permissions = (
+                            ["characters.update", "characters.delete"]
+                            if request.headers["authorization"].endswith("both")
+                            else ["characters.update"]
+                        )
+                        context = FakeContext(
+                            {
+                                "Authorization": request.headers["authorization"],
+                            },
+                            FakeResponse(payload={
+                                "valid": True,
+                                "accountId": 41,
+                                "tokenType": "pat",
+                                "campaignId": 7,
+                                "permissions": permissions,
+                            }),
+                            method=request.method,
+                            url_path=str(request.url),
+                            route=request.scope["route"],
+                            path_params=request.path_params,
+                        )
+                        context.request._req.scope[PAT_FIELD_GRANTS_SCOPE_KEY] = request.scope.get(
+                            PAT_FIELD_GRANTS_SCOPE_KEY
+                        )
+                        if make_validator(context)(context) is None:
+                            raise HTTPException(status_code=401)
+                        assert len(context.services.account.calls) == 1
+                        published.append(body)
+                        return Response(status_code=204)
                     calls.append((
                         request.method,
                         await request.body(),
-                        request.scope.get(PAT_EMPTY_SECRETS_SCOPE_KEY),
+                        request.scope.get(PAT_EMPTY_DOCUMENT_SCOPE_KEY),
                     ))
                     return {}
 
@@ -639,6 +686,32 @@ class PersonalAccessTokenTests(unittest.TestCase):
                     assert response.status_code == 200
                     assert response.headers["cache-control"] == "no-store"
                     assert calls[-1] == ("PUT", body, empty)
+
+                fields = "/api/campaigns/7/characters/7328101b-c711-4cd7-bf8e-bb5304ee26a2/fields"
+                patch_body = b'{"hp": 0, "title": null}'
+                mixed = client.patch(
+                    fields,
+                    content=patch_body,
+                    headers={
+                        "Authorization": "Bearer tdn_pat_both",
+                        "Content-Type": "application/merge-patch+json",
+                    },
+                )
+                assert mixed.status_code == 204
+                assert mixed.headers["cache-control"] == "no-store"
+                assert published == [patch_body]
+
+                partial = client.patch(
+                    fields,
+                    content=patch_body,
+                    headers={
+                        "Authorization": "Bearer tdn_pat_update_only",
+                        "Content-Type": "application/merge-patch+json",
+                    },
+                )
+                assert partial.status_code == 403
+                assert partial.headers["cache-control"] == "no-store"
+                assert published == [patch_body]
 
                 pat = client.get(
                     "/public",

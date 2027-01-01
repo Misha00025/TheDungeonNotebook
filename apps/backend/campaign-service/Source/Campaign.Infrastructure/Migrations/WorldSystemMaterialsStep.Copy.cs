@@ -34,7 +34,7 @@ internal sealed partial class WorldSystemMaterialsStep
         {
             if (index.Table is not ("WorldMaterial" or "SystemMaterial"))
                 throw Diagnostic("002 schema operation", "The material schema contains an unsupported index.");
-            if (await schema.HasMaterialIndexShapeAsync(index.Table, index, cancellationToken))
+            if (await schema.HasIndexShapeAsync(index.Table, index, cancellationToken))
                 continue;
             await ExecuteOperationAsync(index, cancellationToken);
         }

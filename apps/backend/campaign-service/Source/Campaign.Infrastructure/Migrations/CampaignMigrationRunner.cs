@@ -23,9 +23,11 @@ internal sealed class CampaignMigrationRunner(
     private static readonly MigrationPlan[] Steps =
     [
         new(CampaignCalendarJournalStep.Id, CampaignCalendarJournalStep.EfMigrationId),
-        new(WorldSystemMaterialsStep.Id, WorldSystemMaterialsStep.EfMigrationId)
+        new(WorldSystemMaterialsStep.Id, WorldSystemMaterialsStep.EfMigrationId),
+        new(CharactersAndGameSystemStep.Id, CharactersAndGameSystemStep.EfMigrationId)
     ];
-    private static readonly string[] EfMigrationIds = Steps.Select(step => step.EfMigrationId).ToArray();
+    internal static readonly string[] EfMigrationIds = Steps.Select(step => step.EfMigrationId).ToArray();
+    private readonly Dictionary<string, string> packagedProductVersions = new(StringComparer.Ordinal);
 
     public async Task RunAsync(CancellationToken cancellationToken)
     {
@@ -33,6 +35,7 @@ internal sealed class CampaignMigrationRunner(
         var connection = db.Database.GetDbConnection();
         string? lockName = null;
         var currentStepId = "startup";
+        var currentPhase = "startup";
         var lockAcquired = false;
         try
         {
@@ -78,6 +81,7 @@ internal sealed class CampaignMigrationRunner(
                 var step = ResolveStep(plan.Id);
                 var existing = records.SingleOrDefault(record => record.Id == plan.Id);
 
+                currentPhase = "preflight";
                 await AssertLockOwnedAsync(connection, lockName, cancellationToken);
                 var mode = await step.PreflightAsync(existing?.SourceKind, cancellationToken);
                 if (existing is not null && !string.Equals(mode, existing.SourceKind, StringComparison.Ordinal))
@@ -93,6 +97,7 @@ internal sealed class CampaignMigrationRunner(
 
                 if (!dataMigrationTableExists)
                 {
+                    currentPhase = "claim";
                     await AssertLockOwnedAsync(connection, lockName, cancellationToken);
                     await CreateDataMigrationTableAsync(connection, cancellationToken);
                     await ValidateDataMigrationTableAsync(connection, cancellationToken);
@@ -101,6 +106,7 @@ internal sealed class CampaignMigrationRunner(
 
                 if (existing is null)
                 {
+                    currentPhase = "claim";
                     await AssertLockOwnedAsync(connection, lockName, cancellationToken);
                     await CampaignMigrationSql.ExecuteAsync(
                         connection,
@@ -111,23 +117,36 @@ internal sealed class CampaignMigrationRunner(
                 }
 
                 logger.LogInformation("Campaign data migration {MigrationId} started.", plan.Id);
+                currentPhase = "prepare";
                 await AssertLockOwnedAsync(connection, lockName, cancellationToken);
                 await step.PrepareSchemaAsync(mode, cancellationToken);
+                currentPhase = "copy";
                 await AssertLockOwnedAsync(connection, lockName, cancellationToken);
                 await step.CopyAsync(mode, cancellationToken);
+                currentPhase = "rebind";
                 await AssertLockOwnedAsync(connection, lockName, cancellationToken);
                 await step.RebindAsync(mode, cancellationToken);
+                currentPhase = "ef-baseline";
                 await AssertLockOwnedAsync(connection, lockName, cancellationToken);
                 await step.RecordEfBaselineAsync(cancellationToken);
+                currentPhase = "verify";
                 await AssertLockOwnedAsync(connection, lockName, cancellationToken);
                 await step.VerifyAsync(mode, cancellationToken);
+                currentPhase = "complete";
                 await AssertLockOwnedAsync(connection, lockName, cancellationToken);
 
-                var currentEfHistory = await ReadEfHistoryAsync(connection, requireTable: true, cancellationToken);
                 var expectedEfCount = index + 1;
-                if (currentEfHistory.Ids.Count != expectedEfCount ||
+                var pendingRecords = await ReadDataMigrationAsync(connection, cancellationToken);
+                var pendingCompletedCount = ValidateDataMigrationPrefix(pendingRecords);
+                var pendingRecord = pendingRecords.SingleOrDefault(record => record.Id == plan.Id);
+                var currentEfHistory = await ReadEfHistoryAsync(connection, requireTable: true, cancellationToken);
+                ValidateHistoryPair(pendingRecords, currentEfHistory, pendingCompletedCount);
+                if (pendingCompletedCount != index || pendingRecords.Count != index + 1 ||
+                    pendingRecord is null || pendingRecord.AppliedAt is not null ||
+                    !string.Equals(pendingRecord.SourceKind, mode, StringComparison.Ordinal) ||
+                    currentEfHistory.Ids.Count != expectedEfCount ||
                     !currentEfHistory.Ids.SequenceEqual(EfMigrationIds.Take(expectedEfCount), StringComparer.Ordinal))
-                    throw new InvalidOperationException("Campaign data migration completed without its target EF baseline.");
+                    throw new InvalidOperationException("Campaign migration histories are not at the expected pending boundary.");
                 await MarkAppliedAsync(connection, lockName, plan.Id, mode, cancellationToken);
                 logger.LogInformation("Campaign data migration {MigrationId} applied.", plan.Id);
 
@@ -154,9 +173,13 @@ internal sealed class CampaignMigrationRunner(
         catch (Exception exception)
         {
             var errorType = exception.GetType().Name;
-            var diagnostic = exception is CampaignMigrationDiagnosticException
-                ? exception.Message
-                : $"Campaign migration {currentStepId} failed ({errorType}).";
+            var diagnostic = currentStepId == CharactersAndGameSystemStep.Id
+                ? exception is CampaignMigrationDiagnosticException
+                    ? $"Campaign migration 003 phase {currentPhase}: {exception.Message}"
+                    : $"Campaign migration 003 phase {currentPhase} failed ({errorType})."
+                : exception is CampaignMigrationDiagnosticException
+                    ? exception.Message
+                    : $"Campaign migration {currentStepId} failed ({errorType}).";
             logger.LogError(
                 "Campaign migration {MigrationId} failed ({ErrorType}): {Diagnostic}",
                 currentStepId,
@@ -217,6 +240,19 @@ internal sealed class CampaignMigrationRunner(
         if (id == WorldSystemMaterialsStep.Id)
         {
             var step = services.GetRequiredService<WorldSystemMaterialsStep>();
+            return new MigrationStep(
+                step.PreflightAsync,
+                step.PrepareSchemaAsync,
+                step.CopyAsync,
+                step.RebindAsync,
+                step.RecordEfBaselineAsync,
+                step.VerifyAsync,
+                null);
+        }
+
+        if (id == CharactersAndGameSystemStep.Id)
+        {
+            var step = services.GetRequiredService<CharactersAndGameSystemStep>();
             return new MigrationStep(
                 step.PreflightAsync,
                 step.PrepareSchemaAsync,
@@ -356,7 +392,7 @@ internal sealed class CampaignMigrationRunner(
         return completed;
     }
 
-    private static async Task<TargetEfHistory> ReadEfHistoryAsync(
+    private async Task<TargetEfHistory> ReadEfHistoryAsync(
         DbConnection connection,
         bool requireTable,
         CancellationToken cancellationToken)
@@ -370,12 +406,30 @@ internal sealed class CampaignMigrationRunner(
         }
 
         await ValidateEfHistoryTableAsync(connection, cancellationToken);
-        var ids = await CampaignMigrationSql.ReadAsync(
+        var rows = await CampaignMigrationSql.ReadAsync(
             connection,
-            $"SELECT `MigrationId` FROM `{EfHistoryTable}` ORDER BY `MigrationId`",
-            reader => reader.GetString(0),
+            $"SELECT `MigrationId`, `ProductVersion` FROM `{EfHistoryTable}` ORDER BY `MigrationId`",
+            reader => (Id: reader.GetString(0), ProductVersion: reader.GetString(1)),
             cancellationToken);
-        return new TargetEfHistory(true, ids);
+        var expected = EfMigrationIds.Select(GetPackagedProductVersion).ToArray();
+        if (rows.Count > expected.Length ||
+            rows.Where((row, index) => !string.Equals(row.ProductVersion, expected[index], StringComparison.Ordinal)).Any())
+            throw new InvalidOperationException("Target EF migration history contains an unexpected product version.");
+        return new TargetEfHistory(true, rows.Select(row => row.Id).ToArray());
+    }
+
+    private string GetPackagedProductVersion(string id)
+    {
+        if (packagedProductVersions.TryGetValue(id, out var cached))
+            return cached;
+        var assembly = db.GetService<IMigrationsAssembly>();
+        if (!assembly.Migrations.TryGetValue(id, out var type))
+            throw new InvalidOperationException("A target EF migration is not packaged.");
+        var migration = assembly.CreateMigration(type, db.Database.ProviderName
+            ?? throw new InvalidOperationException("The campaign EF provider is unavailable."));
+        var version = migration.TargetModel.FindAnnotation("ProductVersion")?.Value as string ?? "9.0.11";
+        packagedProductVersions.Add(id, version);
+        return version;
     }
 
     private static void ValidateEfHistoryPrefix(TargetEfHistory history)

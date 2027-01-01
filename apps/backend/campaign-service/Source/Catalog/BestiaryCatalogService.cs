@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Tdn.Campaigns.Access;
+using Tdn.Campaigns.Bestiary;
 using Tdn.Campaigns.Campaigns;
 using Tdn.Campaigns.Operations;
 using Tdn.Campaigns.Sheets;
@@ -7,7 +8,7 @@ using Tdn.Campaigns.Sheets;
 namespace Tdn.Campaigns.Catalog;
 
 public sealed class BestiaryCatalogService<TCatalog>(
-    BestiaryService bestiary,
+    ICreatureAccess creatures,
     CatalogService<TCatalog> catalog,
     ICatalogStore<TCatalog> definitions,
     IBestiaryCatalogStore<TCatalog> store,
@@ -17,7 +18,7 @@ public sealed class BestiaryCatalogService<TCatalog>(
 
     public async Task<IReadOnlyList<BestiaryChoiceEnvelope>> ListAsync(Subject? subject, int campaignId, Guid creatureId, CancellationToken ct)
     {
-        await bestiary.GetAsync(subject, campaignId, creatureId, ct);
+        await creatures.RequireAsync(subject, campaignId, creatureId, ct);
         var choices = await store.ListAsync(campaignId, creatureId, ct);
         var result = new List<BestiaryChoiceEnvelope>();
         foreach (var choice in choices)
@@ -30,7 +31,7 @@ public sealed class BestiaryCatalogService<TCatalog>(
 
     public async Task<BestiaryChoiceEnvelope> GetAsync(Subject? subject, int campaignId, Guid creatureId, Guid entryId, CancellationToken ct)
     {
-        await bestiary.GetAsync(subject, campaignId, creatureId, ct);
+        await creatures.RequireAsync(subject, campaignId, creatureId, ct);
         var choice = await store.GetAsync(campaignId, creatureId, entryId, ct) ?? throw NotFound(entryId);
         var definition = await definitions.GetAsync(campaignId, choice.CatalogEntryId, ct) ?? throw NotFound(entryId);
         return await Project(choice, definition, ct);
@@ -38,7 +39,7 @@ public sealed class BestiaryCatalogService<TCatalog>(
 
     public async Task<(BestiaryChoiceAddResponse Response, bool Created)> AddAsync(Subject? subject, int campaignId, Guid creatureId, BestiaryChoiceAddRequest request, CancellationToken ct)
     {
-        await bestiary.GetAsync(subject, campaignId, creatureId, ct);
+        await creatures.RequireAsync(subject, campaignId, creatureId, ct);
         if (request.RequestId is not { } requestId || requestId == Guid.Empty || request.CatalogEntryId is not { } definitionId || definitionId == Guid.Empty)
             throw BadRequest("invalid_request", "A non-empty requestId and catalogEntryId are required.");
         if (request.Attributes is null || request.Attributes.Length != 0) throw BadRequest("invalid_attributes", "Authored choices do not have local attributes; attributes must be an empty array.");
@@ -49,6 +50,7 @@ public sealed class BestiaryCatalogService<TCatalog>(
             {
                 return await store.WithLocksAsync(campaignId, definitionId, creatureId, async () =>
                 {
+                    await creatures.RequireAsync(subject, campaignId, creatureId, token);
                     var definition = await catalog.GetVisibleEntryForCharacterAddAsync(subject, campaignId, definitionId, token);
                     var quantity = CharacterCatalogService<TCatalog>.ValidateQuantity(definition, request.Quantity, true);
                     var existing = await store.GetAsync(campaignId, creatureId, id, token);
@@ -78,13 +80,14 @@ public sealed class BestiaryCatalogService<TCatalog>(
 
     public async Task<BestiaryChoiceEnvelope> UpdateQuantityAsync(Subject? subject, int campaignId, Guid creatureId, Guid entryId, BestiaryChoiceQuantityRequest request, CancellationToken ct)
     {
-        await bestiary.GetAsync(subject, campaignId, creatureId, ct);
+        await creatures.RequireAsync(subject, campaignId, creatureId, ct);
         if (!TCatalog.HasQuantity || request.ExpectedRevision is not > 0) throw BadRequest("invalid_quantity", "A positive expectedRevision and item quantity are required.");
         var choice = await store.GetAsync(campaignId, creatureId, entryId, ct) ?? throw NotFound(entryId);
         return await store.WithLocksAsync(campaignId, choice.CatalogEntryId, creatureId, async () =>
         {
+            await creatures.RequireAsync(subject, campaignId, creatureId, ct);
             var definition = await definitions.GetAsync(campaignId, choice.CatalogEntryId, ct) ?? throw NotFound(entryId);
-        var quantity = CharacterCatalogService<TCatalog>.ValidateQuantity(definition, request.Quantity, false);
+            var quantity = CharacterCatalogService<TCatalog>.ValidateQuantity(definition, request.Quantity, false);
             if (!await store.UpdateQuantityAsync(campaignId, creatureId, entryId, quantity, request.ExpectedRevision.Value, ct)) throw Conflict(entryId);
             choice.Quantity = quantity;
             choice.MetadataRevision = request.ExpectedRevision.Value + 1;
@@ -94,12 +97,13 @@ public sealed class BestiaryCatalogService<TCatalog>(
 
     public async Task<BestiaryChoiceEnvelope> UpdateChanceAsync(Subject? subject, int campaignId, Guid creatureId, Guid entryId, BestiaryChoiceChanceRequest request, CancellationToken ct)
     {
-        await bestiary.GetAsync(subject, campaignId, creatureId, ct);
+        await creatures.RequireAsync(subject, campaignId, creatureId, ct);
         if (request.ExpectedRevision is not > 0) throw BadRequest("invalid_revision", "expectedRevision must be positive.");
         BestiaryChanceValidation.Validate(request.Chance);
         var choice = await store.GetAsync(campaignId, creatureId, entryId, ct) ?? throw NotFound(entryId);
         return await store.WithLocksAsync(campaignId, choice.CatalogEntryId, creatureId, async () =>
         {
+            await creatures.RequireAsync(subject, campaignId, creatureId, ct);
             var definition = await definitions.GetAsync(campaignId, choice.CatalogEntryId, ct) ?? throw NotFound(entryId);
             if (!await store.UpdateChanceAsync(campaignId, creatureId, entryId, request.Chance, request.ExpectedRevision.Value, ct)) throw Conflict(entryId);
             choice.Chance = request.Chance;
@@ -110,11 +114,12 @@ public sealed class BestiaryCatalogService<TCatalog>(
 
     public async Task DeleteAsync(Subject? subject, int campaignId, Guid creatureId, Guid entryId, long revision, CancellationToken ct)
     {
-        await bestiary.GetAsync(subject, campaignId, creatureId, ct);
+        await creatures.RequireAsync(subject, campaignId, creatureId, ct);
         if (revision < 1) throw BadRequest("invalid_revision", "expectedRevision must be positive.");
         var choice = await store.GetAsync(campaignId, creatureId, entryId, ct) ?? throw NotFound(entryId);
         await store.WithLocksAsync(campaignId, choice.CatalogEntryId, creatureId, async () =>
         {
+            await creatures.RequireAsync(subject, campaignId, creatureId, ct);
             if (!await store.DeleteAsync(campaignId, creatureId, entryId, revision, ct)) throw Conflict(entryId);
             return true;
         }, ct);

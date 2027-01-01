@@ -16,18 +16,15 @@ public sealed class CatalogService<TCatalog>(
     IContentStore content,
     ICharacterCatalogStore<TCatalog> characterCatalog,
     RedisOperationExecutor? operations = null,
-    IResourceStore? resources = null,
-    SheetService? sheets = null,
+    SkillModifiers? skillModifiers = null,
     IBestiaryCatalogStore<TCatalog>? bestiaryChoices = null) where TCatalog : ICatalogType
 {
-    private IResourceStore ResourceStore => resources ?? throw new InvalidOperationException("The resource store is required for skill activation.");
-    private SheetService SheetService => sheets ?? throw new InvalidOperationException("The sheet service is required for skill activation.");
+    private SkillModifiers SkillModifierService => skillModifiers ?? throw new InvalidOperationException("Skill modifier handling is available only for skills.");
     private static string SchemaCollection => TCatalog.AttributeDefinitionsCollection;
     private static string ContentCollection => TCatalog.ContentsCollection;
     private static string OperationScope => typeof(TCatalog) == typeof(ItemCatalog)
         ? "catalog.items.create"
         : "catalog.skills.create";
-    private static readonly JsonSerializerOptions FingerprintJsonOptions = new(JsonSerializerDefaults.Web);
 
     public async Task<CatalogAttributeSchemaEnvelope> GetAttributesAsync(Subject? subject, int campaignId, CancellationToken ct)
     {
@@ -81,7 +78,7 @@ public sealed class CatalogService<TCatalog>(
             command.RequestId,
             fingerprint,
             (resourceId, ensureLeaseAsync, token) =>
-                PublishSharedCreationAsync(campaignId, command, resourceId, ensureLeaseAsync, token),
+                PublishSharedCreationAsync(access.Subject, campaignId, command, resourceId, ensureLeaseAsync, token),
             ct);
     }
 
@@ -94,8 +91,8 @@ public sealed class CatalogService<TCatalog>(
         var schema = await ReadSchema(campaignId, ct);
         var activation = typeof(TCatalog) == typeof(SkillCatalog) ? request.SkillActivation : null;
         var data = CatalogAttributeValues.ValidateContent(new CatalogContent(request.Description, request.Attributes) { SkillActivation = activation }, schema.Data, null);
-        if (typeof(TCatalog) == typeof(SkillCatalog) && request.SkillActivation is not null)
-            await ValidateSkillActivationAsync(campaignId, request.SkillActivation, ct);
+        if (typeof(TCatalog) == typeof(SkillCatalog))
+            SkillModifiers.ValidateStructure(request.SkillActivation);
         return new SharedCatalogCreation(
             requestId,
             request.Name!,
@@ -108,6 +105,7 @@ public sealed class CatalogService<TCatalog>(
     }
 
     private async Task<CatalogCreateResult> PublishSharedCreationAsync(
+        Subject subject,
         int campaignId,
         SharedCatalogCreation command,
         Guid resourceId,
@@ -115,54 +113,63 @@ public sealed class CatalogService<TCatalog>(
         CancellationToken ct)
     {
         var formulaIds = (command.Content.SkillActivation?.Modifiers ?? []).Select(x => x.FormulaId).Distinct().ToArray();
-        return await WithFormulaLocksAsync<CatalogCreateResult>(campaignId, formulaIds, async () =>
+        async Task<CatalogCreateResult> PublishAsync(bool validateSkill)
         {
-        if (command.Content.SkillActivation is not null) await ValidateSkillActivationAsync(campaignId, command.Content.SkillActivation, ct);
-        await ensureLeaseAsync(ct);
-        ContentEnvelope<CatalogContent> prepared;
-        try { prepared = await content.CreateAsync(ContentCollection, campaignId, resourceId, command.Content, ct); }
-        catch (ContentAlreadyPreparedException)
-        {
-            throw new DomainException(503, "publication_outcome_unknown", "The catalog creation outcome could not be confirmed.", resourceId, command.RequestId);
-        }
+            if (validateSkill)
+            {
+                var latestAccess = await campaigns.GetAccessAsync(subject, campaignId, ct);
+                EnsureAdmin(latestAccess);
+                if (formulaIds.Length > 0) await characterCatalog.LockFormulasAsync(campaignId, formulaIds, ct);
+                if (command.Content.SkillActivation is not null)
+                    await SkillModifierService.ValidateAsync(campaignId, command.Content.SkillActivation, ct);
+            }
+            await ensureLeaseAsync(ct);
+            ContentEnvelope<CatalogContent> prepared;
+            try { prepared = await content.CreateAsync(ContentCollection, campaignId, resourceId, command.Content, ct); }
+            catch (ContentAlreadyPreparedException)
+            {
+                throw new DomainException(503, "publication_outcome_unknown", "The catalog creation outcome could not be confirmed.", resourceId, command.RequestId);
+            }
 
-        await ensureLeaseAsync(ct);
-        var entity = new CatalogEntry<TCatalog>
-        {
-            Id = resourceId,
-            CampaignId = campaignId,
-            Name = command.Name,
-            CreatorUserId = command.CreatorUserId,
-            IsHidden = command.IsHidden,
-            QuantityUnit = command.QuantityUnit,
-            AllowNegative = command.AllowNegative
-        };
-        try
-        {
-            var metadata = await store.CreateAsync(entity, ct);
-            return new(ToDto(metadata), ToEnvelope(prepared, CatalogAttributeValues.FilterReadable(prepared.Data, command.Schema.Data)));
+            await ensureLeaseAsync(ct);
+            var entity = new CatalogEntry<TCatalog>
+            {
+                Id = resourceId,
+                CampaignId = campaignId,
+                Name = command.Name,
+                CreatorUserId = command.CreatorUserId,
+                IsHidden = command.IsHidden,
+                QuantityUnit = command.QuantityUnit,
+                AllowNegative = command.AllowNegative
+            };
+            try
+            {
+                var metadata = await store.CreateAsync(entity, ct);
+                return new(ToDto(metadata), ToEnvelope(prepared, CatalogAttributeValues.FilterReadable(prepared.Data, command.Schema.Data)));
+            }
+            catch (DuplicateResourceException) { throw AlreadyPublished(resourceId, command.RequestId); }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception exception) when (exception is DbException or DbUpdateException or CampaignStoreException)
+            {
+                throw new DomainException(503, "publication_outcome_unknown", "The metadata publication outcome could not be confirmed.", resourceId, command.RequestId);
+            }
         }
-        catch (DuplicateResourceException) { throw AlreadyPublished(resourceId, command.RequestId); }
-        catch (OperationCanceledException) { throw; }
-        catch (Exception exception) when (exception is DbException or DbUpdateException or ResourceStoreException or CampaignStoreException)
-        {
-            throw new DomainException(503, "publication_outcome_unknown", "The metadata publication outcome could not be confirmed.", resourceId, command.RequestId);
-        }
-        }, ct);
+        if (typeof(TCatalog) != typeof(SkillCatalog)) return await PublishAsync(false);
+        return await characterCatalog.WithSkillDefinitionGuardAsync(campaignId, null, () => PublishAsync(true), ct);
     }
 
     public async Task<CatalogEntryDto> UpdateMetadataAsync(Subject? subject, int campaignId, Guid id, CatalogMetadataUpdateRequest request, CancellationToken ct)
     {
         var access = await campaigns.GetAccessAsync(subject, campaignId, ct);
-        var entry = await RequireWritable(access, campaignId, id, ct);
+        await RequireWritable(access, campaignId, id, ct);
         if (request.ExpectedRevision is not > 0) throw BadRequest("invalid_revision", "expectedRevision must be at least 1.");
         return await characterCatalog.WithDefinitionLockAsync(campaignId, id, async () =>
         {
-            var current = await RequireEntry(campaignId, id, ct);
-            EnsureWritable(access, current);
+            var currentAccess = await campaigns.GetAccessAsync(subject, campaignId, ct);
+            var current = await RequireWritable(currentAccess, campaignId, id, ct);
             if (current.MetadataRevision != request.ExpectedRevision) throw Conflict(id, "revision_conflict");
             var hidden = request.IsHidden ?? current.IsHidden;
-            if (!access.IsAdmin && hidden != current.IsHidden) throw Forbidden();
+            if (!currentAccess.IsAdmin && hidden != current.IsHidden) throw Forbidden();
             var metadata = ValidateMetadata(request.Name, request.QuantityUnit ?? current.QuantityUnit, request.AllowNegative ?? current.AllowNegative);
             var attached = await characterCatalog.ListByCatalogEntryAsync(campaignId, id, ct);
             var policyChanged = current.QuantityUnit != metadata.Unit || current.AllowNegative != metadata.Negative;
@@ -188,6 +195,7 @@ public sealed class CatalogService<TCatalog>(
         {
             await characterCatalog.WithDefinitionLockAsync(campaignId, id, async () =>
             {
+                EnsureAdmin(await campaigns.GetAccessAsync(subject, campaignId, ct));
                 var current = await RequireEntry(campaignId, id, ct);
                 if (current.MetadataRevision != expectedRevision) throw Conflict(id, "revision_conflict");
 
@@ -210,7 +218,7 @@ public sealed class CatalogService<TCatalog>(
         }
         catch (OperationCanceledException) { throw; }
         catch (DomainException) { throw; }
-        catch (Exception exception) when (exception is DbException or DbUpdateException or ResourceStoreException ||
+        catch (Exception exception) when (exception is DbException or DbUpdateException or CampaignStoreException ||
                                           exception is ContentStoreException { WriteOutcomeUnknown: true })
         {
             throw new DomainException(503, "deletion_outcome_unknown", "The catalog definition deletion outcome could not be confirmed.", id);
@@ -232,18 +240,41 @@ public sealed class CatalogService<TCatalog>(
         var access = await campaigns.GetAccessAsync(subject, campaignId, ct);
         await RequireWritable(access, campaignId, id, ct);
         if (request.ExpectedRevision is not > 0 || request.Description is null || request.Attributes is null) throw BadRequest("invalid_content", "Required fields are missing.");
-        var current = await ReadRawContent(campaignId, id, ct);
-        if (current.ContentRevision != request.ExpectedRevision) throw Conflict(id, "content_revision_conflict");
-        var schema = await ReadSchema(campaignId, ct);
         if (typeof(TCatalog) == typeof(ItemCatalog) && HasNonEmptySkillActivation(request.SkillActivation)) throw BadRequest("invalid_content", "skillActivation is only supported for skills.");
-        var activation = typeof(TCatalog) == typeof(SkillCatalog) ? request.SkillActivation ?? current.Data.SkillActivation : null;
-        var data = CatalogAttributeValues.ValidateContent(new CatalogContent(request.Description, request.Attributes) { SkillActivation = activation }, schema.Data, current.Data.Attributes);
-        var formulaIds = (current.Data.SkillActivation?.Modifiers ?? []).Concat(activation?.Modifiers ?? []).Where(x => x is not null).Select(x => x.FormulaId).Distinct().ToArray();
-        return await WithFormulaLocksAsync(campaignId, formulaIds, async () =>
+
+        async Task<CatalogContentEnvelope> UpdateAsync(bool validateSkill)
         {
-            if (activation is not null) await ValidateSkillActivationAsync(campaignId, activation, ct);
+            var current = await ReadRawContent(campaignId, id, ct);
+            if (current.ContentRevision != request.ExpectedRevision) throw Conflict(id, "content_revision_conflict");
+            var schema = await ReadSchema(campaignId, ct);
+            var activation = validateSkill ? request.SkillActivation ?? current.Data.SkillActivation : null;
+            if (validateSkill)
+            {
+                var formulaIds = (current.Data.SkillActivation?.Modifiers ?? [])
+                    .Concat(activation?.Modifiers ?? [])
+                    .Where(modifier => modifier is not null)
+                    .Select(modifier => modifier.FormulaId)
+                    .Distinct()
+                    .ToArray();
+                if (formulaIds.Length > 0) await characterCatalog.LockFormulasAsync(campaignId, formulaIds, ct);
+            }
+            var data = CatalogAttributeValues.ValidateContent(
+                new CatalogContent(request.Description, request.Attributes) { SkillActivation = activation },
+                schema.Data, current.Data.Attributes);
+            if (validateSkill)
+            {
+                if (activation is not null) await SkillModifierService.ValidateAsync(campaignId, activation, ct);
+            }
             var result = await content.ReplaceAsync(ContentCollection, campaignId, id, request.ExpectedRevision.Value, data, ct);
             return result is null ? throw Conflict(id, "content_revision_conflict") : ToEnvelope(result, CatalogAttributeValues.FilterReadable(result.Data, schema.Data));
+        }
+
+        if (typeof(TCatalog) != typeof(SkillCatalog)) return await UpdateAsync(false);
+        return await characterCatalog.WithSkillDefinitionGuardAsync(campaignId, id, async () =>
+        {
+            var currentAccess = await campaigns.GetAccessAsync(subject, campaignId, ct);
+            await RequireWritable(currentAccess, campaignId, id, ct);
+            return await UpdateAsync(true);
         }, ct);
     }
 
@@ -256,75 +287,28 @@ public sealed class CatalogService<TCatalog>(
 
     public async Task<CatalogDefinitionPreparation<TCatalog>> PrepareCharacterOwnedEntryAsync(Subject? subject, int campaignId, CatalogCreateRequest request, Guid definitionId, CancellationToken ct)
     {
-        var access = await campaigns.GetAccessAsync(subject, campaignId, ct);
+        var access = await RequireCharacterOwnedCreationAccessAsync(subject, campaignId, request.IsHidden, ct);
         var metadata = ValidateMetadata(request.Name, request.QuantityUnit, request.AllowNegative);
-        if (request.IsHidden is null || !access.IsAdmin && !request.IsHidden.Value) throw Forbidden();
         if (request.Description is null || request.Attributes is null) throw BadRequest("invalid_content", "Required fields are missing.");
         if (typeof(TCatalog) == typeof(ItemCatalog) && HasNonEmptySkillActivation(request.SkillActivation)) throw BadRequest("invalid_content", "skillActivation is only supported for skills.");
         if (await store.GetAsync(campaignId, definitionId, ct) is not null) throw AlreadyPublished(definitionId);
         var schema = await ReadSchema(campaignId, ct);
         var activation = typeof(TCatalog) == typeof(SkillCatalog) ? request.SkillActivation : null;
         var data = CatalogAttributeValues.ValidateContent(new CatalogContent(request.Description, request.Attributes) { SkillActivation = activation }, schema.Data, null);
-        if (activation is not null)
-        {
-            var formulaIds = activation.Modifiers?.Where(x => x is not null).Select(x => x!.FormulaId).Distinct().ToArray() ?? [];
-            await WithFormulaLocksAsync(campaignId, formulaIds, async () =>
-            {
-                await ValidateSkillActivationAsync(campaignId, activation, ct);
-                return true;
-            }, ct);
-        }
-        return new(new CatalogEntry<TCatalog> { Id = definitionId, CampaignId = campaignId, Name = request.Name!, CreatorUserId = access.Subject.Type == SubjectType.User ? access.Subject.Id : null, IsHidden = request.IsHidden.Value, QuantityUnit = metadata.Unit, AllowNegative = metadata.Negative }, data, schema);
+        return new(new CatalogEntry<TCatalog> { Id = definitionId, CampaignId = campaignId, Name = request.Name!, CreatorUserId = access.Subject.Type == SubjectType.User ? access.Subject.Id : null, IsHidden = request.IsHidden is true, QuantityUnit = metadata.Unit, AllowNegative = metadata.Negative }, data, schema);
     }
 
-    private async Task ValidateSkillActivationAsync(int campaignId, SkillActivation activation, CancellationToken ct)
+    public async Task<CampaignAccess> RequireCharacterOwnedCreationAccessAsync(Subject? subject, int campaignId, bool? isHidden, CancellationToken ct)
     {
-        if (activation.Modifiers is null || !activation.IsSwitchable && activation.Modifiers.Length != 0)
-            throw BadRequest("invalid_skill_activation", "modifiers must be present, and must be empty when isSwitchable is false.");
-        var template = await SheetService.GetTemplateDocumentAsync(campaignId, ct);
-        foreach (var modifier in activation.Modifiers)
-        {
-            if (modifier is null || modifier.Target is null || modifier.Bindings is null || modifier.FormulaId == Guid.Empty ||
-                !Enum.IsDefined(modifier.Operation) || !Enum.IsDefined(modifier.Target.Kind))
-                throw BadRequest("invalid_skill_activation", "Modifier target, operation, formulaId, and bindings are required.");
-            ValidateSkillTarget(modifier.Target, template.Data.BaseFields, template.Data.VirtualFields);
-            var formula = await content.GetAsync<FormulaContent>("formulaContents", campaignId, modifier.FormulaId, ct);
-            if (formula is null || await ResourceStore.GetFormulaAsync(campaignId, modifier.FormulaId, ct) is null)
-                throw BadRequest("invalid_formula", "formulaId must identify a published formula in this campaign.");
-            var declared = formula.Data.Parameters.ToHashSet(StringComparer.Ordinal);
-            if (modifier.Bindings.Any(x => string.IsNullOrWhiteSpace(x.Key) || !declared.Contains(x.Key) || x.Value is null))
-                throw BadRequest("invalid_binding", "Bindings must reference declared formula parameters.");
-            foreach (var binding in modifier.Bindings.Values)
-                ValidateSkillBinding(binding, template.Data.BaseFields, template.Data.VirtualFields);
-            foreach (var used in ExpressionAdapter.Prepare(formula.Data.Expression).ParameterNames)
-            {
-                if (!modifier.Bindings.TryGetValue(used, out var reference))
-                    throw BadRequest("missing_input", "Each used formula parameter requires a binding.");
-                ValidateSkillBinding(reference, template.Data.BaseFields, template.Data.VirtualFields);
-            }
-        }
+        var access = await campaigns.GetAccessAsync(subject, campaignId, ct);
+        if (isHidden is null || !access.IsAdmin && !isHidden.Value) throw Forbidden();
+        return access;
     }
 
-    private static void ValidateSkillTarget(FieldReference reference, BaseField[] bases, VirtualField[] virtuals)
+    public void ValidateSkillActivationStructure(SkillActivation? activation)
     {
-        if (reference is null || !Enum.IsDefined(reference.Kind) || reference.Kind == FieldSourceKind.Constant ||
-            !reference.FieldIdSpecified || reference.FieldId == Guid.Empty || reference.ValueSpecified ||
-            (reference.Kind == FieldSourceKind.Base
-                ? bases.All(x => x.Id != reference.FieldId || x.ValueType is not (Tdn.Campaigns.Sheets.ValueType.Integer or Tdn.Campaigns.Sheets.ValueType.Number))
-                : virtuals.All(x => x.Id != reference.FieldId)))
-            throw BadRequest("invalid_reference", "References must identify active numeric base or template virtual fields.");
-    }
-
-    private static void ValidateSkillBinding(FieldReference reference, BaseField[] bases, VirtualField[] virtuals)
-    {
-        if (reference is null || !Enum.IsDefined(reference.Kind) ||
-            (reference.Kind == FieldSourceKind.Constant
-                ? reference.FieldIdSpecified || !reference.ValueSpecified || reference.Value is not { } value || !double.IsFinite(value)
-                : !reference.FieldIdSpecified || reference.FieldId == Guid.Empty || reference.ValueSpecified) ||
-            (reference.Kind == FieldSourceKind.Base
-                ? bases.All(x => x.Id != reference.FieldId)
-                : reference.Kind == FieldSourceKind.Virtual && virtuals.All(x => x.Id != reference.FieldId)))
-            throw BadRequest("invalid_reference", "References must identify active base or template virtual fields.");
+        if (typeof(TCatalog) == typeof(SkillCatalog))
+            SkillModifiers.ValidateStructure(activation);
     }
 
     private static bool HasNonEmptySkillActivation(SkillActivation? activation) =>
@@ -332,18 +316,18 @@ public sealed class CatalogService<TCatalog>(
 
     public async Task<CatalogAttributeSchemaEnvelope> GetSchemaForCharacterAsync(int campaignId, CancellationToken ct) => await ReadSchema(campaignId, ct);
 
-    public Task<T> WithValidatedSkillActivationAsync<T>(int campaignId, SkillActivation? activation, Func<Task<T>> action, CancellationToken ct)
+    public async Task ValidateSkillActivationAsync(int campaignId, SkillActivation? activation, CancellationToken ct)
     {
-        var formulaIds = (activation?.Modifiers ?? []).Where(x => x is not null).Select(x => x.FormulaId).Distinct().ToArray();
-        return WithFormulaLocksAsync(campaignId, formulaIds, async () =>
-        {
-            if (activation is not null) await ValidateSkillActivationAsync(campaignId, activation, ct);
-            return await action();
-        }, ct);
+        if (activation is not null)
+            await SkillModifierService.ValidateAsync(campaignId, activation, ct);
     }
 
-    private Task<T> WithFormulaLocksAsync<T>(int campaignId, Guid[] formulaIds, Func<Task<T>> action, CancellationToken ct) =>
-        formulaIds.Length == 0 ? action() : ResourceStore.WithFormulaLocksAsync(campaignId, formulaIds, action, ct);
+    public Task<AppliedModifier[]> SnapshotSkillActivationAsync(int campaignId, Guid entryId, SkillActivation activation, CancellationToken ct)
+    {
+        if (typeof(TCatalog) != typeof(SkillCatalog))
+            throw new InvalidOperationException("Skill modifier snapshots are available only for skills.");
+        return SkillModifierService.SnapshotAsync(campaignId, entryId, activation, ct);
+    }
 
     public async Task<ContentEnvelope<CatalogContent>> GetDefinitionContentForCharacterAsync(int campaignId, Guid id, CancellationToken ct)
     {
@@ -396,7 +380,7 @@ public sealed class CatalogService<TCatalog>(
 
     private async Task RemoveBestiaryReferencesAsync(int campaignId, Guid id, CancellationToken ct)
     {
-        var collection = typeof(TCatalog) == typeof(ItemCatalog) ? "bestiaryItemGroups" : "bestiarySkillGroups";
+        var collection = BestiaryGroupService<TCatalog>.Collection;
         foreach (var listed in await content.ListAsync<BestiaryGroupConfiguration>(collection, campaignId, ct))
         {
             while (true)
@@ -490,7 +474,7 @@ public sealed class CatalogService<TCatalog>(
             command.Content.Description,
             command.Content.Attributes,
             command.Content.SkillActivation
-        }, FingerprintJsonOptions);
+        }, CampaignJsonOptions.Web);
         return CanonicalJsonFingerprint.Compute(payload);
     }
     private static CatalogEntryDto ToDto(CatalogEntry<TCatalog> entry) => new(entry.Id, entry.CampaignId, entry.Name, entry.CreatorUserId, entry.IsHidden, entry.QuantityUnit, entry.AllowNegative, entry.MetadataRevision);

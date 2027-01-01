@@ -5,7 +5,7 @@ import unittest
 import yaml
 
 from test_support import GATEWAY
-from pat_policy import PAT_ROUTE_GRANTS, PAT_SECRET_CLEAR_GRANTS
+from pat_policy import PAT_ROUTE_GRANTS, PAT_EMPTY_DOCUMENT_GRANTS
 
 
 CAMPAIGN_SERVICE = GATEWAY.parent / "campaign-service"
@@ -112,7 +112,7 @@ class CampaignRouteTests(unittest.TestCase):
         path = "/api/campaigns/{campaignId}/characters/{characterId}/content"
         route = next(route for route in config["routes"] if isinstance(route, dict) and route.get("path") == path)
 
-        self.assertEqual(["GET", "PUT", "DELETE"], route["methods"])
+        self.assertEqual(["GET", "PUT"], route["methods"])
         self.assertEqual(path, route["proxy"]["path"])
         self.assertEqual({"X-Subject": "{state.x_subject}"}, route["proxy"]["headers"])
         self.assertEqual("campaign_upstream", route["pre_request_handler"])
@@ -121,6 +121,9 @@ class CampaignRouteTests(unittest.TestCase):
         for key in ("params", "query", "body", "access"):
             self.assertNotIn(key, route)
             self.assertNotIn(key, route["proxy"])
+        self.assertEqual({"characters.read"}, PAT_ROUTE_GRANTS[("GET", path)])
+        self.assertEqual({"characters.update"}, PAT_ROUTE_GRANTS[("PUT", path)])
+        self.assertEqual("characters.delete", PAT_EMPTY_DOCUMENT_GRANTS[("PUT", path)])
 
     def test_skill_activation_command_route_uses_verified_subject_proxy_and_update_grant(self):
         config = yaml.safe_load((GATEWAY / "configs" / "routes.yaml").read_text())
@@ -185,7 +188,7 @@ class CampaignRouteTests(unittest.TestCase):
                 for method in methods:
                     self.assertEqual(grants[method], PAT_ROUTE_GRANTS[(method, path)])
                 if suffix.endswith("/secrets"):
-                    self.assertEqual(f"{area}.delete", PAT_SECRET_CLEAR_GRANTS[("PUT", path)])
+                    self.assertEqual(f"{area}.delete", PAT_EMPTY_DOCUMENT_GRANTS[("PUT", path)])
                 self.assertEqual("campaign", route["proxy"]["service"])
                 self.assertEqual(path, route["proxy"]["path"])
                 self.assertEqual({"X-Subject": "{state.x_subject}"}, route["proxy"]["headers"])
@@ -205,13 +208,14 @@ class CampaignRouteTests(unittest.TestCase):
                 for _, path in PAT_ROUTE_GRANTS
             ))
 
-    def test_campaign_permissions_are_absent_and_character_permissions_are_unchanged(self):
+    def test_separate_permissions_routes_are_absent_and_character_card_has_verified_proxy(self):
         config = yaml.safe_load((GATEWAY / "configs" / "routes.yaml").read_text())
         routes = {route["path"]: route for route in config["routes"] if isinstance(route, dict)}
         self.assertNotIn("/api/campaigns/{campaignId}/permissions", routes)
-        path = "/api/campaigns/{campaignId}/characters/{characterId}/permissions"
+        self.assertNotIn("/api/campaigns/{campaignId}/characters/{characterId}/permissions", routes)
+        path = "/api/campaigns/{campaignId}/characters/{characterId}"
         route = routes[path]
-        self.assertEqual(["GET"], route["methods"])
+        self.assertEqual(["GET", "PUT", "DELETE"], route["methods"])
         self.assertEqual(path, route["proxy"]["path"])
         self.assertEqual("{state.x_subject}", route["proxy"]["headers"]["X-Subject"])
         self.assertEqual("campaign_upstream", route["pre_request_handler"])
@@ -219,6 +223,7 @@ class CampaignRouteTests(unittest.TestCase):
         self.assertEqual("required", route["auth"])
         self.assertNotIn("params", route)
         self.assertNotIn("access", route)
+        self.assertEqual({"characters.read"}, PAT_ROUTE_GRANTS[("GET", path)])
 
     def test_gateway_campaign_routes_match_all_controller_actions_across_source_areas(self):
         config = yaml.safe_load((GATEWAY / "configs" / "routes.yaml").read_text())
@@ -246,18 +251,21 @@ class CampaignRouteTests(unittest.TestCase):
             self.assertFalse(path.startswith("/groups"))
             self.assertNotIn("/polices/", path)
 
-    def test_singleton_template_routes_have_only_get_and_put_methods(self):
+    def test_singleton_template_metadata_and_data_routes_have_expected_methods(self):
         config = yaml.safe_load((GATEWAY / "configs" / "routes.yaml").read_text())
         routes = {route["path"]: route for route in config["routes"] if isinstance(route, dict)}
         expected = {
             "/api/campaigns/{campaignId}/system/template",
-            "/api/campaigns/{campaignId}/system/template/content",
-            "/api/campaigns/{campaignId}/system/template/virtual-fields",
+            "/api/campaigns/{campaignId}/system/template/data",
         }
         singleton = {path: route for path, route in routes.items() if "/system/template" in path}
         self.assertEqual(expected, set(singleton))
-        for path, route in singleton.items():
-            self.assertEqual(["GET", "PUT"], route["methods"])
+        for path, methods in (
+            ("/api/campaigns/{campaignId}/system/template", ["GET", "PUT", "PATCH"]),
+            ("/api/campaigns/{campaignId}/system/template/data", ["PUT", "PATCH"]),
+        ):
+            route = singleton[path]
+            self.assertEqual(methods, route["methods"])
             self.assertEqual(path, route["proxy"]["path"])
             self.assertEqual("{state.x_subject}", route["proxy"]["headers"]["X-Subject"])
             self.assertEqual("campaign_upstream", route["pre_request_handler"])

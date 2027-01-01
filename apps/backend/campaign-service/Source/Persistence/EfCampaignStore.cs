@@ -74,7 +74,8 @@ public sealed class EfCampaignStore(CampaignDbContext db) : ICampaignStore
             db.TemplateMetadata.Add(new TemplateMetadata
             {
                 CampaignId = campaign.Id,
-                Name = name
+                Name = name,
+                Description = string.Empty
             });
             if (administratorUserId is int userId)
                 db.CampaignMembers.Add(new CampaignMember

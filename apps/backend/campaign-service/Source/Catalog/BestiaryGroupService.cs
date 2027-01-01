@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Tdn.Campaigns.Access;
+using Tdn.Campaigns.Bestiary;
 using Tdn.Campaigns.Campaigns;
 using Tdn.Campaigns.Sheets;
 
@@ -37,26 +38,27 @@ public sealed class BestiaryAlternativeInput
     public JsonElement Quantity { get; init; }
 }
 
-public sealed class BestiaryGroupService<TCatalog>(BestiaryService bestiary, CatalogService<TCatalog> catalog, IContentStore content, IBestiaryCatalogStore<TCatalog> store)
+public sealed class BestiaryGroupService<TCatalog>(ICreatureAccess creatures, CatalogService<TCatalog> catalog, IContentStore content, IBestiaryCatalogStore<TCatalog> store)
     : IBestiaryGroupOperations where TCatalog : ICatalogType
 {
-    private static string Collection => typeof(TCatalog) == typeof(ItemCatalog) ? "bestiaryItemGroups" : "bestiarySkillGroups";
+    internal static string Collection => typeof(TCatalog) == typeof(ItemCatalog) ? "bestiaryItemGroups" : "bestiarySkillGroups";
 
     public async Task<object> GetAsync(Subject? subject, int campaignId, Guid creatureId, CancellationToken ct)
     {
-        await bestiary.GetAsync(subject, campaignId, creatureId, ct);
+        await creatures.RequireAsync(subject, campaignId, creatureId, ct);
         var current = await Read(campaignId, creatureId, ct);
         return Project(current.ContentRevision, current.Data.Groups);
     }
 
     public async Task<object> PutAsync(Subject? subject, int campaignId, Guid creatureId, BestiaryGroupsUpdateRequest request, CancellationToken ct)
     {
-        await bestiary.GetAsync(subject, campaignId, creatureId, ct);
+        await creatures.RequireAsync(subject, campaignId, creatureId, ct);
         if (request.ExpectedRevision is null || request.ExpectedRevision < 0 || request.Groups is null) throw BadRequest("invalid_groups", "expectedRevision and groups are required.");
         var ids = request.Groups.Where(x => x?.Alternatives is not null).SelectMany(x => x!.Alternatives!)
             .Where(x => x?.CatalogEntryId is not null).Select(x => x!.CatalogEntryId!.Value).Where(x => x != Guid.Empty).Distinct().ToArray();
         return await store.WithLocksAsync(campaignId, ids, creatureId, async () =>
         {
+            await creatures.RequireAsync(subject, campaignId, creatureId, ct);
             var current = await Read(campaignId, creatureId, ct);
             if (current.ContentRevision != request.ExpectedRevision) throw Conflict(creatureId);
             var groups = new BestiaryGroup[request.Groups.Length];

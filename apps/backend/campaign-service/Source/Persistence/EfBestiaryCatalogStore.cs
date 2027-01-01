@@ -1,5 +1,5 @@
+using System.Data;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
 using Tdn.Campaigns.Campaigns;
 using Tdn.Campaigns.Catalog;
 using Tdn.Campaigns.Sheets;
@@ -36,16 +36,14 @@ public sealed class EfBestiaryCatalogStore<TCatalog>(CampaignDbContext db) : IBe
 
     public async Task<TResult> WithLocksAsync<TResult>(int campaignId, IReadOnlyCollection<Guid> definitionIds, Guid creatureId, Func<Task<TResult>> action, CancellationToken ct)
     {
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        if (!await EfCatalogRecordOperations.LockAsync(db, "Campaign", "Id", campaignId, null, ct))
-            throw new DomainException(404, "not_found", "The requested resource was not found.");
-        foreach (var id in definitionIds.Where(x => x != Guid.Empty).Distinct().OrderBy(x => x))
-            await EfCatalogRecordOperations.LockAsync(db, TCatalog.DefinitionsTable, "Id", campaignId, id, ct);
-        if (!await EfCatalogRecordOperations.LockAsync(db, "BestiaryCreatures", "Id", campaignId, creatureId, ct))
-            throw new DomainException(404, "not_found", "The requested resource was not found.");
-        var result = await action();
-        await transaction.CommitAsync(ct);
-        return result;
+        return await EfCampaignGuard.ExecuteAsync(db, campaignId, RowLockMode.Exclusive, IsolationLevel.ReadCommitted, async (_, lockCt) =>
+        {
+            if (!await EfCatalogRecordOperations.LockAsync(db, "BestiaryCreature", "Id", campaignId, creatureId, lockCt))
+                throw new DomainException(404, "not_found", "The requested resource was not found.");
+            foreach (var id in definitionIds.Where(x => x != Guid.Empty).Distinct().OrderBy(x => x))
+                await EfCatalogRecordOperations.LockAsync(db, TCatalog.DefinitionsTable, "Id", campaignId, id, lockCt);
+            return await action();
+        }, ct, () => new DomainException(404, "not_found", "The requested resource was not found."));
     }
 
 }

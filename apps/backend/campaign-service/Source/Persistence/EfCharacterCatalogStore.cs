@@ -1,6 +1,5 @@
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
-using MySqlConnector;
+using System.Data;
 using Tdn.Campaigns.Campaigns;
 using Tdn.Campaigns.Catalog;
 using Tdn.Campaigns.Sheets;
@@ -31,40 +30,52 @@ public sealed class EfCharacterCatalogStore<TCatalog>(CampaignDbContext db) : IC
 
     public async Task<T> WithDefinitionLockAsync<T>(int campaignId, Guid catalogEntryId, Func<Task<T>> action, CancellationToken ct)
     {
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        if (!await LockRowAsync(TCatalog.DefinitionsTable, "Id", campaignId, catalogEntryId, ct)) throw NotFound(catalogEntryId);
-        var result = await action();
-        await transaction.CommitAsync(ct);
-        return result;
+        return await EfCampaignGuard.ExecuteAsync(db, campaignId, RowLockMode.Shared, IsolationLevel.ReadCommitted, async (_, token) =>
+        {
+            if (!await LockRowAsync(TCatalog.DefinitionsTable, "Id", campaignId, catalogEntryId, token)) throw NotFound(catalogEntryId);
+            return await action();
+        }, ct, () => NotFound(catalogEntryId));
     }
 
     public async Task<T> WithCharacterLockAsync<T>(int campaignId, Guid catalogEntryId, Guid characterId, Func<Task<T>> action, CancellationToken ct)
     {
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        if (!await LockRowAsync(TCatalog.DefinitionsTable, "Id", campaignId, catalogEntryId, ct)) throw NotFound(catalogEntryId);
-        if (!await LockRowAsync("CharacterMetadata", "Id", campaignId, characterId, ct)) throw NotFound(characterId);
-        var result = await action();
-        await transaction.CommitAsync(ct);
-        return result;
+        return await EfCampaignGuard.ExecuteAsync(db, campaignId, RowLockMode.Shared, IsolationLevel.ReadCommitted, async (_, token) =>
+        {
+            if (!await LockRowAsync(TCatalog.DefinitionsTable, "Id", campaignId, catalogEntryId, token)) throw NotFound(catalogEntryId);
+            if (!await LockRowAsync("Character", "Id", campaignId, characterId, token)) throw NotFound(characterId);
+            return await action();
+        }, ct, () => NotFound(campaignId));
     }
 
     public async Task<T> WithNewDefinitionCharacterLockAsync<T>(int campaignId, Guid characterId, Func<Task<T>> action, CancellationToken ct)
     {
-        await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        if (!await LockRowAsync("CharacterMetadata", "Id", campaignId, characterId, ct)) throw NotFound(characterId);
-        var result = await action();
-        await transaction.CommitAsync(ct);
-        return result;
+        return await EfCampaignGuard.ExecuteAsync(db, campaignId, RowLockMode.Shared, IsolationLevel.ReadCommitted, async (_, token) =>
+        {
+            if (typeof(TCatalog) == typeof(SkillCatalog) && !await EfDefinitionRowLocks.LockTemplateAsync(db, campaignId, false, token)) throw NotFound(campaignId);
+            if (!await LockRowAsync("Character", "Id", campaignId, characterId, token)) throw NotFound(characterId);
+            return await action();
+        }, ct, () => NotFound(campaignId));
+    }
+
+    public Task<T> WithSkillDefinitionGuardAsync<T>(
+        int campaignId,
+        Guid? definitionId,
+        Func<Task<T>> action,
+        CancellationToken ct) =>
+        EfCampaignGuard.ExecuteAsync(db, campaignId, RowLockMode.Shared, IsolationLevel.ReadCommitted, async (_, token) =>
+        {
+            if (!await EfDefinitionRowLocks.LockTemplateAsync(db, campaignId, false, token)) throw NotFound(campaignId);
+            if (definitionId is { } id && !await LockRowAsync(TCatalog.DefinitionsTable, "Id", campaignId, id, token)) throw NotFound(id);
+            return await action();
+        }, ct, () => NotFound(campaignId));
+
+    public async Task LockFormulasAsync(int campaignId, IReadOnlyCollection<Guid> formulaIds, CancellationToken ct)
+    {
+        await EfDefinitionRowLocks.LockFormulasAsync(db, campaignId, formulaIds, ct);
     }
 
     private async Task<bool> LockRowAsync(string table, string idColumn, int campaignId, Guid id, CancellationToken ct)
         => await EfCatalogRecordOperations.LockAsync(db, table, idColumn, campaignId, id, ct);
 
-    private static bool IsDuplicate(Exception exception)
-    {
-        for (Exception? current = exception; current is not null; current = current.InnerException)
-            if (current is MySqlException mysql && mysql.Number == 1062) return true;
-        return false;
-    }
-    private static DomainException NotFound(Guid id) => new(404, "not_found", "The requested resource was not found.", id);
+    private static DomainException NotFound(object id) => new(404, "not_found", "The requested resource was not found.", id);
 }

@@ -1,5 +1,5 @@
 import asyncio
-import copy
+import json
 import types
 import unittest
 from unittest.mock import Mock, call
@@ -7,6 +7,7 @@ from unittest.mock import Mock, call
 from fastapi import FastAPI
 from test_support import FakeContext, FakeResponse, make_validator, auth_strategy
 from handlers.responses import handle_campaign_response
+from pat_policy import DOCUMENT_CONTENT_TYPE_SCOPE_KEY
 
 
 class RequestBuilder:
@@ -72,48 +73,70 @@ class CampaignHookTests(unittest.TestCase):
     def test_campaign_hook_preserves_formula_binding_request_body(self):
         payloads = (
             {
-                "expectedRevision": 0,
+                "baseFields": [{
+                    "key": "strength", "title": "Strength", "description": "",
+                    "valueType": "Integer", "value": 10, "options": [],
+                }],
                 "virtualFields": [{
                     "key": "damage", "title": "Damage", "description": "", "resultType": "Integer",
                     "formulaId": "11111111-1111-4111-8111-111111111111",
                     "bindings": {
-                        "value": {"kind": "Base", "fieldId": "22222222-2222-4222-8222-222222222222"},
-                        "strength": {"kind": "Base", "fieldId": "33333333-3333-4333-8333-333333333333"},
-                        "parent": {"kind": "Virtual", "fieldId": "44444444-4444-4444-8444-444444444444"},
+                        "value": {"kind": "Base", "fieldKey": "strength"},
+                        "parent": {"kind": "Virtual", "fieldKey": "armor"},
                     },
+                }, {
+                    "key": "armor", "title": "Armor", "description": "", "resultType": "Integer",
+                    "formulaId": "22222222-2222-4222-8222-222222222222",
+                    "bindings": {"strength": {"kind": "Base", "fieldKey": "strength"}},
                 }],
             },
             {
-                "expectedRevision": 1,
+                "baseFields": [{
+                    "key": "focus", "title": "Focus", "description": "",
+                    "valueType": "Integer", "value": 4, "options": [],
+                }],
                 "virtualFields": [{
                     "key": "custom", "title": "Custom", "description": "", "resultType": "Number",
                     "formulaId": "55555555-5555-4555-8555-555555555555",
-                    "bindings": {"parent": {"kind": "Base", "fieldId": "66666666-6666-4666-8666-666666666666"}},
+                    "bindings": {"focus": {"kind": "Base", "fieldKey": "focus"}},
                 }],
             },
         )
+        route_path = "/api/campaigns/{campaignId}/system/template/data"
+        app = FastAPI()
+
+        async def endpoint():
+            return None
+
+        app.add_api_route(route_path, endpoint, methods=["PATCH"])
+        route = next(route for route in app.routes if getattr(route, "path", None) == route_path)
         for payload in payloads:
-            with self.subTest(expected_revision=payload["expectedRevision"]):
-                expected = copy.deepcopy(payload)
+            with self.subTest(payload=payload):
+                body = json.dumps(payload, separators=(",", ":")).encode()
                 ctx = FakeContext(
                     {"Authorization": "Bearer verified-token", "X-Subject": "spoofed"},
                     FakeResponse(payload={"valid": True, "accountId": 42}),
+                    method="PATCH",
+                    url_path="/api/campaigns/7/system/template/data",
+                    route=route,
+                    path_params={"campaignId": "7"},
                 )
                 self.assertIsNotNone(make_validator(ctx)(ctx))
+                ctx.request._req.scope[DOCUMENT_CONTENT_TYPE_SCOPE_KEY] = "application/merge-patch+json"
                 request = RequestBuilder({
                     "X-Subject": "configured-subject",
                     "X-Internal-Service-Key": "configured-key",
                     "Content-Type": "application/json",
                     "X-Request-ID": "request-id",
                 })
-                request.body = payload
+                request.body = body
 
                 asyncio.run(auth_strategy.campaign_upstream(ctx, request))
 
-                self.assertIs(request.body, payload)
-                self.assertEqual(request.body, expected)
+                self.assertIs(request.body, body)
+                self.assertEqual(request.body, body)
                 self.assertEqual(request.headers, {
-                    "Content-Type": "application/json",
+                    "Content-Type": "application/merge-patch+json",
                     "X-Request-ID": "request-id",
                     "X-Subject": '{"type": "user", "id": 42}',
                 })

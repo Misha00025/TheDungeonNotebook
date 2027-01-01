@@ -36,6 +36,7 @@ public static class CampaignMigrationServiceCollectionExtensions
                 db.GetService<Microsoft.EntityFrameworkCore.Migrations.IHistoryRepository>());
         });
         services.AddScoped<WorldSystemMaterialsStep>();
+        services.AddScoped<CharactersAndGameSystemStep>();
         services.AddHostedService<CampaignMigrationHostedService>();
         return services;
     }

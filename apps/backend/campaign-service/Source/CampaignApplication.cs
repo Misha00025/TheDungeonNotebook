@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using System.Text.Json.Serialization;
 using Tdn.Campaigns.Campaigns;
+using Tdn.Campaigns.Characters;
 using Tdn.Campaigns.Configuration;
 using Tdn.Campaigns.Http;
 using Tdn.Campaigns.Persistence;
@@ -12,6 +13,7 @@ using Tdn.Campaigns.Computation;
 using Tdn.Campaigns.Views;
 using Tdn.Campaigns.Catalog;
 using Tdn.Campaigns.WorldContent;
+using Tdn.Campaigns.Bestiary;
 using MongoDB.Driver;
 using StackExchange.Redis;
 using Tdn.Campaigns.Operations;
@@ -20,6 +22,7 @@ using Tdn.Campaigns.Calendars;
 using Tdn.Campaigns.Calendars.V1;
 using Tdn.Campaigns.Persistence.Migrations;
 using Tdn.Campaigns.Materials;
+using Tdn.Campaigns.Common;
 
 namespace Tdn.Campaigns;
 
@@ -45,6 +48,7 @@ public static class CampaignApplication
                 options.JsonSerializerOptions.PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase;
                 options.JsonSerializerOptions.PropertyNameCaseInsensitive = true;
                 options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
+                options.JsonSerializerOptions.Converters.Add(new FieldSourceJsonConverter());
             })
             .ConfigureApiBehaviorOptions(options =>
             {
@@ -138,37 +142,70 @@ public static class CampaignApplication
             .ValidateOnStart();
         builder.Services.AddSingleton<IMongoClient>(services => new MongoClient(services.GetRequiredService<IOptions<MongoOptions>>().Value.ConnectionString));
         builder.Services.AddSingleton<IMongoDatabase>(services => services.GetRequiredService<IMongoClient>().GetDatabase(services.GetRequiredService<IOptions<MongoOptions>>().Value.Database));
-        builder.Services.AddScoped<IResourceStore, EfResourceStore>();
-        builder.Services.AddScoped<IBestiaryResourceStore>(services => (EfResourceStore)services.GetRequiredService<IResourceStore>());
+        builder.Services.AddScoped<MongoSheetDataStore>();
+        builder.Services.AddScoped<ITemplateDataStore>(services => services.GetRequiredService<MongoSheetDataStore>());
+        builder.Services.AddScoped<ITemplateReader>(services => services.GetRequiredService<MongoSheetDataStore>());
+        builder.Services.AddScoped<ISheetDataStore>(services => services.GetRequiredService<MongoSheetDataStore>());
+        builder.Services.AddScoped<IFormulaDataStore>(services => services.GetRequiredService<MongoSheetDataStore>());
+        builder.Services.AddScoped<ICharacterSettingsStore>(services => services.GetRequiredService<MongoSheetDataStore>());
+        builder.Services.AddScoped<IViewDataStore>(services => services.GetRequiredService<MongoSheetDataStore>());
+        builder.Services.AddScoped<IPresentationSettingsStore>(services => services.GetRequiredService<MongoSheetDataStore>());
+        builder.Services.AddScoped<MongoContentStore>();
+        builder.Services.AddScoped<IContentStore>(services => services.GetRequiredService<MongoContentStore>());
+        builder.Services.AddScoped<ICampaignDefinitionStore, EfCampaignDefinitionStore>();
+        builder.Services.AddScoped<IFormulaReader, ScopedFormulaReader>();
+        builder.Services.AddScoped<ISkillFormulaReferenceReader, EfSkillFormulaReferenceReader>();
+        builder.Services.AddScoped<IAppliedModifierProvider, SkillAppliedModifierProvider>();
+        builder.Services.AddScoped<TemplateApplicationService>();
+        builder.Services.AddScoped<FormulaApplicationService>();
+        builder.Services.AddScoped<ComputedSheetService>();
+        builder.Services.AddScoped<SheetReadService>();
+        builder.Services.AddScoped<SheetEditingService>();
+        builder.Services.AddScoped<ViewApplicationService>();
+        builder.Services.AddScoped<PresentationApplicationService>();
+        builder.Services.AddScoped<ICharacterStore, EfCharacterStore>();
+        builder.Services.AddScoped<ICharacterAccess, CharacterAccessService>();
+        builder.Services.AddScoped<ICharacterCleanup, MongoCharacterCleanup>();
+        builder.Services.AddScoped(services => new CharacterCreation(
+            services.GetRequiredService<ICampaignAccess>(),
+            services.GetRequiredService<ICharacterSettingsStore>(),
+            new CharacterSettings(Enum.Parse<Importance>(
+                services.GetRequiredService<IOptions<SheetOptions>>().Value.DefaultImportance,
+                ignoreCase: true)),
+            services.GetRequiredService<ICharacterStore>()));
+        builder.Services.AddScoped<CharacterApplicationService>();
+        builder.Services.AddScoped<ICreatureStore, EfCreatureStore>();
+        builder.Services.AddScoped<ICreatureAccess, CreatureAccessService>();
+        builder.Services.AddScoped<ICreatureGroupCleanup, MongoCreatureGroupCleanup>();
+        builder.Services.AddScoped<CreatureApplicationService>();
         builder.Services.AddScoped<IBestiaryGenerationStore, EfBestiaryGenerationStore>();
+        builder.Services.AddScoped<IGenerationReceipts, RedisGenerationReceipts>();
+        builder.Services.AddScoped<IGenerationInventory, EfBestiaryGenerationInventory>();
+        builder.Services.AddScoped(typeof(GenerationCatalog<>));
+        builder.Services.AddScoped<BestiaryGenerationService>();
         builder.Services.AddScoped(typeof(ICatalogStore<>), typeof(EfCatalogStore<>));
         builder.Services.AddScoped(typeof(ICharacterCatalogStore<>), typeof(EfCharacterCatalogStore<>));
         builder.Services.AddScoped(typeof(IBestiaryCatalogStore<>), typeof(EfBestiaryCatalogStore<>));
-        builder.Services.AddScoped<IContentStore, MongoContentStore>();
-        builder.Services.AddScoped<IAppliedModifierProvider, SkillAppliedModifierProvider>();
-        builder.Services.AddScoped(typeof(CatalogService<>));
+        builder.Services.AddScoped<SkillModifiers>();
+        builder.Services.AddScoped<CatalogService<SkillCatalog>>();
+        builder.Services.AddScoped(services => new CatalogService<ItemCatalog>(
+            services.GetRequiredService<ICampaignAccess>(),
+            services.GetRequiredService<ICatalogStore<ItemCatalog>>(),
+            services.GetRequiredService<IContentStore>(),
+            services.GetRequiredService<ICharacterCatalogStore<ItemCatalog>>(),
+            services.GetRequiredService<RedisOperationExecutor>(),
+            bestiaryChoices: services.GetRequiredService<IBestiaryCatalogStore<ItemCatalog>>()));
         builder.Services.Configure<WorldContentOptions>(builder.Configuration.GetSection("WorldContent"));
         builder.Services.AddScoped<IMaterialStore, EfMaterialStore>();
         builder.Services.AddScoped<IMaterialSettingsStore, MongoMaterialSettingsStore>();
-        builder.Services.AddScoped<MaterialFiles>();
-        builder.Services.AddScoped<IMaterialFiles>(services => services.GetRequiredService<MaterialFiles>());
+        builder.Services.AddScoped<MarkdownFiles>();
+        builder.Services.AddScoped<IMarkdownFiles>(services => services.GetRequiredService<MarkdownFiles>());
         builder.Services.AddScoped<MaterialApplicationService>();
         builder.Services.AddScoped(typeof(CharacterCatalogService<>));
         builder.Services.AddScoped(typeof(BestiaryCatalogService<>));
         builder.Services.AddScoped(typeof(BestiaryGroupService<>));
         builder.Services.AddScoped(typeof(CatalogGroupService<>));
-        builder.Services.AddScoped<SheetService>();
-        builder.Services.AddScoped<BestiaryService>();
-        builder.Services.AddScoped<BestiaryGenerationService>();
         builder.Services.AddScoped<RedisOperationExecutor>();
-        builder.Services.AddScoped<CharacterCreationExecutor>();
-        builder.Services.AddScoped<CharacterDeletionService>();
-        builder.Services.AddScoped<FormulaService>();
-        builder.Services.AddScoped<VirtualFieldService>();
-        builder.Services.AddScoped<ComputedSheetService>();
-        builder.Services.AddScoped<ViewService>();
-        builder.Services.AddScoped<PresentationService>();
-        builder.Services.AddScoped<PresentationDeletionFence>();
         builder.Services.AddCampaignMigrationRunner();
 
         var app = builder.Build();

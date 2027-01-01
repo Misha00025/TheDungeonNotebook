@@ -84,7 +84,7 @@ Stage 1 covers campaigns, membership, settings, the campaign calendar and the jo
 
 ### S7. Keep consumers working through the contract change
 
-Gateway must expose the new service methods and paths with verified identity, token restrictions and unchanged request and response semantics. Coordinate affected Web, BFF and MCP consumers with each contract change. The only required legacy endpoint is `GET /api/campaigns/{campaignId}/characters/{characterId}/computed-sheet` for bots. Preserve the observable bot contract, not just its URL, using the same calculation as the new sheet. Do not propagate legacy revision requirements into ordinary CRUD.
+Gateway must expose the new service methods and paths with verified identity, token restrictions and unchanged request and response semantics. Coordinate affected Web, BFF and MCP consumers with each contract change. Bots can keep requesting `GET /api/campaigns/{campaignId}/characters/{characterId}/computed-sheet` with the same access and error behavior. They receive the same calculated sheet as other readers and can resolve numeric base and successful virtual results by key. Neither response exposes field UUIDs, type markers or revisions.
 
 ## Stage 3 — Characters and game system
 

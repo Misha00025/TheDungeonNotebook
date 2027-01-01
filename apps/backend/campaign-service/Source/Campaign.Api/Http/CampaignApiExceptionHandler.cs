@@ -7,6 +7,7 @@ using Tdn.Campaigns.Common;
 using Tdn.Campaigns.Access;
 using Tdn.Campaigns.Journal;
 using Tdn.Campaigns.Materials;
+using Tdn.Campaigns.Sheets;
 
 namespace Tdn.Campaigns.Http;
 
@@ -50,6 +51,13 @@ public sealed class CampaignApiExceptionHandler : IExceptionHandler
                     data.WriteOutcomeUnknown ? "write_outcome_unknown" : "dependency_unavailable",
                     "Service unavailable",
                     "The journal Data store is temporarily unavailable.");
+                break;
+            case SheetStoreException sheet:
+                (status, code, title, detail) = sheet.WriteOutcomeUnknown
+                    ? (503, "write_outcome_unknown", "Service unavailable", "A stored request could not be confirmed.")
+                    : sheet.Unavailable
+                        ? (503, "dependency_unavailable", "Service unavailable", "A required data store is temporarily unavailable.")
+                        : (500, "internal_error", "Internal server error", "Stored data is invalid.");
                 break;
             case InvalidSubjectHeaderException invalidSubject:
                 (status, code, title, detail) = (400, "invalid_subject", "Invalid request", invalidSubject.Message);

@@ -14,13 +14,13 @@ internal sealed partial class WorldSystemMaterialsStep
 
     private readonly CampaignDbContext db;
     private readonly IMongoDatabase mongo;
-    private readonly MaterialFiles files;
+    private readonly MarkdownFiles files;
     private readonly CampaignCalendarJournalStep schema;
 
     public WorldSystemMaterialsStep(
         CampaignDbContext db,
         IMongoDatabase mongo,
-        MaterialFiles files,
+        MarkdownFiles files,
         CampaignCalendarJournalStep schema)
     {
         this.db = db;

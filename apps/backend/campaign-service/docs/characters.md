@@ -1,85 +1,65 @@
-# Characters, assignments, and sheets
+# Characters, assignments and sheets
 
-All routes are scoped to `/api/campaigns/{campaignId:int}` and use the shared JSON `X-Subject` header described in [the API overview](README.md). A campaign admin is a global Admin, matching Group, or User campaign member whose membership is admin. User access to a character requires direct assignment. An assignment with `canWrite=false` permits reading the character and sheet but not writing. Group access remains scoped to its campaign. Other-campaign or non-member campaign access is hidden as `404`; a campaign member who is not assigned to a specific character receives `403`.
+The collection is `/api/campaigns/{campaignId}/characters`. Below, `C` is a character at `/{characterId}` within that collection. See [request conventions](README.md#characters-and-game-system-conventions) and [Gateway grants](gateway.md).
 
-Character custom virtual fields, formula overrides, and the computed-sheet response are documented in [formulas, virtual fields, and computed sheets](formulas.md).
+Administrators can read and write all characters. Other members can read assigned characters and edit those assigned with `canWrite: true`. An unassigned member requesting a specific character gets `403`; missing characters, characters from another campaign and hidden campaigns return `404`.
 
-## Character metadata
+## Character cards
+
+| Method and path | Request | Success |
+|---|---|---|
+| `GET` collection | [List parameters](README.md#lists), optional `importance` | `200` accessible Metadata array |
+| `POST` collection | `{name, description?, importance?}` | `201` full character and `Location` |
+| `GET C` | — | `200` full character, `Cache-Control: no-store` |
+| `PUT C` | `{name, description, importance}` | `200` Metadata |
+| `DELETE C` | — | `204` |
+
+Creation and deletion require administration rights. The name must not be blank. On creation, `description` defaults to `""` and omitted `importance` uses the effective default (`Characters:DefaultImportance` unless overridden). Valid values are `Background`, `Secondary` and `Key`. The importance filter combines with search and access restrictions. The collection can be empty even when the campaign has characters.
+
+Metadata is `{id, campaignId, name, description, importance}`. The full response adds [effective permissions](permissions.md#character) and `data.baseValues`, an array of applicable saved values. A newly created character starts with `[]`. Defaults, calculated values and the Markdown page are not part of this array.
 
 ```json
-{"id":"4abe7cae-3a0a-42f3-82bf-75347f96daf2","campaignId":7,"name":"Mira","importance":"Background","metadataRevision":1}
+{
+  "id":"2ef827fa-0836-4d15-97b1-ada7022a03dc",
+  "campaignId":7,
+  "name":"Iva",
+  "description":"Scout",
+  "importance":"Key",
+  "permissions":{"canWrite":true,"canManageAccess":false},
+  "data":{"baseValues":[{"key":"strength","value":12}]}
+}
 ```
 
-Importance is `Background`, `Secondary`, or `Key` (numeric enum values `0`, `1`, `2` are also accepted). New characters default to `Characters:DefaultImportance` (`background`); POST can explicitly provide another valid value. PUT requires importance.
+Deletion removes assignments and character-owned inventory, preserving shared definitions and other characters. Linked journal participants keep the character's name, side and position without the live link. After SQL commit the service attempts to remove the character's Data, page and local inventory documents.
 
-## `GET /api/campaigns/{campaignId}/characters`
+## Assignments
 
-Returns `200` metadata array. Admins receive all characters; Users receive only directly assigned characters. A matching Group has campaign-admin access. A User who is a campaign member but has no direct assignments receives an empty array.
+Only administrators can list or change explicit grants. Each assignment is `{userId, canWrite}`. `false` grants read access, not write access. The target must be a current campaign member. Removing membership removes that member's assignments in the campaign.
 
-## `POST /api/campaigns/{campaignId}/characters`
+| Method and path | Request | Success |
+|---|---|---|
+| `GET C/assignments` | — | `200` assignment array |
+| `PUT C/assignments/{userId}` | `{"canWrite":false}` or `{"canWrite":true}` | `201` and `Location` on insert, `200` on replacement; both return the assignment |
+| `DELETE C/assignments/{userId}` | — | `204`; a missing link returns `404` |
 
-Admin only. Required body fields: `requestId` (non-empty GUID) and `name` (non-whitespace string). `importance` is optional and must be a known enum value when supplied. The request has no template selector: character creation checks that the campaign's canonical template metadata exists and creates the character in that campaign. Character ID is an independent server-generated GUID; `requestId` is only the retry identity. The service creates an empty Mongo sheet without copying template values, then publishes SQL metadata. Success is `201 Created` with a metadata DTO.
+## Field edits
 
-An atomic Redis reservation scopes the `requestId` to campaign and verified admin subject. The accepted command fingerprint covers normalized `name` and resolved `importance`; the request body is not stored. Repeating the same request and payload while running returns `409 content_already_prepared`; after completion it returns the same metadata DTO with `201` without writing again. Reusing the ID with a different accepted payload returns `409 already_published`. An unknown write or an unconfirmed result returns `503 publication_outcome_unknown`; Redis admission failure returns `503 dependency_unavailable` before Mongo/SQL writes. `requestId` is returned separately from `resourceId`, which is present only when the server resource ID is known. No SQL fallback, automatic retry, key release, or prepared-sheet cleanup is performed.
+`PATCH C/fields` takes `application/merge-patch+json`. Each top-level property is an exact [base field key](templates.md#field-identity-and-values). Send a compatible value to set it or `null` to reset it to the template default:
 
-## `GET /api/campaigns/{campaignId}/characters/{characterId:guid}`
+```json
+{"strength":0,"trained":false,"nickname":"","tags":[],"title":null}
+```
 
-Returns `200` metadata to an admin or a directly assigned User. A campaign member without an assignment receives `403`; missing character or another campaign's character returns `404`.
-
-Read the current subject's effective character permissions with [`GET /api/campaigns/{campaignId}/characters/{characterId}/permissions`](permissions.md). A read-only assignment can read its own permissions; this does not open the admin-only assignment list.
-
-## `PUT /api/campaigns/{campaignId}/characters/{characterId:guid}`
-
-Admin or an assigned User with `canWrite=true`. Body requires `name` (non-whitespace), `importance` (known enum), and `expectedRevision` (int64 >= 1). Success is `200` metadata with incremented `metadataRevision`; stale revision is `409`; missing character is `404`; missing write permission is `403`. This is SQL-only and does not change Mongo content revision.
-
-## `DELETE /api/campaigns/{campaignId}/characters/{characterId:guid}?expectedRevision={revision}`
-
-Admin only. `expectedRevision` is required int64 >= 1 and is compared with character `metadataRevision`. Success is `204`; missing character is `404`; stale revision is `409`; non-admin is `403`. Deletion removes the character's sheet, assignments, item/skill instances, and local item/skill content, while preserving shared item/skill definitions and all other characters. Mongo content is removed by revision CAS before SQL dependents and character metadata are deleted in one SQL transaction under the character row lock. SQL and Mongo do not share a transaction; if an outcome cannot be confirmed the service returns `503 deletion_outcome_unknown`, leaves SQL metadata available for retry where SQL rolled back, and treats already-absent Mongo documents as cleaned.
-
-## `GET /api/campaigns/{campaignId}/characters/{characterId:guid}/sheet`
-
-Admin or directly assigned User, regardless of `canWrite`. Returns `200` effective sheet only; it never returns the stored raw `BaseValues` array. The response contains character `contentRevision`, current campaign `templateContentRevision`, character `description`, and active base-field definitions from the campaign's single template with `effectiveValue` and `isExplicit`.
-
-For an active field, a stored value is explicit only when field ID, `typeRevision`, and value type match and the value remains compatible with current options. Otherwise the current campaign template value is returned. If any key in an explicit single- or multi-choice record was removed from current options, the entire explicit record is incompatible and the complete template fallback is returned. GET never copies template defaults, writes Mongo content, cleans incompatible values, or exposes values for deleted fields.
-
-## `PUT /api/campaigns/{campaignId}/characters/{characterId:guid}/description`
-
-Admin or assigned User with `canWrite=true`. Body requires `description` (string; empty allowed) and `expectedRevision` (int64 >= 1). It replaces only the description, preserving all saved base values including hidden/incompatible entries, custom virtual fields, and formula overrides. Success is `200` with `{"contentRevision":2}`; stale content revision is `409`.
+The service validates the whole batch. A rejected change leaves every field unchanged. Omitted keys are untouched. `{}` is a no-op. Success returns `204`. Unknown fields, virtual targets and incompatible values are invalid. A reset does not delete the field definition.
 
 ## Character Markdown content
 
-`GET /api/campaigns/{campaignId}/characters/{characterId:guid}/content` is available to an admin or directly assigned User, including read-only assignments. It returns `200` with `{"body":null,"contentRevision":1}` when no page exists, or the stored Markdown body otherwise. This is a separate Markdown page, not the short character `description`; it does not change the `/sheet`, `/computed-sheet`, metadata, or list DTOs.
+`GET C/content` returns `200` with raw `text/markdown; charset=utf-8`, empty when no page exists. `PUT C/content` takes UTF-8 Markdown and returns `204`. A zero-byte body clears the page; whitespace is content. Page changes do not edit the short description or field values. There is no document DELETE or revision parameter.
 
-`PUT /api/campaigns/{campaignId}/characters/{characterId:guid}/content` requires an admin or assigned User with `canWrite=true`. The body requires non-whitespace `body` and `expectedRevision` (int64 >= 1). It replaces only the Markdown page and returns the same `{body, contentRevision}` envelope with the incremented shared character-sheet `contentRevision`. Stale revisions return `409 content_revision_conflict`.
+## Sheets
 
-`DELETE /api/campaigns/{campaignId}/characters/{characterId:guid}/content?expectedRevision={revision}` has the same write permission and requires `expectedRevision` (int64 >= 1). It returns the same envelope with `body:null`. Deleting an existing page increments the shared revision; deleting when no page exists still validates the expected revision and returns the current revision without incrementing it. All these operations preserve short description, base values, custom virtual fields, and formula overrides. Older Mongo sheet documents without `body` are read as `null`; no migration is required.
+`GET C/sheet` and `GET C/sheet?mode=raw` return `{description, baseFields}`. Each active field appears in template order as `{key, title, description, valueType, options, effectiveValue, isExplicit}`. An applicable saved value gives `isExplicit: true`. Otherwise the result uses the current default without writing it back.
 
-The current Gateway PAT policy permits these routes with the existing `characters.read`, `characters.update`, and `characters.delete` grants for GET, PUT, and DELETE respectively; it adds no grants and does not bypass campaign scope or these service access checks. TDN MCP exposes `get_character_content`, `replace_character_content`, and `delete_character_content` for the same routes. The replacement accepts non-whitespace Markdown and uses full replacement without a preliminary read or automatic retry; for an unknown write outcome, read the page before deciding whether further action is safe. The page and short `description` remain separate, while both use the character sheet `contentRevision`.
+`GET C/sheet?mode=computed` applies active modifiers and adds virtual fields and modifier results. `GET C/computed-sheet` serves the same [computed sheet](formulas.md#computed-sheet). An invalid or repeated `mode` on `/sheet` returns `400 invalid_mode`.
 
-## `PUT /api/campaigns/{campaignId}/characters/{characterId:guid}/base-values/{fieldId:guid}`
-
-Admin or assigned writer. Body requires native JSON `value` and `expectedRevision` (int64 >= 1). The field must be currently active in the campaign's single template or the request returns `404`; incompatible values/options return `400`. The service reads the current template and sheet, replaces only that field's explicit record (using server-owned current type and `typeRevision`), preserves every other stored record, including custom virtual fields and formula overrides, and atomically replaces the Mongo document at the expected revision. Success returns `200` effective sheet with the new revision; stale content revision is `409`.
-
-Values are native JSON: `Integer` is int64 and accepts integral forms such as `1.0`; `Number` is finite double without rounding; `String` includes the empty string; `Boolean` includes false; `SingleChoice` is one existing option key; `MultiChoice` is a unique array of existing keys and may be empty. JSON null is not a value for these field types.
-
-## `DELETE /api/campaigns/{campaignId}/characters/{characterId:guid}/base-values/{fieldId:guid}?expectedRevision={revision}`
-
-Admin or assigned writer. `expectedRevision` is required int64 >= 1. Only a currently active field can be reset; otherwise return `404`. The explicit entry is removed, leaving every other record untouched, and the template fallback becomes effective. Success is `200` with the effective sheet. If the field has no explicit entry, the operation is a successful no-op and does not increment content revision. A stale revision returns `409`.
-
-## `GET /api/campaigns/{campaignId}/characters/{characterId:guid}/assignments`
-
-Admin only. Returns `200` with assignment DTO array. Missing character is `404`; other campaign access is `404`; non-admin campaign member is `403`.
-
-## `PUT /api/campaigns/{campaignId}/characters/{characterId:guid}/assignments/{userId:int}`
-
-Admin only. The path `userId` must identify a current member of this campaign; absent membership returns `404`. Body requires `canWrite` (boolean, including false) and `expectedRevision` (int64 >= 0). Zero is insert-only: success `201 Created` with assignment DTO; an existing assignment is `409`. A positive revision updates via SQL CAS: success `200` with incremented assignment `metadataRevision`; missing assignment is `404`; stale revision is `409`. There is no remote account lookup or one-owner rule.
-
-## `DELETE /api/campaigns/{campaignId}/characters/{characterId:guid}/assignments/{userId:int}?expectedRevision={revision}`
-
-Admin only. `expectedRevision` is required int64 >= 1. Success is `204`; missing assignment/character is `404`; stale revision is `409`; non-admin is `403`.
-
-Removing a membership removes that user's assignments in the same campaign before deleting the membership. Character deletion removes only that character's assignments. Its [journal](journal.md) links retain the last character name, side and position without the character ID.
-
-## Publication, revisions, and failures
-
-Character Mongo sheets are inserted first with content revision 1 and never upserted; SQL metadata is published only after sheet preparation, both using the independent server-generated character ID. Template metadata is created with its campaign, and template content is optional until first update, which creates it at revision 1 from logical revision 0. Character sheet operations always use the current campaign template; no public template ID or character-to-template selector exists. Redis running leases are refreshed only by the owner; loss of ownership stops subsequent writes. Once a subject write has started, an unconfirmed result is recorded as unknown where Redis is available. Redis-only idempotency cannot guarantee exactly-once behavior across Redis loss, process pauses, or lease expiry; it does not add SQL fencing. Prepared content is not automatically deleted. DB/Mongo details and credentials are not exposed.
+See [items, skills and `SetSkillActive`](character-catalog.md) for character-owned inventory and [generation](bestiary.md#create-a-character-from-a-creature) for creation from a creature.

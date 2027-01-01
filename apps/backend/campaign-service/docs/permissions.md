@@ -8,12 +8,12 @@ The Gateway forwards the verified `X-Subject`. These reads describe the current 
 
 ## Character
 
-`GET /api/campaigns/{campaignId}/characters/{characterId}/permissions` returns `200` with `Cache-Control: no-store` and three booleans:
+`GET /api/campaigns/{campaignId}/characters/{characterId}` returns the [full character](characters.md#character-cards) with `Cache-Control: no-store`. Its `permissions` object contains two booleans:
 
 ```json
-{"canRead":true,"canWrite":false,"canManageAccess":false}
+{"canWrite":false,"canManageAccess":false}
 ```
 
-An assigned user can read. A writable assignment also allows character metadata and sheet edits, but not assignment management or character deletion. Campaign administrators, matching Groups and global Admins have all three permissions. The assignment list remains administrator-only.
+An assigned member can read. A writable assignment also allows edits to Metadata, field values and Markdown, but not assignment management or character deletion. Campaign administrators, matching Groups and global Admins have both permissions. Only administrators can list or change [assignments](characters.md#assignments).
 
-A member without an assignment receives `403`. Missing or cross-campaign characters and hidden campaigns return `404`. The service reads current SQL access data without fetching the sheet or calculating values. A denied read never returns an all-false permissions object.
+An ordinary member without an assignment receives `403`. Missing or cross-campaign characters and hidden campaigns return `404`. A denied read never returns an all-false permissions object. There is no separate permissions endpoint or `canRead` flag. Lists, Metadata updates and sheets omit `permissions`.

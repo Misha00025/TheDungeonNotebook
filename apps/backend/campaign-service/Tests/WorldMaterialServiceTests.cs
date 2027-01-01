@@ -21,7 +21,7 @@ public sealed class WorldMaterialServiceTests
             campaignFixture.Access,
             store,
             new FakeMaterialSettingsStore(),
-            new MaterialFiles(Options.Create(new WorldContentOptions { RootPath = root })));
+            new MarkdownFiles(Options.Create(new WorldContentOptions { RootPath = root })));
         var visible = Material.Create(MaterialArea.World, Guid.NewGuid(), 7, "Серебряная башня", "На берегу реки.", null, ["архив"]);
         visible.Change(visible.Title, visible.Description, visible.TypeKey, visible.Tags, true);
         store.Add(visible);
@@ -50,7 +50,7 @@ public sealed class WorldMaterialServiceTests
             campaignFixture.Access,
             store,
             new FakeMaterialSettingsStore(),
-            new MaterialFiles(Options.Create(new WorldContentOptions { RootPath = root })));
+            new MarkdownFiles(Options.Create(new WorldContentOptions { RootPath = root })));
         var master = new Subject(SubjectType.User, 100);
         var member = new Subject(SubjectType.User, 200);
         const string body = "# The Ashen Keep\n\n## Outer Wall\n\nA black stone curtain.\n\n### Gatehouse\n\nThe portcullis is sealed.";
@@ -102,7 +102,7 @@ public sealed class WorldMaterialServiceTests
             campaignFixture.Access,
             store,
             new FakeMaterialSettingsStore(),
-            new MaterialFiles(Options.Create(new WorldContentOptions { RootPath = root })));
+            new MarkdownFiles(Options.Create(new WorldContentOptions { RootPath = root })));
         var master = new Subject(SubjectType.User, 100);
         var fields = MaterialFields("Original title", "Original description", ["mountain", "road"], typeKey: "location");
         var original = await service.CreateAsync(master, 7, MaterialArea.World, fields, default);
@@ -139,7 +139,7 @@ public sealed class WorldMaterialServiceTests
             campaignFixture.Access,
             store,
             new FakeMaterialSettingsStore(),
-            new MaterialFiles(Options.Create(new WorldContentOptions { RootPath = root })));
+            new MarkdownFiles(Options.Create(new WorldContentOptions { RootPath = root })));
         var master = new Subject(SubjectType.User, 100);
         var member = new Subject(SubjectType.User, 200);
         const string body = "# Emberfall Rules\n\n## Momentum\n\nA hero gains momentum after a risky success.";
@@ -212,7 +212,7 @@ public sealed class WorldMaterialServiceTests
             campaignFixture.Access,
             store,
             settings,
-            new MaterialFiles(Options.Create(new WorldContentOptions { RootPath = root })));
+            new MarkdownFiles(Options.Create(new WorldContentOptions { RootPath = root })));
         var master = new Subject(SubjectType.User, 100);
         var initialTypes = new[] { new MaterialType("faction", "Faction"), new MaterialType("region", "Region") };
 
@@ -250,7 +250,7 @@ public sealed class WorldMaterialServiceTests
             campaignFixture.Access,
             store,
             new FakeMaterialSettingsStore(),
-            new MaterialFiles(Options.Create(new WorldContentOptions { RootPath = root })));
+            new MarkdownFiles(Options.Create(new WorldContentOptions { RootPath = root })));
         var master = new Subject(SubjectType.User, 100);
         var member = new Subject(SubjectType.User, 200);
         const string body = "# Public location\n\nThe old stone bridge.";

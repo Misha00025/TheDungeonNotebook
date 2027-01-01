@@ -8,8 +8,7 @@ from app.engine.registry import register_pre_request_handler
 from app.engine.proxy_request import RequestBuilder
 from handlers.trusted import INTERNAL_SERVICE_KEY
 from pat_policy import (
-    MATERIAL_CONTENT_TYPE_SCOPE_KEY,
-    PAT_EMPTY_SECRETS_SCOPE_KEY,
+    DOCUMENT_CONTENT_TYPE_SCOPE_KEY,
     route_pat_grants,
     validate_pat_metadata,
 )
@@ -66,8 +65,8 @@ async def campaign_upstream(ctx, req: RequestBuilder):
     await trusted_upstream(ctx, req)
     req.remove_header("X-Internal-Service-Key")
     scope = ctx.request._req.scope
-    if MATERIAL_CONTENT_TYPE_SCOPE_KEY in scope:
-        req.set_header("Content-Type", scope[MATERIAL_CONTENT_TYPE_SCOPE_KEY])
+    if DOCUMENT_CONTENT_TYPE_SCOPE_KEY in scope:
+        req.set_header("Content-Type", scope[DOCUMENT_CONTENT_TYPE_SCOPE_KEY])
 
 
 @register_auth_strategy("account_service")
@@ -109,8 +108,7 @@ def account_service_factory(config):
                     raise ValueError
                 if pat is not None:
                     campaign_id, permissions = pat
-                    empty_secrets = ctx.request._req.scope.get(PAT_EMPTY_SECRETS_SCOPE_KEY)
-                    required = route_pat_grants(ctx, empty_secrets)
+                    required = route_pat_grants(ctx)
                     if campaign_id is not None and required is not None:
                         params = ctx.request._req.scope.get("path_params", {})
                         raw_campaign_id = params.get("campaignId")

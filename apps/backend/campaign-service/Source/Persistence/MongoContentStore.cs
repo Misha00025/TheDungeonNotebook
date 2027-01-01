@@ -2,18 +2,21 @@ using System.Text.Json;
 using MongoDB.Bson;
 using MongoDB.Bson.IO;
 using MongoDB.Driver;
+using Tdn.Campaigns.Catalog;
 using Tdn.Campaigns.Sheets;
+using Tdn.Campaigns.Computation;
 
 namespace Tdn.Campaigns.Persistence;
 
 public sealed class MongoContentStore(IMongoDatabase database) : IContentStore
 {
+    private static readonly JsonSerializerOptions JsonOptions = CreateJsonOptions();
     internal static readonly string[] CampaignOwnedCollections =
     [
-        "campaignTemplates", "characterSheets", "formulaContents", "viewContents", "campaignPresentationConfigs",
         "itemAttributeDefinitions", "itemContents", "characterItemContents", "itemGroups",
-        "skillAttributeDefinitions", "skillContents", "characterSkillContents", "skillGroups",
-        "bestiarySheets", "bestiaryItemGroups", "bestiarySkillGroups"
+        "skillAttributeDefinitions", "skillGroups",
+        SkillCatalog.ContentsCollection, SkillCatalog.CharacterContentsCollection,
+        BestiaryGroupService<ItemCatalog>.Collection, BestiaryGroupService<SkillCatalog>.Collection
     ];
 
     public async Task<ContentEnvelope<T>?> GetAsync<T>(string collection, int campaignId, Guid resourceId, CancellationToken cancellationToken)
@@ -24,6 +27,29 @@ public sealed class MongoContentStore(IMongoDatabase database) : IContentStore
                   Builders<BsonDocument>.Filter.Eq("resourceId", resourceId.ToString("D")))
             .FirstOrDefaultAsync(cancellationToken);
         return document is null ? null : ToEnvelope<T>(document);
+    }
+
+    public async Task<IReadOnlyList<ContentEnvelope<T>>> GetManyAsync<T>(
+        string collection, int campaignId, IReadOnlyCollection<Guid> resourceIds, CancellationToken cancellationToken)
+    {
+        if (resourceIds.Count == 0) return [];
+        try
+        {
+            var ids = resourceIds.Select(id => id.ToString("D")).ToArray();
+            var documents = await database.GetCollection<BsonDocument>(collection)
+                .Find(Builders<BsonDocument>.Filter.In(
+                          "_id", resourceIds.Select(id => DocumentId(campaignId, id)).ToArray()) &
+                      Builders<BsonDocument>.Filter.Eq("campaignId", campaignId) &
+                      Builders<BsonDocument>.Filter.In("resourceId", ids))
+                .ToListAsync(cancellationToken);
+            return documents.Select(ToEnvelope<T>).ToArray();
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (MongoException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw new OperationCanceledException(cancellationToken);
+        }
+        catch (MongoException) { throw new ContentStoreException(false); }
     }
 
     public async Task<IReadOnlyList<ContentEnvelope<T>>> ListAsync<T>(string collection, int campaignId, CancellationToken cancellationToken)
@@ -109,25 +135,53 @@ public sealed class MongoContentStore(IMongoDatabase database) : IContentStore
 
     public async Task DeleteCampaignAsync(int campaignId, CancellationToken cancellationToken)
     {
-        try
+        var failed = false;
+        foreach (var collection in CampaignOwnedCollections)
         {
-            foreach (var collection in CampaignOwnedCollections)
+            cancellationToken.ThrowIfCancellationRequested();
+            try
             {
-                cancellationToken.ThrowIfCancellationRequested();
                 await database.GetCollection<BsonDocument>(collection)
                     .DeleteManyAsync(Builders<BsonDocument>.Filter.Eq("campaignId", campaignId), cancellationToken);
             }
+            catch (OperationCanceledException) { throw; }
+            catch (MongoException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw new OperationCanceledException(cancellationToken);
+            }
+            catch (MongoException)
+            {
+                failed = true;
+            }
+        }
+
+        if (failed)
+            throw new ContentStoreException(true);
+    }
+
+    public async Task DeleteManyAsync(string collection, int campaignId, IReadOnlyCollection<Guid> resourceIds, CancellationToken cancellationToken)
+    {
+        if (resourceIds.Count == 0) return;
+        try
+        {
+            var ids = resourceIds.Distinct().ToArray();
+            await database.GetCollection<BsonDocument>(collection)
+                .DeleteManyAsync(
+                    Builders<BsonDocument>.Filter.In("_id", ids.Select(id => DocumentId(campaignId, id))) &
+                    Builders<BsonDocument>.Filter.Eq("campaignId", campaignId) &
+                    Builders<BsonDocument>.Filter.In("resourceId", ids.Select(id => id.ToString("D"))),
+                    cancellationToken);
         }
         catch (OperationCanceledException) { throw; }
         catch (MongoException) when (cancellationToken.IsCancellationRequested) { throw new OperationCanceledException(cancellationToken); }
-        catch (MongoException) { throw new ContentStoreException(true); }
+        catch (MongoException) { throw new SheetStoreException(unavailable: true, writeOutcomeUnknown: true); }
     }
 
     private static string DocumentId(int campaignId, Guid resourceId) => $"{campaignId}:{resourceId:N}";
 
     private static BsonDocument ToDocument<T>(ContentEnvelope<T> envelope)
     {
-        var json = JsonSerializer.Serialize(envelope.Data);
+        var json = JsonSerializer.Serialize(envelope.Data, JsonOptions);
         return new BsonDocument
         {
             ["_id"] = DocumentId(envelope.CampaignId, envelope.ResourceId),
@@ -141,7 +195,14 @@ public sealed class MongoContentStore(IMongoDatabase database) : IContentStore
     private static ContentEnvelope<T> ToEnvelope<T>(BsonDocument document)
     {
         var json = document["data"].AsBsonDocument.ToJson(new JsonWriterSettings { OutputMode = JsonOutputMode.RelaxedExtendedJson });
-        var data = JsonSerializer.Deserialize<T>(json)!;
+        var data = JsonSerializer.Deserialize<T>(json, JsonOptions)!;
         return new ContentEnvelope<T>(document["campaignId"].AsInt32, Guid.Parse(document["resourceId"].AsString), document["contentRevision"].ToInt64(), data);
+    }
+
+    private static JsonSerializerOptions CreateJsonOptions()
+    {
+        var options = new JsonSerializerOptions();
+        options.Converters.Add(new FieldSourceJsonConverter(allowStoredBsonShape: true));
+        return options;
     }
 }

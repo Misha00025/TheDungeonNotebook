@@ -1,6 +1,6 @@
 # Campaign item and skill catalogs
 
-Items and skills have separate campaign-scoped APIs and persistence namespaces. The application shares generic catalog models and validation algorithms, but item and skill data are not stored in shared catalog tables or collections. SQL uses four tables: `ItemDefinitions`, `CharacterItems`, `SkillDefinitions`, and `CharacterSkills`. MongoDB uses eight collections: `itemAttributeDefinitions`, `itemContents`, `characterItemContents`, `itemGroups`, `skillAttributeDefinitions`, `skillContents`, `characterSkillContents`, and `skillGroups`.
+Items and skills have separate campaign-scoped APIs and persistence namespaces. The application shares generic catalog models and validation algorithms, but item and skill data are not stored in shared catalog tables or collections. SQL uses four tables: `ItemDefinitions`, `CharacterItems`, `SkillDefinitions`, and `CharacterSkills`. MongoDB uses eight collections: `itemAttributeDefinitions`, `itemContents`, `characterItemContents`, `itemGroups`, `skillAttributeDefinitions`, `keyedSkillContents`, `keyedCharacterSkillContents`, and `skillGroups`.
 
 The standalone service reads the `X-Subject` JSON header `{ "type": "User|Group|Admin", "id": integer }`. It does not itself provide cryptographic authentication. Through API Gateway, the existing Bearer authentication supplies the verified subject; Gateway forwards requests and responses one-to-one without rewriting the body or query.
 
@@ -54,16 +54,16 @@ Skill definition content may include `skillActivation`:
   "isSwitchable": true,
   "modifiers": [
     {
-      "target": {"kind": "Base", "fieldId": "<field-guid>"},
+      "target": {"kind": "Base", "fieldKey": "strength"},
       "operation": "Add",
       "formulaId": "<published-formula-guid>",
-      "bindings": {"strength": {"kind": "Base", "fieldId": "<field-guid>"}}
+      "bindings": {"strength": {"kind": "Constant", "value": 2}}
     }
   ]
 }
 ```
 
-`isSwitchable` is required and `modifiers` is an array. Each modifier has a `target`, `operation` (`Add` or `Multiply`), `formulaId`, and `bindings`. Targets must identify active numeric base fields or active template virtual fields; targets remain field-only. Bindings may identify active base or template virtual fields as `{ "kind":"Base"|"Virtual", "fieldId":"GUID" }`, or use `{ "kind":"Constant", "value":4 }` as a finite numeric literal. Field bindings omit `value`; constant bindings omit `fieldId`. Formula IDs must identify published formulas in the same campaign; each used formula parameter must be bound, and every supplied binding must name a declared parameter. `skillActivation` is not part of the item contract: items may omit it or send the empty/default configuration, but a non-empty skill configuration is rejected.
+`isSwitchable` is required and `modifiers` is an array. Each modifier has a `target`, `operation` (`Add` or `Multiply`), `formulaId` and `bindings`. Targets use the exact `fieldKey` of a numeric base field or a template virtual field, never a constant. Use the same [parameter sources and binding rules](formulas.md#template-virtual-fields) as for template formulas, including when creating a skill inline. The formula must belong to this campaign. Items may omit `skillActivation` or send the empty/default configuration; a non-empty skill configuration is rejected.
 
 On skill content PUT, omitting `skillActivation` or sending it as `null` preserves the current configuration. To explicitly disable activation, send `{"isSwitchable":false,"modifiers":[]}`.
 

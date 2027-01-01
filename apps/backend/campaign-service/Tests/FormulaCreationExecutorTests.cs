@@ -1,39 +1,32 @@
 using Tdn.Campaigns.Access;
-using Tdn.Campaigns.Campaigns;
 using Tdn.Campaigns.Computation;
 
 namespace CampaignService.Tests;
 
-public sealed class FormulaCreationExecutorTests
+public sealed class FormulaCreationTests
 {
     private static readonly Subject Admin = new(SubjectType.Admin, 9);
 
     [Fact]
-    public async Task CompletedFormulaCreationReplayReturnsSameServerIdAndCreatesOnlyOnce()
+    public async Task EachFormulaCreationGetsAnIndependentServerId()
     {
         var fixture = SheetServiceTests.CreateFixture();
-        var formulas = SheetServiceTests.CreateFormulaService(fixture);
-        var requestId = Guid.NewGuid();
-        var request = new FormulaCreateRequest
-        {
-            RequestId = requestId,
-            Name = "Damage",
-            Expression = "strength * 2",
-            Parameters = ["strength"]
-        };
 
-        var original = await formulas.CreateAsync(Admin, 7, request, default);
-        var retry = await formulas.CreateAsync(Admin, 7, request, default);
+        var first = await fixture.Formulas.CreateAsync(Admin, 7, "Damage", new FormulaContent("strength * 2", ["strength"]), default);
+        var second = await fixture.Formulas.CreateAsync(Admin, 7, "Damage", new FormulaContent("strength * 2", ["strength"]), default);
 
-        Assert.NotEqual(requestId, retry.Id);
-        Assert.Equal(original, retry);
-        Assert.Single(fixture.Resources.Formulas);
-        Assert.Equal(1, fixture.Resources.FormulaCreateAttempts);
-        Assert.Equal(1, fixture.Content.CreateCount);
-        var storedFormula = Assert.Single(fixture.Resources.Formulas);
-        Assert.Equal(retry.Id, storedFormula.Id);
-        var storedContent = fixture.Content.GetData<FormulaContent>("formulaContents", 7, storedFormula.Id);
-        Assert.Equal("strength * 2", storedContent.Expression);
-        Assert.Equal(new[] { "strength" }, storedContent.Parameters);
+        Assert.NotEqual(Guid.Empty, first.Metadata.Id);
+        Assert.NotEqual(Guid.Empty, second.Metadata.Id);
+        Assert.NotEqual(first.Metadata.Id, second.Metadata.Id);
+        Assert.Equal(2, fixture.Resources.FormulaCreateAttempts);
+        Assert.Equal(2, fixture.Resources.Formulas.Count);
+        Assert.Equal(2, fixture.Data.Formulas.Count);
+        Assert.Equal(2, fixture.Data.Writes);
+        Assert.All(fixture.Resources.Formulas, formula => Assert.Contains(formula.Id, fixture.Data.Formulas.Keys));
+        Assert.All(fixture.Resources.Formulas, formula => Assert.Equal("Damage", formula.Name));
+        Assert.Equal("strength * 2", fixture.Data.Formulas[first.Metadata.Id].Expression);
+        Assert.Equal(new[] { "strength" }, fixture.Data.Formulas[first.Metadata.Id].Parameters);
+        Assert.Equal("strength * 2", fixture.Data.Formulas[second.Metadata.Id].Expression);
+        Assert.Equal(new[] { "strength" }, fixture.Data.Formulas[second.Metadata.Id].Parameters);
     }
 }

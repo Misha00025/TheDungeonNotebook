@@ -7,11 +7,12 @@ using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using System.Text.Json;
 using Tdn.Campaigns.Computation;
+using Tdn.Campaigns.Characters;
 
 namespace Tdn.Campaigns.Catalog;
 
 public sealed class CharacterCatalogService<TCatalog>(
-    SheetService sheets,
+    ICharacterAccess characters,
     CatalogService<TCatalog> catalog,
     ICatalogStore<TCatalog> catalogStore,
     ICharacterCatalogStore<TCatalog> store,
@@ -21,11 +22,10 @@ public sealed class CharacterCatalogService<TCatalog>(
     private static string LocalCollection => TCatalog.CharacterContentsCollection;
     private static string DefinitionCollection => TCatalog.ContentsCollection;
     private static string CatalogKind => TCatalog.HasQuantity ? "items" : "skills";
-    private static readonly JsonSerializerOptions FingerprintJsonOptions = new(JsonSerializerDefaults.Web);
 
     public async Task<IReadOnlyList<CharacterCatalogEntryEnvelope>> ListAsync(Subject? subject, int campaignId, Guid characterId, CancellationToken ct)
     {
-        await sheets.EnsureCharacterAccessAsync(subject, campaignId, characterId, false, ct);
+        await characters.RequireAsync(subject, campaignId, characterId, false, ct);
         var entries = await store.ListAsync(campaignId, characterId, ct);
         var result = new List<CharacterCatalogEntryEnvelope>();
         foreach (var entry in entries)
@@ -37,17 +37,18 @@ public sealed class CharacterCatalogService<TCatalog>(
     }
     public async Task<CharacterCatalogEntryEnvelope> GetAsync(Subject? subject, int campaignId, Guid characterId, Guid entryId, CancellationToken ct)
     {
-        await sheets.EnsureCharacterAccessAsync(subject, campaignId, characterId, false, ct);
+        await characters.RequireAsync(subject, campaignId, characterId, false, ct);
         var entry = await RequireRecord(campaignId, characterId, entryId, ct);
         var definition = await catalogStore.GetAsync(campaignId, entry.CatalogEntryId, ct) ?? throw NotFound(entryId);
         return await BuildEnvelope(entry, definition, ct);
     }
     public async Task<(CharacterCatalogAddResponse Result, bool Created)> AddAsync(Subject? subject, int campaignId, Guid characterId, CharacterCatalogAddRequest request, CancellationToken ct)
     {
-        await sheets.EnsureCharacterAccessAsync(subject, campaignId, characterId, true, ct);
+        await characters.RequireAsync(subject, campaignId, characterId, true, ct);
         var requestId = RequireRequestId(request.RequestId);
         var definitionId = request.CatalogEntryId is { } id && id != Guid.Empty ? id : throw BadRequest("invalid_catalog_entry_id", "A non-empty catalogEntryId is required.");
         if (request.Attributes is null) throw BadRequest("invalid_attributes", "attributes is required.");
+        await catalog.GetVisibleEntryForCharacterAddAsync(subject, campaignId, definitionId, ct);
         var operationExecutor = operations ?? throw new InvalidOperationException("The Redis operation executor is required for character catalog additions.");
         var result = await operationExecutor.ExecuteAsync(
             OperationScope(characterId),
@@ -69,6 +70,7 @@ public sealed class CharacterCatalogService<TCatalog>(
                 {
                     return await store.WithCharacterLockAsync(campaignId, definitionId, characterId, async () =>
                     {
+                        await characters.RequireAsync(subject, campaignId, characterId, true, token);
                         var definition = await catalog.GetVisibleEntryForCharacterAddAsync(subject, campaignId, definitionId, token);
                         var schema = await catalog.GetSchemaForCharacterAsync(campaignId, token);
                         var source = await catalog.GetDefinitionContentForCharacterAsync(campaignId, definitionId, token);
@@ -83,8 +85,7 @@ public sealed class CharacterCatalogService<TCatalog>(
                             var existing = (await store.ListAsync(campaignId, characterId, token)).SingleOrDefault(x => x.CatalogEntryId == definitionId);
                             if (existing is not null)
                             {
-                                var combined = AddQuantity(existing.Quantity!.Value, quantity!.Value);
-                                ValidateExistingQuantity(definition, combined);
+                                var combined = CombineQuantity(definition, existing.Quantity!.Value, quantity!.Value);
                                 await EnsureLeaseAsync(existing.Id);
                                 if (!await store.UpdateQuantityAsync(campaignId, characterId, existing.Id, combined, existing.MetadataRevision, token))
                                     throw Conflict(existing.Id, "revision_conflict");
@@ -131,10 +132,12 @@ public sealed class CharacterCatalogService<TCatalog>(
 
     public async Task<CharacterCatalogAddResponse> CreateOwnAsync(Subject? subject, int campaignId, Guid characterId, CharacterCatalogCreateRequest request, CancellationToken ct)
     {
-        await sheets.EnsureCharacterAccessAsync(subject, campaignId, characterId, true, ct);
+        await characters.RequireAsync(subject, campaignId, characterId, true, ct);
         var requestId = RequireRequestId(request.RequestId);
         if (request.Definition is null || request.Attributes is null) throw BadRequest("invalid_definition", "definition and attributes are required.");
         var input = request.Definition;
+        await catalog.RequireCharacterOwnedCreationAccessAsync(subject, campaignId, input.IsHidden, ct);
+        catalog.ValidateSkillActivationStructure(input.SkillActivation);
         var create = new CatalogCreateRequest { RequestId = requestId, Name = input.Name, IsHidden = input.IsHidden, QuantityUnit = input.QuantityUnit, AllowNegative = input.AllowNegative, Description = input.Description, Attributes = input.Attributes, SkillActivation = input.SkillActivation };
         var definitionId = Guid.NewGuid();
         var operationExecutor = operations ?? throw new InvalidOperationException("The Redis operation executor is required for character catalog additions.");
@@ -154,8 +157,12 @@ public sealed class CharacterCatalogService<TCatalog>(
                 }
                 try
                 {
+                    var formulaIds = typeof(TCatalog) == typeof(SkillCatalog)
+                        ? (input.SkillActivation?.Modifiers ?? []).Select(x => x.FormulaId).Distinct().ToArray()
+                        : [];
                     return await store.WithNewDefinitionCharacterLockAsync(campaignId, characterId, async () =>
                     {
+                        await characters.RequireAsync(subject, campaignId, characterId, true, token);
                         var prepared = await catalog.PrepareCharacterOwnedEntryAsync(subject, campaignId, create, definitionId, token);
                         var quantity = ValidateQuantity(prepared.Entry, request.Quantity, true);
                         var schema = prepared.Schema.Data;
@@ -170,12 +177,13 @@ public sealed class CharacterCatalogService<TCatalog>(
                             throw ContentAlreadyPrepared(definitionId, requestId);
                         if (!stackable && await content.GetAsync<CharacterCatalogContent>(LocalCollection, campaignId, serverEntryId, token) is not null)
                             throw ContentAlreadyPrepared(serverEntryId, requestId);
-                        await catalog.WithValidatedSkillActivationAsync(campaignId, prepared.Content.SkillActivation, async () =>
+                        if (typeof(TCatalog) == typeof(SkillCatalog))
                         {
-                            await EnsureLeaseAsync();
-                            await content.CreateAsync(DefinitionCollection, campaignId, definitionId, prepared.Content, token);
-                            return true;
-                        }, token);
+                            if (formulaIds.Length > 0) await store.LockFormulasAsync(campaignId, formulaIds, token);
+                            await catalog.ValidateSkillActivationAsync(campaignId, prepared.Content.SkillActivation, token);
+                        }
+                        await EnsureLeaseAsync();
+                        await content.CreateAsync(DefinitionCollection, campaignId, definitionId, prepared.Content, token);
                         var record = new CharacterCatalogEntry<TCatalog>
                         {
                             Id = serverEntryId,
@@ -209,12 +217,13 @@ public sealed class CharacterCatalogService<TCatalog>(
 
     public async Task<CharacterCatalogEntryEnvelope> UpdateQuantityAsync(Subject? subject, int campaignId, Guid characterId, Guid entryId, CharacterCatalogQuantityUpdateRequest request, CancellationToken ct)
     {
-        await sheets.EnsureCharacterAccessAsync(subject, campaignId, characterId, true, ct);
+        await characters.RequireAsync(subject, campaignId, characterId, true, ct);
         if (!TCatalog.HasQuantity) throw BadRequest("invalid_quantity", "Skills do not have a quantity.");
         if (request.ExpectedRevision is not > 0 || request.Quantity is null) throw BadRequest("invalid_quantity", "expectedRevision and quantity are required.");
         var entry = await RequireRecord(campaignId, characterId, entryId, ct);
         return await store.WithCharacterLockAsync(campaignId, entry.CatalogEntryId, characterId, async () =>
         {
+            await characters.RequireAsync(subject, campaignId, characterId, true, ct);
             entry = await RequireRecord(campaignId, characterId, entryId, ct);
             var definition = await catalogStore.GetAsync(campaignId, entry.CatalogEntryId, ct) ?? throw NotFound(entryId);
             var quantity = ValidateQuantity(definition, request.Quantity, false);
@@ -228,11 +237,12 @@ public sealed class CharacterCatalogService<TCatalog>(
 
     public async Task<CharacterCatalogEntryEnvelope> UpdateAttributesAsync(Subject? subject, int campaignId, Guid characterId, Guid entryId, CharacterCatalogAttributesUpdateRequest request, CancellationToken ct)
     {
-        await sheets.EnsureCharacterAccessAsync(subject, campaignId, characterId, true, ct);
+        await characters.RequireAsync(subject, campaignId, characterId, true, ct);
         if (request.ExpectedRevision is not > 0 || request.Attributes is null) throw BadRequest("invalid_content", "expectedRevision and attributes are required.");
         var initial = await RequireRecord(campaignId, characterId, entryId, ct);
         return await store.WithCharacterLockAsync(campaignId, initial.CatalogEntryId, characterId, async () =>
         {
+            await characters.RequireAsync(subject, campaignId, characterId, true, ct);
             var entry = await RequireRecord(campaignId, characterId, entryId, ct);
             var definition = await catalogStore.GetAsync(campaignId, entry.CatalogEntryId, ct) ?? throw NotFound(entryId);
             if (TCatalog.HasQuantity && definition.QuantityUnit != QuantityUnit.Single) throw BadRequest("stack_state_not_supported", "Stackable items cannot have character attributes.");
@@ -250,7 +260,7 @@ public sealed class CharacterCatalogService<TCatalog>(
 
     public async Task<SetSkillActiveResponse> SetSkillActiveAsync(Subject? subject, int campaignId, Guid characterId, SetSkillActiveRequest request, CancellationToken ct)
     {
-        await sheets.EnsureCharacterAccessAsync(subject, campaignId, characterId, true, ct);
+        await characters.RequireAsync(subject, campaignId, characterId, true, ct);
         if (typeof(TCatalog) != typeof(SkillCatalog))
             throw BadRequest("invalid_command", "SetSkillActive is only available for skills.");
         if (request.Command != "SetSkillActive" || request.SkillEntryId is not { } entryId || entryId == Guid.Empty || request.Active is null || request.ExpectedContentRevision is not > 0)
@@ -259,58 +269,45 @@ public sealed class CharacterCatalogService<TCatalog>(
         var entry = await RequireRecord(campaignId, characterId, entryId, ct);
         if (entry.CampaignId != campaignId || entry.CharacterId != characterId)
             throw NotFound(entryId);
-        var current = await ReadLocalContent(campaignId, entry, ct);
-        if (current.ContentRevision != request.ExpectedContentRevision)
-            throw Conflict(entryId, "content_revision_conflict");
-
-        var definition = await catalogStore.GetAsync(campaignId, entry.CatalogEntryId, ct) ?? throw NotFound(entryId);
-        var definitionContent = await content.GetAsync<CatalogContent>(SkillCatalog.ContentsCollection, campaignId, definition.Id, ct)
-            ?? throw new DomainException(503, "content_unavailable", "The published skill content is unavailable.", definition.Id);
-        var activation = definitionContent.Data.SkillActivation;
-        if (activation is not { IsSwitchable: true })
-            throw BadRequest("skill_not_switchable", "This skill does not support activation.");
-
-        if (current.Data.IsActive == request.Active.Value)
-            return new(entryId, current.Data.IsActive, current.ContentRevision);
-
-        AppliedModifier[] applied = [];
-        if (request.Active.Value)
+        return await store.WithCharacterLockAsync<SetSkillActiveResponse>(campaignId, entry.CatalogEntryId, characterId, async () =>
         {
-            var prepared = new List<AppliedModifier>(activation.Modifiers.Length);
-            foreach (var modifier in activation.Modifiers)
+            await characters.RequireAsync(subject, campaignId, characterId, true, ct);
+            var currentEntry = await RequireRecord(campaignId, characterId, entryId, ct);
+            if (currentEntry.CampaignId != campaignId || currentEntry.CharacterId != characterId ||
+                currentEntry.CatalogEntryId != entry.CatalogEntryId)
+                throw NotFound(entryId);
+            var current = await ReadLocalContent(campaignId, currentEntry, ct);
+            if (current.ContentRevision != request.ExpectedContentRevision)
+                throw Conflict(entryId, "content_revision_conflict");
+            var definitionContent = await content.GetAsync<CatalogContent>(SkillCatalog.ContentsCollection, campaignId, currentEntry.CatalogEntryId, ct)
+                ?? throw new DomainException(503, "content_unavailable", "The published skill content is unavailable.", currentEntry.CatalogEntryId);
+            var activation = definitionContent.Data.SkillActivation;
+            if (activation is not { IsSwitchable: true })
+                throw BadRequest("skill_not_switchable", "This skill does not support activation.");
+            if (current.Data.IsActive == request.Active.Value)
+                return new SetSkillActiveResponse(entryId, current.Data.IsActive, current.ContentRevision);
+            AppliedModifier[] applied = [];
+            if (request.Active.Value)
             {
-                var formula = await content.GetAsync<FormulaContent>("formulaContents", campaignId, modifier.FormulaId, ct)
-                    ?? throw new DomainException(503, "content_unavailable", "The published formula content is unavailable.", modifier.FormulaId);
-                prepared.Add(new AppliedModifier(
-                    Guid.NewGuid(),
-                    "Skill",
-                    entry.Id,
-                    modifier.Target,
-                    modifier.Operation,
-                    formula.Data with { Parameters = formula.Data.Parameters.ToArray() },
-                    modifier.Bindings.ToDictionary(x => x.Key, x => x.Value, StringComparer.Ordinal)));
+                var formulaIds = activation.Modifiers.Select(modifier => modifier.FormulaId).Distinct().ToArray();
+                if (formulaIds.Length > 0) await store.LockFormulasAsync(campaignId, formulaIds, ct);
+                applied = await catalog.SnapshotSkillActivationAsync(campaignId, entryId, activation, ct);
             }
-            applied = prepared.ToArray();
-        }
-
-        var updated = current.Data with
-        {
-            IsActive = request.Active.Value,
-            AppliedModifiers = applied
-        };
-        var result = await content.ReplaceAsync(LocalCollection, campaignId, entryId, current.ContentRevision, updated, ct);
-        if (result is null)
-            throw Conflict(entryId, "content_revision_conflict");
-        return new(entryId, result.Data.IsActive, result.ContentRevision);
+            var updated = current.Data with { IsActive = request.Active.Value, AppliedModifiers = applied };
+            var result = await content.ReplaceAsync(LocalCollection, campaignId, entryId, current.ContentRevision, updated, ct);
+            if (result is null) throw Conflict(entryId, "content_revision_conflict");
+            return new SetSkillActiveResponse(entryId, result.Data.IsActive, result.ContentRevision);
+        }, ct);
     }
 
     public async Task DeleteAsync(Subject? subject, int campaignId, Guid characterId, Guid entryId, long expectedRevision, CancellationToken ct)
     {
-        await sheets.EnsureCharacterAccessAsync(subject, campaignId, characterId, true, ct);
+        await characters.RequireAsync(subject, campaignId, characterId, true, ct);
         if (expectedRevision < 1) throw BadRequest("invalid_revision", "expectedRevision must be at least 1.");
         var entry = await RequireRecord(campaignId, characterId, entryId, ct);
         await store.WithCharacterLockAsync(campaignId, entry.CatalogEntryId, characterId, async () =>
         {
+            await characters.RequireAsync(subject, campaignId, characterId, true, ct);
             if (!await store.DeleteAsync(campaignId, characterId, entryId, expectedRevision, ct)) throw Conflict(entryId, "revision_conflict");
             if (!TCatalog.HasQuantity)
                 await DeleteLocalContentAsync(campaignId, entryId, ct);
@@ -413,6 +410,13 @@ public sealed class CharacterCatalogService<TCatalog>(
         catch (OverflowException) { throw BadRequest("quantity_overflow", "The resulting quantity exceeds the decimal range."); }
     }
 
+    internal static decimal CombineQuantity(CatalogEntry<TCatalog> definition, decimal current, decimal added)
+    {
+        var combined = AddQuantity(current, added);
+        ValidateExistingQuantity(definition, combined);
+        return combined;
+    }
+
     internal static void ValidateExistingQuantity(CatalogEntry<TCatalog> definition, decimal quantity)
     {
         if (definition.QuantityUnit == QuantityUnit.Whole && decimal.Truncate(quantity) != quantity || !definition.AllowNegative && quantity < 0)
@@ -452,7 +456,7 @@ public sealed class CharacterCatalogService<TCatalog>(
     }
 
     private static string Fingerprint<TPayload>(TPayload payload) =>
-        CanonicalJsonFingerprint.Compute(JsonSerializer.SerializeToElement(payload, FingerprintJsonOptions));
+        CanonicalJsonFingerprint.Compute(JsonSerializer.SerializeToElement(payload, CampaignJsonOptions.Web));
 
     private static async Task EnsureLeaseForPublicationAsync(
         Func<CancellationToken, Task> ensureLeaseAsync,
@@ -476,7 +480,7 @@ public sealed class CharacterCatalogService<TCatalog>(
         ValidateExistingQuantity(definition, quantity.Value);
         return quantity;
     }
-    private static bool IsSqlWriteFailure(Exception exception) => exception is DbException or DbUpdateException or ResourceStoreException or CampaignStoreException;
+    private static bool IsSqlWriteFailure(Exception exception) => exception is DbException or DbUpdateException or CampaignStoreException;
     private static DomainException AlreadyPublished(Guid entryId, Guid requestId) => new(409, "already_published", "The resource has already been published.", entryId, requestId);
     private static DomainException ContentAlreadyPrepared(Guid resourceId, Guid requestId) => new(409, "content_already_prepared", "Content for this resource is already prepared.", resourceId, requestId);
     private static DomainException PublicationOutcomeUnknown(Guid entryId, Guid catalogEntryId, Guid requestId) => new(503, "publication_outcome_unknown", "The metadata publication outcome could not be confirmed.", new { entryId, catalogEntryId }, requestId);

@@ -10,14 +10,14 @@ public static class WritableObjectReader
         if (value.ValueKind != JsonValueKind.Object)
             throw new CampaignApiInputException("invalid_request", "The request body must be a JSON object.");
 
-        return new WritableFields(ParseProperties(value));
+        return new WritableFields(ParseProperties(value.Clone()));
     }
 
     public static IReadOnlyList<WritableFieldValue> ParseArray(JsonElement value)
     {
         if (value.ValueKind != JsonValueKind.Array)
             throw new CampaignApiInputException("invalid_request", "The request body must be a JSON array.");
-        return value.EnumerateArray().Select(ParseValue).ToArray();
+        return value.Clone().EnumerateArray().Select(ParseValue).ToArray();
     }
 
     private static IReadOnlyDictionary<string, WritableFieldValue> ParseProperties(JsonElement value)
@@ -36,19 +36,22 @@ public static class WritableObjectReader
     private static WritableFieldValue ParseValue(JsonElement value) =>
         value.ValueKind switch
         {
-            JsonValueKind.Null => new WritableFieldValue(WritableFieldValueKind.Null),
-            JsonValueKind.String => new WritableFieldValue(WritableFieldValueKind.String, value.GetString()),
-            JsonValueKind.True => new WritableFieldValue(WritableFieldValueKind.Boolean, BooleanValue: true),
-            JsonValueKind.False => new WritableFieldValue(WritableFieldValueKind.Boolean, BooleanValue: false),
+            JsonValueKind.Null => new WritableFieldValue(WritableFieldValueKind.Null, JsonValue: value),
+            JsonValueKind.String => new WritableFieldValue(WritableFieldValueKind.String, value.GetString(), JsonValue: value),
+            JsonValueKind.True => new WritableFieldValue(WritableFieldValueKind.Boolean, BooleanValue: true, JsonValue: value),
+            JsonValueKind.False => new WritableFieldValue(WritableFieldValueKind.Boolean, BooleanValue: false, JsonValue: value),
             JsonValueKind.Number when value.TryGetInt32(out var number) =>
-                new WritableFieldValue(WritableFieldValueKind.Integer, IntegerValue: number),
+                new WritableFieldValue(WritableFieldValueKind.Integer, IntegerValue: number, JsonValue: value),
+            JsonValueKind.Number => new WritableFieldValue(WritableFieldValueKind.Number, JsonValue: value),
             JsonValueKind.Object => new WritableFieldValue(
                 WritableFieldValueKind.Object,
-                ObjectValue: ParseProperties(value)),
+                ObjectValue: ParseProperties(value),
+                JsonValue: value),
             JsonValueKind.Array => new WritableFieldValue(
                 WritableFieldValueKind.Array,
-                ArrayValue: value.EnumerateArray().Select(ParseValue).ToArray()),
-            _ => new WritableFieldValue(WritableFieldValueKind.Other)
+                ArrayValue: value.EnumerateArray().Select(ParseValue).ToArray(),
+                JsonValue: value),
+            _ => new WritableFieldValue(WritableFieldValueKind.Other, JsonValue: value)
         };
 }
 

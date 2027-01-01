@@ -14,25 +14,29 @@ public sealed class SkillAppliedModifierProvider(
         CancellationToken cancellationToken)
     {
         var result = new List<AppliedModifier>();
-        foreach (var skill in await skills.ListAsync(campaignId, characterId, cancellationToken))
+        var entries = await skills.ListAsync(campaignId, characterId, cancellationToken);
+        IReadOnlyList<ContentEnvelope<CharacterCatalogContent>> contents;
+        try
         {
-            ContentEnvelope<CharacterCatalogContent>? local;
-            try
-            {
-                local = await content.GetAsync<CharacterCatalogContent>(
-                    SkillCatalog.CharacterContentsCollection, campaignId, skill.Id, cancellationToken);
-            }
-            catch (Exception exception) when (exception is not OperationCanceledException)
-            {
-                throw ContentUnavailable(skill.Id);
-            }
+            contents = await content.GetManyAsync<CharacterCatalogContent>(
+                SkillCatalog.CharacterContentsCollection, campaignId, entries.Select(skill => skill.Id).ToArray(), cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            throw ContentUnavailable(entries.FirstOrDefault()?.Id ?? Guid.Empty);
+        }
 
-            if (local is null)
+        var byId = contents.ToDictionary(contentEnvelope => contentEnvelope.ResourceId);
+        foreach (var skill in entries)
+        {
+            if (!byId.TryGetValue(skill.Id, out var local))
                 throw ContentUnavailable(skill.Id);
-            result.AddRange(local.Data.AppliedModifiers
-                .Where(modifier => modifier is not null &&
-                                   modifier.SourceKind == "Skill" &&
-                                   modifier.SourceId == skill.Id));
+            foreach (var modifier in local.Data.AppliedModifiers)
+            {
+                if (modifier is null || modifier.SourceKind != "Skill" || modifier.SourceId != skill.Id)
+                    continue;
+                result.Add(modifier);
+            }
         }
         return result;
     }

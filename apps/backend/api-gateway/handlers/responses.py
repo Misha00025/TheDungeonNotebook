@@ -4,7 +4,7 @@ from app.engine.status import ok, forbidden
 from starlette.responses import Response
 from starlette.datastructures import Headers
 from handlers.trusted import trusted_headers
-from pat_policy import MATERIAL_DOCUMENT_PATHS
+from pat_policy import DOCUMENT_PATHS
 
 
 def get_user_id(jwt_payload: dict | None) -> str | None:
@@ -85,7 +85,7 @@ async def handle_campaign_response(ctx: RouteContext):
         request is not None
         and request.method == "GET"
         and route is not None
-        and getattr(route, "path", None) in MATERIAL_DOCUMENT_PATHS
+        and getattr(route, "path", None) in DOCUMENT_PATHS
         and ctx.response.status_code == 200
     ):
         raw_response = ctx.response._base

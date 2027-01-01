@@ -4,15 +4,21 @@ import os
 import re
 from fastapi.routing import APIRoute
 from starlette.datastructures import Headers
+from starlette.requests import ClientDisconnect
+from starlette.requests import Request
 from starlette.responses import JSONResponse
 from ingress import IngressIdentitySanitizer
 from pat_policy import (
-    PAT_EMPTY_SECRETS_SCOPE_KEY,
-    MATERIAL_DOCUMENT_PATHS,
-    MATERIAL_CONTENT_TYPE_SCOPE_KEY,
-    MATERIAL_JSON_PATHS,
+    PAT_EMPTY_DOCUMENT_SCOPE_KEY,
+    DOCUMENT_PATHS,
+    DOCUMENT_CONTENT_TYPE_SCOPE_KEY,
+    JSON_BODY_PATHS,
+    PAT_FIELD_GRANTS_SCOPE_KEY,
+    CHARACTER_FIELDS_PATCH,
     PAT_ROUTE_GRANTS,
-    PAT_SECRET_CLEAR_GRANTS,
+    PAT_EMPTY_DOCUMENT_GRANTS,
+    classify_character_field_patch,
+    FieldPatchError,
 )
 
 app = create_app(
@@ -72,8 +78,8 @@ for route in app.routes:
         else:
             downstream_send = send
 
-        document_put = method == "PUT" and canonical in MATERIAL_DOCUMENT_PATHS
-        json_write = method in ("POST", "PUT", "PATCH") and canonical in MATERIAL_JSON_PATHS
+        document_put = method == "PUT" and canonical in DOCUMENT_PATHS
+        json_write = method in ("POST", "PUT", "PATCH") and canonical in JSON_BODY_PATHS
         if document_put or json_write:
             content_types = Headers(scope=scope).getlist("content-type")
             has_json_type = bool(content_types) and "json" in content_types[0].lower()
@@ -85,37 +91,59 @@ for route in app.routes:
                 await response(scope, receive, downstream_send)
                 return
             if json_write and has_json_type:
-                scope[MATERIAL_CONTENT_TYPE_SCOPE_KEY] = content_types[0]
+                scope[DOCUMENT_CONTENT_TYPE_SCOPE_KEY] = content_types[0]
                 scope["headers"] = [
                     (name, value)
                     for name, value in scope["headers"]
                     if name.lower() != b"content-type"
                 ]
 
-        downstream_receive = receive
-        if ambiguous is False and method == "PUT" and ("PUT", canonical) in PAT_SECRET_CLEAR_GRANTS:
+        first = None
+        if ambiguous is False and (method, canonical) == CHARACTER_FIELDS_PATCH:
+            try:
+                body = await Request(scope, receive).body()
+            except ClientDisconnect:
+                return
+            try:
+                scope[PAT_FIELD_GRANTS_SCOPE_KEY] = frozenset(classify_character_field_patch(body))
+            except FieldPatchError as error:
+                response = JSONResponse(
+                    {
+                        "type": "about:blank",
+                        "title": "Invalid request",
+                        "status": 400,
+                        "code": error.code,
+                    },
+                    status_code=400,
+                    media_type="application/problem+json",
+                )
+                await response(scope, receive, downstream_send)
+                return
+            first = {"type": "http.request", "body": body, "more_body": False}
+        elif ambiguous is False and method == "PUT" and ("PUT", canonical) in PAT_EMPTY_DOCUMENT_GRANTS:
             while True:
-                first = await receive()
+                try:
+                    first = await receive()
+                except ClientDisconnect:
+                    return
                 if first["type"] == "http.disconnect":
                     return
                 if first["type"] != "http.request":
                     continue
                 body = first.get("body", b"")
                 if body or not first.get("more_body", False):
-                    scope[PAT_EMPTY_SECRETS_SCOPE_KEY] = len(body) == 0
+                    scope[PAT_EMPTY_DOCUMENT_SCOPE_KEY] = len(body) == 0
                     break
 
-            replay = True
+        async def replay_receive():
+            nonlocal first
+            if first is not None:
+                message = first
+                first = None
+                return message
+            return await receive()
 
-            async def replay_receive():
-                nonlocal replay
-                if replay:
-                    replay = False
-                    return first
-                return await receive()
-
-            downstream_receive = replay_receive
-        await downstream(scope, downstream_receive, downstream_send)
+        await downstream(scope, replay_receive, downstream_send)
 
     route.app = guarded_route
 app.add_middleware(IngressIdentitySanitizer)

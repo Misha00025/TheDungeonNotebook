@@ -52,7 +52,7 @@ All four list operations return `200` with an array of accessible Metadata. `sea
 | PUT | `C/assignments/{userId}` | `{"canWrite":true}` or `{"canWrite":false}` | `201` with `Location` on insert, `200` on replacement; Assignment in either case | — |
 | DELETE | `C/assignments/{userId}` | — | `204` | — |
 | POST | `C/commands` | Retained `SetSkillActive` | `200` activation result | update |
-| GET | `C/computed-sheet` | Existing bot request | Existing bot response, §8 | read |
+| GET | `C/computed-sheet` | — | `200 ComputedSheet`, §8 | read |
 
 `CharacterMetadata` is `{id, campaignId, name, description, importance}`. `Character` adds `permissions` and `data`:
 
@@ -323,6 +323,6 @@ Return `application/problem+json` with `status`, `title`, `code` and safe `detai
 
 ## 8. Compatibility boundary
 
-`GET C/computed-sheet` alone retains the [existing bot representation](../../apps/backend/campaign-service/docs/formulas.md#computed-sheet), including its access, errors, description, field identities and types, `contentRevision`, `templateContentRevision`, `formulaContentRevisions`, type markers, results and diagnostics. The calculation uses the same current template and modifiers as `mode=computed`. Removed per-character definitions and overrides are not evaluated even for bots. No other new operation exposes legacy field IDs or requires legacy revisions.
+`GET C/computed-sheet` retains the bot request, character read access, `characters.read` grant and error behavior. It returns exactly the [ComputedSheet](#character-sheet) of `GET C/sheet?mode=computed`. Match fields by `key`. Base results use `effectiveValue`; virtual results use `value` and include `diagnostic: null` on success. Numeric results are JSON numbers, not strings. Neither response includes field UUIDs, `typeRevision`, `contentRevision`, `templateContentRevision` or `formulaContentRevisions`.
 
 Remove the old `/bestiary` and campaign-root `/presentation` branches, character `/permissions`, `/description`, `/custom-virtual-fields`, `/virtual-overrides` and descendants, all `/base-values/{fieldId}` paths, document DELETE, template `/content` and `/virtual-fields`, formula and view `/content`, and view `/sources`. No `/fields/{key}`, `/fields/{id}`, individual value PUT/DELETE or parallel aliases. Unlisted catalog operations keep their current contracts except for the field reference change in §5.

@@ -181,6 +181,33 @@ internal sealed partial class CampaignCalendarJournalStep
         }
     }
 
+    internal async Task ValidateStageThreeTableShapeAsync(
+        CreateTableOperation table,
+        IReadOnlyList<CreateIndexOperation> indexes,
+        bool requireComplete,
+        IReadOnlyList<ForeignKeyShape> foreignKeys,
+        IReadOnlyList<IndexShape> allowedSupportIndexes,
+        CancellationToken cancellationToken) =>
+        await ValidateTableAsync(
+            table,
+            indexes.Select(IndexShape.From).ToArray(),
+            await ReadSchemaDefaultsAsync(cancellationToken),
+            false,
+            requireComplete,
+            cancellationToken,
+            foreignKeys,
+            allowedSupportIndexes);
+
+    internal static ForeignKeyShape StageThreeForeignKey(
+        string[] columns,
+        string principalTable,
+        string[] principalColumns,
+        string name) =>
+        new(columns, principalTable, principalColumns, "RESTRICT", name);
+
+    internal static IndexShape StageThreeSupportIndex(string[] columns) =>
+        new(false, columns);
+
     internal async Task RecordEfBaselineAsync(CancellationToken cancellationToken)
     {
         var mode = await ReadRecordedModeAsync(cancellationToken);
@@ -229,7 +256,7 @@ internal sealed partial class CampaignCalendarJournalStep
     private string GetEfProductVersion() =>
         GetTargetMigration().TargetModel.FindAnnotation("ProductVersion")?.Value as string ?? EfProductVersion;
 
-    private async Task ExecuteOperationAsync(
+    internal async Task ExecuteOperationAsync(
         MigrationOperation operation,
         CancellationToken cancellationToken)
     {
@@ -244,7 +271,9 @@ internal sealed partial class CampaignCalendarJournalStep
         SchemaDefaults defaults,
         bool upgrade,
         bool requireComplete,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IReadOnlyList<ForeignKeyShape>? expectedForeignKeysOverride = null,
+        IReadOnlyList<IndexShape>? allowedSupportIndexes = null)
     {
         var columns = await ReadColumnsAsync(table.Name, cancellationToken);
         if (columns.Count != table.Columns.Count)
@@ -290,8 +319,8 @@ internal sealed partial class CampaignCalendarJournalStep
             throw Diagnostic($"{table.Name} index", "A target index is missing.");
 
         var actualForeignKeys = await ReadForeignKeysAsync(table.Name, cancellationToken);
-        var expectedForeignKeys = table.ForeignKeys
-            .Select(ForeignKeyShape.From)
+        var expectedForeignKeys = (expectedForeignKeysOverride ?? table.ForeignKeys
+                .Select(ForeignKeyShape.From).ToArray())
             .Where(foreignKey => !IsDeferredOwnerForeignKey(table.Name, foreignKey, upgrade))
             .ToArray();
         var comparedActualForeignKeys = actualForeignKeys
@@ -310,7 +339,9 @@ internal sealed partial class CampaignCalendarJournalStep
         {
             if (expectedAll.Any(expected => actual.ShapeEquals(expected)))
                 continue;
-            if (!actual.IsUnique && fkSupportIndexes.Any(support => actual.ShapeEquals(support)))
+            if (!actual.IsUnique &&
+                (fkSupportIndexes.Any(support => actual.ShapeEquals(support)) ||
+                 allowedSupportIndexes?.Any(support => actual.ShapeEquals(support)) == true))
                 continue;
             throw Diagnostic($"{table.Name} index", "An index is unexplained.");
         }
@@ -392,14 +423,14 @@ internal sealed partial class CampaignCalendarJournalStep
     private static ForeignKeyShape SourceOwner(ForeignKeyShape expected) =>
         expected with { PrincipalTable = expected.PrincipalTable == "Campaign" ? "Campaigns" : "CampaignMembers" };
 
-    private async Task ValidateJoinAsync(
+    internal async Task ValidateJoinAsync(
         string tableName,
         ForeignKeyShape foreignKey,
         CancellationToken cancellationToken)
     {
         var conditions = foreignKey.Columns.Zip(foreignKey.PrincipalColumns,
             (child, parent) => $"c.{QuoteIdentifier(child)} = p.{QuoteIdentifier(parent)}");
-        var nullLinkFilter = string.Equals(tableName, "JournalParticipants", StringComparison.Ordinal) &&
+        var nullLinkFilter = tableName is ("JournalParticipants" or "JournalParticipant") &&
                              foreignKey.Columns.Contains("CharacterId", StringComparer.Ordinal)
             ? " AND c.`CharacterId` IS NOT NULL"
             : string.Empty;
@@ -411,14 +442,16 @@ internal sealed partial class CampaignCalendarJournalStep
             throw Diagnostic($"{tableName} foreign-key data", "A relationship has no matching owner.");
     }
 
-    private async Task ReplaceForeignKeyAsync(
+    internal async Task ReplaceForeignKeyAsync(
         string tableName,
         ForeignKeyShape expected,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        ForeignKeyShape? oldForeignKey = null)
     {
         var current = await ReadForeignKeysAsync(tableName, cancellationToken);
+        oldForeignKey ??= SourceOwner(expected);
         var newLinkExists = current.Any(link => link.ShapeEquals(expected));
-        var old = current.SingleOrDefault(link => link.ShapeEquals(SourceOwner(expected)));
+        var old = current.SingleOrDefault(link => link.ShapeEquals(oldForeignKey));
         if (old is null)
         {
             if (newLinkExists)
@@ -441,6 +474,10 @@ internal sealed partial class CampaignCalendarJournalStep
             connection,
             $"ALTER TABLE {QuoteIdentifier(tableName)} DROP FOREIGN KEY {QuoteIdentifier(old.Name)}",
             cancellationToken);
+        var remaining = await ReadForeignKeysAsync(tableName, cancellationToken);
+        if (remaining.Count(link => link.ShapeEquals(expected)) != 1 ||
+            remaining.Any(link => link.ShapeEquals(oldForeignKey)))
+            throw Diagnostic($"{tableName} foreign key", "The replacement relationship was not confirmed after removal.");
     }
 
     private async Task DetachLegacyCharacterForeignKeysAsync(string tableName, CancellationToken cancellationToken)
@@ -512,7 +549,7 @@ internal sealed partial class CampaignCalendarJournalStep
         }
     }
 
-    private static string QuoteIdentifier(string value) => $"`{value.Replace("`", "``", StringComparison.Ordinal)}`";
+    internal static string QuoteIdentifier(string value) => $"`{value.Replace("`", "``", StringComparison.Ordinal)}`";
 
     private static bool IsKnownArchivedLink(string table, ForeignKeyShape link)
     {
@@ -623,7 +660,13 @@ internal sealed partial class CampaignCalendarJournalStep
         return actual.Any(index => index.ShapeEquals(expected));
     }
 
-    private async Task<IReadOnlyList<ForeignKeyShape>> ReadForeignKeysAsync(
+    internal Task<bool> HasIndexShapeAsync(
+        string tableName,
+        CreateIndexOperation operation,
+        CancellationToken cancellationToken) =>
+        HasIndexShapeAsync(tableName, IndexShape.From(operation), cancellationToken);
+
+    internal async Task<IReadOnlyList<ForeignKeyShape>> ReadForeignKeysAsync(
         string tableName,
         CancellationToken cancellationToken)
     {
@@ -938,7 +981,7 @@ internal sealed partial class CampaignCalendarJournalStep
         long? PrefixLength,
         string? Expression);
 
-    private sealed record IndexShape(
+    internal sealed record IndexShape(
         bool IsUnique,
         IReadOnlyList<string> Columns,
         bool IsPrimary = false)
@@ -965,7 +1008,7 @@ internal sealed partial class CampaignCalendarJournalStep
         string PrincipalColumn,
         string DeleteRule);
 
-    private sealed record ForeignKeyShape(
+    internal sealed record ForeignKeyShape(
         IReadOnlyList<string> Columns,
         string PrincipalTable,
         IReadOnlyList<string> PrincipalColumns,

@@ -37,12 +37,6 @@ internal sealed partial class CampaignCalendarJournalStep
             cancellationToken);
     }
 
-    internal async Task<bool> HasMaterialIndexShapeAsync(
-        string tableName,
-        CreateIndexOperation operation,
-        CancellationToken cancellationToken) =>
-        await HasIndexShapeAsync(tableName, IndexShape.From(operation), cancellationToken);
-
     internal async Task<string?> GetWorldMaterialsCampaignForeignKeyNameAsync(
         bool allowMissing,
         CancellationToken cancellationToken)

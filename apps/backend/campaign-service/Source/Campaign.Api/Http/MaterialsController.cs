@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Net.Http.Headers;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using Tdn.Campaigns.Access;
@@ -177,10 +176,8 @@ public sealed class MaterialsController(MaterialApplicationService materials) : 
         Guid materialId,
         MaterialDocument document,
         CancellationToken cancellationToken) =>
-        File(
-            await materials.GetDocumentAsync(
-                ReadSubject(), campaignId, area, materialId, document, cancellationToken),
-            "text/markdown; charset=utf-8");
+        MarkdownHttp.File(await materials.GetDocumentAsync(
+            ReadSubject(), campaignId, area, materialId, document, cancellationToken));
 
     private async Task<IActionResult> PutDocument(
         int campaignId,
@@ -189,24 +186,14 @@ public sealed class MaterialsController(MaterialApplicationService materials) : 
         MaterialDocument document,
         CancellationToken cancellationToken)
     {
-        ValidateMarkdownContentType();
-        await using var buffer = new MemoryStream();
-        await Request.Body.CopyToAsync(buffer, cancellationToken);
+        var content = await MarkdownHttp.ReadAsync(Request, cancellationToken);
         await materials.PutDocumentAsync(
-            ReadSubject(), campaignId, area, materialId, document, buffer.ToArray(), cancellationToken);
+            ReadSubject(), campaignId, area, materialId, document,
+            content, cancellationToken);
         return NoContent();
     }
 
     private Subject? ReadSubject() => SubjectReader.Parse(Request.Headers["X-Subject"]);
-
-    private void ValidateMarkdownContentType()
-    {
-        if (!MediaTypeHeaderValue.TryParse(Request.ContentType, out var contentType) ||
-            !string.Equals(contentType.MediaType, "text/markdown", StringComparison.OrdinalIgnoreCase) ||
-            !string.IsNullOrWhiteSpace(contentType.CharSet) &&
-            !string.Equals(contentType.CharSet.Trim('"'), "utf-8", StringComparison.OrdinalIgnoreCase))
-            throw new CampaignApiInputException("invalid_request", "The request must use UTF-8 text/markdown.");
-    }
 
     private static string AreaPath(MaterialArea area) =>
         area switch

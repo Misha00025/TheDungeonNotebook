@@ -1,6 +1,7 @@
 using Tdn.Campaigns.Access;
 using Tdn.Campaigns.Campaigns;
 using Tdn.Campaigns.Catalog;
+using Tdn.Campaigns.Common;
 using Tdn.Campaigns.Sheets;
 using System.Text.Json;
 
@@ -199,7 +200,8 @@ public sealed class CharacterCatalogServiceTests
         var attached = await Add(f.Service, character, hidden.Entry.Id, 1m, subject: Admin);
         Assert.True((await f.Service.GetAsync(Member, 7, character, attached.Result.Entry.Record.Id, default)).Definition.IsHidden);
         Assert.Equal(404, (await Error(() => Add(f.Service, character, hidden.Entry.Id, 1m))).StatusCode);
-        Assert.Equal(404, (await Error(() => f.Service.GetAsync(Member, 8, character, attached.Result.Entry.Record.Id, default))).StatusCode);
+        await AssertApplicationFailure(() => f.Service.GetAsync(Member, 8, character, attached.Result.Entry.Record.Id, default),
+            ApplicationFailureCategory.NotFound, "not_found");
     }
 
     [Fact]
@@ -213,17 +215,21 @@ public sealed class CharacterCatalogServiceTests
         var mongoWrites = f.Sheets.Content.WriteCount;
 
         Assert.Single(await f.Service.ListAsync(Member, 7, character, default));
-        Assert.Equal(403, (await Error(() => Add(f.Service, character, definition.Entry.Id, 1m))).StatusCode);
-        Assert.Equal(403, (await Error(() => f.Service.UpdateQuantityAsync(Member, 7, character, attached.Result.Entry.Record.Id, new CharacterCatalogQuantityUpdateRequest { ExpectedRevision = 1, Quantity = 1 }, default))).StatusCode);
-        Assert.Equal(403, (await Error(() => f.Service.UpdateAttributesAsync(Member, 7, character, attached.Result.Entry.Record.Id, new CharacterCatalogAttributesUpdateRequest { ExpectedRevision = 1, Attributes = [] }, default))).StatusCode);
-        Assert.Equal(403, (await Error(() => f.Service.DeleteAsync(Member, 7, character, attached.Result.Entry.Record.Id, 1, default))).StatusCode);
-        Assert.Equal(403, (await Error(() => f.Service.CreateOwnAsync(Member, 7, character, new CharacterCatalogCreateRequest
+        await AssertApplicationFailure(() => Add(f.Service, character, definition.Entry.Id, 1m),
+            ApplicationFailureCategory.Forbidden, "forbidden");
+        await AssertApplicationFailure(() => f.Service.UpdateQuantityAsync(Member, 7, character, attached.Result.Entry.Record.Id, new CharacterCatalogQuantityUpdateRequest { ExpectedRevision = 1, Quantity = 1 }, default),
+            ApplicationFailureCategory.Forbidden, "forbidden");
+        await AssertApplicationFailure(() => f.Service.UpdateAttributesAsync(Member, 7, character, attached.Result.Entry.Record.Id, new CharacterCatalogAttributesUpdateRequest { ExpectedRevision = 1, Attributes = [] }, default),
+            ApplicationFailureCategory.Forbidden, "forbidden");
+        await AssertApplicationFailure(() => f.Service.DeleteAsync(Member, 7, character, attached.Result.Entry.Record.Id, 1, default),
+            ApplicationFailureCategory.Forbidden, "forbidden");
+        await AssertApplicationFailure(() => f.Service.CreateOwnAsync(Member, 7, character, new CharacterCatalogCreateRequest
         {
             RequestId = Guid.NewGuid(),
             Definition = new CharacterCatalogDefinitionInput { Name = "read-only own", IsHidden = true, QuantityUnit = QuantityUnit.Single, AllowNegative = false, Description = "", Attributes = [] },
             Quantity = 1,
             Attributes = []
-        }, default))).StatusCode);
+        }, default), ApplicationFailureCategory.Forbidden, "forbidden");
         Assert.Equal(sqlWrites, f.Store.WriteAttempts);
         Assert.Equal(mongoWrites, f.Sheets.Content.WriteCount);
     }
@@ -307,4 +313,10 @@ public sealed class CharacterCatalogServiceTests
 
     private static CharacterCatalogAddRequest Request(Guid request, Guid catalogEntry, decimal? quantity, CatalogAttributeValue[]? attributes = null) => new() { RequestId = request, CatalogEntryId = catalogEntry, Quantity = quantity, Attributes = attributes ?? [] };
     private static async Task<DomainException> Error(Func<Task> action) => await Assert.ThrowsAsync<DomainException>(action);
+    private static async Task AssertApplicationFailure(Func<Task> action, ApplicationFailureCategory category, string code)
+    {
+        var failure = await Assert.ThrowsAsync<ApplicationFailureException>(action);
+        Assert.Equal(category, failure.Category);
+        Assert.Equal(code, failure.Code);
+    }
 }

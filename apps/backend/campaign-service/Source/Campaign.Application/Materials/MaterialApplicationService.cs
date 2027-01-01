@@ -8,8 +8,10 @@ public sealed class MaterialApplicationService(
     ICampaignAccess campaignAccess,
     IMaterialStore store,
     IMaterialSettingsStore settings,
-    IMaterialFiles files)
+    IMarkdownFiles files)
 {
+    private readonly MarkdownDocuments documents = new(files);
+
     public async Task<byte[]> GetDocumentAsync(
         Subject? subject,
         int campaignId,
@@ -18,9 +20,11 @@ public sealed class MaterialApplicationService(
         MaterialDocument document,
         CancellationToken cancellationToken)
     {
-        await RequireDocumentOwnerAsync(
-            subject, campaignId, area, materialId, document, requireAdmin: false, cancellationToken: cancellationToken);
-        return await files.ReadAsync(area, campaignId, materialId, document, cancellationToken);
+        var page = MaterialMarkdownPage.Create(area, campaignId, materialId, document);
+        return await documents.GetAsync(
+            page,
+            async ct => { _ = await RequireDocumentOwnerAsync(subject, campaignId, area, materialId, document, requireAdmin: false, ct); },
+            cancellationToken);
     }
 
     public async Task PutDocumentAsync(
@@ -32,24 +36,20 @@ public sealed class MaterialApplicationService(
         byte[] content,
         CancellationToken cancellationToken)
     {
-        await RequireDocumentOwnerAsync(
-            subject, campaignId, area, materialId, document, requireAdmin: true, cancellationToken: cancellationToken);
-        if (!System.Text.Unicode.Utf8.IsValid(content))
-            throw Invalid("invalid_request", "The Markdown document must be valid UTF-8.");
-
-        using var staged = content.Length == 0
-            ? null
-            : await files.PrepareAsync(area, campaignId, materialId, document, content, cancellationToken);
-        await WithAdminAsync(subject, campaignId, async ct =>
-        {
-            if (await store.GetAsync(area, campaignId, materialId, isAdmin: true, ct) is null)
-                throw NotFound();
-            if (staged is null)
-                await files.DeleteAsync(area, campaignId, materialId, document, ct);
-            else
-                staged.Publish();
-            return true;
-        }, cancellationToken);
+        var page = MaterialMarkdownPage.Create(area, campaignId, materialId, document);
+        await documents.PutAsync(
+            page,
+            content,
+            async ct => { _ = await RequireDocumentOwnerAsync(subject, campaignId, area, materialId, document, requireAdmin: true, ct); },
+            async (action, ct) =>
+            {
+                await store.WithCampaignLockAsync(campaignId, async lockCt =>
+                {
+                    await action(lockCt);
+                    return true;
+                }, ct);
+            },
+            cancellationToken);
     }
 
     public async Task<MaterialPage> ListAsync(
@@ -154,9 +154,9 @@ public sealed class MaterialApplicationService(
             throw NotFound();
 
         await PostCommitCleanup.TryAsync(ct => files.DeleteAsync(
-            area, campaignId, materialId, MaterialDocument.Content, ct));
+            MaterialMarkdownPage.Create(area, campaignId, materialId, MaterialDocument.Content), ct));
         await PostCommitCleanup.TryAsync(ct => files.DeleteAsync(
-            area, campaignId, materialId, MaterialDocument.Secrets, ct));
+            MaterialMarkdownPage.Create(area, campaignId, materialId, MaterialDocument.Secrets), ct));
     }
 
     public Task<MaterialSettings> GetSettingsAsync(

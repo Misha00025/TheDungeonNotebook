@@ -1,4 +1,5 @@
 using System.Data;
+using System.Data.Common;
 using System.Security.Cryptography;
 using System.Text;
 using MongoDB.Bson;
@@ -469,13 +470,13 @@ internal sealed partial class CampaignCalendarJournalStep
     {
         preflightSql.Clear();
         foreach (var table in tables.Order(StringComparer.Ordinal))
-            preflightSql.Add(table, await HashTableAsync(table, cancellationToken));
+            preflightSql.Add(table, await HashTableAsync(connection, table, cancellationToken));
     }
 
     private async Task ValidateSourceSqlAsync(CancellationToken cancellationToken)
     {
         foreach (var (table, expected) in preflightSql)
-            if (await HashTableAsync(table, cancellationToken) != expected)
+            if (await HashTableAsync(connection, table, cancellationToken) != expected)
                 throw Diagnostic($"{table} row key", "Source or retained SQL content changed during migration.");
     }
 
@@ -483,24 +484,30 @@ internal sealed partial class CampaignCalendarJournalStep
     {
         preflightMongo.Clear();
         foreach (var collectionName in RetainedCollectionsV1)
+            preflightMongo.Add(collectionName, await HashMongoCollectionAsync(mongo, collectionName, cancellationToken));
+    }
+
+    internal static async Task<(long Count, string Digest)> HashMongoCollectionAsync(
+        IMongoDatabase mongo,
+        string collectionName,
+        CancellationToken cancellationToken)
+    {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var collection = mongo.GetCollection<BsonDocument>(collectionName);
+        using var cursor = await collection.Find(FilterDefinition<BsonDocument>.Empty)
+            .Sort(Builders<BsonDocument>.Sort.Ascending("_id"))
+            .ToCursorAsync(cancellationToken);
+        long count = 0;
+        while (await cursor.MoveNextAsync(cancellationToken))
+        foreach (var document in cursor.Current)
         {
-            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-            var collection = mongo.GetCollection<BsonDocument>(collectionName);
-            using var cursor = await collection.Find(FilterDefinition<BsonDocument>.Empty)
-                .Sort(Builders<BsonDocument>.Sort.Ascending("_id"))
-                .ToCursorAsync(cancellationToken);
-            long count = 0;
-            while (await cursor.MoveNextAsync(cancellationToken))
-            foreach (var document in cursor.Current)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                var bytes = document.ToBson();
-                hash.AppendData(Encoding.UTF8.GetBytes($"{bytes.Length}:"));
-                hash.AppendData(bytes);
-                count++;
-            }
-            preflightMongo.Add(collectionName, (count, Convert.ToHexString(hash.GetHashAndReset())));
+            cancellationToken.ThrowIfCancellationRequested();
+            var bytes = document.ToBson();
+            hash.AppendData(Encoding.UTF8.GetBytes($"{bytes.Length}:"));
+            hash.AppendData(bytes);
+            count++;
         }
+        return (count, Convert.ToHexString(hash.GetHashAndReset()));
     }
 
     private async Task ValidateMongoAsync(CancellationToken cancellationToken)
@@ -512,7 +519,8 @@ internal sealed partial class CampaignCalendarJournalStep
             throw Diagnostic("campaign-owned Mongo collections", "Retained Mongo content changed during migration verification.");
     }
 
-    private async Task<(long Count, string Digest)> HashTableAsync(
+    internal static async Task<(long Count, string Digest)> HashTableAsync(
+        DbConnection connection,
         string table,
         CancellationToken cancellationToken)
     {

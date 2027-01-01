@@ -18,10 +18,10 @@ The PAT route policy is in [`pat_policy.py`](pat_policy.py). Its allowed operati
 
 | Grant | Allowed operations |
 |---|---|
-| `characters.read` | Character lists, character data/sheets, custom virtual fields and overrides, and character item/skill reads |
+| `characters.read` | Character lists, cards, Markdown, raw and computed sheets, character items and skills |
 | `characters.create` | Character creation, skill assignment, and item assignment when combined with `characters.update` |
-| `characters.update` | Character updates, base values, custom virtual fields/overrides, character item/skill attributes and item quantity, and skill activation commands |
-| `characters.delete` | Character, base-value, override, item, and skill deletion |
+| `characters.update` | Character Metadata, setting field values, nonempty Markdown writes, inventory attributes, item quantity and skill activation |
+| `characters.delete` | Character deletion, resetting fields, clearing Markdown and deleting character items or skills |
 | `world.read` | World material lists, cards, documents and collection settings |
 | `world.create` | World material creation |
 | `world.update` | World card and type settings edits, main text writes and non-empty Secrets writes |
@@ -35,7 +35,7 @@ The PAT route policy is in [`pat_policy.py`](pat_policy.py). Its allowed operati
 | `catalog.update` | Item/skill metadata/content, full schema replacement, and full group-configuration replacement |
 | `catalog.delete` | Item/skill definition deletion |
 
-`GET /api/campaigns` is discovery and requires any valid, non-empty PAT grant set. For a campaign-scoped PAT, the Gateway validates the response and returns only the matching campaign. Other campaign-root operations, catalog routes not listed below, member/assignment and permission endpoints, users, `whoami`, presentation routes, and system definition routes not listed above are not PAT-enabled. `GET /api/campaigns/{campaignId}/system/views/{viewId}/sources` requires both `system.read` and `characters.read`. System definitions and rules use explicit routes below `/api/campaigns/{campaignId}/system`; no general `/system` or presentation permission is granted. Full-replacement updates retain their existing service semantics.
+`GET /api/campaigns` is discovery and requires any valid, nonempty PAT grant set. A campaign-scoped PAT can discover only its campaign. Other campaign-root operations, membership, assignments, creatures, generation, presentation, users and `whoami` are not PAT-enabled. Grants apply to explicit routes, not whole path prefixes.
 
 Catalog PAT access covers only the exact existing item and skill routes below. Each row represents two distinct registered method/path pairs:
 
@@ -63,20 +63,19 @@ PATs can be selected and managed through the Account API exposed by the BFF. Thi
 
 Campaign Service routes are forwarded one-to-one under `/api/campaigns/...`. Gateway forwards the verified `X-Subject`, not client identity headers. For scoped PAT discovery it adds `campaignId` alongside the user identity. Campaign Service applies the scope before counting and paging. The response hook rejects malformed or out-of-scope results with `502` rather than trimming the returned array.
 
-`GET /api/campaigns/{campaignId}` includes campaign permissions. Character permissions still use `GET /api/campaigns/{campaignId}/characters/{characterId}/permissions`. See the [Gateway routing contract](../campaign-service/docs/gateway.md), [permissions contract](../campaign-service/docs/permissions.md), and [contribution rules](../campaign-service/CONTRIBUTING.md).
+`GET /api/campaigns/{campaignId}` and `GET /api/campaigns/{campaignId}/characters/{characterId}` include the caller's [permissions](../campaign-service/docs/permissions.md). Neither has a separate permissions route. See [Gateway routing](../campaign-service/docs/gateway.md) and the [contribution rules](../campaign-service/CONTRIBUTING.md).
 
-Character deletion uses `DELETE /api/campaigns/{campaignId}/characters/{characterId}?expectedRevision={revision}` on the existing character route. Gateway forwards the verified subject and revision unchanged; the service enforces admin-only access.
+Under `/api/campaigns/{campaignId}/characters/{characterId}`, GET `/sheet` returns raw values by default. GET `/sheet?mode=computed` and the bot endpoint GET `/computed-sheet` use the same result and `characters.read`. Character deletion requires administrator access and no revision.
 
+For PATs, `PATCH /fields` requires `characters.update` to set values and `characters.delete` to reset them with `null`. A mixed patch requires both, and `{}` requires `characters.update`. The Gateway rejects duplicate keys and malformed patches. It forwards the original bytes with `application/merge-patch+json`.
 
-Character Markdown content uses explicit `GET`, `PUT`, and `DELETE` methods on `/api/campaigns/{campaignId}/characters/{characterId}/content`, authorized for PATs by the existing `characters.read`, `characters.update`, and `characters.delete` grants respectively. Gateway forwards the verified subject, query, and body unchanged. This Markdown page is distinct from the short character `description`; content mutations use the same `contentRevision` as the rest of the character sheet. Campaign Service continues to enforce campaign and character access.
+GET and PUT `/content` read or replace a [character page](../campaign-service/docs/characters.md#character-markdown-content) as raw UTF-8 Markdown. A zero-byte PUT clears the page and requires `characters.delete` instead of `characters.update`. Whitespace is content. Page changes are independent of fields and the short description.
 
-[Bestiary authoring](../campaign-service/docs/bestiary.md) uses explicit routes under `/api/campaigns/{campaignId}/bestiary` with standard campaign proxy hooks and verified subject forwarding. Campaign Service requires campaign-admin access; these routes are not PAT-enabled.
-
-`POST /api/campaigns/{campaignId}/bestiary/commands` forwards the `CreateCharacterFromCreature` command and preserves the generated ordinary character's `Location`. It uses the same Bestiary access rules.
+[Bestiary authoring](../campaign-service/docs/bestiary.md) uses `/api/campaigns/{campaignId}/catalog/creatures` for creatures and `/api/campaigns/{campaignId}/bestiary/{creatureId}` for item and skill choices. `POST /api/campaigns/{campaignId}/characters/commands` forwards `createFromCreature` and preserves the generated character's `Location`. All require campaign administration rights.
 
 [Campaigns, membership and settings](../campaign-service/docs/campaigns.md) do not use revision parameters. Campaign deletion uses `DELETE /api/campaigns/{campaignId}`. Campaign creation has no request-ID lookup route.
 
-The template proxy exposes only GET/PUT on `/api/campaigns/{campaignId}/system/template`, `/system/template/content`, and `/system/template/virtual-fields`. The former `/template` paths are not active; plural template catalog/create routes and template-GUID routes are also not active. Gateway/BFF transport and verified `X-Subject` forwarding are unchanged; see the [singleton-template Web handoff](../campaign-service/docs/singleton-template-web.md) for client contract changes.
+The [campaign template](../campaign-service/docs/templates.md) uses GET, PUT and PATCH on `/api/campaigns/{campaignId}/system/template`. PUT and PATCH on `/system/template/data` edit the ordered base and virtual field lists. Bindings and skill modifiers reference fields by `fieldKey`.
 
 Separate item and skill routes use `/api/campaigns/{campaignId}/catalog/items` and `/catalog/skills`, including each scope's attribute-schema and group routes. Attribute schemas are replaced through full PUT with `expectedRevision`; definitions omitted from the replacement are deleted. Catalog definitions can also be deleted on their existing resource routes with `DELETE .../{entryId}?expectedRevision={revision}`; the verified subject and query pass through unchanged and campaign-service enforces admin access. See the campaign-service [catalog contract](../campaign-service/docs/catalog.md).
 
@@ -92,11 +91,7 @@ Use GET and PUT on `/{materialId}/content` and `/{materialId}/secrets` with `tex
 
 Item and skill groups use separate route families under `/api/campaigns/{campaignId}/catalog/items/groups` and `/catalog/skills/groups`. Campaign administrators manage groups through full-configuration PUT with `expectedRevision`; omitting a group and its descendants removes them while preserving catalog definitions and instances. See the campaign-service [catalog groups contract](../campaign-service/docs/catalog-groups.md).
 
-Virtual-field requests use ordinary `bindings` only; separate parent-field properties are not part of the service contract. Existing template/custom virtual-field and override routes pass bodies through without rewrites.
-
-View definitions are proxied under `/api/campaigns/{campaignId}/system/views`, including metadata, content, and sources. Deletion is available at `DELETE /api/campaigns/{campaignId}/system/views/{viewId}?expectedRevision={revision}`. The verified subject and revision query are forwarded unchanged; the service enforces administrator access and can reject Views still selected by presentation defaults. `/presentation` and `/presentation/resolve` remain unchanged.
-
-Formula definitions are proxied under `/api/campaigns/{campaignId}/system/formulas`, including metadata and content routes. Formula deletion uses `DELETE /api/campaigns/{campaignId}/system/formulas/{formulaId}?expectedRevision={revision}`. Gateway forwards the verified subject and query unchanged; the service requires admin access and rejects deletion while virtual-field references remain.
+[Views](../campaign-service/docs/views.md) and [formulas](../campaign-service/docs/formulas.md) use `/api/campaigns/{campaignId}/system/views` and `/api/campaigns/{campaignId}/system/formulas`. GET by ID includes Data. Writes address Metadata at the resource path and Data at `/data`. Deletion has no revision parameter. Campaign Service checks live references. Presentation settings and resolution use `/system/presentation` and `/system/presentation/resolve`. Resolving a view does not read a character sheet.
 
 The [calendar](../campaign-service/docs/calendar.md) and [journal](../campaign-service/docs/journal.md) use `/api/campaigns/{campaignId}/calendar` and `/api/campaigns/{campaignId}/journal`. There are no chronology aliases or status resources. Use `POST /calendar/commands` for shifts and `GET /journal?year=3&month=2` for deadline lists. Journal records include a read-only `authorId` (player ID or `null` for a GM). Neither family is PAT-enabled.
 

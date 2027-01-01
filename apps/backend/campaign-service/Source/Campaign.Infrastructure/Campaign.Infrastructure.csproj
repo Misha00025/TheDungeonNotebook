@@ -29,19 +29,15 @@
     <PackageReference Include="MySqlConnector" Version="2.6.1" />
     <PackageReference Include="MongoDB.Driver" Version="3.14.0" />
     <PackageReference Include="Pomelo.EntityFrameworkCore.MySql" Version="9.0.0" />
-    <PackageReference Include="NCalc" Version="7.4.0" />
     <PackageReference Include="StackExchange.Redis" Version="2.8.58" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="../Access/**/*.cs" Link="Legacy/Access/%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="../Campaigns/**/*.cs" Link="Legacy/Campaigns/%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="../Catalog/**/*.cs" Link="Legacy/Catalog/%(RecursiveDir)%(Filename)%(Extension)" />
-    <Compile Include="../Computation/**/*.cs" Link="Legacy/Computation/%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="../Configuration/**/*.cs" Link="Legacy/Configuration/%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="../Operations/**/*.cs" Link="Legacy/Operations/%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="../Persistence/**/*.cs" Exclude="../Persistence/Migrations/**/*.cs" Link="Legacy/Persistence/%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="../Sheets/**/*.cs" Link="Legacy/Sheets/%(RecursiveDir)%(Filename)%(Extension)" />
-    <Compile Include="../Views/**/*.cs" Link="Legacy/Views/%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="../WorldContent/**/*.cs" Link="Legacy/WorldContent/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

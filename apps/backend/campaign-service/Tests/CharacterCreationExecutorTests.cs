@@ -1,9 +1,8 @@
 using System.Reflection;
 using System.Text.Json;
-using Microsoft.Extensions.Options;
 using StackExchange.Redis;
 using Tdn.Campaigns.Access;
-using Tdn.Campaigns.Configuration;
+using Tdn.Campaigns.Characters;
 using Tdn.Campaigns.Sheets;
 
 namespace CampaignService.Tests;
@@ -13,37 +12,31 @@ public sealed class CharacterCreationExecutorTests
     private static readonly Subject Admin = new(SubjectType.Admin, 9);
 
     [Fact]
-    public async Task CompletedCharacterCreationReplayReturnsSameServerIdAndCreatesOnlyOnce()
+    public async Task CharacterCreationCreatesIndependentServerIdentities()
     {
         var fixture = SheetServiceTests.CreateFixture();
-        var redis = new MemoryRedis();
-        var executor = new CharacterCreationExecutor(
-            new Lazy<IConnectionMultiplexer>(() => redis.Multiplexer),
-            Options.Create(new CharacterCreationOptions
-            {
-                ConnectionString = "unused",
-                KeyPrefix = "test:",
-                Retention = TimeSpan.FromMinutes(5)
-            }),
-            fixture.Sheets);
-        var requestId = Guid.NewGuid();
-        var request = new CharacterCreateRequest { RequestId = requestId, Name = "Mira", Importance = Importance.Key };
         var writesBefore = fixture.Content.WriteCount;
+        var dataWritesBefore = fixture.Data.Writes;
 
-        var original = await executor.CreateAsync(Admin, 7, request, default);
-        var retry = await executor.CreateAsync(Admin, 7, request, default);
+        var first = await fixture.Characters.CreateAsync(Admin, 7, new CharacterCreate("Mira", null, Importance.Key), default);
+        var second = await fixture.Characters.CreateAsync(Admin, 7, new CharacterCreate("Mira", null, Importance.Key), default);
 
-        Assert.NotEqual(requestId, retry.Id);
-        Assert.Equal(original, retry);
-        Assert.Single(fixture.Resources.Characters);
-        Assert.Equal(1, fixture.Resources.CharacterCreates);
-        Assert.Equal(1, fixture.Content.CreateCount);
-        Assert.Equal(writesBefore + 1, fixture.Content.WriteCount);
-        var storedCharacter = Assert.Single(fixture.Resources.Characters);
-        var storedSheet = fixture.Content.GetData<CharacterSheet>("characterSheets", 7, storedCharacter.Id);
-        Assert.Equal(retry.Id, storedCharacter.Id);
-        Assert.Equal("Mira", storedCharacter.Name);
-        Assert.Empty(storedSheet.BaseValues);
+        Assert.NotEqual(Guid.Empty, first.Metadata.Id);
+        Assert.NotEqual(Guid.Empty, second.Metadata.Id);
+        Assert.NotEqual(first.Metadata.Id, second.Metadata.Id);
+        Assert.Equal(2, fixture.Resources.Characters.Count);
+        Assert.Equal(2, fixture.Resources.CharacterCreates);
+        Assert.Equal(writesBefore, fixture.Content.WriteCount);
+        Assert.Equal(dataWritesBefore, fixture.Data.Writes);
+        Assert.Equal(("Mira", Importance.Key), (first.Metadata.Name, first.Metadata.Importance));
+        Assert.Equal(("Mira", Importance.Key), (second.Metadata.Name, second.Metadata.Importance));
+        Assert.Equal(("Mira", Importance.Key), (fixture.Resources.Characters.Single(x => x.Id == first.Metadata.Id).Name,
+            fixture.Resources.Characters.Single(x => x.Id == first.Metadata.Id).Importance));
+        Assert.Equal(("Mira", Importance.Key), (fixture.Resources.Characters.Single(x => x.Id == second.Metadata.Id).Name,
+            fixture.Resources.Characters.Single(x => x.Id == second.Metadata.Id).Importance));
+        Assert.Empty(first.Data.BaseValues);
+        Assert.Empty(second.Data.BaseValues);
+        Assert.Empty(fixture.Data.Characters);
     }
 
     public sealed class MemoryRedis

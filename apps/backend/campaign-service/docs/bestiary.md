@@ -1,28 +1,34 @@
 # Bestiary
 
-Bestiary routes are scoped to `/api/campaigns/{campaignId}/bestiary` and require campaign-admin access. Gateway forwards the verified subject using the standard campaign proxy. These routes are not PAT-enabled. A creature's `id` belongs to the Bestiary, not to the ordinary character collection.
+Creature cards, fields, pages and sheets use `/api/campaigns/{campaignId}/catalog/creatures`. Creatures, their choices and generation require campaign administration rights and are not PAT-enabled. A creature is not a character.
 
 | Method and suffix | Request | Success |
 |---|---|---|
-| `GET` collection | — | `200`, creature metadata array |
-| `POST` collection | `{requestId, name}` | `201`, creature metadata and `Location` |
-| `GET /{id}` | — | `200`, creature metadata |
-| `PUT /{id}` | `{name, expectedRevision}` | `200`, updated metadata |
-| `DELETE /{id}` | Query: `expectedRevision` | `204` |
-| `GET /{id}/content` | — | `200`, `{body, contentRevision}` |
-| `PUT /{id}/content` | `{body, expectedRevision}` | `200`, `{body, contentRevision}` |
-| `DELETE /{id}/content` | Query: `expectedRevision` | `200`, `{body: null, contentRevision}` |
+| `GET` collection | [List parameters](README.md#lists) | `200`, creature Metadata array |
+| `POST` collection | `{name, description?}` | `201`, full creature and `Location` |
+| `GET /{id}` | — | `200`, full creature |
+| `PUT /{id}` | `{name, description}` | `200`, updated Metadata |
+| `DELETE /{id}` | — | `204` |
+| `GET /{id}/content` | — | `200`, raw UTF-8 Markdown |
+| `PUT /{id}/content` | Raw UTF-8 Markdown | `204` |
+| `PATCH /{id}/fields` | Changes by base field key | `204` |
 | `GET /{id}/sheet` | — | `200`, creature sheet |
-| `PUT /{id}/base-values/{fieldId}` | `{expectedRevision, value}` or `{expectedRevision, range: {min, max}}` | `200`, creature sheet |
-| `DELETE /{id}/base-values/{fieldId}` | Query: `expectedRevision` | `200`, creature sheet |
 
-Metadata is `{id, campaignId, name, metadataRevision}`. Metadata writes and creature deletion use `metadataRevision`; they do not use the sheet revision. Creation prepares the sheet before inserting creature metadata and uses the existing Redis-backed request-ID replay mechanism.
+Metadata is `{id, campaignId, name, description}`. The name must not be blank. Omitted description on creation defaults to `""`. The full creature adds `data` with two initially empty arrays: `baseValues` of `{key, value}` and `baseRanges` of `{key, min, max}`. These are stored rules, including those no longer applicable. The [Markdown page](characters.md#character-markdown-content) is separate. A zero-byte PUT clears it.
 
-The [character Markdown contract](characters.md#character-markdown-content) also describes the creature's Markdown operations: absent content reads as `body: null`; saving requires non-blank Markdown; removing an absent page at the current revision is a no-op. Markdown and fields share `contentRevision`. The sheet returns active fields in template order. Each field includes an authored `rule` and `ruleStatus`; retained rules for inactive fields are listed in `unavailableRules`. A numeric field can store one ordered range instead of a fixed value. The sheet does not roll ranges.
+Use [field edits](characters.md#field-edits) for fixed values and resets. A numeric field also accepts a range:
+
+```json
+{"strength":15,"resolve":{"range":{"min":1.5,"max":4}},"title":null}
+```
+
+A fixed value replaces a range and vice versa. A new range requires both bounds of the field's type, with `min <= max`. When editing a range, an omitted bound keeps its value. `null` at the field key removes its rule, including a retained rule for an inactive key. Invalid ranges return `400 invalid_range` without applying the batch.
+
+The sheet returns `{description, baseFields, unavailableRules}`. Each [raw field](characters.md#sheets) adds `rule` (`null`, `{value}` or `{range:{min,max}}`) and `ruleStatus` (`unset`, `compatible` or `incompatible`). Only compatible fixed values are explicit. Ranges do not roll on read. Rules for keys outside the active base list appear in `unavailableRules` as `{key, rule}`.
 
 ## Authored items and skills
 
-`{kind}` below is `items` or `skills`. An `entryId` identifies an authored choice, not a catalog definition or a live inventory record.
+The following paths are relative to `/api/campaigns/{campaignId}/bestiary`. `{id}` is the creature ID. `{kind}` is `items` or `skills`. An `entryId` identifies an authored choice, not a catalog definition or a live inventory record.
 
 | Method and suffix | Request | Success |
 |---|---|---|
@@ -39,25 +45,25 @@ A choice returns `record`, `definition`, `definitionDescription`, `effectiveAttr
 
 Groups have an optional inclusion chance and nonempty `alternatives`. Every alternative has a `catalogEntryId` and a positive integer `weight`; item alternatives include nullable `quantity` in responses, and skill alternatives have no `quantity`. Groups are ordered, and authoring does not roll them. Item and skill configurations have independent content revisions. An absent configuration reads as `{contentRevision:0, groups:[]}`.
 
-Stale metadata or choice writes return `409 revision_conflict`; stale sheet or group writes return `409 content_revision_conflict`. Definition deletion removes matching authored choices and group alternatives, dropping emptied groups without changing surviving weights. Creature deletion also removes its sheet, direct choices, and group configurations without deleting catalog definitions.
+Stale choice writes return `409 revision_conflict`; stale group writes return `409 content_revision_conflict`. Definition deletion removes matching authored choices and group alternatives, dropping emptied groups without changing surviving weights. Creature deletion removes its direct choices but preserves shared definitions and generated characters. After SQL commit the service attempts to remove the creature's Data, page and group configurations.
 
 ## Create a character from a creature
 
-`POST /api/campaigns/{campaignId}/bestiary/commands` takes a command and the source creature's ID:
+`POST /api/campaigns/{campaignId}/characters/commands` takes the source creature, a new name and a required, nonzero `requestId`:
 
 ```json
 {
-  "command": "CreateCharacterFromCreature",
+  "command": "createFromCreature",
   "creatureId": "11111111-1111-4111-8111-111111111111",
   "requestId": "22222222-2222-4222-8222-222222222222",
   "name": "Grey Wolf"
 }
 ```
 
-`importance` is optional and follows [ordinary character creation](characters.md#post-apicampaignscampaignidcharacters). Success is `201` with ordinary character metadata and `Location` under `/api/campaigns/{campaignId}/characters/{characterId}`. The new ID belongs to an ordinary character. Its sheet has compatible initialized values, an independent copy of the creature's Markdown if present, and the selected items and skills. Unset or incompatible rules do not become explicit values. Generation does not modify the source.
+`importance` is optional and follows [ordinary character creation](characters.md#character-cards). Success is `201` with the full character and `Location` under `/api/campaigns/{campaignId}/characters/{characterId}`. The new character receives the creature's short description, an independent copy of its page if present, compatible fixed values, one value per compatible range and the selected items and skills. Unset or incompatible rules do not become explicit values. Generation does not modify the source.
 
-The server evaluates each inclusion once and chooses one alternative from each included group according to its weights. Matching completed requests within operation retention replay the original character response; they do not roll again or overwrite that character's data. Reusing the request ID for different accepted input conflicts. Ordinary `POST /api/campaigns/{campaignId}/characters` remains the route for creation without a creature.
+The server evaluates each inclusion once and chooses one alternative from each included group according to its weights. During retention, repeating the same request as the same subject in the same campaign returns the original creation result without rolling again or overwriting later edits. For older receipts containing only Metadata, the service reads the existing character by the recorded ID. A changed request conflicts with `409 already_published`; an in-progress request returns `409 content_already_prepared`. An uncertain result returns `503 publication_outcome_unknown`. Do not submit a new request ID to resolve uncertainty.
 
 ## Storage
 
-Creature metadata is stored in `BestiaryCreatures`, not `CharacterMetadata`. Direct choices are stored in `BestiaryItemChoices` and `BestiarySkillChoices` and reference the creature and a same-campaign definition. MongoDB stores creature sheets, including their Markdown, in `bestiarySheets`, and separate group configurations in `bestiaryItemGroups` and `bestiarySkillGroups`.
+MySQL stores `BestiaryCreature`, `BestiaryItemChoices` and `BestiarySkillChoices`. Choices reference the creature and a same-campaign definition. MongoDB stores rules in `creatureData` and separate group configurations in `bestiaryItemGroups` and `bestiarySkillGroups`. Pages are files under `WorldContent:RootPath/content/{campaignId}/creatures`.

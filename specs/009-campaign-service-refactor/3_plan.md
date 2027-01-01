@@ -135,7 +135,7 @@ Replace direct reads of `formulaContents` in `CatalogService`, `CharacterCatalog
 2. Obtain applied snapshots from the character's own skill entries in existing entry order and modifier order. Check skill source kind and entry ID. Use the snapshot with **current** field values, not the current skill formula. Do not include captured formulas as current template formula dependencies.
 3. Use one graph for unmodified virtual expressions, final field values and individual modifier evaluations. Resolve by expected kind and exact key. Virtual dependencies use final results, including effects on their inputs. Track dependencies, detect cycles and memoize within the request. No second modifier pass over an already computed sheet.
 4. For each numeric target compute `(original + sum(successful Add)) × product(successful Multiply)`. Keep the existing rounding point, Int64 nearest with midpoint away from zero, finite double results and error handling. A failed modifier contributes no numeric effect; retain its diagnostic. Preserve the original base on invalid combined arithmetic and the diagnostic for a failed virtual result. Independent nodes continue.
-5. Return virtuals in template order and one `modifierResults` entry per applied effect, including failures. Do not persist calculated values, leak expressions in errors or update a skill on read. The new computed response and the bot projection consume the same result.
+5. Return virtuals in template order and one `modifierResults` entry per applied effect, including failures. Do not persist calculated values, leak expressions in errors or update a skill on read. Both calculated sheet routes use the same response projection.
 
 ## 6. Bestiary and generation
 
@@ -196,11 +196,9 @@ Reuse the Stage 2 body-sensitive grant decision at the asynchronous request boun
 
 ### Bot compatibility gate
 
-Keep `GET /api/campaigns/{campaignId}/characters/{characterId}/computed-sheet` with its existing Gateway policy. The service's [current response](../../apps/backend/campaign-service/docs/formulas.md#computed-sheet) and `ComputationModels.cs` establish the producer's contract, not which fields external bots actually consume.
+Keep `GET /api/campaigns/{campaignId}/characters/{characterId}/computed-sheet` with its existing Gateway policy, character access checks and errors. Call the same operation and use the same `ComputedSheet` response as `sheet?mode=computed`. Do not retain a separate DTO, UUID map or revision store for bots.
 
-* Before replacing the producer, obtain the bot request/response expectations or representative consumer evidence. Pin field IDs, type markers, revisions, description, result and diagnostic shapes, errors and rights. Compare the same inputs through both projections, accounting only for the S10 removals.
-* Use the common sheet operation. Isolate any necessary mapping of prior IDs from the migration correspondence at the old boundary. New fields have **no** domain UUID. Do not return old IDs on new routes, store two identities on a template field or use an alias for resolution. A legacy-only identity requirement for new fields must be established before choosing its projection.
-* The old sheet revision included description and Markdown as well as values. Formula revision entries describe observed virtual inputs, not applied snapshots. A type marker, hash, timestamp, frozen migration value or constant is not a replacement for these observations. Do not silently drop fields, invent revision semantics or introduce CRUD counters. If real consumers require semantics unavailable from the new storage, resolve that specific compatibility conflict before switching. Until then bot equivalence and the dependent switch remain **unverified**, not an assumed pass.
+The dice consumer in `RPChatBotVK` (`app/tdn/__init__.py` and `app/modules/DiceModule/DicesAPI.py`) requires `200`, both field arrays and non-blank keys. It matches one exact `key` across both arrays and reads a finite numeric `effectiveValue` or a numeric virtual `value` with an explicit `diagnostic: null`. It does not read field IDs or revisions. Verify these observations against the shared result, including a valid zero, and distinguish failed calculations from successful values. Compare both routes for the same inputs. Clients depending on the former revision fields need the coordinated transition below.
 
 ### Client handoff, not part of Backend implementation
 

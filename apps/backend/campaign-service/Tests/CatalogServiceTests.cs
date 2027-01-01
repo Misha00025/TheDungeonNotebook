@@ -32,7 +32,7 @@ public sealed class CatalogServiceTests
         Assert.Equal(1, itemCreated.Content.ContentRevision);
         Assert.Equal(1, skillCreated.Content.ContentRevision);
         Assert.NotNull(item.Sheets.Content.GetData<CatalogContent>("itemContents", 7, itemCreated.Entry.Id));
-        Assert.NotNull(item.Sheets.Content.GetData<CatalogContent>("skillContents", 7, skillCreated.Entry.Id));
+        Assert.NotNull(item.Sheets.Content.GetData<CatalogContent>("keyedSkillContents", 7, skillCreated.Entry.Id));
 
         var itemGroup = await item.Groups.UpdateConfigurationAsync(GlobalAdmin, 7, new CatalogGroupsUpdateRequest { ExpectedRevision = 0, Groups = [new() { Title = "Items", EntryIds = [itemCreated.Entry.Id] }] }, default);
         var skillGroup = await skill.Groups.UpdateConfigurationAsync(GlobalAdmin, 7, new CatalogGroupsUpdateRequest { ExpectedRevision = 0, Groups = [new() { Title = "Skills", EntryIds = [skillCreated.Entry.Id] }] }, default);
@@ -264,14 +264,14 @@ public sealed class CatalogServiceTests
     [Fact]
     public async Task CatalogDefinitionDeletionRemovesInstancesAndGroupReferencesWhilePreservingOtherDefinitions()
     {
-        var f = Create<ItemCatalog>();
-        var characters = CharacterCatalogTestFixture<ItemCatalog>.Create(f.Sheets);
+        var characters = CharacterCatalogTestFixture<ItemCatalog>.Create();
+        var f = new Fixture<ItemCatalog>(characters.Sheets, characters.CatalogStore, characters.Store, characters.Catalog, characters.Groups);
         var characterA = await characters.AddCharacterAsync();
         var characterB = await characters.AddCharacterAsync();
         var unrelatedCharacter = await characters.AddCharacterAsync();
         var doomedId = (await f.Service.CreateAsync(GlobalAdmin, 7, CreateRequest(Guid.NewGuid(), "Doomed", QuantityUnit.Single, false, []), default)).Entry.Id;
         var keptId = (await f.Service.CreateAsync(GlobalAdmin, 7, CreateRequest(Guid.NewGuid(), "Kept", QuantityUnit.Single, false, []), default)).Entry.Id;
-        var characterCatalog = new CharacterCatalogService<ItemCatalog>(f.Sheets.Sheets, f.Service, f.Store, f.Records, f.Sheets.Content, f.Sheets.Operations);
+        var characterCatalog = characters.Service;
 
         async Task<CharacterCatalogAddResponse> Attach(Guid characterId, Guid definitionId)
         {
@@ -334,12 +334,8 @@ public sealed class CatalogServiceTests
 
     private static Fixture<T> Create<T>(SheetServiceTests.Fixture? shared = null) where T : ICatalogType
     {
-        var sheets = shared ?? SheetServiceTests.CreateFixture();
-        var store = new FakeCatalogStore<T>();
-        var records = new FakeCharacterCatalogStore<T>(store, (_, _) => true, store);
-        var campaigns = sheets.Access;
-        var service = new CatalogService<T>(campaigns, store, sheets.Content, records, sheets.Operations);
-        return new Fixture<T>(sheets, store, records, service, new CatalogGroupService<T>(campaigns, service, store, sheets.Content));
+        var fixture = CharacterCatalogTestFixture<T>.Create(shared ?? SheetServiceTests.CreateFixture());
+        return new Fixture<T>(fixture.Sheets, fixture.CatalogStore, fixture.Store, fixture.Catalog, fixture.Groups);
     }
 
     private static CatalogAttributesUpdateRequest SchemaRequest(long revision, params CatalogAttributeDefinitionInput[] definitions) => new() { ExpectedRevision = revision, Definitions = definitions };

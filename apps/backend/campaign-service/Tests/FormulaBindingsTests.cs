@@ -1,10 +1,13 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Tdn.Campaigns.Access;
-using Tdn.Campaigns.Campaigns;
+using Tdn.Campaigns.Characters;
+using Tdn.Campaigns.Common;
 using Tdn.Campaigns.Computation;
+using Tdn.Campaigns.Http;
 using Tdn.Campaigns.Sheets;
-using FieldValueType = Tdn.Campaigns.Sheets.ValueType;
 
 namespace CampaignService.Tests;
 
@@ -17,97 +20,46 @@ public class FormulaBindingsTests
     public async Task TemplateFormulaCalculatesFromBindingsToBaseFields()
     {
         var fixture = SheetServiceTests.CreateFixture();
-        var baseFields = await fixture.Sheets.UpdateTemplateContentAsync(Admin, 7,
-            new TemplateContentUpdateRequest
-            {
-                ExpectedRevision = 0,
-                Description = string.Empty,
-                BaseFields = [BaseInput("value", 2), BaseInput("strength", 3)]
-            }, default);
         var formula = await CreateFormula(fixture, "value * strength", ["value", "strength"]);
-        var virtualFields = new VirtualFieldService(fixture.Resources, fixture.Content, fixture.Sheets);
-        var saved = await virtualFields.UpdateTemplateFieldsAsync(Admin, 7, new TemplateVirtualFieldsUpdateRequest
+        var fields = new[]
         {
-            ExpectedRevision = 1,
-            VirtualFields =
-            [
-                new VirtualFieldInput
-                {
-                    Key = "damage", Title = "Damage", Description = string.Empty, ResultType = NumericResultType.Integer,
-                    FormulaId = formula.Id,
-                    Bindings = new()
-                    {
-                        ["value"] = new(FieldSourceKind.Base, baseFields.Data.BaseFields.Single(x => x.Key == "value").Id),
-                        ["strength"] = new(FieldSourceKind.Base, baseFields.Data.BaseFields.Single(x => x.Key == "strength").Id)
-                    }
-                }
-            ]
-        }, default);
-        var character = await SheetServiceTests.CreateCharacter(fixture,
-            new CharacterCreateRequest { RequestId = Guid.NewGuid(), Name = "Character" });
+            Base("value", 2),
+            Base("strength", 3)
+        };
+        var virtualField = new VirtualDefinition("damage", "Damage", "", NumericResultType.Integer, formula.Metadata.Id,
+            new(StringComparer.Ordinal)
+            {
+                ["value"] = new(FieldSourceKind.Base, "value"),
+                ["strength"] = new(FieldSourceKind.Base, "strength")
+            });
+        var saved = await fixture.Templates.PutDataAsync(Admin, 7, new TemplateDataChange(fields, [virtualField]), default);
+        var character = await SheetServiceTests.CreateCharacter(fixture, new CharacterCreate("Character", null, null));
 
-        var computed = await new ComputedSheetService(fixture.Resources, fixture.Content, fixture.Sheets).GetAsync(Admin, 7, character.Id, default);
+        var computed = await fixture.Reads.GetComputedAsync(Admin, 7, character.Id, default);
 
         Assert.Equal(6L, Assert.Single(computed.VirtualFields).Value);
+        Assert.Equal("value", saved.BaseFields[0].Key);
+        Assert.Equal("strength", saved.BaseFields[1].Key);
+        Assert.Equal(virtualField.Bindings, Assert.Single(saved.VirtualFields).Bindings);
         Assert.DoesNotContain("parentBaseFieldId", JsonSerializer.Serialize(saved, JsonOptions), StringComparison.Ordinal);
         Assert.DoesNotContain("parentVirtualFieldId", JsonSerializer.Serialize(saved, JsonOptions), StringComparison.Ordinal);
-        var templateFields = await virtualFields.GetTemplateFieldsAsync(Admin, 7, default);
-        Assert.DoesNotContain("parentBaseFieldId", JsonSerializer.Serialize(templateFields, JsonOptions), StringComparison.Ordinal);
-        Assert.DoesNotContain("parentVirtualFieldId", JsonSerializer.Serialize(templateFields, JsonOptions), StringComparison.Ordinal);
-        await virtualFields.UpdateCustomFieldsAsync(Admin, 7, character.Id, new VirtualFieldsUpdateRequest
-        {
-            ExpectedRevision = 1,
-            VirtualFields = [new VirtualFieldInput
-            {
-                Key = "custom", Title = "Custom", Description = "", ResultType = NumericResultType.Integer,
-                FormulaId = formula.Id,
-                Bindings = new()
-                {
-                    ["value"] = new(FieldSourceKind.Base, baseFields.Data.BaseFields.Single(x => x.Key == "value").Id),
-                    ["strength"] = new(FieldSourceKind.Base, baseFields.Data.BaseFields.Single(x => x.Key == "strength").Id)
-                }
-            }]
-        }, default);
-        var customFields = await virtualFields.GetCustomFieldsAsync(Admin, 7, character.Id, default);
-        Assert.DoesNotContain("parentBaseFieldId", JsonSerializer.Serialize(customFields, JsonOptions), StringComparison.Ordinal);
-        Assert.DoesNotContain("parentVirtualFieldId", JsonSerializer.Serialize(customFields, JsonOptions), StringComparison.Ordinal);
+        var read = (await fixture.Templates.GetAsync(Admin, 7, default)).Data;
+        var serializedRead = JsonSerializer.Serialize(read.VirtualFields, JsonOptions);
+        Assert.DoesNotContain("parentBaseFieldId", serializedRead, StringComparison.Ordinal);
+        Assert.DoesNotContain("parentVirtualFieldId", serializedRead, StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task TemplateFormulaCalculatesWithConstantBinding()
     {
         var fixture = SheetServiceTests.CreateFixture();
-        var template = await fixture.Sheets.UpdateTemplateContentAsync(Admin, 7,
-            new TemplateContentUpdateRequest
-            {
-                ExpectedRevision = 0,
-                Description = string.Empty,
-                BaseFields = [BaseInput("value", 3)]
-            }, default);
         var formula = await CreateFormula(fixture, "A * B", ["A", "B"]);
-        var fields = new VirtualFieldService(fixture.Resources, fixture.Content, fixture.Sheets);
-        var saved = await fields.UpdateTemplateFieldsAsync(Admin, 7, new TemplateVirtualFieldsUpdateRequest
-        {
-            ExpectedRevision = template.ContentRevision,
-            VirtualFields =
-            [
-                new VirtualFieldInput
-                {
-                    Key = "computed", Title = "Computed", Description = string.Empty,
-                    ResultType = NumericResultType.Integer, FormulaId = formula.Id,
-                    Bindings = new()
-                    {
-                        ["A"] = new(FieldSourceKind.Base, template.Data.BaseFields.Single().Id),
-                        ["B"] = new(FieldSourceKind.Constant, Value: 4)
-                    }
-                }
-            ]
-        }, default);
-        var character = await SheetServiceTests.CreateCharacter(fixture,
-            new CharacterCreateRequest { RequestId = Guid.NewGuid(), Name = "Character" });
+        var saved = await fixture.Templates.PutDataAsync(Admin, 7, new TemplateDataChange([Base("value", 3)],
+            [new VirtualDefinition("computed", "Computed", "", NumericResultType.Integer, formula.Metadata.Id,
+                new(StringComparer.Ordinal) { ["A"] = new(FieldSourceKind.Base, "value"), ["B"] = new(FieldSourceKind.Constant, Value: 4) })]), default);
+        var character = await SheetServiceTests.CreateCharacter(fixture, new CharacterCreate("Character", null, null));
 
-        var computed = await new ComputedSheetService(fixture.Resources, fixture.Content, fixture.Sheets)
-            .GetAsync(Admin, 7, character.Id, default);
+        var computed = await fixture.Reads.GetComputedAsync(Admin, 7, character.Id, default);
 
         Assert.Equal(12L, Assert.Single(computed.VirtualFields).Value);
         using var savedJson = JsonDocument.Parse(JsonSerializer.Serialize(saved, JsonOptions));
@@ -115,6 +67,7 @@ public class FormulaBindingsTests
         Assert.Equal("Constant", constant.GetProperty("kind").GetString());
         Assert.Equal(4, constant.GetProperty("value").GetDouble());
         Assert.False(constant.TryGetProperty("fieldId", out _));
+        Assert.False(constant.TryGetProperty("fieldKey", out _));
     }
 
     [Theory]
@@ -123,226 +76,147 @@ public class FormulaBindingsTests
     public async Task ServiceAcceptsAnyDeclaredBindingName(string name)
     {
         var fixture = SheetServiceTests.CreateFixture();
-        var template = await fixture.Sheets.UpdateTemplateContentAsync(Admin, 7,
-            new TemplateContentUpdateRequest { ExpectedRevision = 0, Description = "", BaseFields = [BaseInput("base", 2)] }, default);
         var formula = await CreateFormula(fixture, $"{name} * 2", [name]);
-        var result = await new VirtualFieldService(fixture.Resources, fixture.Content, fixture.Sheets).UpdateTemplateFieldsAsync(Admin, 7,
-            new TemplateVirtualFieldsUpdateRequest
-            {
-                ExpectedRevision = template.ContentRevision,
-                VirtualFields = [new VirtualFieldInput
-                {
-                    Key = "computed", Title = "Computed", Description = "", ResultType = NumericResultType.Integer,
-                    FormulaId = formula.Id,
-                    Bindings = new() { [name] = new(FieldSourceKind.Base, template.Data.BaseFields.Single().Id) }
-                }]
-            }, default);
-        var character = await SheetServiceTests.CreateCharacter(fixture,
-            new CharacterCreateRequest { RequestId = Guid.NewGuid(), Name = "Character" });
-
-        var computed = await new ComputedSheetService(fixture.Resources, fixture.Content, fixture.Sheets).GetAsync(Admin, 7, character.Id, default);
-
-        Assert.Equal(template.Data.BaseFields.Single().Id, Assert.Single(result.VirtualFields).Bindings[name].FieldId);
-        Assert.Equal(4L, Assert.Single(computed.VirtualFields).Value);
+        var saved = await fixture.Templates.PutDataAsync(Admin, 7, new TemplateDataChange([Base("base", 2)],
+            [new VirtualDefinition("computed", "Computed", "", NumericResultType.Integer, formula.Metadata.Id,
+                new(StringComparer.Ordinal) { [name] = new(FieldSourceKind.Base, "base") })]), default);
+        var character = await SheetServiceTests.CreateCharacter(fixture, new CharacterCreate("Character", null, null));
+        Assert.Equal(new FieldSource(FieldSourceKind.Base, "base"), Assert.Single(saved.VirtualFields).Bindings[name]);
+        Assert.Equal(4L, Assert.Single((await fixture.Reads.GetComputedAsync(Admin, 7, character.Id, default)).VirtualFields).Value);
     }
 
     [Fact]
-    public async Task MissingServiceBindingFailsBeforeContentWrite()
+    public async Task MissingServiceBindingFailsBeforeDataWrite()
     {
         var fixture = SheetServiceTests.CreateFixture();
-        await fixture.Sheets.UpdateTemplateContentAsync(Admin, 7,
-            new TemplateContentUpdateRequest { ExpectedRevision = 0, Description = "", BaseFields = [] }, default);
         var formula = await CreateFormula(fixture, "parent + 1", ["parent"]);
-        var writes = fixture.Content.WriteCount;
+        var before = fixture.Data.GetTemplate(7);
+        var writes = fixture.Data.Writes;
 
-        var failure = await Assert.ThrowsAsync<DomainException>(() => new VirtualFieldService(fixture.Resources, fixture.Content, fixture.Sheets)
-            .UpdateTemplateFieldsAsync(Admin, 7, new TemplateVirtualFieldsUpdateRequest
-            {
-                ExpectedRevision = 1,
-                VirtualFields = [new VirtualFieldInput
-                {
-                    Key = "missing", Title = "Missing", Description = "", ResultType = NumericResultType.Integer,
-                    FormulaId = formula.Id, Bindings = new()
-                }]
-            }, default));
+        var failure = await Assert.ThrowsAsync<ApplicationFailureException>(() => fixture.Templates.PutDataAsync(Admin, 7,
+            new TemplateDataChange([], [new VirtualDefinition("missing", "Missing", "", NumericResultType.Integer, formula.Metadata.Id, new())]), default));
 
-        Assert.Equal(400, failure.StatusCode);
-        Assert.Equal("missing_input", failure.Code);
-        Assert.Equal(writes, fixture.Content.WriteCount);
+        Assert.Equal(ApplicationFailureCategory.InvalidInput, failure.Category);
+        Assert.Equal("invalid_binding", failure.Code);
+        Assert.Equal(before, fixture.Data.GetTemplate(7));
+        Assert.Equal(writes, fixture.Data.Writes);
     }
 
     [Fact]
-    public async Task OverrideUsesExistingBindingsAndDoesNotChangeThem()
+    public async Task ChangingSharedFormulaKeepsBindingsAndChangesComputedResult()
     {
         var fixture = SheetServiceTests.CreateFixture();
-        var template = await fixture.Sheets.UpdateTemplateContentAsync(Admin, 7,
-            new TemplateContentUpdateRequest { ExpectedRevision = 0, Description = "", BaseFields = [BaseInput("base", 2)] }, default);
         var formula = await CreateFormula(fixture, "parent + 1", ["parent"]);
-        var bindings = new Dictionary<string, FieldReference> { ["parent"] = new(FieldSourceKind.Base, template.Data.BaseFields.Single().Id) };
-        var virtualFields = new VirtualFieldService(fixture.Resources, fixture.Content, fixture.Sheets);
-        var saved = await virtualFields.UpdateTemplateFieldsAsync(Admin, 7, new TemplateVirtualFieldsUpdateRequest
-        {
-            ExpectedRevision = template.ContentRevision,
-            VirtualFields = [new VirtualFieldInput
-            {
-                Key = "computed", Title = "Computed", Description = "", ResultType = NumericResultType.Integer,
-                FormulaId = formula.Id, Bindings = bindings
-            }]
-        }, default);
-        var character = await SheetServiceTests.CreateCharacter(fixture,
-            new CharacterCreateRequest { RequestId = Guid.NewGuid(), Name = "Character" });
+        var bindings = new Dictionary<string, FieldSource>(StringComparer.Ordinal) { ["parent"] = new(FieldSourceKind.Base, "base") };
+        var field = new VirtualDefinition("computed", "Computed", "", NumericResultType.Integer, formula.Metadata.Id, bindings);
+        await fixture.Templates.PutDataAsync(Admin, 7, new TemplateDataChange([Base("base", 2)], [field]), default);
+        var character = await SheetServiceTests.CreateCharacter(fixture, new CharacterCreate("Character", null, null));
 
-        await virtualFields.SetOverrideAsync(Admin, 7, character.Id, saved.VirtualFields.Single().Id,
-            new OverrideInput { Expression = "parent * 3", ExpectedRevision = 1 }, default);
+        await fixture.Formulas.PutDataAsync(Admin, 7, formula.Metadata.Id, new FormulaDataChange("parent * 3", ["parent"]), default);
 
-        var computed = await new ComputedSheetService(fixture.Resources, fixture.Content, fixture.Sheets).GetAsync(Admin, 7, character.Id, default);
-        Assert.Equal(6L, Assert.Single(computed.VirtualFields).Value);
-        Assert.Equal(bindings, fixture.Content.GetData<TemplateContent>("campaignTemplates", 7, Guid.Empty).VirtualFields.Single().Bindings);
+        Assert.Equal(6L, Assert.Single((await fixture.Reads.GetComputedAsync(Admin, 7, character.Id, default)).VirtualFields).Value);
+        Assert.Equal(bindings, Assert.Single(fixture.Data.GetTemplate(7).VirtualFields).Bindings);
     }
 
     [Fact]
-    public async Task FormulaDeletionSucceedsAfterReferencesAreRemovedAndPreservesUnrelatedData()
+    public async Task RemovingFieldAndDeletingFormulaPreservesUnrelatedFormulaAndTemplateField()
     {
         var fixture = SheetServiceTests.CreateFixture();
-        await fixture.Sheets.UpdateTemplateContentAsync(Admin, 7,
-            new TemplateContentUpdateRequest { ExpectedRevision = 0, Description = "", BaseFields = [] }, default);
-        var targetFormula = await CreateFormula(fixture, "1", []);
-        var unrelatedFormula = await CreateFormula(fixture, "2", []);
-        var virtualFields = new VirtualFieldService(fixture.Resources, fixture.Content, fixture.Sheets);
-        VirtualFieldInput Input(string key, Guid formulaId) => new()
-        {
-            Key = key, Title = key, Description = "", ResultType = NumericResultType.Integer,
-            FormulaId = formulaId, Bindings = new()
-        };
-        var templateSet = await virtualFields.UpdateTemplateFieldsAsync(Admin, 7, new TemplateVirtualFieldsUpdateRequest
-        {
-            ExpectedRevision = 1,
-            VirtualFields = [Input("target-template", targetFormula.Id), Input("keep-template", unrelatedFormula.Id)]
-        }, default);
-        var character = await SheetServiceTests.CreateCharacter(fixture,
-            new CharacterCreateRequest { RequestId = Guid.NewGuid(), Name = "Character" });
-        var customSet = await virtualFields.UpdateCustomFieldsAsync(Admin, 7, character.Id, new VirtualFieldsUpdateRequest
-        {
-            ExpectedRevision = 1,
-            VirtualFields = [Input("target-custom", targetFormula.Id), Input("keep-custom", unrelatedFormula.Id)]
-        }, default);
+        var target = await CreateFormula(fixture, "1", []);
+        var unrelated = await CreateFormula(fixture, "2", []);
+        await fixture.Templates.PutDataAsync(Admin, 7, new TemplateDataChange([], [
+            Virtual("target", target.Metadata.Id), Virtual("keep-template", unrelated.Metadata.Id)]), default);
 
-        await virtualFields.UpdateTemplateFieldsAsync(Admin, 7, new TemplateVirtualFieldsUpdateRequest
-        {
-            ExpectedRevision = templateSet.ContentRevision,
-            VirtualFields = [Input("keep-template", unrelatedFormula.Id) with { Id = templateSet.VirtualFields.Single(x => x.Key == "keep-template").Id }]
-        }, default);
-        await virtualFields.UpdateCustomFieldsAsync(Admin, 7, character.Id, new VirtualFieldsUpdateRequest
-        {
-            ExpectedRevision = customSet.ContentRevision,
-            VirtualFields = [Input("keep-custom", unrelatedFormula.Id) with { Id = customSet.VirtualFields.Single(x => x.Key == "keep-custom").Id }]
-        }, default);
+        await fixture.Templates.PatchDataAsync(Admin, 7, new TemplateDataChange(null, [Virtual("keep-template", unrelated.Metadata.Id)]), default);
+        await fixture.Formulas.DeleteAsync(Admin, 7, target.Metadata.Id, default);
 
-        await new FormulaService(fixture.Resources, fixture.Content, fixture.Sheets)
-            .DeleteAsync(Admin, 7, targetFormula.Id, targetFormula.MetadataRevision, default);
-
-        Assert.Null(await fixture.Resources.GetFormulaAsync(7, targetFormula.Id, default));
-        Assert.Null(await fixture.Content.GetAsync<FormulaContent>("formulaContents", 7, targetFormula.Id, default));
-        Assert.NotNull(await fixture.Resources.GetFormulaAsync(7, unrelatedFormula.Id, default));
-        Assert.NotNull(await fixture.Content.GetAsync<FormulaContent>("formulaContents", 7, unrelatedFormula.Id, default));
-        Assert.Equal("keep-template", Assert.Single(fixture.Content.GetData<TemplateContent>("campaignTemplates", 7, Guid.Empty).VirtualFields).Key);
-        Assert.Equal("keep-custom", Assert.Single(fixture.Content.GetData<CharacterSheet>("characterSheets", 7, character.Id).CustomVirtualFields).Key);
+        Assert.Null(await fixture.Resources.GetFormulaMetadataAsync(7, target.Metadata.Id, default));
+        Assert.False(fixture.Data.Formulas.ContainsKey(target.Metadata.Id));
+        Assert.NotNull(await fixture.Resources.GetFormulaMetadataAsync(7, unrelated.Metadata.Id, default));
+        Assert.True(fixture.Data.Formulas.ContainsKey(unrelated.Metadata.Id));
+        Assert.Equal("keep-template", Assert.Single(fixture.Data.GetTemplate(7).VirtualFields).Key);
     }
 
     [Fact]
-    public async Task OverrideCannotIntroduceAnUnboundFormulaParameter()
+    public async Task ChangedFormulaWithoutRequiredBindingIsRejectedAndPreservesSavedField()
     {
         var fixture = SheetServiceTests.CreateFixture();
-        await fixture.Sheets.UpdateTemplateContentAsync(Admin, 7,
-            new TemplateContentUpdateRequest { ExpectedRevision = 0, Description = "", BaseFields = [] }, default);
-        var formula = await CreateFormula(fixture, "1", ["parent"]);
-        var fields = new VirtualFieldService(fixture.Resources, fixture.Content, fixture.Sheets);
-        var saved = await fields.UpdateTemplateFieldsAsync(Admin, 7, new TemplateVirtualFieldsUpdateRequest
-        {
-            ExpectedRevision = 1,
-            VirtualFields = [new VirtualFieldInput
-            {
-                Key = "computed", Title = "Computed", Description = "", ResultType = NumericResultType.Integer,
-                FormulaId = formula.Id, Bindings = new()
-            }]
-        }, default);
-        var character = await SheetServiceTests.CreateCharacter(fixture,
-            new CharacterCreateRequest { RequestId = Guid.NewGuid(), Name = "Character" });
-        var writes = fixture.Content.WriteCount;
+        var existing = await CreateFormula(fixture, "1", ["parent"]);
+        var other = await CreateFormula(fixture, "parent + 1", ["parent"]);
+        var old = Virtual("computed", existing.Metadata.Id);
+        await fixture.Templates.PutDataAsync(Admin, 7, new TemplateDataChange([], [old]), default);
+        var writes = fixture.Data.Writes;
 
-        var failure = await Assert.ThrowsAsync<DomainException>(() => fields.SetOverrideAsync(Admin, 7, character.Id,
-            saved.VirtualFields.Single().Id, new OverrideInput { Expression = "parent + 1", ExpectedRevision = 1 }, default));
+        var failure = await Assert.ThrowsAsync<ApplicationFailureException>(() => fixture.Templates.PatchDataAsync(Admin, 7,
+            new TemplateDataChange(null, [Virtual("computed", other.Metadata.Id)]), default));
 
-        Assert.Equal(400, failure.StatusCode);
-        Assert.Equal("missing_input", failure.Code);
-        Assert.Equal(writes, fixture.Content.WriteCount);
-        Assert.Empty(fixture.Content.GetData<CharacterSheet>("characterSheets", 7, character.Id).VirtualFormulaOverrides);
-        Assert.Empty(fixture.Content.GetData<TemplateContent>("campaignTemplates", 7, Guid.Empty).VirtualFields.Single().Bindings);
-    }
-
-    [Theory]
-    [InlineData("parentBaseFieldId", "null")]
-    [InlineData("parentVirtualFieldId", "null")]
-    public void VirtualFieldInputRejectsRemovedParentJsonFields(string property, string value)
-    {
-        var json = $"{{\"key\":\"x\",\"title\":\"X\",\"description\":\"\",\"resultType\":\"Integer\",\"formulaId\":\"{Guid.NewGuid()}\",\"bindings\":{{}},\"{property}\":{value}}}";
-        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<VirtualFieldInput>(json, JsonOptions));
+        Assert.Equal(ApplicationFailureCategory.InvalidInput, failure.Category);
+        Assert.Equal("invalid_binding", failure.Code);
+        Assert.Equal(writes, fixture.Data.Writes);
+        var saved = Assert.Single(fixture.Data.GetTemplate(7).VirtualFields);
+        Assert.Equal(old.Key, saved.Key);
+        Assert.Equal(old.FormulaId, saved.FormulaId);
+        Assert.Empty(saved.Bindings);
     }
 
     [Theory]
     [InlineData("parentBaseFieldId")]
     [InlineData("parentVirtualFieldId")]
-    public void UpdateRequestsRejectNestedLegacyParentJsonFields(string property)
+    public async Task TemplateControllerRejectsRemovedParentProperties(string property)
     {
-        var field = $"{{\"key\":\"x\",\"title\":\"X\",\"description\":\"\",\"resultType\":\"Integer\",\"formulaId\":\"{Guid.NewGuid()}\",\"bindings\":{{}},\"{property}\":null}}";
-        var templateRequest = $"{{\"expectedRevision\":0,\"virtualFields\":[{field}]}}";
-        var customRequest = $"{{\"expectedRevision\":1,\"virtualFields\":[{field}]}}";
-        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<TemplateVirtualFieldsUpdateRequest>(templateRequest, JsonOptions));
-        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<VirtualFieldsUpdateRequest>(customRequest, JsonOptions));
+        var fixture = SheetServiceTests.CreateFixture();
+        var formula = await CreateFormula(fixture, "1", []);
+        var controller = new TemplatesController(fixture.Templates)
+        {
+            ControllerContext = new ControllerContext { HttpContext = AdminContext() }
+        };
+        var field = $"{{\"key\":\"x\",\"title\":\"X\",\"description\":\"\",\"resultType\":\"Integer\",\"formulaId\":\"{formula.Metadata.Id}\",\"bindings\":{{}},\"{property}\":null}}";
+        using var putBody = JsonDocument.Parse($"{{\"baseFields\":[],\"virtualFields\":[{field}]}}");
+        using var patchBody = JsonDocument.Parse($"{{\"virtualFields\":[{field}]}}");
+
+        var putFailure = await Assert.ThrowsAsync<CampaignApiInputException>(() => controller.PutData(7, putBody.RootElement, default));
+        var patchFailure = await Assert.ThrowsAsync<CampaignApiInputException>(() => controller.PatchData(7, patchBody.RootElement, default));
+
+        Assert.Equal("invalid_request", putFailure.Code);
+        Assert.Equal("invalid_request", patchFailure.Code);
     }
 
     [Fact]
-    public void BindingsNamedParentDeserializeAndModelsExposeOnlyOrdinaryBindingProperties()
+    public void BindingPropertiesAndFieldSourceJsonUseCurrentKeyContract()
     {
-        var id = Guid.NewGuid();
-        var inputJson = $"{{\"key\":\"x\",\"title\":\"X\",\"description\":\"\",\"resultType\":\"Integer\",\"formulaId\":\"{Guid.NewGuid()}\",\"bindings\":{{\"parent\":{{\"kind\":\"Base\",\"fieldId\":\"{id}\"}}}}}}";
-        var input = JsonSerializer.Deserialize<VirtualFieldInput>(inputJson, JsonOptions)!;
-        Assert.Equal(id, input.Bindings!["parent"].FieldId);
-        var expectedProperties = new[] { "id", "key", "title", "description", "resultType", "formulaId", "bindings" }
-            .Order(StringComparer.Ordinal).ToArray();
-        Assert.Equal(expectedProperties, typeof(VirtualField).GetProperties()
-            .Select(x => char.ToLowerInvariant(x.Name[0]) + x.Name[1..]).Order(StringComparer.Ordinal).ToArray());
-        Assert.Equal(expectedProperties, typeof(VirtualFieldInput).GetProperties()
-            .Select(x => char.ToLowerInvariant(x.Name[0]) + x.Name[1..]).Order(StringComparer.Ordinal).ToArray());
-
-        var field = new VirtualField(Guid.NewGuid(), "x", "X", "", NumericResultType.Integer, Guid.NewGuid(),
-            new() { ["parent"] = new(FieldSourceKind.Base, id) });
-        foreach (var serialized in new[] { JsonSerializer.Serialize(field, JsonOptions), JsonSerializer.Serialize(input, JsonOptions) })
-        {
-            Assert.DoesNotContain("parentBaseFieldId", serialized, StringComparison.Ordinal);
-            Assert.DoesNotContain("parentVirtualFieldId", serialized, StringComparison.Ordinal);
-        }
-        Assert.Contains("parent", JsonSerializer.Serialize(field, JsonOptions), StringComparison.Ordinal);
+        const string json = """{"key":"x","title":"X","description":"","resultType":"Integer","formulaId":"00000000-0000-0000-0000-000000000001","bindings":{"parent":{"kind":"Base","fieldKey":"strength"}}}""";
+        var field = JsonSerializer.Deserialize<VirtualDefinition>(json, JsonOptions)!;
+        Assert.Equal(new FieldSource(FieldSourceKind.Base, "strength"), field.Bindings["parent"]);
+        var serialized = JsonSerializer.Serialize(field, JsonOptions);
+        Assert.Contains("\"parent\":{\"kind\":\"Base\",\"fieldKey\":\"strength\"}", serialized, StringComparison.Ordinal);
+        Assert.DoesNotContain("parentBaseFieldId", serialized, StringComparison.Ordinal);
+        Assert.DoesNotContain("parentVirtualFieldId", serialized, StringComparison.Ordinal);
+        Assert.Equal(new[] { "bindings", "description", "formulaId", "key", "resultType", "title" },
+            typeof(VirtualDefinition).GetProperties().Select(x => char.ToLowerInvariant(x.Name[0]) + x.Name[1..])
+                .Order(StringComparer.Ordinal).ToArray());
     }
 
-    private static async Task<FormulaCreateDto> CreateFormula(SheetServiceTests.Fixture fixture, string expression, string[] parameters) =>
-        await SheetServiceTests.CreateFormulaService(fixture).CreateAsync(Admin, 7,
-            new FormulaCreateRequest { RequestId = Guid.NewGuid(), Name = "Formula", Expression = expression, Parameters = parameters }, default);
+    private static async Task<FormulaResult> CreateFormula(SheetServiceTests.Fixture fixture, string expression, string[] parameters) =>
+        await fixture.Formulas.CreateAsync(Admin, 7, "Formula", new FormulaContent(expression, parameters), default);
 
-    private static BaseFieldInput BaseInput(string key, long value)
-    {
-        using var document = JsonDocument.Parse(value.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        return new BaseFieldInput
-        {
-            Key = key, Title = key, Description = "", ValueType = FieldValueType.Integer,
-            Value = document.RootElement.Clone(), Options = []
-        };
-    }
+    private static BaseDefinition Base(string key, long value) =>
+        new(key, key, "", Tdn.Campaigns.Sheets.ValueType.Integer, JsonSerializer.SerializeToElement(value), []);
+
+    private static VirtualDefinition Virtual(string key, Guid formulaId) =>
+        new(key, key, "", NumericResultType.Integer, formulaId, new(StringComparer.Ordinal));
 
     private static JsonSerializerOptions CreateJsonOptions()
     {
         var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
         options.Converters.Add(new JsonStringEnumConverter());
+        options.Converters.Add(new FieldSourceJsonConverter());
         return options;
+    }
+
+    private static DefaultHttpContext AdminContext()
+    {
+        var context = new DefaultHttpContext();
+        context.Request.Headers["X-Subject"] = """{"type":"Admin","id":9}""";
+        return context;
     }
 }

@@ -172,7 +172,7 @@ public class CampaignServiceTests
     }
 
     private static SheetServiceTests.FakeCampaignStore CreateStore() =>
-        new(new SheetServiceTests.FakeResourceStore());
+        new(new FakeResourceStore());
 
     private static WritableFields NameFields(string name) => new(new Dictionary<string, WritableFieldValue>
     {

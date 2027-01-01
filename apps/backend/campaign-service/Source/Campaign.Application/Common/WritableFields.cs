@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace Tdn.Campaigns.Common;
 
 public enum WritableFieldValueKind
@@ -7,6 +9,7 @@ public enum WritableFieldValueKind
     Boolean,
     Object,
     Integer,
+    Number,
     Array,
     Other
 }
@@ -17,6 +20,7 @@ public sealed record WritableFieldValue(
     bool? BooleanValue = null,
     IReadOnlyDictionary<string, WritableFieldValue>? ObjectValue = null,
     int? IntegerValue = null,
-    IReadOnlyList<WritableFieldValue>? ArrayValue = null);
+    IReadOnlyList<WritableFieldValue>? ArrayValue = null,
+    JsonElement JsonValue = default);
 
 public sealed record WritableFields(IReadOnlyDictionary<string, WritableFieldValue> Values);

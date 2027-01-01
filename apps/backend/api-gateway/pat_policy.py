@@ -1,3 +1,5 @@
+import json
+
 from fastapi import HTTPException
 
 
@@ -8,12 +10,13 @@ _READ = "read"
 _CREATE = "create"
 _UPDATE = "update"
 _DELETE = "delete"
-PAT_EMPTY_SECRETS_SCOPE_KEY = "_tdn_pat_empty_secrets"
-MATERIAL_CONTENT_TYPE_SCOPE_KEY = "_tdn_material_content_type"
+PAT_EMPTY_DOCUMENT_SCOPE_KEY = "_tdn_pat_empty_document"
+DOCUMENT_CONTENT_TYPE_SCOPE_KEY = "_tdn_document_content_type"
+PAT_FIELD_GRANTS_SCOPE_KEY = "_tdn_pat_field_grants"
 
-MATERIAL_DOCUMENT_PATHS = set()
-PAT_SECRET_CLEAR_GRANTS = {}
-MATERIAL_JSON_PATHS = set()
+DOCUMENT_PATHS = set()
+PAT_EMPTY_DOCUMENT_GRANTS = {}
+JSON_BODY_PATHS = set()
 
 
 PAT_ROUTE_GRANTS = {
@@ -30,50 +33,45 @@ def _add(method, path, *grants):
     PAT_ROUTE_GRANTS[key] = set(grants)
 
 
+_character = "/api/campaigns/{campaignId}/characters/{characterId}"
+CHARACTER_FIELDS_PATCH = ("PATCH", _character + "/fields")
+JSON_BODY_PATHS.add(_character)
+JSON_BODY_PATHS.add("/api/campaigns/{campaignId}/characters")
 for _path in (
-    "/api/campaigns/{campaignId}/characters/{characterId}",
-    "/api/campaigns/{campaignId}/characters/{characterId}/sheet",
-    "/api/campaigns/{campaignId}/characters/{characterId}/content",
-    "/api/campaigns/{campaignId}/characters/{characterId}/computed-sheet",
-    "/api/campaigns/{campaignId}/characters/{characterId}/custom-virtual-fields",
-    "/api/campaigns/{campaignId}/characters/{characterId}/virtual-overrides",
-    "/api/campaigns/{campaignId}/characters/{characterId}/items",
-    "/api/campaigns/{campaignId}/characters/{characterId}/items/{entryId}",
-    "/api/campaigns/{campaignId}/characters/{characterId}/skills",
-    "/api/campaigns/{campaignId}/characters/{characterId}/skills/{entryId}",
+    _character,
+    _character + "/sheet",
+    _character + "/content",
+    _character + "/computed-sheet",
+    _character + "/items",
+    _character + "/items/{entryId}",
+    _character + "/skills",
+    _character + "/skills/{entryId}",
 ):
     _add("GET", _path, _CHARACTERS + "." + _READ)
 
 for _path in (
-    "/api/campaigns/{campaignId}/characters/{characterId}",
-    "/api/campaigns/{campaignId}/characters/{characterId}/description",
-    "/api/campaigns/{campaignId}/characters/{characterId}/content",
-    "/api/campaigns/{campaignId}/characters/{characterId}/base-values/{fieldId}",
-    "/api/campaigns/{campaignId}/characters/{characterId}/custom-virtual-fields",
-    "/api/campaigns/{campaignId}/characters/{characterId}/virtual-overrides/{virtualFieldId}",
-    "/api/campaigns/{campaignId}/characters/{characterId}/items/{entryId}/attributes",
-    "/api/campaigns/{campaignId}/characters/{characterId}/items/{entryId}/quantity",
-    "/api/campaigns/{campaignId}/characters/{characterId}/skills/{entryId}/attributes",
+    _character,
+    _character + "/items/{entryId}/attributes",
+    _character + "/items/{entryId}/quantity",
+    _character + "/skills/{entryId}/attributes",
 ):
     _add("PUT", _path, _CHARACTERS + "." + _UPDATE)
 
-_add("POST", "/api/campaigns/{campaignId}/characters/{characterId}/commands",
-     _CHARACTERS + "." + _UPDATE)
+_add(*CHARACTER_FIELDS_PATCH, _CHARACTERS + "." + _UPDATE, _CHARACTERS + "." + _DELETE)
+
+_add("PUT", _character + "/content", _CHARACTERS + "." + _UPDATE)
+PAT_EMPTY_DOCUMENT_GRANTS[("PUT", _character + "/content")] = _CHARACTERS + "." + _DELETE
+_add("POST", _character + "/commands", _CHARACTERS + "." + _UPDATE)
 
 for _path in (
-    "/api/campaigns/{campaignId}/characters/{characterId}",
-    "/api/campaigns/{campaignId}/characters/{characterId}/content",
-    "/api/campaigns/{campaignId}/characters/{characterId}/base-values/{fieldId}",
-    "/api/campaigns/{campaignId}/characters/{characterId}/virtual-overrides/{virtualFieldId}",
-    "/api/campaigns/{campaignId}/characters/{characterId}/items/{entryId}",
-    "/api/campaigns/{campaignId}/characters/{characterId}/skills/{entryId}",
+    _character,
+    _character + "/items/{entryId}",
+    _character + "/skills/{entryId}",
 ):
     _add("DELETE", _path, _CHARACTERS + "." + _DELETE)
 
-_add("POST", "/api/campaigns/{campaignId}/characters/{characterId}/items",
-     _CHARACTERS + "." + _CREATE, _CHARACTERS + "." + _UPDATE)
-_add("POST", "/api/campaigns/{campaignId}/characters/{characterId}/skills",
-     _CHARACTERS + "." + _CREATE)
+_add("POST", _character + "/items", _CHARACTERS + "." + _CREATE, _CHARACTERS + "." + _UPDATE)
+_add("POST", _character + "/skills", _CHARACTERS + "." + _CREATE)
 
 for _scope in ("items", "skills"):
     _catalog = f"/api/campaigns/{{campaignId}}/catalog/{_scope}"
@@ -94,84 +92,144 @@ for _scope in ("items", "skills"):
 
 for _area in (_WORLD, _SYSTEM):
     _base = f"/api/campaigns/{{campaignId}}/{_area}/materials"
-    MATERIAL_JSON_PATHS.add(_base)
+    JSON_BODY_PATHS.add(_base)
     _add("GET", _base, _area + "." + _READ)
     _add("POST", _base, _area + "." + _CREATE)
     _settings_path = _base + "/settings"
-    MATERIAL_JSON_PATHS.add(_settings_path)
+    JSON_BODY_PATHS.add(_settings_path)
     _add("GET", _settings_path, _area + "." + _READ)
     _add("PUT", _settings_path, _area + "." + _UPDATE)
     _add("PATCH", _settings_path, _area + "." + _UPDATE)
     _material_path = _base + "/{materialId}"
-    MATERIAL_JSON_PATHS.add(_material_path)
+    JSON_BODY_PATHS.add(_material_path)
     _add("GET", _material_path, _area + "." + _READ)
     _add("PUT", _material_path, _area + "." + _UPDATE)
     _add("PATCH", _material_path, _area + "." + _UPDATE)
     _add("DELETE", _material_path, _area + "." + _DELETE)
     for _document in ("content", "secrets"):
         _document_path = _material_path + "/" + _document
-        MATERIAL_DOCUMENT_PATHS.add(_document_path)
+        DOCUMENT_PATHS.add(_document_path)
         _add("GET", _document_path, _area + "." + _READ)
         _add("PUT", _document_path, _area + "." + _UPDATE)
         if _document == "secrets":
-            PAT_SECRET_CLEAR_GRANTS[("PUT", _document_path)] = _area + "." + _DELETE
+            PAT_EMPTY_DOCUMENT_GRANTS[("PUT", _document_path)] = _area + "." + _DELETE
+
+_template = "/api/campaigns/{campaignId}/system/template"
+_template_data = _template + "/data"
+JSON_BODY_PATHS.update((_template, _template_data))
+_add("GET", _template, _SYSTEM + "." + _READ)
+_add("PUT", _template, _SYSTEM + "." + _UPDATE)
+_add("PATCH", _template, _SYSTEM + "." + _UPDATE)
+_add("PUT", _template_data, _SYSTEM + "." + _UPDATE)
+_add("PATCH", _template_data, _SYSTEM + "." + _UPDATE)
+
+_formula_collection = "/api/campaigns/{campaignId}/system/formulas"
+JSON_BODY_PATHS.add(_formula_collection)
+_add("GET", _formula_collection, _SYSTEM + "." + _READ)
+_add("POST", _formula_collection, _SYSTEM + "." + _CREATE)
+_formula = _formula_collection + "/{formulaId}"
+JSON_BODY_PATHS.add(_formula)
+_add("GET", _formula, _SYSTEM + "." + _READ)
+_add("PUT", _formula, _SYSTEM + "." + _UPDATE)
+_add("PATCH", _formula, _SYSTEM + "." + _UPDATE)
+_add("DELETE", _formula, _SYSTEM + "." + _DELETE)
+JSON_BODY_PATHS.add(_formula + "/data")
+_add("PUT", _formula + "/data", _SYSTEM + "." + _UPDATE)
+_add("PATCH", _formula + "/data", _SYSTEM + "." + _UPDATE)
+
+_views = "/api/campaigns/{campaignId}/system/views"
+JSON_BODY_PATHS.add(_views)
+_add("GET", _views, _SYSTEM + "." + _READ)
+_add("POST", _views, _SYSTEM + "." + _CREATE)
+_view = _views + "/{viewId}"
+JSON_BODY_PATHS.add(_view)
+_add("GET", _view, _SYSTEM + "." + _READ)
+_add("PUT", _view, _SYSTEM + "." + _UPDATE)
+_add("DELETE", _view, _SYSTEM + "." + _DELETE)
+JSON_BODY_PATHS.add(_view + "/data")
+_add("PUT", _view + "/data", _SYSTEM + "." + _UPDATE)
 
 for _path in (
-    "/api/campaigns/{campaignId}/system/template",
-    "/api/campaigns/{campaignId}/system/template/content",
-    "/api/campaigns/{campaignId}/system/template/virtual-fields",
+    "/api/campaigns/{campaignId}/catalog/creatures",
+    "/api/campaigns/{campaignId}/catalog/creatures/{creatureId}",
+    _character + "/assignments/{userId}",
+    "/api/campaigns/{campaignId}/characters/commands",
+    CHARACTER_FIELDS_PATCH[1],
+    "/api/campaigns/{campaignId}/system/presentation",
+    "/api/campaigns/{campaignId}/catalog/skills",
+    "/api/campaigns/{campaignId}/catalog/skills/{entryId}/content",
+    _character + "/skills/create",
 ):
-    _add("GET", _path, _SYSTEM + "." + _READ)
-    _add("PUT", _path, _SYSTEM + "." + _UPDATE)
+    JSON_BODY_PATHS.add(_path)
+JSON_BODY_PATHS.add("/api/campaigns/{campaignId}/catalog/creatures/{creatureId}/fields")
+DOCUMENT_PATHS.add(_character + "/content")
+DOCUMENT_PATHS.add("/api/campaigns/{campaignId}/catalog/creatures/{creatureId}/content")
 
-for _path in (
-    "/api/campaigns/{campaignId}/system/views",
-    "/api/campaigns/{campaignId}/system/views/{viewId}",
-    "/api/campaigns/{campaignId}/system/views/{viewId}/content",
-    "/api/campaigns/{campaignId}/system/formulas",
-    "/api/campaigns/{campaignId}/system/formulas/{formulaId}",
-    "/api/campaigns/{campaignId}/system/formulas/{formulaId}/content",
-):
-    _add("GET", _path, _SYSTEM + "." + _READ)
-_add("GET", "/api/campaigns/{campaignId}/system/views/{viewId}/sources",
-     _SYSTEM + "." + _READ, _CHARACTERS + "." + _READ)
-for _path in (
-    "/api/campaigns/{campaignId}/system/views/{viewId}",
-    "/api/campaigns/{campaignId}/system/views/{viewId}/content",
-    "/api/campaigns/{campaignId}/system/formulas/{formulaId}",
-    "/api/campaigns/{campaignId}/system/formulas/{formulaId}/content",
-):
-    _add("PUT", _path, _SYSTEM + "." + _UPDATE)
-for _path in (
-    "/api/campaigns/{campaignId}/system/views",
-    "/api/campaigns/{campaignId}/system/formulas",
-):
-    _add("POST", _path, _SYSTEM + "." + _CREATE)
-for _path in (
-    "/api/campaigns/{campaignId}/system/views/{viewId}",
-    "/api/campaigns/{campaignId}/system/formulas/{formulaId}",
-):
-    _add("DELETE", _path, _SYSTEM + "." + _DELETE)
+class FieldPatchError(ValueError):
+    def __init__(self, code):
+        self.code = code
+
+
+def classify_character_field_patch(body):
+    def pairs(values):
+        result = {}
+        for key, value in values:
+            if key in result:
+                raise FieldPatchError("duplicate_field")
+            result[key] = value
+        return result
+
+    def reject_constant(_value):
+        raise ValueError
+
+    try:
+        value = json.loads(
+            body,
+            object_pairs_hook=pairs,
+            parse_int=str,
+            parse_float=str,
+            parse_constant=reject_constant,
+        )
+    except FieldPatchError:
+        raise
+    except (ValueError, UnicodeDecodeError, RecursionError):
+        raise FieldPatchError("invalid_request") from None
+    if not isinstance(value, dict):
+        raise FieldPatchError("invalid_request")
+    grants = {_CHARACTERS + "." + (_DELETE if item is None else _UPDATE) for item in value.values()}
+    return grants or {_CHARACTERS + "." + _UPDATE}
+
 
 _VALID_GRANTS = {
     f"{domain}.{action}"
     for domain in ("characters", "world", "system", "catalog")
     for action in ("read", "create", "update", "delete")
 }
-def route_pat_grants(ctx, empty_secrets=None):
+
+
+def route_pat_grants(ctx):
     request = ctx.request._req
     route = request.scope.get("route")
     if route is None or not hasattr(route, "path"):
         raise HTTPException(status_code=503, detail={"error": "authentication_unavailable"})
-    grants = PAT_ROUTE_GRANTS.get((request.method, route.path), ...)
+    key = (request.method, route.path)
+    grants = PAT_ROUTE_GRANTS.get(key, ...)
     if grants is ...:
         raise HTTPException(status_code=403, detail={"error": "insufficient_scope"})
-    secret_clear_grant = PAT_SECRET_CLEAR_GRANTS.get((request.method, route.path))
-    if secret_clear_grant is not None:
-        if type(empty_secrets) is not bool:
+    if key == CHARACTER_FIELDS_PATCH:
+        grants = request.scope.get(PAT_FIELD_GRANTS_SCOPE_KEY)
+        if not isinstance(grants, frozenset) or not grants or not grants.issubset({
+            _CHARACTERS + "." + _UPDATE,
+            _CHARACTERS + "." + _DELETE,
+        }):
             raise HTTPException(status_code=403, detail={"error": "insufficient_scope"})
-        if empty_secrets:
-            grants = {secret_clear_grant}
+    empty_grant = PAT_EMPTY_DOCUMENT_GRANTS.get(key)
+    if empty_grant is not None:
+        empty_document = request.scope.get(PAT_EMPTY_DOCUMENT_SCOPE_KEY)
+        if type(empty_document) is not bool:
+            raise HTTPException(status_code=403, detail={"error": "insufficient_scope"})
+        if empty_document:
+            grants = {empty_grant}
 
     params = request.scope.get("path_params", {})
     campaign_id = params.get("campaignId")

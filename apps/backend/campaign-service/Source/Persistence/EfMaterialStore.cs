@@ -18,21 +18,15 @@ public sealed class EfMaterialStore(CampaignDbContext db) : IMaterialStore
         try
         {
             var query = Select(area, filter.CampaignId, filter.IsAdmin, filter);
-            var total = await query.CountAsync(cancellationToken);
-            IOrderedQueryable<Material> ordered = filter.Sort switch
+            var result = filter.Sort switch
             {
-                MaterialSort.Id when filter.Range.Direction == ListDirection.Descending =>
-                    query.OrderByDescending(material => material.Id),
-                MaterialSort.Id => query.OrderBy(material => material.Id),
-                MaterialSort.Title when filter.Range.Direction == ListDirection.Descending =>
-                    query.OrderByDescending(material => material.Title).ThenBy(material => material.Id),
-                MaterialSort.Title => query.OrderBy(material => material.Title).ThenBy(material => material.Id),
+                MaterialSort.Id => await EfListQuery.ReadAsync(
+                    query, filter.Range, true, material => material.Title, material => material.Id, cancellationToken),
+                MaterialSort.Title => await EfListQuery.ReadAsync(
+                    query, filter.Range, false, material => material.Title, material => material.Id, cancellationToken),
                 _ => throw new InvalidOperationException("The material sort value is unsupported.")
             };
-            IQueryable<Material> page = ordered.Skip(filter.Range.Offset);
-            if (filter.Range.Limit is int limit)
-                page = page.Take(limit);
-            return new MaterialPage(await page.ToArrayAsync(cancellationToken), total);
+            return new MaterialPage(result.Items, result.Total);
         }
         catch (Exception exception) when (exception is DbException or DbUpdateException)
         {
@@ -88,39 +82,8 @@ public sealed class EfMaterialStore(CampaignDbContext db) : IMaterialStore
         Func<CancellationToken, Task<TResult>> operation,
         CancellationToken cancellationToken)
     {
-        try
-        {
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-            if (!await CampaignRowLock.LockAsync(
-                    transaction.GetDbTransaction(),
-                    campaignId,
-                    cancellationToken))
-                throw NotFound();
-
-            var result = await operation(cancellationToken);
-            await db.SaveChangesAsync(cancellationToken);
-
-            try
-            {
-                await transaction.CommitAsync(cancellationToken);
-            }
-            catch (Exception)
-            {
-                throw new CampaignStoreException(writeOutcomeUnknown: true);
-            }
-
-            return result;
-        }
-        catch (Exception exception) when (exception is DbException or DbUpdateException)
-        {
-            db.ChangeTracker.Clear();
-            throw new CampaignStoreException(writeOutcomeUnknown: false);
-        }
-        catch
-        {
-            db.ChangeTracker.Clear();
-            throw;
-        }
+        return await EfCampaignGuard.ExecuteAsync(db, campaignId, RowLockMode.Exclusive, null,
+            async (_, ct) => await operation(ct), cancellationToken, NotFound);
     }
 
     private IQueryable<Material> Select(
@@ -164,16 +127,12 @@ public sealed class EfMaterialStore(CampaignDbContext db) : IMaterialStore
         if (filter?.Search is not null)
         {
             var parameter = AddParameter(parameters, filter.Search);
-            var loweredParameter = $"CAST(LOWER(CONVERT({parameter} USING utf8mb4)) AS BINARY)";
             sql +=
-                " AND (LOCATE(" + loweredParameter +
-                ", CAST(LOWER(CONVERT(m.`Title` USING utf8mb4)) AS BINARY)) > 0" +
-                " OR LOCATE(" + loweredParameter +
-                ", CAST(LOWER(CONVERT(m.`Description` USING utf8mb4)) AS BINARY)) > 0" +
+                " AND (" + EfListQuery.LiteralContains(parameter, "m.`Title`") +
+                " OR " + EfListQuery.LiteralContains(parameter, "m.`Description`") +
                 " OR EXISTS (SELECT 1 FROM JSON_TABLE(m.`Tags`, '$[*]' " +
                 "COLUMNS (`value` LONGTEXT CHARACTER SET utf8mb4 PATH '$')) AS search_tags " +
-                "WHERE LOCATE(" + loweredParameter +
-                ", CAST(LOWER(CONVERT(search_tags.`value` USING utf8mb4)) AS BINARY)) > 0))";
+                "WHERE " + EfListQuery.LiteralContains(parameter, "search_tags.`value`") + "))";
         }
 
         IQueryable<T> query = db.Set<T>().FromSqlRaw(sql, parameters.ToArray());

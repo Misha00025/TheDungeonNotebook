@@ -1,7 +1,5 @@
 using System.Text.Json;
 using Tdn.Campaigns.Access;
-using Tdn.Campaigns.Campaigns;
-using Tdn.Campaigns.Computation;
 using Tdn.Campaigns.Common;
 using Tdn.Campaigns.Views;
 
@@ -12,83 +10,83 @@ public class PresentationServiceTests
     private static readonly Subject Admin = new(SubjectType.Admin, 9);
 
     [Fact]
-    public async Task DefinitionReadPolicyAppliesToPresentationReads()
+    public async Task DefinitionReadPolicyAppliesBeforePresentationDataIsRead()
     {
         var fixture = SheetServiceTests.CreateFixture(membersCanReadDefinitions: false);
-        var views = new ViewService(fixture.Resources, fixture.Content, fixture.Sheets,
-            new ComputedSheetService(fixture.Resources, fixture.Content, fixture.Sheets), new PresentationDeletionFence(fixture.Content), fixture.Operations);
-        var service = new PresentationService(fixture.Resources, fixture.Content, fixture.Sheets, views);
 
-        var denied = await Assert.ThrowsAsync<ApplicationFailureException>(() => service.GetAsync(new Subject(SubjectType.User, 200), 7, default));
+        var denied = await Assert.ThrowsAsync<ApplicationFailureException>(() =>
+            fixture.Presentation.GetAsync(new Subject(SubjectType.User, 200), 7, default));
 
         Assert.Equal(ApplicationFailureCategory.Forbidden, denied.Category);
         Assert.Equal("forbidden", denied.Code);
-        Assert.Equal(0, fixture.Content.ReadCount);
+        Assert.Equal(0, fixture.Data.Reads);
     }
 
     [Fact]
-    public async Task MissingConfigReadsEmptyWithoutWriteAndExpectedZeroInsertsCanonicalExtensibleKeys()
+    public async Task MissingConfigReadsEmptyWithoutWriteAndResolveReturnsSelectedViewAndParams()
     {
         var fixture = SheetServiceTests.CreateFixture();
-        var views = new ViewService(fixture.Resources, fixture.Content, fixture.Sheets,
-            new ComputedSheetService(fixture.Resources, fixture.Content, fixture.Sheets), new PresentationDeletionFence(fixture.Content), fixture.Operations);
-        var service = new PresentationService(fixture.Resources, fixture.Content, fixture.Sheets, views);
-        var before = fixture.Content.WriteCount;
+        var before = fixture.Data.Writes;
 
-        var empty = await service.GetAsync(Admin, 7, default);
+        var empty = await fixture.Presentation.GetAsync(Admin, 7, default);
 
-        Assert.Equal(0, empty.ContentRevision);
         Assert.Empty(empty.Defaults);
         Assert.Empty(empty.ContextParams);
-        Assert.Equal(before, fixture.Content.WriteCount);
+        Assert.Equal(before, fixture.Data.Writes);
 
-        var requestId = Guid.NewGuid();
-        var view = await views.CreateAsync(Admin, 7, new ViewCreateRequest { RequestId = requestId, Name = "View", Roots = [] }, default);
-        var created = await service.UpdateAsync(Admin, 7, new PresentationUpdateRequest
-        {
-            ExpectedRevision = 0,
-            Defaults = new Dictionary<string, string> { ["future/custom-context"] = view.Id.ToString("D") },
-            ContextParams = new Dictionary<string, JsonElement>
+        var view = await fixture.Views.CreateAsync(Admin, 7, "View", default);
+        var viewData = new ViewData(
+            [new Layout("root", "Root", Json("""{"opaque":["value",null]}"""), [])]);
+        await fixture.Views.PutDataAsync(Admin, 7, view.Metadata.Id, viewData, default);
+        var created = await fixture.Presentation.PutAsync(Admin, 7, new PresentationSettings(
+            new Dictionary<string, Guid> { ["future/custom-context"] = view.Metadata.Id },
+            new Dictionary<string, JsonElement>
             {
-                ["future/custom-context"] = Json("{\"unknown\":[1,true,null]}"),
+                ["future/custom-context"] = Json("""{"unknown":[1,true,null]}"""),
                 ["future/unconfigured-context"] = Json("null")
-            }
-        }, default);
+            }), default);
 
-        Assert.Equal(1, created.ContentRevision);
-        Assert.Equal(view.Id.ToString("N"), created.Defaults["future/custom-context"]);
+        Assert.Equal(view.Metadata.Id, created.Defaults["future/custom-context"]);
         Assert.Equal(JsonValueKind.Null, created.ContextParams["future/unconfigured-context"].ValueKind);
-        var resolved = await service.ResolveAsync(Admin, 7, "future/custom-context", default);
+        var resolved = await fixture.Presentation.ResolveAsync(Admin, 7, "future/custom-context", default);
         Assert.Equal("future/custom-context", resolved.ContextKey);
-        Assert.Equal(view.Id, resolved.ViewMetadata.Id);
-        Assert.Equal(1, resolved.ContentRevision);
+        Assert.Equal(view.Metadata, resolved.View.Metadata);
+        Assert.Equal(viewData, resolved.View.Data);
         Assert.Equal(JsonValueKind.Array, resolved.ContextParams!.Value.GetProperty("unknown").ValueKind);
     }
 
     [Fact]
-    public async Task DuplicateInsertStaleRevisionAndInvalidViewReferenceReturnDomainConflicts()
+    public async Task PutReplacesSettingsWithoutCasAndRejectsForeignViewWithoutChangingSettings()
     {
         var fixture = SheetServiceTests.CreateFixture();
-        var views = new ViewService(fixture.Resources, fixture.Content, fixture.Sheets,
-            new ComputedSheetService(fixture.Resources, fixture.Content, fixture.Sheets), new PresentationDeletionFence(fixture.Content), fixture.Operations);
-        var service = new PresentationService(fixture.Resources, fixture.Content, fixture.Sheets, views);
-        var foreignId = Guid.NewGuid();
-        fixture.Resources.Views.Add(new Tdn.Campaigns.Sheets.ViewMetadata { Id = foreignId, CampaignId = 8, Name = "Foreign" });
-        var invalid = await Assert.ThrowsAsync<DomainException>(() => service.UpdateAsync(Admin, 7, new PresentationUpdateRequest
-        {
-            ExpectedRevision = 0, Defaults = new Dictionary<string, string> { ["custom"] = foreignId.ToString("N") },
-            ContextParams = new Dictionary<string, JsonElement>()
-        }, default));
-        Assert.Equal("invalid_view", invalid.Code);
+        var view = await fixture.Views.CreateAsync(Admin, 7, "Owned", default);
+        var first = await fixture.Presentation.PutAsync(Admin, 7, new PresentationSettings(
+            new Dictionary<string, Guid> { ["custom"] = view.Metadata.Id },
+            new Dictionary<string, JsonElement> { ["custom"] = Json("""{"value":1}""") }), default);
+        var replacement = await fixture.Presentation.PutAsync(Admin, 7, new PresentationSettings(
+            new Dictionary<string, Guid>(),
+            new Dictionary<string, JsonElement> { ["other"] = Json("null") }), default);
 
-        var first = new PresentationUpdateRequest { ExpectedRevision = 0, Defaults = new(), ContextParams = new() };
-        await service.UpdateAsync(Admin, 7, first, default);
-        var collision = await Assert.ThrowsAsync<DomainException>(() => service.UpdateAsync(Admin, 7, first, default));
-        Assert.Equal(409, collision.StatusCode);
-        await service.UpdateAsync(Admin, 7, new PresentationUpdateRequest { ExpectedRevision = 1, Defaults = new(), ContextParams = new() }, default);
-        var stale = await Assert.ThrowsAsync<DomainException>(() => service.UpdateAsync(Admin, 7,
-            new PresentationUpdateRequest { ExpectedRevision = 1, Defaults = new(), ContextParams = new() }, default));
-        Assert.Equal(409, stale.StatusCode);
+        Assert.Contains("custom", first.Defaults.Keys);
+        Assert.Empty(replacement.Defaults);
+        Assert.DoesNotContain("custom", replacement.ContextParams.Keys);
+        Assert.Equal(JsonValueKind.Null, replacement.ContextParams["other"].ValueKind);
+
+        fixture.Campaigns.SeedCampaign(8);
+        var foreignId = Guid.NewGuid();
+        fixture.Resources.Views.Add(new Tdn.Campaigns.Sheets.ViewMetadata
+        {
+            Id = foreignId, CampaignId = 8, Name = "Foreign"
+        });
+        var invalid = await Assert.ThrowsAsync<ApplicationFailureException>(() =>
+            fixture.Presentation.PutAsync(Admin, 7, new PresentationSettings(
+                new Dictionary<string, Guid> { ["custom"] = foreignId },
+                new Dictionary<string, JsonElement>()), default));
+        Assert.Equal(ApplicationFailureCategory.InvalidInput, invalid.Category);
+        Assert.Equal("invalid_view", invalid.Code);
+        var unchanged = await fixture.Presentation.GetAsync(Admin, 7, default);
+        Assert.Equal(replacement.Defaults, unchanged.Defaults);
+        Assert.Equal(replacement.ContextParams["other"].GetRawText(), unchanged.ContextParams["other"].GetRawText());
     }
 
     private static JsonElement Json(string json)

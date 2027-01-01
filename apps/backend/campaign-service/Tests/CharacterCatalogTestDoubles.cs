@@ -2,6 +2,7 @@ using System.Text.Json;
 using Tdn.Campaigns.Access;
 using Tdn.Campaigns.Campaigns;
 using Tdn.Campaigns.Catalog;
+using Tdn.Campaigns.Characters;
 using Tdn.Campaigns.Sheets;
 
 namespace CampaignService.Tests;
@@ -17,8 +18,9 @@ internal sealed class CharacterCatalogTestFixture<TCatalog> where TCatalog : ICa
         Store = new FakeCharacterCatalogStore<TCatalog>(CatalogStore, (campaignId, characterId) =>
             Sheets.Resources.Characters.Any(x => x.CampaignId == campaignId && x.Id == characterId), CatalogStore);
         Catalog = new CatalogService<TCatalog>(
-            Sheets.Access, CatalogStore, Sheets.Content, Store, Sheets.Operations);
-        Service = new CharacterCatalogService<TCatalog>(Sheets.Sheets, Catalog, CatalogStore, Store, Sheets.Content, Sheets.Operations);
+            Sheets.Access, CatalogStore, Sheets.Content, Store, Sheets.Operations,
+            typeof(TCatalog) == typeof(SkillCatalog) ? new SkillModifiers(Sheets.Data, Sheets.FormulaReader) : null);
+        Service = new CharacterCatalogService<TCatalog>(Sheets.CharacterAccess, Catalog, CatalogStore, Store, Sheets.Content, Sheets.Operations);
         Groups = new CatalogGroupService<TCatalog>(Sheets.Access, Catalog, CatalogStore, Sheets.Content);
     }
 
@@ -37,13 +39,13 @@ internal sealed class CharacterCatalogTestFixture<TCatalog> where TCatalog : ICa
         if (campaignId != 7)
         {
             Sheets.Campaigns.SeedCampaign(campaignId);
-            Sheets.Campaigns.SeedMember(campaignId, userId, false);
-            Sheets.Resources.SeedMember(campaignId, userId);
+            if (userId != 0)
+                Sheets.Campaigns.SeedMember(campaignId, userId, false);
         }
-        var id = Guid.NewGuid();
-        Sheets.Resources.Characters.Add(new CharacterMetadata { Id = id, CampaignId = campaignId, Name = "Test character" });
+        var character = await Sheets.Characters.CreateAsync(Admin, campaignId, new CharacterCreate("Test character", null, null), default);
+        var id = character.Metadata.Id;
         if (userId != 0)
-            await Sheets.Sheets.UpsertAssignmentAsync(Admin, campaignId, id, userId, new AssignmentRequest { CanWrite = canWrite, ExpectedRevision = 0 }, default);
+            await Sheets.Characters.PutAssignmentAsync(Admin, campaignId, id, userId, canWrite, default);
         return id;
     }
 
@@ -221,6 +223,17 @@ internal sealed class FakeCharacterCatalogStore<TCatalog> : ICharacterCatalogSto
 
     public Task<T> WithNewDefinitionCharacterLockAsync<T>(int campaignId, Guid characterId, Func<Task<T>> action, CancellationToken cancellationToken) =>
         InTransaction(async () => { LockOrder.Add($"character:{characterId}"); if (!hasCharacter(campaignId, characterId)) throw new DomainException(404, "not_found", "The requested resource was not found.", characterId); return await action(); });
+
+    public Task<T> WithSkillDefinitionGuardAsync<T>(int campaignId, Guid? definitionId, Func<Task<T>> action, CancellationToken cancellationToken) =>
+        definitionId is Guid id
+            ? WithDefinitionLockAsync(campaignId, id, action, cancellationToken)
+            : InTransaction(action);
+
+    public Task LockFormulasAsync(int campaignId, IReadOnlyCollection<Guid> formulaIds, CancellationToken cancellationToken)
+    {
+        RequireTransaction();
+        return Task.CompletedTask;
+    }
 
     public void DeleteCharacterOwnedRows(int campaignId, Guid characterId)
     {

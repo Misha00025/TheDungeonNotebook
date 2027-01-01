@@ -36,8 +36,8 @@ public sealed class SkillCatalog : ICatalogType
     public static string CharacterEntriesTable => "CharacterSkills";
     public static string AdditionReceiptsTable => "SkillAdditionReceipts";
     public static string AttributeDefinitionsCollection => "skillAttributeDefinitions";
-    public static string ContentsCollection => "skillContents";
-    public static string CharacterContentsCollection => "characterSkillContents";
+    public static string ContentsCollection => "keyedSkillContents";
+    public static string CharacterContentsCollection => "keyedCharacterSkillContents";
     public static string GroupsCollection => "skillGroups";
     public static bool HasQuantity => false;
 }
@@ -99,10 +99,38 @@ public sealed record CatalogContent(string Description, CatalogAttributeValue[] 
     public SkillActivation? SkillActivation { get; init; }
 }
 public sealed record SkillActivationModifier(
-    [property: JsonRequired] FieldReference Target,
+    [property: JsonRequired] FieldSource Target,
     [property: JsonRequired] SkillModifierOperation Operation,
     [property: JsonRequired] Guid FormulaId,
-    [property: JsonRequired] Dictionary<string, FieldReference> Bindings);
+    [property: JsonRequired, JsonConverter(typeof(FieldSourceBindingsJsonConverter))] Dictionary<string, FieldSource> Bindings);
+
+public sealed class FieldSourceBindingsJsonConverter : JsonConverter<Dictionary<string, FieldSource>>
+{
+    public override bool HandleNull => true;
+
+    public override Dictionary<string, FieldSource> Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        using var document = JsonDocument.ParseValue(ref reader);
+        if (document.RootElement.ValueKind != JsonValueKind.Object)
+            throw new JsonException("Bindings must be an object.");
+        var bindings = new Dictionary<string, FieldSource>(StringComparer.Ordinal);
+        foreach (var property in document.RootElement.EnumerateObject())
+        {
+            var source = JsonSerializer.Deserialize<FieldSource>(property.Value.GetRawText(), options)
+                ?? throw new JsonException("A binding cannot be null.");
+            if (!bindings.TryAdd(property.Name, source))
+                throw new JsonException("Duplicate binding name.");
+        }
+        return bindings;
+    }
+
+    public override void Write(Utf8JsonWriter writer, Dictionary<string, FieldSource> bindings, JsonSerializerOptions options)
+    {
+        if (bindings is null)
+            throw new JsonException("Bindings cannot be null.");
+        JsonSerializer.Serialize(writer, bindings, typeof(Dictionary<string, FieldSource>), options);
+    }
+}
 public sealed record SkillActivation(
     [property: JsonRequired] bool IsSwitchable,
     [property: JsonRequired] SkillActivationModifier[] Modifiers);

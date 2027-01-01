@@ -21,7 +21,7 @@ Example full campaign:
 
 Users list their memberships; global admins can list all campaigns. Groups cannot list or create campaigns. A campaign-scoped token restricts the result before pagination. Search matches a literal substring of the name without regard to case. Sort by `id` (default) or `name`, with `order=asc` or `desc`. Use a nonnegative offset and a positive limit. `X-Total-Count` counts authorized matches before pagination.
 
-Creation also creates a template with the campaign name. A User becomes its first administrator; a global Admin creates a campaign without members. There is no `administratorUserId`, `requestId` or creation-status route. Do not automatically repeat an ambiguous POST. Renaming requires administration rights and does not rename the template. Deletion requires administration rights and removes campaign-owned SQL records before cleaning up MongoDB and world files. These stores do not share a transaction.
+Creation also creates a [template](templates.md) with the campaign name. A User becomes its first administrator; a global Admin creates a campaign without members. There is no `administratorUserId`, `requestId` or creation-status route. Do not automatically repeat an ambiguous POST. Renaming requires administration rights and does not rename the template. Deletion requires administration rights and removes campaign-owned SQL records before attempting to clean up MongoDB documents, settings and live Markdown files. These stores do not share a transaction. Migration archives remain separate.
 
 ## Membership
 

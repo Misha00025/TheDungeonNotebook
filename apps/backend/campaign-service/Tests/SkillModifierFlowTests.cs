@@ -16,40 +16,12 @@ public class SkillModifierFlowTests
     public async Task ActivatingAndDeactivatingSkillAppliesAndRemovesItsModifierFromComputedSheet()
     {
         var fixture = CharacterCatalogTestFixture<SkillCatalog>.Create();
-        var catalog = new CatalogService<SkillCatalog>(
-            fixture.Sheets.Access,
-            fixture.CatalogStore,
-            fixture.Sheets.Content,
-            fixture.Store,
-            fixture.Sheets.Operations,
-            fixture.Sheets.Resources,
-            fixture.Sheets.Sheets);
-        var skills = new CharacterCatalogService<SkillCatalog>(
-            fixture.Sheets.Sheets,
-            catalog,
-            fixture.CatalogStore,
-            fixture.Store,
-            fixture.Sheets.Content,
-            fixture.Sheets.Operations);
-        var template = await fixture.Sheets.Sheets.UpdateTemplateContentAsync(Admin, 7,
-            new TemplateContentUpdateRequest
-            {
-                ExpectedRevision = 0,
-                Description = string.Empty,
-                BaseFields = [BaseInput("score", 2)]
-            }, default);
-        var target = template.Data.BaseFields.Single();
-        var character = await SheetServiceTests.CreateCharacter(fixture.Sheets,
-            new CharacterCreateRequest { RequestId = Guid.NewGuid(), Name = "Character" });
-        var formula = await SheetServiceTests.CreateFormulaService(fixture.Sheets).CreateAsync(Admin, 7,
-            new FormulaCreateRequest
-            {
-                RequestId = Guid.NewGuid(),
-                Name = "Modifier",
-                Expression = "3",
-                Parameters = []
-            }, default);
-        var definition = await catalog.CreateAsync(Admin, 7, new CatalogCreateRequest
+        using var score = JsonDocument.Parse("2");
+        await fixture.Sheets.Templates.PutDataAsync(Admin, 7,
+            new TemplateDataChange([new BaseDefinition("score", "score", string.Empty, FieldValueType.Integer, score.RootElement.Clone(), [])], []), default);
+        var character = await fixture.AddCharacterAsync();
+        var formula = await fixture.Sheets.Formulas.CreateAsync(Admin, 7, "Modifier", new FormulaContent("3", []), default);
+        var definition = await fixture.Catalog.CreateAsync(Admin, 7, new CatalogCreateRequest
         {
             RequestId = Guid.NewGuid(),
             Name = "Switchable skill",
@@ -61,24 +33,24 @@ public class SkillModifierFlowTests
             SkillActivation = new SkillActivation(true,
             [
                 new SkillActivationModifier(
-                    new FieldReference(FieldSourceKind.Base, target.Id),
+                    new FieldSource(FieldSourceKind.Base, "score"),
                     SkillModifierOperation.Add,
-                    formula.Id,
-                    new Dictionary<string, FieldReference>())
+                    formula.Metadata.Id,
+                    new Dictionary<string, FieldSource>())
             ])
         }, default);
-        var added = await skills.AddAsync(Admin, 7, character.Id, new CharacterCatalogAddRequest
+        var added = await fixture.Service.AddAsync(Admin, 7, character, new CharacterCatalogAddRequest
         {
             RequestId = Guid.NewGuid(),
             CatalogEntryId = definition.Entry.Id,
             Attributes = []
         }, default);
         var skillEntryId = added.Result.Entry.Record.Id;
-        var provider = new SkillAppliedModifierProvider(fixture.Store, fixture.Sheets.Content);
-        var computed = new ComputedSheetService(
-            fixture.Sheets.Resources, fixture.Sheets.Content, fixture.Sheets.Sheets, [provider]);
+        var computed = new SheetReadService(fixture.Sheets.CharacterAccess, fixture.Sheets.CreatureAccess,
+            fixture.Sheets.Data, fixture.Sheets.Data,
+            new ComputedSheetService(fixture.Sheets.FormulaReader, new SkillAppliedModifierProvider(fixture.Store, fixture.Sheets.Content)));
 
-        var activated = await skills.SetSkillActiveAsync(Admin, 7, character.Id,
+        var activated = await fixture.Service.SetSkillActiveAsync(Admin, 7, character,
             new SetSkillActiveRequest
             {
                 Command = "SetSkillActive",
@@ -86,10 +58,10 @@ public class SkillModifierFlowTests
                 Active = true,
                 ExpectedContentRevision = added.Result.Entry.LocalContentRevision
             }, default);
-        var activeSheet = await computed.GetAsync(Admin, 7, character.Id, default);
+        var activeSheet = await computed.GetComputedAsync(Admin, 7, character, default);
         Assert.Equal(5, Assert.Single(activeSheet.BaseFields).EffectiveValue.GetInt64());
 
-        await skills.SetSkillActiveAsync(Admin, 7, character.Id,
+        await fixture.Service.SetSkillActiveAsync(Admin, 7, character,
             new SetSkillActiveRequest
             {
                 Command = "SetSkillActive",
@@ -97,21 +69,7 @@ public class SkillModifierFlowTests
                 Active = false,
                 ExpectedContentRevision = activated.LocalContentRevision
             }, default);
-        var inactiveSheet = await computed.GetAsync(Admin, 7, character.Id, default);
+        var inactiveSheet = await computed.GetComputedAsync(Admin, 7, character, default);
         Assert.Equal(2, Assert.Single(inactiveSheet.BaseFields).EffectiveValue.GetInt64());
-    }
-
-    private static BaseFieldInput BaseInput(string key, long value)
-    {
-        using var document = JsonDocument.Parse(value.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        return new BaseFieldInput
-        {
-            Key = key,
-            Title = key,
-            Description = string.Empty,
-            ValueType = FieldValueType.Integer,
-            Value = document.RootElement.Clone(),
-            Options = []
-        };
     }
 }

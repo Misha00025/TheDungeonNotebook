@@ -12,6 +12,8 @@ public interface ICharacterCatalogStore<TCatalog> where TCatalog : ICatalogType
     Task<T> WithDefinitionLockAsync<T>(int campaignId, Guid catalogEntryId, Func<Task<T>> action, CancellationToken cancellationToken);
     Task<T> WithCharacterLockAsync<T>(int campaignId, Guid catalogEntryId, Guid characterId, Func<Task<T>> action, CancellationToken cancellationToken);
     Task<T> WithNewDefinitionCharacterLockAsync<T>(int campaignId, Guid characterId, Func<Task<T>> action, CancellationToken cancellationToken);
+    Task<T> WithSkillDefinitionGuardAsync<T>(int campaignId, Guid? definitionId, Func<Task<T>> action, CancellationToken cancellationToken);
+    Task LockFormulasAsync(int campaignId, IReadOnlyCollection<Guid> formulaIds, CancellationToken cancellationToken);
 }
 
 public sealed class DuplicateCharacterCatalogException : Exception { }

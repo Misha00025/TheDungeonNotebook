@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Tdn.Campaigns.Access;
 using Tdn.Campaigns.Calendars;
+using Tdn.Campaigns.Characters;
 using Tdn.Campaigns.Common;
 using Tdn.Campaigns.Http;
 using Tdn.Campaigns.Journal;
@@ -36,18 +37,8 @@ public sealed class JournalServiceTests
     public async Task ReadJournalAuthorsReturnsPlayerIdAndNullForGm()
     {
         var fixture = SheetServiceTests.CreateFixture();
-        var character = await SheetServiceTests.CreateCharacter(fixture, new CharacterCreateRequest
-        {
-            RequestId = Guid.NewGuid(),
-            Name = "Iva"
-        });
-        await fixture.Sheets.UpsertAssignmentAsync(
-            new Subject(SubjectType.Admin, 1),
-            7,
-            character.Id,
-            200,
-            new AssignmentRequest { CanWrite = true, ExpectedRevision = 0 },
-            default);
+        var character = await SheetServiceTests.CreateCharacter(fixture, new CharacterCreate("Iva", null, null));
+        await fixture.Characters.PutAssignmentAsync(new Subject(SubjectType.Admin, 1), 7, character.Id, 200, true, default);
 
         var journal = new JournalApplicationService(
             fixture.Access,
@@ -98,13 +89,10 @@ public sealed class JournalServiceTests
     {
         var fixture = SheetServiceTests.CreateFixture();
         fixture.Campaigns.SeedMember(7, 201, false);
-        fixture.Resources.SeedMember(7, 201);
-        var iva = await SheetServiceTests.CreateCharacter(fixture, new CharacterCreateRequest { RequestId = Guid.NewGuid(), Name = "Iva" });
-        var ren = await SheetServiceTests.CreateCharacter(fixture, new CharacterCreateRequest { RequestId = Guid.NewGuid(), Name = "Ren" });
-        await fixture.Sheets.UpsertAssignmentAsync(new Subject(SubjectType.Admin, 1), 7, iva.Id, 200,
-            new AssignmentRequest { CanWrite = true, ExpectedRevision = 0 }, default);
-        await fixture.Sheets.UpsertAssignmentAsync(new Subject(SubjectType.Admin, 1), 7, ren.Id, 201,
-            new AssignmentRequest { CanWrite = true, ExpectedRevision = 0 }, default);
+        var iva = await SheetServiceTests.CreateCharacter(fixture, new CharacterCreate("Iva", null, null));
+        var ren = await SheetServiceTests.CreateCharacter(fixture, new CharacterCreate("Ren", null, null));
+        await fixture.Characters.PutAssignmentAsync(new Subject(SubjectType.Admin, 1), 7, iva.Id, 200, true, default);
+        await fixture.Characters.PutAssignmentAsync(new Subject(SubjectType.Admin, 1), 7, ren.Id, 201, true, default);
 
         var store = new FakeJournalStore();
         var data = new FakeJournalDataStore();
@@ -260,7 +248,7 @@ public sealed class JournalServiceTests
             throw new NotSupportedException();
     }
 
-    internal sealed class FakeJournalCharacterReadStore(SheetServiceTests.FakeResourceStore resources) : IJournalCharacterReadStore
+    internal sealed class FakeJournalCharacterReadStore(FakeResourceStore resources) : IJournalCharacterReadStore
     {
         public Task<IReadOnlyList<JournalCharacterAccess>> ReadAsync(
             int campaignId,
