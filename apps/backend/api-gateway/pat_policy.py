@@ -147,9 +147,11 @@ _view = _views + "/{viewId}"
 JSON_BODY_PATHS.add(_view)
 _add("GET", _view, _SYSTEM + "." + _READ)
 _add("PUT", _view, _SYSTEM + "." + _UPDATE)
+_add("PATCH", _view, _SYSTEM + "." + _UPDATE)
 _add("DELETE", _view, _SYSTEM + "." + _DELETE)
 JSON_BODY_PATHS.add(_view + "/data")
 _add("PUT", _view + "/data", _SYSTEM + "." + _UPDATE)
+_add("PATCH", _view + "/data", _SYSTEM + "." + _UPDATE)
 
 for _path in (
     "/api/campaigns/{campaignId}/catalog/creatures",

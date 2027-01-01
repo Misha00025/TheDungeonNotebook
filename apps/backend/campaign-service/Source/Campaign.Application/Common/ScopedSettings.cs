@@ -25,17 +25,24 @@ internal sealed class ScopedSettings<T>(
         Func<T, CancellationToken, Task<T>> save,
         CancellationToken cancellationToken)
     {
+        await RequireWriteAsync(subject, campaignId, cancellationToken);
+        var proposed = parse();
+        return proposed is null
+            ? await GetEffectiveAsync(campaignId, cancellationToken)
+            : await save(proposed, cancellationToken);
+    }
+
+    public async Task RequireWriteAsync(
+        Subject? subject,
+        int campaignId,
+        CancellationToken cancellationToken)
+    {
         var currentAccess = await access.GetAccessAsync(subject, campaignId, cancellationToken);
         if (!currentAccess.CanManageAccess)
             throw new ApplicationFailureException(
                 ApplicationFailureCategory.Forbidden,
                 "forbidden",
                 "The operation is not permitted.");
-
-        var proposed = parse();
-        return proposed is null
-            ? await GetEffectiveAsync(campaignId, cancellationToken)
-            : await save(proposed, cancellationToken);
     }
 
     public async Task<T> GetEffectiveAsync(int campaignId, CancellationToken cancellationToken) =>

@@ -41,18 +41,38 @@ public sealed class ViewApplicationService(
 
     public Task<ViewMetadata> PutMetadataAsync(
         Subject? subject, int campaignId, Guid id, string? name, CancellationToken ct) =>
+        ChangeMetadataAsync(subject, campaignId, id, name, true, ct);
+
+    public Task<ViewMetadata> PatchMetadataAsync(
+        Subject? subject, int campaignId, Guid id, string? name, CancellationToken ct) =>
+        ChangeMetadataAsync(subject, campaignId, id, name, false, ct);
+
+    public Task<ViewData> PutDataAsync(
+        Subject? subject, int campaignId, Guid id, ViewData data, CancellationToken ct) =>
+        ChangeDataAsync(subject, campaignId, id, data, true, ct);
+
+    public Task<ViewData> PatchDataAsync(
+        Subject? subject, int campaignId, Guid id, ViewData? data, CancellationToken ct) =>
+        ChangeDataAsync(subject, campaignId, id, data, false, ct);
+
+    private Task<ViewMetadata> ChangeMetadataAsync(
+        Subject? subject, int campaignId, Guid id, string? name, bool required, CancellationToken ct) =>
         WriteAsync(subject, campaignId, id, false, async (tx, lockCt) =>
         {
+            if (name is null && !required)
+                return await tx.GetViewMetadataAsync(campaignId, id, lockCt) ?? throw NotFound();
             NamedResourceRules.RequireName(name);
             var metadata = await tx.GetViewMetadataAsync(campaignId, id, lockCt) ?? throw NotFound();
             metadata.Name = name!;
             return metadata;
         }, ct);
 
-    public Task<ViewData> PutDataAsync(
-        Subject? subject, int campaignId, Guid id, ViewData data, CancellationToken ct) =>
+    private Task<ViewData> ChangeDataAsync(
+        Subject? subject, int campaignId, Guid id, ViewData? data, bool required, CancellationToken ct) =>
         WriteAsync(subject, campaignId, id, false, async (tx, lockCt) =>
         {
+            if (data is null && !required)
+                return await viewData.GetViewAsync(id, lockCt);
             if (data is null || !ViewDataRules.IsValid(data.Roots))
                 throw new ApplicationFailureException(ApplicationFailureCategory.InvalidInput, "invalid_view", "The layout tree is invalid.");
             await viewData.SetViewAsync(id, data, lockCt);

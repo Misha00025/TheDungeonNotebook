@@ -944,7 +944,7 @@ routes:
     pre_request_handler: campaign_upstream
     response_handler: campaign_response
     auth: required
-    methods: [PUT]
+    methods: [PUT, PATCH]
 
   - path: /api/campaigns/{campaignId}/system/views/{viewId}
     proxy:
@@ -955,7 +955,7 @@ routes:
     pre_request_handler: campaign_upstream
     response_handler: campaign_response
     auth: required
-    methods: [GET, PUT, DELETE]
+    methods: [GET, PUT, PATCH, DELETE]
 
   - path: /api/campaigns/{campaignId}/system/views
     proxy:
@@ -988,7 +988,7 @@ routes:
     pre_request_handler: campaign_upstream
     response_handler: campaign_response
     auth: required
-    methods: [GET, PUT]
+    methods: [GET, PUT, PATCH]
 
   - path: /api/campaigns/{campaignId}
     proxy:

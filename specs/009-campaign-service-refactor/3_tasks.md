@@ -61,8 +61,8 @@ Deliver **A → B → C → D**. Each iteration includes its Campaign Service an
 
 **Result:** A GM edits a tree, assigns it separately, resolves it and removes the assignment without losing context parameters. Only then can the selected view be deleted.
 
-- [ ] T081 [S12] Complete view Metadata and Data PATCH and recursive presentation PATCH. Preserve explicit nulls on PUT, remove only addressed entries on PATCH and keep context keys literal. Resolve a full view and its parameters without reading a character.
-- [ ] T082 [S12] Complete Gateway parity for `/system/views` and `/system/presentation`, including `resolve`, definition access and token exclusions. After the gate adapt affected `ViewServiceTests`, `PresentationServiceTests` and Gateway cases. Preserve order, opaque JSON, separate assignment and deletion restrictions. Finish builds and documentation.
+- [x] T081 [S12] Complete view Metadata and Data PATCH and recursive presentation PATCH. Preserve explicit nulls on PUT, remove only addressed entries on PATCH and keep context keys literal. Resolve a full view and its parameters without reading a character.
+- [x] T082 [S12] Complete Gateway parity for `/system/views` and `/system/presentation`, including `resolve`, definition access and token exclusions. After the gate adapt affected `ViewServiceTests`, `PresentationServiceTests` and Gateway cases. Preserve order, opaque JSON, separate assignment and deletion restrictions. Finish builds and documentation.
 
 ## Stage checkpoint
 

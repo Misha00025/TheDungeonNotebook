@@ -39,6 +39,17 @@ public sealed class ViewsController(ViewApplicationService views) : ControllerBa
         Ok(await views.PutMetadataAsync(DefinitionHttp.ReadSubject(Request), campaignId,
             DefinitionHttp.ParseId(viewId), ReadName(WritableObjectReader.Parse(body)), cancellationToken));
 
+    [HttpPatch("{viewId:guid}")]
+    [Consumes("application/merge-patch+json")]
+    public async Task<IActionResult> PatchMetadata(
+        int campaignId, [FromRoute] string viewId, [FromBody] JsonElement body, CancellationToken cancellationToken)
+    {
+        var fields = WritableObjectReader.Parse(body);
+        var name = fields.Values.Count == 0 ? null : ReadName(fields);
+        return Ok(await views.PatchMetadataAsync(DefinitionHttp.ReadSubject(Request), campaignId,
+            DefinitionHttp.ParseId(viewId), name, cancellationToken));
+    }
+
     [HttpDelete("{viewId:guid}")]
     public async Task<IActionResult> Delete(int campaignId, [FromRoute] string viewId, CancellationToken cancellationToken)
     {
@@ -52,6 +63,17 @@ public sealed class ViewsController(ViewApplicationService views) : ControllerBa
         int campaignId, [FromRoute] string viewId, [FromBody] JsonElement body, CancellationToken cancellationToken) =>
         Ok(await views.PutDataAsync(DefinitionHttp.ReadSubject(Request), campaignId,
             DefinitionHttp.ParseId(viewId), ReadData(WritableObjectReader.Parse(body)), cancellationToken));
+
+    [HttpPatch("{viewId:guid}/data")]
+    [Consumes("application/merge-patch+json")]
+    public async Task<IActionResult> PatchData(
+        int campaignId, [FromRoute] string viewId, [FromBody] JsonElement body, CancellationToken cancellationToken)
+    {
+        var fields = WritableObjectReader.Parse(body);
+        var data = fields.Values.Count == 0 ? null : ReadData(fields);
+        return Ok(await views.PatchDataAsync(DefinitionHttp.ReadSubject(Request), campaignId,
+            DefinitionHttp.ParseId(viewId), data, cancellationToken));
+    }
 
     internal static ViewResponse Project(ViewFull view) =>
         new(view.Metadata.Id, view.Metadata.CampaignId, view.Metadata.Name, view.Data);

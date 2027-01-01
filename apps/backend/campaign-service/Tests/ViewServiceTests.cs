@@ -298,6 +298,42 @@ public class ViewServiceTests
         Assert.DoesNotContain("DeletingViewIds", JsonSerializer.Serialize(remaining));
     }
 
+    [Fact]
+    public async Task PresentationPatchUnassignsViewAndMergesOnlyAddressedContextParameters()
+    {
+        var fixture = SheetServiceTests.CreateFixture();
+        var selected = await fixture.Views.CreateAsync(Admin, 7, "Selected", default);
+        var other = await fixture.Views.CreateAsync(Admin, 7, "Other", default);
+        await fixture.Presentation.PutAsync(Admin, 7, new PresentationSettings(
+            new Dictionary<string, Guid>
+            {
+                ["character/main"] = selected.Metadata.Id,
+                ["other"] = other.Metadata.Id
+            },
+            new Dictionary<string, JsonElement>
+            {
+                ["character/main"] = Json("""{"density":"compact"}"""),
+                ["other"] = Json("""{"panel":{"keep":1,"drop":true,"order":[1,2]},"title":"Stats"}""")
+            }), default);
+        var controller = new PresentationController(fixture.Presentation)
+        {
+            ControllerContext = new ControllerContext { HttpContext = AdminContext() }
+        };
+        using var patch = JsonDocument.Parse(
+            """{"defaults":{"character/main":null},"contextParams":{"other":{"panel":{"drop":null,"order":[0,null]}}}}""");
+
+        Assert.IsType<OkObjectResult>(await controller.Patch(7, patch.RootElement, default));
+        await fixture.Views.DeleteAsync(Admin, 7, selected.Metadata.Id, default);
+
+        var remaining = await fixture.Presentation.GetAsync(Admin, 7, default);
+        Assert.Equal(new Dictionary<string, Guid> { ["other"] = other.Metadata.Id }, remaining.Defaults);
+        Assert.True(JsonElement.DeepEquals(
+            Json("""{"density":"compact"}"""), remaining.ContextParams["character/main"]));
+        Assert.True(JsonElement.DeepEquals(
+            Json("""{"panel":{"keep":1,"order":[0,null]},"title":"Stats"}"""),
+            remaining.ContextParams["other"]));
+    }
+
     private static DefaultHttpContext AdminContext()
     {
         var context = new DefaultHttpContext();

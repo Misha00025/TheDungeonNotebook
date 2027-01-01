@@ -15,8 +15,8 @@ The proxy preserves the query, status, `Location`, `X-Total-Count` and Problem D
 | Resource | Routes and PAT rules |
 |---|---|
 | [Template](templates.md) | `GET`, `PUT`, `PATCH` on `/system/template`; `PUT`, `PATCH` on `/system/template/data`. Use `system.read` or `system.update`. |
-| [Formulas](formulas.md) and [views](views.md) | `/system/formulas` and `/system/views`. Read a full definition at its ID; write Data at `/{id}/data`. Use the matching `system.read`, `create`, `update` or `delete` grant. |
-| [Presentation](views.md#presentation) | `/system/presentation` and `/system/presentation/resolve`. No PAT access. |
+| [Formulas](formulas.md) and [views](views.md) | `/system/formulas` and `/system/views`. Read a full definition at its ID. PUT and PATCH on `/{id}` (Metadata) and `/{id}/data` (Data) require `system.update`. Use the matching `system.read`, `system.create` or `system.delete` grant for other operations. |
+| [Presentation](views.md#presentation) | GET, PUT and PATCH on `/system/presentation`, GET on `/system/presentation/resolve?contextKey=…`. No PAT access, including reads. |
 | [Characters](characters.md) | `/characters` and `/characters/{characterId}`. PUT and PATCH of Metadata require `characters.update`. A full read includes [permissions](permissions.md). Assignment links are not PAT-enabled. |
 | [Default importance](characters.md#default-importance) | GET, PUT and PATCH on `/characters/settings`. No PAT access, including reads. |
 | [Sheets](characters.md#sheets) | `GET /characters/{characterId}/sheet` in either mode and `GET /characters/{characterId}/computed-sheet` require `characters.read`. |
