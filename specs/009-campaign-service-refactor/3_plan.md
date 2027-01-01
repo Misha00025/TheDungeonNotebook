@@ -1,6 +1,6 @@
 # Stage 3 — Characters and game system
 
-**Technical plan for review · 2027-01-01 · Backend development build**
+**Technical plan · 2027-01-01 · Backend development build**
 
 [Scenarios S8–S13](spec.md#stage-3--characters-and-game-system) · [Cross-stage rules](0_plan.md) · [Stage 2 predecessor](2_plan.md) · [HTTP contract](3_characters_contract.md) · [Migration 003](3_migration.md)
 

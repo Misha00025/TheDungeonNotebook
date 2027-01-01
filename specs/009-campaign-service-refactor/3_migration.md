@@ -1,6 +1,6 @@
 # Stage 3 — Conversion and verification of characters and game system
 
-**Target for review · 2027-01-01.** Part of the [technical plan](3_plan.md). Implements [S6, S6a and S13](spec.md) and the [cumulative execution contract](0_plan.md#cumulative-execution-contract). This is a specification for the image, not a manual upgrade procedure or a report of a completed run.
+Part of the [technical plan](3_plan.md). Implements [S6, S6a and S13](spec.md) and the [cumulative execution contract](0_plan.md#cumulative-execution-contract).
 
 ## 1. One new step
 

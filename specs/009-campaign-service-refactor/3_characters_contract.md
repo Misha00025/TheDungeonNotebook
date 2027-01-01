@@ -1,7 +1,5 @@
 # Stage 3 — Characters and game system HTTP contract
 
-**Target for review · 2027-01-01.** Campaign Service through API Gateway. This contract describes the Stage 3 interface, not the currently deployed one.
-
 ## 1. Addresses and conventions
 
 All paths are relative to `/api/campaigns/{campaignId}`. Campaign and user IDs are integers; preserve signed user IDs. Entity and entry IDs below are non-empty UUID strings in hyphenated form. A field key is a string, never a UUID selector.

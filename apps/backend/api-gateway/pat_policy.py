@@ -1,4 +1,5 @@
 import json
+import uuid
 
 from fastapi import HTTPException
 
@@ -242,6 +243,16 @@ def route_pat_grants(ctx):
             raise HTTPException(status_code=403, detail={"error": "insufficient_scope"})
         parsed_id = int(campaign_id)
         if not 1 <= parsed_id <= 2147483647 or str(parsed_id) != campaign_id:
+            raise HTTPException(status_code=403, detail={"error": "insufficient_scope"})
+    if route.path == _character:
+        character_id = params.get("characterId")
+        if not isinstance(character_id, str):
+            raise HTTPException(status_code=403, detail={"error": "insufficient_scope"})
+        try:
+            parsed_character_id = uuid.UUID(character_id)
+        except ValueError:
+            raise HTTPException(status_code=403, detail={"error": "insufficient_scope"}) from None
+        if parsed_character_id.int == 0 or str(parsed_character_id) != character_id.lower():
             raise HTTPException(status_code=403, detail={"error": "insufficient_scope"})
     return grants
 

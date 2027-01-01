@@ -478,6 +478,7 @@ class PersonalAccessTokenTests(unittest.TestCase):
     def test_scoped_pat_reads_updates_validates_campaign_list_and_revalidates_current_grants(self):
         upstream = []
         material_id = "64a58e82-7e42-4dac-91c3-461edc9aad2e"
+        character_id = "7328101b-c711-4cd7-bf8e-bb5304ee26a2"
 
         def allow(method, path, route_path, params, account_result=PAT):
             context = request_context(method, path, route_path, params, account_result)
@@ -495,9 +496,9 @@ class PersonalAccessTokenTests(unittest.TestCase):
         )
         allow(
             "GET",
-            "/api/campaigns/7/characters/12",
+            f"/api/campaigns/7/characters/{character_id}",
             "/api/campaigns/{campaignId}/characters/{characterId}",
-            {**CAMPAIGN_SCOPE, "characterId": "12"},
+            {**CAMPAIGN_SCOPE, "characterId": character_id},
         )
         allow(
             "PUT",
@@ -543,6 +544,13 @@ class PersonalAccessTokenTests(unittest.TestCase):
         forbidden_requests = (
             (
                 "PUT",
+                f"/api/campaigns/7/characters/{character_id}",
+                "/api/campaigns/{campaignId}/characters/{characterId}",
+                {**CAMPAIGN_SCOPE, "characterId": character_id},
+                PAT,
+            ),
+            (
+                "GET",
                 "/api/campaigns/7/characters/12",
                 "/api/campaigns/{campaignId}/characters/{characterId}",
                 {**CAMPAIGN_SCOPE, "characterId": "12"},
