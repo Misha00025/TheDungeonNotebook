@@ -19,18 +19,35 @@ public sealed class BestiaryGenerationService(
     ICharacterCleanup cleanup)
 {
     public async Task<CharacterFull> CreateAsync(
-        Subject? subject, int campaignId, GenerateCharacter request, CancellationToken ct)
+        Subject? subject, int campaignId, GenerateCharacter request, Guid? requestId, CancellationToken ct)
     {
         NamedResourceRules.RequireSubject(subject);
         await NamedResourceRules.RequireAdminAsync(campaigns, subject, campaignId, ct);
         CharacterCreation.ValidateInput(request.Name, request.Importance);
-        if (request.CreatureId == Guid.Empty || request.RequestId == Guid.Empty)
+        if (request.CreatureId == Guid.Empty || requestId == Guid.Empty)
             throw NamedResourceRules.Invalid("creatureId and requestId must be non-empty UUIDs.");
 
-        return await receipts.ExecuteAsync(subject!, campaignId, request,
-            (serverId, ensureLease, token) =>
-                PublishAsync(subject, campaignId, request, serverId, ensureLease, token),
-            ct);
+        if (requestId is { } knownRequestId)
+            return await receipts.ExecuteAsync(subject!, campaignId, request, knownRequestId,
+                (serverId, ensureLease, token) =>
+                    PublishAsync(subject, campaignId, request, serverId, ensureLease, token),
+                ct);
+
+        var characterId = Guid.NewGuid();
+        try
+        {
+            return await PublishAsync(subject, campaignId, request, characterId,
+                static token =>
+                {
+                    token.ThrowIfCancellationRequested();
+                    return Task.CompletedTask;
+                },
+                ct);
+        }
+        catch (CampaignStoreException exception) when (exception.WriteOutcomeUnknown)
+        {
+            throw new GenerationOutcomeUnknownException(characterId);
+        }
     }
 
     private async Task<CharacterFull> PublishAsync(

@@ -57,8 +57,8 @@ public sealed class BestiaryGenerationTests
             fixture.Files,
             new FakeCharacterCleanup(fixture.Data, fixture.Content, fixture.Files));
         var requestId = Guid.NewGuid();
-        var request = new GenerateCharacter(creature.Metadata.Id, "Drake Companion", Importance.Key, requestId);
-        var created = await generation.CreateAsync(Admin, 7, request, default);
+        var request = new GenerateCharacter(creature.Metadata.Id, "Drake Companion", Importance.Key);
+        var created = await generation.CreateAsync(Admin, 7, request, requestId, default);
         var character = await fixture.Characters.GetAsync(Admin, 7, created.Metadata.Id, default);
         var sheet = await fixture.Reads.GetRawAsync(Admin, 7, created.Metadata.Id, default);
         var characterPage = await fixture.Editing.GetDocumentAsync(Admin, 7, SheetOwner.Character, created.Metadata.Id, default);
@@ -86,7 +86,7 @@ public sealed class BestiaryGenerationTests
         await fixture.Editing.PutDocumentAsync(Admin, 7, SheetOwner.Character, created.Metadata.Id, Encoding.UTF8.GetBytes(editedMarkdown), default);
         Assert.Equal(markdown, Encoding.UTF8.GetString(
             await fixture.Editing.GetDocumentAsync(Admin, 7, SheetOwner.Creature, creature.Metadata.Id, default)));
-        var replay = await generation.CreateAsync(Admin, 7, request, default);
+        var replay = await generation.CreateAsync(Admin, 7, request, requestId, default);
         var replayPage = await fixture.Editing.GetDocumentAsync(Admin, 7, SheetOwner.Character, replay.Metadata.Id, default);
         var replayInventory = await itemFixture.Service.ListAsync(Admin, 7, replay.Metadata.Id, default);
         var replaySkills = await skillFixture.Service.ListAsync(Admin, 7, replay.Metadata.Id, default);
@@ -98,6 +98,39 @@ public sealed class BestiaryGenerationTests
         Assert.Equal(generatedItem.Record.Quantity, replayItem.Record.Quantity);
         Assert.Equal(generatedSkill.Record.Id, Assert.Single(replaySkills).Record.Id);
         Assert.Single(fixture.Resources.Characters);
+
+        async Task<(Guid CharacterId, Guid ItemId, Guid SkillId)> CreateWithoutRequestIdAsync()
+        {
+            var generated = await generation.CreateAsync(Admin, 7, request, null, default);
+            Assert.NotEqual(created.Metadata.Id, generated.Metadata.Id);
+
+            var saved = await fixture.Characters.GetAsync(Admin, 7, generated.Metadata.Id, default);
+            Assert.Equal("Drake Companion", saved.Metadata.Name);
+            var values = saved.Data.BaseValues.ToDictionary(x => x.Key);
+            Assert.Equal(15, values["strength"].Value.GetInt64());
+            Assert.Equal(42.25, values["resolve"].Value.GetDouble());
+
+            var page = await fixture.Editing.GetDocumentAsync(
+                Admin, 7, SheetOwner.Character, generated.Metadata.Id, default);
+            Assert.Equal(markdown, Encoding.UTF8.GetString(page));
+
+            var generatedItemWithoutRequestId = Assert.Single(
+                await itemFixture.Service.ListAsync(Admin, 7, generated.Metadata.Id, default));
+            Assert.Equal(item.Entry.Id, generatedItemWithoutRequestId.Record.CatalogEntryId);
+            Assert.NotEqual(generatedItem.Record.Id, generatedItemWithoutRequestId.Record.Id);
+            var generatedSkillWithoutRequestId = Assert.Single(
+                await skillFixture.Service.ListAsync(Admin, 7, generated.Metadata.Id, default));
+            Assert.Equal(skill.Entry.Id, generatedSkillWithoutRequestId.Record.CatalogEntryId);
+            Assert.NotEqual(generatedSkill.Record.Id, generatedSkillWithoutRequestId.Record.Id);
+
+            return (generated.Metadata.Id, generatedItemWithoutRequestId.Record.Id, generatedSkillWithoutRequestId.Record.Id);
+        }
+
+        var firstWithoutRequestId = await CreateWithoutRequestIdAsync();
+        var secondWithoutRequestId = await CreateWithoutRequestIdAsync();
+        Assert.NotEqual(firstWithoutRequestId.CharacterId, secondWithoutRequestId.CharacterId);
+        Assert.NotEqual(firstWithoutRequestId.ItemId, secondWithoutRequestId.ItemId);
+        Assert.NotEqual(firstWithoutRequestId.SkillId, secondWithoutRequestId.SkillId);
     }
 
     private static JsonElement Json(string value)

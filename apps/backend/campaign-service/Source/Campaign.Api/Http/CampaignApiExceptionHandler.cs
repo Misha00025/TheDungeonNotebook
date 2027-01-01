@@ -8,6 +8,7 @@ using Tdn.Campaigns.Access;
 using Tdn.Campaigns.Journal;
 using Tdn.Campaigns.Materials;
 using Tdn.Campaigns.Sheets;
+using Tdn.Campaigns.Bestiary;
 
 namespace Tdn.Campaigns.Http;
 
@@ -27,6 +28,10 @@ public sealed class CampaignApiExceptionHandler : IExceptionHandler
         string detail;
         switch (exception)
         {
+            case GenerationOutcomeUnknownException:
+                (status, code, title, detail) =
+                    (503, "publication_outcome_unknown", "Service unavailable", "The character publication outcome could not be confirmed.");
+                break;
             case ApplicationFailureException failure:
                 (status, code, title, detail) = Map(failure);
                 break;
@@ -83,6 +88,8 @@ public sealed class CampaignApiExceptionHandler : IExceptionHandler
             problem.Extensions["key"] = inUse.Key;
             problem.Extensions["usageCount"] = inUse.UsageCount;
         }
+        if (exception is GenerationOutcomeUnknownException generation)
+            problem.Extensions["resourceId"] = generation.CharacterId;
         await httpContext.Response.WriteAsJsonAsync(
             problem,
             options: null,

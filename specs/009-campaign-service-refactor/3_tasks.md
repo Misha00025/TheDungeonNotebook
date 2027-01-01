@@ -53,9 +53,9 @@ Deliver **A → B → C → D**. Each iteration includes its Campaign Service an
 
 **Result:** A GM replaces a fixed value with a range, configures choices and generates an independent character. An identified retry preserves later edits; an unidentified submission creates a fresh character.
 
-- [ ] T078 [S11] Complete creature Metadata PATCH and move the 15 `BestiaryCatalogController` choice operations and Gateway routes to `/catalog/creatures/{creatureId}`. Preserve choice payloads, revisions, chance, quantity, group rules and new-parent `Location`. Remove the old parent without an alias.
-- [ ] T079 [S11] Complete `POST /characters/commands` with optional request identity. Reuse the same generation operation with or without a receipt. Authorize before replay, preserve the original creation result and never reroll on uncertain publication. Keep the character skill command distinct. Deny PAT access to creatures and generation.
-- [ ] T080 [S11] After the gate adapt affected `BestiaryAuthoringTests`, `BestiaryGenerationTests`, catalog and Gateway scenarios. Preserve fixed and ranged values, independent content and inventory, replay after edits and owner isolation. Finish builds and documentation.
+- [x] T078 [S11] Complete creature Metadata PATCH and move the 15 `BestiaryCatalogController` choice operations and Gateway routes to `/catalog/creatures/{creatureId}`. Preserve choice payloads, revisions, chance, quantity, group rules and new-parent `Location`. Remove the old parent without an alias.
+- [x] T079 [S11] Complete `POST /characters/commands` with optional request identity. Reuse the same generation operation with or without a receipt. Authorize before replay, preserve the original creation result and never reroll on uncertain publication. Keep the character skill command distinct. Deny PAT access to creatures and generation.
+- [x] T080 [S11] After the gate adapt affected `BestiaryAuthoringTests`, `BestiaryGenerationTests`, catalog and Gateway scenarios. Preserve fixed and ranged values, independent content and inventory, replay after edits and owner isolation. Finish builds and documentation.
 
 ## D — Maintain layouts and presentation (12 operations)
 

@@ -4,8 +4,13 @@ using Tdn.Campaigns.Sheets;
 
 namespace Tdn.Campaigns.Bestiary;
 
-public sealed record GenerateCharacter(Guid CreatureId, string? Name, Importance? Importance, Guid RequestId);
+public sealed record GenerateCharacter(Guid CreatureId, string? Name, Importance? Importance);
 public sealed record GenerationInventoryContent(IReadOnlyList<Guid> ItemIds, IReadOnlyList<Guid> SkillIds);
+
+public sealed class GenerationOutcomeUnknownException(Guid characterId) : Exception
+{
+    public Guid CharacterId { get; } = characterId;
+}
 
 public interface IGenerationReceipts
 {
@@ -13,6 +18,7 @@ public interface IGenerationReceipts
         Subject subject,
         int campaignId,
         GenerateCharacter request,
+        Guid requestId,
         Func<Guid, Func<CancellationToken, Task>, CancellationToken, Task<CharacterFull>> publish,
         CancellationToken ct);
 }

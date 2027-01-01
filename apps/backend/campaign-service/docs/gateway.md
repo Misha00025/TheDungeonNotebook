@@ -20,8 +20,8 @@ The proxy preserves the query, status, `Location`, `X-Total-Count` and Problem D
 | [Characters](characters.md) | `/characters` and `/characters/{characterId}`. PUT and PATCH of Metadata require `characters.update`. A full read includes [permissions](permissions.md). Assignment links are not PAT-enabled. |
 | [Default importance](characters.md#default-importance) | GET, PUT and PATCH on `/characters/settings`. No PAT access, including reads. |
 | [Sheets](characters.md#sheets) | `GET /characters/{characterId}/sheet` in either mode and `GET /characters/{characterId}/computed-sheet` require `characters.read`. |
-| [Bestiary](bestiary.md) | `/catalog/creatures` for creatures, `/bestiary/{creatureId}/items` and `/bestiary/{creatureId}/skills` for choices. No PAT access. |
-| [Generation](bestiary.md#create-a-character-from-a-creature) | `POST /characters/commands` with `createFromCreature` returns `201` and the character `Location`. No PAT access. |
+| [Bestiary](bestiary.md) | `/catalog/creatures` for creatures, `/catalog/creatures/{creatureId}/items` and `/catalog/creatures/{creatureId}/skills` for choices. No PAT access. |
+| [Generation](bestiary.md#create-a-character-from-a-creature) | `POST /characters/commands` with `createFromCreature` and optional `requestId` returns `201` and the character `Location`. No PAT access. |
 | [Skill activation](character-catalog.md#skill-activation) | `POST /characters/{characterId}/commands` with `SetSkillActive` requires `characters.update`. |
 
 `PATCH /characters/{characterId}/fields` uses the top-level values to select PAT grants. Any `null` requires `characters.delete`; any non-null value requires `characters.update`. Mixed changes require both. `{}` requires `characters.update`. A malformed, non-object or duplicate-key PAT request returns `400` before forwarding.

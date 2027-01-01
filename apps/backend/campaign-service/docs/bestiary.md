@@ -8,13 +8,14 @@ Creature cards, fields, pages and sheets use `/api/campaigns/{campaignId}/catalo
 | `POST` collection | `{name, description?}` | `201`, full creature and `Location` |
 | `GET /{id}` | — | `200`, full creature |
 | `PUT /{id}` | `{name, description}` | `200`, updated Metadata |
+| `PATCH /{id}` | Changed `name` or `description`, or both | `200`, updated Metadata |
 | `DELETE /{id}` | — | `204` |
 | `GET /{id}/content` | — | `200`, raw UTF-8 Markdown |
 | `PUT /{id}/content` | Raw UTF-8 Markdown | `204` |
 | `PATCH /{id}/fields` | Changes by base field key | `204` |
 | `GET /{id}/sheet` | — | `200`, creature sheet |
 
-Metadata is `{id, campaignId, name, description}`. The name must not be blank. Omitted description on creation defaults to `""`. The full creature adds `data` with two initially empty arrays: `baseValues` of `{key, value}` and `baseRanges` of `{key, min, max}`. These are stored rules, including those no longer applicable. The [Markdown page](characters.md#character-markdown-content) is separate. A zero-byte PUT clears it.
+Metadata is `{id, campaignId, name, description}`. The name must not be blank. Omitted description on creation defaults to `""`. PATCH preserves omitted properties. Use `{"description":""}` to clear the short description; neither property accepts `null`. The full creature adds `data` with two initially empty arrays: `baseValues` of `{key, value}` and `baseRanges` of `{key, min, max}`. These are stored rules, including those no longer applicable. The [Markdown page](characters.md#character-markdown-content) is separate. A zero-byte PUT clears it.
 
 Use [field edits](characters.md#field-edits) for fixed values and resets. A numeric field also accepts a range:
 
@@ -28,7 +29,7 @@ The sheet returns `{description, baseFields, unavailableRules}`. Each [raw field
 
 ## Authored items and skills
 
-The following paths are relative to `/api/campaigns/{campaignId}/bestiary`. `{id}` is the creature ID. `{kind}` is `items` or `skills`. An `entryId` identifies an authored choice, not a catalog definition or a live inventory record.
+The following paths are relative to `/api/campaigns/{campaignId}/catalog/creatures`. `{id}` is the creature ID. `{kind}` is `items` or `skills`. An `entryId` identifies an authored choice, not a catalog definition or a live inventory record. The `Location` of a new choice ends in `/{id}/{kind}/{entryId}`.
 
 | Method and suffix | Request | Success |
 |---|---|---|
@@ -49,7 +50,7 @@ Stale choice writes return `409 revision_conflict`; stale group writes return `4
 
 ## Create a character from a creature
 
-`POST /api/campaigns/{campaignId}/characters/commands` takes the source creature, a new name and a required, nonzero `requestId`:
+`POST /api/campaigns/{campaignId}/characters/commands` takes the source creature ID and a new character name. Include `requestId` only for a replayable request:
 
 ```json
 {
@@ -62,7 +63,12 @@ Stale choice writes return `409 revision_conflict`; stale group writes return `4
 
 `importance` is optional and follows [ordinary character creation](characters.md#character-cards). Success is `201` with the full character and `Location` under `/api/campaigns/{campaignId}/characters/{characterId}`. The new character receives the creature's short description, an independent copy of its page if present, compatible fixed values, one value per compatible range and the selected items and skills. Unset or incompatible rules do not become explicit values. Generation does not modify the source.
 
-The server evaluates each inclusion once and chooses one alternative from each included group according to its weights. During retention, repeating the same request as the same subject in the same campaign returns the original creation result without rolling again or overwriting later edits. For older receipts containing only Metadata, the service reads the existing character by the recorded ID. A changed request conflicts with `409 already_published`; an in-progress request returns `409 content_already_prepared`. An uncertain result returns `503 publication_outcome_unknown`. Do not submit a new request ID to resolve uncertainty.
+The server evaluates each inclusion once and chooses one alternative from each included group according to its weights.
+
+- **Omit `requestId`** to create a new character on every submission, even with identical input. There is no replay. Do not retry automatically.
+- **Supply a nonzero UUID** to identify the request. During retention, repeating the same request as the same subject in the same campaign returns the original creation result without rolling again or overwriting later edits. For older receipts containing only Metadata, the service reads the existing character by the recorded ID. A changed request conflicts with `409 already_published`; an in-progress request returns `409 content_already_prepared`.
+
+If publication cannot be confirmed, `503 publication_outcome_unknown` includes the known character ID as `resourceId` when available. Check the character before submitting another creation. A new request ID never recovers an earlier result.
 
 ## Storage
 

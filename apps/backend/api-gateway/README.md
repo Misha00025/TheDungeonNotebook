@@ -73,7 +73,7 @@ For PATs, `PATCH /fields` requires `characters.update` to set values and `charac
 
 GET and PUT `/content` read or replace a [character page](../campaign-service/docs/characters.md#character-markdown-content) as raw UTF-8 Markdown. A zero-byte PUT clears the page and requires `characters.delete` instead of `characters.update`. Whitespace is content. Page changes are independent of fields and the short description.
 
-[Bestiary authoring](../campaign-service/docs/bestiary.md) uses `/api/campaigns/{campaignId}/catalog/creatures` for creatures and `/api/campaigns/{campaignId}/bestiary/{creatureId}` for item and skill choices. `POST /api/campaigns/{campaignId}/characters/commands` forwards `createFromCreature` and preserves the generated character's `Location`. All require campaign administration rights.
+[Bestiary authoring](../campaign-service/docs/bestiary.md) uses `/api/campaigns/{campaignId}/catalog/creatures`. Edit a creature at `/{creatureId}` with PUT or PATCH. Manage its choices under `/{creatureId}/items` and `/{creatureId}/skills`. `POST /api/campaigns/{campaignId}/characters/commands` forwards `createFromCreature` and preserves the generated character's `Location`. The caller may supply `requestId` for replay. Without it, each submission creates another character. All these operations require campaign administration rights.
 
 [Campaigns, membership and settings](../campaign-service/docs/campaigns.md) do not use revision parameters. Campaign deletion uses `DELETE /api/campaigns/{campaignId}`. Campaign creation has no request-ID lookup route.
 

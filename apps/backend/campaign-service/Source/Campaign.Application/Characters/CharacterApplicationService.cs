@@ -73,12 +73,11 @@ public sealed class CharacterApplicationService
         return await characters.WithCharacterLockAsync(campaignId, characterId, false, async token =>
         {
             var current = (await access.RequireAsync(subject, campaignId, characterId, true, token)).Metadata;
-            if (replace || request.Name is not null) NamedResourceRules.RequireName(request.Name);
-            if (replace && (request.Description is null || request.Importance is null ||
-                            !Enum.IsDefined(request.Importance.Value)))
+            NamedResourceRules.RequireNameDescriptionChange(request.Name, request.Description, replace);
+            if (replace && request.Importance is null)
                 throw Invalid("name, description and importance are required.");
             if (request.Importance is { } importance && !Enum.IsDefined(importance))
-                throw Invalid("importance is unknown.");
+                throw Invalid(replace ? "name, description and importance are required." : "importance is unknown.");
             if (request.Name is not null) current.Name = request.Name;
             if (request.Description is not null) current.Description = request.Description;
             if (request.Importance is { } selected) current.Importance = selected;

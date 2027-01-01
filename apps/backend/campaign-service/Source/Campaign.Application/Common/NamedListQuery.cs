@@ -32,6 +32,13 @@ public static class NamedListSelection
 
 public static class NamedResourceRules
 {
+    public static void RequireNameDescriptionChange(string? name, string? description, bool replace)
+    {
+        if (replace || name is not null) RequireName(name);
+        if (replace && description is null)
+            throw Invalid("name and description are required.");
+    }
+
     public static void RequireName(string? name)
     {
         if (string.IsNullOrWhiteSpace(name))

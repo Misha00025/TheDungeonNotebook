@@ -47,16 +47,22 @@ public sealed class CreatureApplicationService(
 
     public async Task<BestiaryCreature> PutAsync(
         Subject? subject, int campaignId, Guid creatureId, CreatureUpdate request, CancellationToken ct)
+        => await ChangeAsync(subject, campaignId, creatureId, request, replace: true, ct);
+
+    public Task<BestiaryCreature> PatchAsync(
+        Subject? subject, int campaignId, Guid creatureId, CreatureUpdate request, CancellationToken ct) =>
+        ChangeAsync(subject, campaignId, creatureId, request, replace: false, ct);
+
+    private async Task<BestiaryCreature> ChangeAsync(
+        Subject? subject, int campaignId, Guid creatureId, CreatureUpdate request, bool replace, CancellationToken ct)
     {
         await NamedResourceRules.RequireAdminAsync(campaigns, subject, campaignId, ct);
         return await creatures.WithCreatureLockAsync(campaignId, creatureId, false, async token =>
         {
             var metadata = await access.RequireAsync(subject, campaignId, creatureId, token);
-            NamedResourceRules.RequireName(request.Name);
-            if (request.Description is null)
-                throw NamedResourceRules.Invalid("name and description are required.");
-            metadata.Name = request.Name!;
-            metadata.Description = request.Description;
+            NamedResourceRules.RequireNameDescriptionChange(request.Name, request.Description, replace);
+            if (request.Name is not null) metadata.Name = request.Name;
+            if (request.Description is not null) metadata.Description = request.Description;
             return metadata;
         }, ct);
     }

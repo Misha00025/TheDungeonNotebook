@@ -66,7 +66,7 @@ Campaign settings and calendars use MongoDB collections `campaignSettings` and `
 
 MySQL, MongoDB and files do not share a transaction. New templates, ordinary characters, creatures and views need no empty Data document. Formula creation prepares required Data before inserting the SQL owner. [Generation](docs/bestiary.md#create-a-character-from-a-creature) prepares any initial values, page and local inventory documents before committing the character and inventory rows together. An uncertain commit does not trigger deletion of prepared data. After confirmed SQL deletion the service attempts to clean up the deleted owner's live documents and files.
 
-Ordinary character, creature, formula and view creation does not use Redis or accept a request ID. Generation, catalog definition creation, inventory additions and creature choice additions use Redis to recognize repeated requests during retention.
+Ordinary character, creature, formula and view creation does not use Redis or accept a request ID. Generation uses Redis only when the caller supplies `requestId`. Without it, each submission creates an independent character. Catalog definition creation, inventory additions and creature choice additions still require request IDs.
 
 ## Startup and migration
 
@@ -92,7 +92,7 @@ Step `001` owns its EF target model and the list of retained collections. It sha
 | `MONGO_CONNECTION_STRING` | Required MongoDB connection string | No default; configure for service startup |
 | `MONGO_DATABASE` | Required MongoDB database name | No default; configure for service startup |
 | `Characters:DefaultImportance` | Fallback for [campaign character settings](docs/characters.md#default-importance) when creating or generating a character without explicit importance | `background` |
-| `CampaignOperations:ConnectionString` | Redis connection for generation, catalog, inventory and creature choice request IDs | Required |
+| `CampaignOperations:ConnectionString` | Redis connection for identified generation, catalog, inventory and creature choice request IDs | Required |
 | `CampaignOperations:KeyPrefix` | Prefix for campaign operation keys | `tdn:campaign:character-create:` |
 | `CampaignOperations:Retention` | Positive retention and running lease duration | `00:05:00` |
 | `Access:MembersCanReadDefinitions` | Default member access to definitions unless overridden for a campaign | `true` |

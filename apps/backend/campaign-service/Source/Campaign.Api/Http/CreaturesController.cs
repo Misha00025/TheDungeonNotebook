@@ -49,6 +49,18 @@ public sealed class CreaturesController(CreatureApplicationService creatures, Sh
             DefinitionHttp.ParseId(creatureId), new CreatureUpdate(name, description), ct));
     }
 
+    [HttpPatch("{creatureId:guid}")]
+    [Consumes("application/merge-patch+json")]
+    public async Task<IActionResult> Patch(
+        int campaignId, [FromRoute] string creatureId, [FromBody] JsonElement body, CancellationToken ct)
+    {
+        var fields = WritableObjectReader.Parse(body);
+        DefinitionHttp.EnsureFields(fields, "name", "description");
+        var (name, description) = SheetHttp.ReadNameDescription(fields, replace: false, partial: true);
+        return Ok(await creatures.PatchAsync(DefinitionHttp.ReadSubject(Request), campaignId,
+            DefinitionHttp.ParseId(creatureId), new CreatureUpdate(name, description), ct));
+    }
+
     [HttpDelete("{creatureId:guid}")]
     public async Task<IActionResult> Delete(int campaignId, [FromRoute] string creatureId, CancellationToken ct)
     {

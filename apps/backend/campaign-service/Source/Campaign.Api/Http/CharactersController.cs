@@ -77,11 +77,12 @@ public sealed class CharactersController(
         var creatureId = DefinitionHttp.ParseId(
             DefinitionHttp.Required(fields, "creatureId", DefinitionHttp.ReadString));
         var name = DefinitionHttp.Required(fields, "name", DefinitionHttp.ReadString);
-        var requestId = DefinitionHttp.ParseId(
-            DefinitionHttp.Required(fields, "requestId", DefinitionHttp.ReadString));
+        Guid? requestId = fields.Values.ContainsKey("requestId")
+            ? DefinitionHttp.ParseId(DefinitionHttp.Required(fields, "requestId", DefinitionHttp.ReadString))
+            : null;
         var result = await generation.CreateAsync(
             DefinitionHttp.ReadSubject(Request), campaignId,
-            new GenerateCharacter(creatureId, name, SheetHttp.ReadImportance(fields), requestId), ct);
+            new GenerateCharacter(creatureId, name, SheetHttp.ReadImportance(fields)), requestId, ct);
         return CreatedCharacter(result);
     }
 

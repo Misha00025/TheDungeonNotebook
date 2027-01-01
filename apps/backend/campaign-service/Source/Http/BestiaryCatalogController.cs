@@ -5,7 +5,7 @@ using Tdn.Campaigns.Catalog;
 namespace Tdn.Campaigns.Http;
 
 [ApiController]
-[Route("api/campaigns/{campaignId:int}/bestiary/{creatureId:guid}/{kind:regex(^(items|skills)$)}")]
+[Route("api/campaigns/{campaignId:int}/catalog/creatures/{creatureId:guid}/{kind:regex(^(items|skills)$)}")]
 public sealed class BestiaryCatalogController(
     BestiaryCatalogService<ItemCatalog> items,
     BestiaryCatalogService<SkillCatalog> skills,
@@ -20,7 +20,7 @@ public sealed class BestiaryCatalogController(
     public async Task<IActionResult> Add(int campaignId, Guid creatureId, string kind, [FromBody] BestiaryChoiceAddRequest request, CancellationToken ct)
     {
         var (result, created) = await Catalog(kind).AddAsync(ReadSubject(), campaignId, creatureId, request, ct);
-        return created ? Created($"/api/campaigns/{campaignId}/bestiary/{creatureId}/{kind}/{result.Entry.Record.Id}", result) : Ok(result);
+        return created ? Created($"/api/campaigns/{campaignId}/catalog/creatures/{creatureId}/{kind}/{result.Entry.Record.Id}", result) : Ok(result);
     }
 
     [HttpGet("groups/configuration")]
@@ -31,7 +31,7 @@ public sealed class BestiaryCatalogController(
     public async Task<IActionResult> PutGroups(int campaignId, Guid creatureId, string kind, [FromBody] BestiaryGroupsUpdateRequest request, CancellationToken ct) =>
         Ok(await Groups(kind).PutAsync(ReadSubject(), campaignId, creatureId, request, ct));
 
-    [HttpPut("/api/campaigns/{campaignId:int}/bestiary/{creatureId:guid}/items/{entryId:guid}/quantity")]
+    [HttpPut("/api/campaigns/{campaignId:int}/catalog/creatures/{creatureId:guid}/items/{entryId:guid}/quantity")]
     public async Task<IActionResult> UpdateQuantity(int campaignId, Guid creatureId, Guid entryId, [FromBody] BestiaryChoiceQuantityRequest request, CancellationToken ct) =>
         Ok(await items.UpdateQuantityAsync(ReadSubject(), campaignId, creatureId, entryId, request, ct));
 

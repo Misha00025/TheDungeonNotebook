@@ -48,7 +48,6 @@ def controller_endpoints():
                 part.strip("/") for part in (routes[0], suffix) if part.strip("/")
             )
             path = "/" + PLACEHOLDER_CONSTRAINT.sub("", path.lstrip("/"))
-            path = path.replace("/bestiary/{creatureId}/", "/bestiary/{id}/")
             pattern = "{kind:regex(^(items|skills)$)}"
             paths = [path.replace(pattern, kind) for kind in ("items", "skills")] if pattern in path else [path]
             pattern = "{area:regex(^(world|system)$)}"

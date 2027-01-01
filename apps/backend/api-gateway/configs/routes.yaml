@@ -363,10 +363,10 @@ routes:
     auth: required
     methods: [GET, POST]
 
-  - path: /api/campaigns/{campaignId}/bestiary/{id}/items/groups/configuration
+  - path: /api/campaigns/{campaignId}/catalog/creatures/{creatureId}/items/groups/configuration
     proxy:
       service: campaign
-      path: /api/campaigns/{campaignId}/bestiary/{id}/items/groups/configuration
+      path: /api/campaigns/{campaignId}/catalog/creatures/{creatureId}/items/groups/configuration
       headers:
         X-Subject: "{state.x_subject}"
     pre_request_handler: campaign_upstream
@@ -374,10 +374,10 @@ routes:
     auth: required
     methods: [GET]
 
-  - path: /api/campaigns/{campaignId}/bestiary/{id}/skills/groups/configuration
+  - path: /api/campaigns/{campaignId}/catalog/creatures/{creatureId}/skills/groups/configuration
     proxy:
       service: campaign
-      path: /api/campaigns/{campaignId}/bestiary/{id}/skills/groups/configuration
+      path: /api/campaigns/{campaignId}/catalog/creatures/{creatureId}/skills/groups/configuration
       headers:
         X-Subject: "{state.x_subject}"
     pre_request_handler: campaign_upstream
@@ -385,10 +385,10 @@ routes:
     auth: required
     methods: [GET]
 
-  - path: /api/campaigns/{campaignId}/bestiary/{id}/items/groups
+  - path: /api/campaigns/{campaignId}/catalog/creatures/{creatureId}/items/groups
     proxy:
       service: campaign
-      path: /api/campaigns/{campaignId}/bestiary/{id}/items/groups
+      path: /api/campaigns/{campaignId}/catalog/creatures/{creatureId}/items/groups
       headers:
         X-Subject: "{state.x_subject}"
     pre_request_handler: campaign_upstream
@@ -396,10 +396,10 @@ routes:
     auth: required
     methods: [PUT]
 
-  - path: /api/campaigns/{campaignId}/bestiary/{id}/skills/groups
+  - path: /api/campaigns/{campaignId}/catalog/creatures/{creatureId}/skills/groups
     proxy:
       service: campaign
-      path: /api/campaigns/{campaignId}/bestiary/{id}/skills/groups
+      path: /api/campaigns/{campaignId}/catalog/creatures/{creatureId}/skills/groups
       headers:
         X-Subject: "{state.x_subject}"
     pre_request_handler: campaign_upstream
@@ -407,10 +407,10 @@ routes:
     auth: required
     methods: [PUT]
 
-  - path: /api/campaigns/{campaignId}/bestiary/{id}/items/{entryId}/quantity
+  - path: /api/campaigns/{campaignId}/catalog/creatures/{creatureId}/items/{entryId}/quantity
     proxy:
       service: campaign
-      path: /api/campaigns/{campaignId}/bestiary/{id}/items/{entryId}/quantity
+      path: /api/campaigns/{campaignId}/catalog/creatures/{creatureId}/items/{entryId}/quantity
       headers:
         X-Subject: "{state.x_subject}"
     pre_request_handler: campaign_upstream
@@ -418,10 +418,10 @@ routes:
     auth: required
     methods: [PUT]
 
-  - path: /api/campaigns/{campaignId}/bestiary/{id}/items/{entryId}/chance
+  - path: /api/campaigns/{campaignId}/catalog/creatures/{creatureId}/items/{entryId}/chance
     proxy:
       service: campaign
-      path: /api/campaigns/{campaignId}/bestiary/{id}/items/{entryId}/chance
+      path: /api/campaigns/{campaignId}/catalog/creatures/{creatureId}/items/{entryId}/chance
       headers:
         X-Subject: "{state.x_subject}"
     pre_request_handler: campaign_upstream
@@ -429,10 +429,10 @@ routes:
     auth: required
     methods: [PUT]
 
-  - path: /api/campaigns/{campaignId}/bestiary/{id}/skills/{entryId}/chance
+  - path: /api/campaigns/{campaignId}/catalog/creatures/{creatureId}/skills/{entryId}/chance
     proxy:
       service: campaign
-      path: /api/campaigns/{campaignId}/bestiary/{id}/skills/{entryId}/chance
+      path: /api/campaigns/{campaignId}/catalog/creatures/{creatureId}/skills/{entryId}/chance
       headers:
         X-Subject: "{state.x_subject}"
     pre_request_handler: campaign_upstream
@@ -440,10 +440,10 @@ routes:
     auth: required
     methods: [PUT]
 
-  - path: /api/campaigns/{campaignId}/bestiary/{id}/items/{entryId}
+  - path: /api/campaigns/{campaignId}/catalog/creatures/{creatureId}/items/{entryId}
     proxy:
       service: campaign
-      path: /api/campaigns/{campaignId}/bestiary/{id}/items/{entryId}
+      path: /api/campaigns/{campaignId}/catalog/creatures/{creatureId}/items/{entryId}
       headers:
         X-Subject: "{state.x_subject}"
     pre_request_handler: campaign_upstream
@@ -451,10 +451,10 @@ routes:
     auth: required
     methods: [GET, DELETE]
 
-  - path: /api/campaigns/{campaignId}/bestiary/{id}/skills/{entryId}
+  - path: /api/campaigns/{campaignId}/catalog/creatures/{creatureId}/skills/{entryId}
     proxy:
       service: campaign
-      path: /api/campaigns/{campaignId}/bestiary/{id}/skills/{entryId}
+      path: /api/campaigns/{campaignId}/catalog/creatures/{creatureId}/skills/{entryId}
       headers:
         X-Subject: "{state.x_subject}"
     pre_request_handler: campaign_upstream
@@ -462,10 +462,10 @@ routes:
     auth: required
     methods: [GET, DELETE]
 
-  - path: /api/campaigns/{campaignId}/bestiary/{id}/items
+  - path: /api/campaigns/{campaignId}/catalog/creatures/{creatureId}/items
     proxy:
       service: campaign
-      path: /api/campaigns/{campaignId}/bestiary/{id}/items
+      path: /api/campaigns/{campaignId}/catalog/creatures/{creatureId}/items
       headers:
         X-Subject: "{state.x_subject}"
     pre_request_handler: campaign_upstream
@@ -473,10 +473,10 @@ routes:
     auth: required
     methods: [GET, POST]
 
-  - path: /api/campaigns/{campaignId}/bestiary/{id}/skills
+  - path: /api/campaigns/{campaignId}/catalog/creatures/{creatureId}/skills
     proxy:
       service: campaign
-      path: /api/campaigns/{campaignId}/bestiary/{id}/skills
+      path: /api/campaigns/{campaignId}/catalog/creatures/{creatureId}/skills
       headers:
         X-Subject: "{state.x_subject}"
     pre_request_handler: campaign_upstream
@@ -526,7 +526,7 @@ routes:
     pre_request_handler: campaign_upstream
     response_handler: campaign_response
     auth: required
-    methods: [GET, PUT, DELETE]
+    methods: [GET, PUT, PATCH, DELETE]
 
   - path: /api/campaigns/{campaignId}/catalog/creatures
     proxy:

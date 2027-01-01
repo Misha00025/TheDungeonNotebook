@@ -27,6 +27,7 @@ public sealed class RedisGenerationReceipts(
         Tdn.Campaigns.Access.Subject subject,
         int campaignId,
         GenerateCharacter request,
+        Guid requestId,
         Func<Guid, Func<CancellationToken, Task>, CancellationToken, Task<CharacterFull>> publish,
         CancellationToken ct)
     {
@@ -35,12 +36,12 @@ public sealed class RedisGenerationReceipts(
             "bestiary.characters.create",
             campaignId,
             subject,
-            request.RequestId,
+            requestId,
             fingerprint,
             publish,
             ct,
             (storedFingerprint, result, token) =>
-                ReadCompletedAsync(storedFingerprint, fingerprint, result, subject, campaignId, request, token));
+                ReadCompletedAsync(storedFingerprint, fingerprint, result, subject, campaignId, request, requestId, token));
     }
 
     private async Task<CharacterFull> ReadCompletedAsync(
@@ -50,55 +51,56 @@ public sealed class RedisGenerationReceipts(
         Tdn.Campaigns.Access.Subject subject,
         int campaignId,
         GenerateCharacter request,
+        Guid requestId,
         CancellationToken ct)
     {
         if (result.ValueKind != JsonValueKind.Object)
-            throw RedisOperationExecutor.OperationUnknown(request.RequestId);
+            throw RedisOperationExecutor.OperationUnknown(requestId);
 
         if (result.TryGetProperty("metadata", out var metadata))
         {
             if (!string.Equals(storedFingerprint, fingerprint, StringComparison.Ordinal))
-                throw RedisOperationExecutor.AlreadyPublished(request.RequestId);
-            return ReadNewCharacter(result, metadata, campaignId, request, request.RequestId);
+                throw RedisOperationExecutor.AlreadyPublished(requestId);
+            return ReadNewCharacter(result, metadata, campaignId, request, requestId);
         }
 
         LegacyMetadata legacy;
         try
         {
             legacy = result.Deserialize<LegacyMetadata>(ReadOptions)
-                ?? throw RedisOperationExecutor.OperationUnknown(request.RequestId);
+                ?? throw RedisOperationExecutor.OperationUnknown(requestId);
         }
         catch (JsonException)
         {
-            throw RedisOperationExecutor.OperationUnknown(request.RequestId);
+            throw RedisOperationExecutor.OperationUnknown(requestId);
         }
 
         if (legacy.Id == Guid.Empty || legacy.CampaignId != campaignId ||
             string.IsNullOrWhiteSpace(legacy.Name) ||
             !Enum.IsDefined(legacy.Importance) || legacy.MetadataRevision <= 0)
-            throw RedisOperationExecutor.OperationUnknown(request.RequestId, legacy.Id);
+            throw RedisOperationExecutor.OperationUnknown(requestId, legacy.Id);
 
         var legacyFingerprint = Fingerprint(request, request.Importance ?? legacy.Importance);
         if (!string.Equals(storedFingerprint, legacyFingerprint, StringComparison.Ordinal))
-            throw RedisOperationExecutor.AlreadyPublished(request.RequestId);
+            throw RedisOperationExecutor.AlreadyPublished(requestId);
         if (!string.Equals(legacy.Name, request.Name, StringComparison.Ordinal) ||
             request.Importance is { } importance && legacy.Importance != importance)
-            throw RedisOperationExecutor.OperationUnknown(request.RequestId, legacy.Id);
+            throw RedisOperationExecutor.OperationUnknown(requestId, legacy.Id);
 
         try
         {
             var current = await characters.GetAsync(subject, campaignId, legacy.Id, ct);
             return current.Metadata.Id == legacy.Id && current.Metadata.CampaignId == campaignId
                 ? current
-                : throw RedisOperationExecutor.OperationUnknown(request.RequestId, legacy.Id);
+                : throw RedisOperationExecutor.OperationUnknown(requestId, legacy.Id);
         }
         catch (ApplicationFailureException exception) when (exception.Category == ApplicationFailureCategory.NotFound)
         {
-            throw RedisOperationExecutor.OperationUnknown(request.RequestId, legacy.Id);
+            throw RedisOperationExecutor.OperationUnknown(requestId, legacy.Id);
         }
         catch (DomainException exception) when (exception.StatusCode == 404)
         {
-            throw RedisOperationExecutor.OperationUnknown(request.RequestId, legacy.Id);
+            throw RedisOperationExecutor.OperationUnknown(requestId, legacy.Id);
         }
     }
 
