@@ -1,6 +1,6 @@
 # Campaign Service refactor — overall technical specification
 
-**Status:** Plan for review · **Updated:** 2027-01-01 · **Specification:** Approved baseline, Stage 2 additions for review
+**Status:** Stages 1–3 specified · **Updated:** 2027-01-01 · **Review:** Stage 3 technical plan and contract
 
 This document defines the target behavior, ownership, interfaces, storage and transition rules. Sections 1–9 apply to the whole change. Section 10 indexes the agreed domain stages. Each stage has its own numbered plan for implementation and verification. Section 11 defines how to extend the sequence. The end of the scheduled work is **not** a production cutover or completion of the refactor.
 
@@ -39,7 +39,7 @@ Organize each layer by the responsibilities it actually implements: campaigns, c
 4. **Api:** reuse matching HTTP behavior, not just storage utilities. For example, typed material controllers can supply routes to one material contract and workflow. Compose unrelated actions instead of deep controller inheritance. Controllers do not authorize from request bodies, implement business rules or query stores.
 5. **Host:** wire concrete dependencies, run startup conversion before serving requests and start the HTTP host. No business rules. Do not add a generic command bus, mandatory handler per method, global capability registry or resource-specific branches in an all-purpose CRUD service.
 
-Extract the existing field compatibility, formula binding, evaluation, modifier, calendar and generation rules where their behavior remains applicable. Domain computation accepts prepared values, template, formulas, overrides and modifiers and returns results and diagnostics without I/O. Share applicable rules between direct edits, generation, sheet reads, views and bots. Do not equate transport revision checks with field compatibility: changing a template field from integer to text and back must not silently revive a stale explicit integer. Preserve that outcome when replacing the existing type marker.
+Extract the existing field compatibility, formula binding, evaluation, modifier, calendar and generation rules where their behavior remains applicable. Domain computation accepts prepared values, the template, formulas and applied modifiers and returns results and diagnostics without I/O. Stage 3 removes character-specific virtual fields and formula overrides. Share applicable rules between direct edits, generation, sheet reads and bots. Clients render layouts against sheets. Do not equate transport revisions with field compatibility: changing a template field from integer to text and back must not silently revive a stale explicit integer. Keep the compatibility marker internal to the new contract.
 
 ## 3. Entity and storage model
 
@@ -52,13 +52,13 @@ One entity has one identifier and one lifecycle. Metadata determines existence. 
 | Content | Independently edited text belonging to an entity | UTF-8 Markdown under a configurable persistent root: `{root}/{campaignId}/{entityType}/{entityId}.md`. Use stable directories, not names. Do not store paths in the database. |
 | Settings | Configuration shared by a collection, domain or campaign | Separate MongoDB documents per owning scope within the campaign. Do not put every scope into campaign Data. Return defaults without writing when absent. |
 
-Campaign and user IDs are integers. Retain signed user IDs. Other independent campaign entities use server-assigned UUIDs. Use `id` for an entity's identifier and meaningful names such as `itemId` for links. For options and embedded values that need only local identity, use a stable string `key` unique within the owning collection, separate from the editable `name`. Preserve existing identities during migration.
+Campaign and user IDs are integers. Retain signed user IDs. Other independent campaign entities use server-assigned UUIDs. Use `id` for an entity's identifier and meaningful names such as `itemId` for links. For options and embedded values that need only local identity, use a stable string `key` unique within the owning collection, separate from the editable label. Preserve independent identities during migration. Stage 3 replaces embedded template field UUIDs with the existing keys across the whole template, including all consumers of those references.
 
 Use SQL foreign keys for ownership and relationships between independent entities. A simple assignment is identified by its participants: GET the assignment collection, PUT or DELETE the link at `assignments/{userId}`. A character item is an independent instance with its own ID, owner and values referencing a shared definition. Editing it does not edit the definition. An embedded field reference or a stable option key does not imply a separate resource or SQL table.
 
 Use two material tables: `WorldMaterial` and `SystemMaterial`. Material types are configurable options, not tables or entities. Share selection, access, Metadata and document operations across both collections without a base `Material` row. For item and skill definitions share their common catalog behavior, keeping activation and modifiers specific to skills.
 
-**Storage access:** lists use SQL only. Ordinary creation writes only SQL Metadata and required SQL relationships. Single reads add supported Data, not Markdown. Metadata edits write SQL. Data and document operations check owner existence and rights in SQL, then touch their respective store. Additional reads require a domain rule such as checking a field against the template. Do not refetch unrelated parts for a write response. No ordinary CRUD dependency on Redis, request replay, publication leases or cross-store creation batches.
+**Storage access:** lists use SQL only. Ordinary creation writes only SQL Metadata and required SQL relationships. Single reads add supported Data, not Markdown. Metadata edits write SQL. Data and document operations check owner existence and rights in SQL, then touch their respective store. Additional reads require a domain rule such as checking a field against the template. Do not refetch unrelated parts for a write response. No ordinary CRUD dependency on Redis, request replay, publication leases or cross-store creation batches. Stage 3 requires valid Data at formula creation. Generation is a separate command, not ordinary character creation.
 
 ## 4. Public resource contract
 
@@ -77,7 +77,7 @@ Use two material tables: `WorldMaterial` and `SystemMaterial`. Material types ar
 
 Use JSON for ordinary requests and responses. Do not nest Metadata under `metadata`. Omit `data` when unsupported. Do not require `requestId`, revision counters, version preconditions, timestamps, ETags or universal distributed locks. Do not automatically replay an ambiguous ordinary POST: a second submission can create a second entity.
 
-**Collections.** Represent collections of domain objects as lists (JSON arrays). Keep each item's ID or key on the item. Preserve list order across reads, writes, storage and migration without adding a public ordering field. Retain dictionaries only where the existing contract already uses them. Internal lookup indexes must not change the stored or public representation.
+**Collections.** Represent collections of domain objects as lists (JSON arrays). Keep each item's ID or key on the item. Preserve list order across reads, writes, storage and migration without adding a public ordering field. Retain dictionaries only where the existing contract already uses them. Internal lookup indexes must not change the stored or public representation. Stage 3's `PATCH …/fields` addresses a keyed projection for edits only, not the array in entity Data. It does not change the representation of any list.
 
 **PUT and PATCH.** PUT supplies the complete writable part; missing required values fail, omitted optional values return to defined initial values. PATCH uses `application/merge-patch+json` and RFC 7396. Omission preserves a property; scalars replace; objects merge recursively; arrays replace in full; `null` removes a property where allowed. Preserve `0`, `false`, `""` and `[]` as explicit values. Treat an array as one field for concurrent edits. Do not convert a list to a dictionary for per-item updates.
 
@@ -98,14 +98,14 @@ The following branches are relative to `/api/campaigns/{campaignId}`. They defin
 | Branch | Agreed scope |
 |---|---|
 | Campaign root | `/settings`, `/members`, `/members/{userId}`. No campaign `/data` or `/content`. |
-| `/characters` | Collection `/settings` for default importance. Under `/{characterId}`: `/data`, `/content`, `/sheet`, `/assignments`, `/items`, `/skills`, `/commands`. |
-| `/catalog` | `/items`, `/skills`, `/creatures`. Item and skill `/settings` include their respective attribute definitions. |
+| `/characters` | Collection `/settings` for default importance and `/commands` for generation. Under `/{characterId}`: `/content`, `/fields`, `/sheet`, `/assignments`, `/items`, `/skills`, `/commands`. Full reads include Data; no `/data` route. |
+| `/catalog` | `/items`, `/skills`, `/creatures`. Creature owners expose `/content`, `/fields`, `/sheet`, `/items` and `/skills`. Item and skill `/settings` are a later catalog change. |
 | `/world` | `/materials` with its own `/settings` |
 | `/system` | `/template`, `/formulas`, `/views`, `/presentation`, `/materials` with its own `/settings` |
 | `/calendar` | Singleton calendar and `/commands` |
 | `/journal` | One record collection. `kind` distinguishes quests and promises; `closed` is the only completion flag. Description is Data. No configurable statuses or journal settings resource. |
 
-Read both character sheet representations at `GET /characters/{characterId}/sheet?mode=raw` and `?mode=computed`. The sheet is not synonymous with persisted Data. Do not infer the default mode or eliminate specialized character editing operations solely from this tree.
+`GET /characters/{characterId}/sheet` defaults to `mode=raw` (effective base fields); `mode=computed` adds calculations, modifiers and diagnostics. Neither is persisted Data. For characters and creatures, use only `PATCH …/fields` by key to edit or reset individual values. Removing a field changes only the template. Do not scan or clean up owners on a template edit. See the [Stage 3 contract](3_characters_contract.md) for all operations and the formula creation exception.
 
 Compute campaign and character rights with the same rules used to authorize actions. Full responses add `permissions: {canWrite, canManageAccess}`. Do not store these flags, accept them on writes, add `canRead` or expose separate `/permissions` endpoints. Explicit membership and assignment collections remain distinct from effective permissions. Restrict child access by parent scope. A user with write access need not have access-management rights.
 
@@ -210,14 +210,16 @@ Development is incremental; a production upgrade is a single Compose update. The
 | `CampaignCalendars` | Transfer ownership, rules and current game date with campaigns and journals. Preserve absence and calculated results. Do not convert deadlines during calendar migration. |
 | `Campaigns.CreationRequestId`, `CreatedByType`, `CreatedById` | Omit. Never infer ownership or membership from these fields. |
 | `CampaignMembers.CampaignId`, `UserId`, `IsAdmin` | Preserve in `CampaignMember`, including signed IDs and campaigns without administrators. Omit `MetadataRevision`. |
-| Existing templates and assignments | Preserve identity, names and links. Never rerun new-campaign initialization over them. |
 | Existing application defaults | Preserve effective member definition access and character importance at transition in their respective scopes. |
-| `CharacterMetadata`, `characterSheets` | Retain IDs, names and importance; move short description to SQL and Markdown body to a file. Preserve base values, custom fields, overrides and compatibility semantics. |
+| `CampaignTemplates`, `campaignTemplates` | Preserve the singleton, its name and field order. Never rerun new-campaign initialization over it. Map legacy UUID references to unique keys, retaining type compatibility. |
+| `CharacterMetadata`, `CharacterAssignments`, `characterSheets` | Preserve owners, grants and base values. Move short descriptions to SQL and Markdown to files. Keep individual virtual fields and overrides only in preserved sources; remove them from live calculations. |
+| `FormulaMetadata`, `formulaContents`, `skillContents`, `characterSkillContents` | Preserve formulas, live skill configuration and captured modifier snapshots. Convert both targets and bindings to keyed references. |
+| `ViewMetadata`, `viewContents`, `campaignPresentationConfigs` | Preserve view identities, trees, assignments and parameters; convert Widgets and known field references to Layout and keys. |
 | `WorldMaterials` and existing files | Use `Scope` to select the destination table and `Kind` to select a type within that collection. Preserve visibility, tags and the separate main and GM documents per the [Stage 2 mapping](2_plan.md#72-exact-source-mapping). |
-| Creature sheets | Extract creature Markdown from its sheet when migrating creatures. |
+| `BestiaryCreatures`, `bestiarySheets` | Preserve rules, ranges, choices and groups; extract short descriptions and Markdown; create no character rows. |
 | `JournalRecords`, `JournalParticipants` | Preserve `Closed` verbatim, kind, sides, ordering, authorship, dates and historical text. Move description to Data. Leave `JournalStatuses` and `JournalRecords.StatusId` in the preserved source only; neither determines completion. |
 
-`001_CampaignCalendarJournal` has one completion record for campaign, calendar and journal together. `002_WorldSystemMaterials` consumes its verified result and has one separate completion record for both material collections and their files. Retain the frozen 001 schema and run both steps in order on a direct upgrade. The table above is not exhaustive: each numbered plan must specify every source field's destination, transformation or approved omission, including dependencies and recovery, before its transfer can be released.
+`001_CampaignCalendarJournal` has one completion record for campaign, calendar and journal together. `002_WorldSystemMaterials` consumes its verified result and has one separate completion record for both material collections and their files. `003_CharactersAndGameSystem` consumes the live 002 result and covers the entire [Stage 3 conversion](3_migration.md), including skill references. Retain frozen predecessor schemas, readers and verification. Run all three steps in order on a direct upgrade. Each stage must specify every source field's destination, transformation or approved omission, including dependencies and recovery, before its transfer can be released.
 
 ## 8. Public transition and consumers
 
@@ -257,6 +259,7 @@ Each stage replaces one domain or a group of closely related domains and ends wi
 |---|---|---|
 | 1 — Campaign, calendar and journal | [Stage 1 plan](1_plan.md) | The twelve campaign operations, calendar and journal use the new architecture. One migration transfers all three. Other areas use the new campaign access rules. |
 | 2 — World and system materials | [Stage 2 plan](2_plan.md) · [HTTP contract](2_materials_contract.md) | Both collections support Metadata, independent main and GM documents, visibility, tags and configurable types through 26 operations. One migration transfers both without replaying Stage 1. |
+| 3 — Characters and game system | [Stage 3 plan](3_plan.md) · [HTTP contract](3_characters_contract.md) · [Migration](3_migration.md) | A single keyed template, formulas, characters and grants, raw and computed sheets, skill modifiers, Bestiary and generation, Layout views and assignments. One migration updates every affected owner and reference. |
 
 Keep cross-stage requirements here. Put iteration boundaries, affected consumers, transitional dependencies, source mappings and exit evidence in `<stage>_plan.md`. Stage numbers identify work packages, not application versions or per-endpoint migrations.
 
@@ -264,4 +267,4 @@ Keep cross-stage requirements here. Put iteration boundaries, affected consumers
 
 Stage 1 owns campaign DELETE, including all currently retained child formats. Each later domain stage replaces its own cleanup mapping in the same increment that changes its storage. Never omit a child or delete a preserved migration source. Final production conversion and coordinated client cutover remain outside the initial schedule.
 
-Before adding another stage, define its user result, exact contracts and permissions, shared implementation and necessary differences, field and relationship ownership, deletion, complete migration mapping, affected callers, dependencies, exclusions and observable exit evidence. In particular, resolve catalog group ownership, raw and computed sheet shapes and default mode, field editing and compatibility, and the specialized formula and view contracts. No order or stage count is assigned to these areas yet.
+Before adding another stage, define its user result, exact contracts and permissions, shared implementation and necessary differences, field and relationship ownership, deletion, complete migration mapping, affected callers, dependencies, exclusions and observable exit evidence. Catalogs, attribute schemas, group ownership, inventory instances and the corresponding Bestiary choices still require their own migration plan. Start from the keyed skill references and live collections established by 003, not their archived predecessors. No later stage count or release date is assigned here.
