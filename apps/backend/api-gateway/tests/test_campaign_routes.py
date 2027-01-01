@@ -215,7 +215,7 @@ class CampaignRouteTests(unittest.TestCase):
         self.assertNotIn("/api/campaigns/{campaignId}/characters/{characterId}/permissions", routes)
         path = "/api/campaigns/{campaignId}/characters/{characterId}"
         route = routes[path]
-        self.assertEqual(["GET", "PUT", "DELETE"], route["methods"])
+        self.assertEqual(["GET", "PUT", "PATCH", "DELETE"], route["methods"])
         self.assertEqual(path, route["proxy"]["path"])
         self.assertEqual("{state.x_subject}", route["proxy"]["headers"]["X-Subject"])
         self.assertEqual("campaign_upstream", route["pre_request_handler"])
@@ -224,6 +224,20 @@ class CampaignRouteTests(unittest.TestCase):
         self.assertNotIn("params", route)
         self.assertNotIn("access", route)
         self.assertEqual({"characters.read"}, PAT_ROUTE_GRANTS[("GET", path)])
+        self.assertEqual({"characters.update"}, PAT_ROUTE_GRANTS[("PATCH", path)])
+
+        settings_path = "/api/campaigns/{campaignId}/characters/settings"
+        settings_route = routes[settings_path]
+        self.assertEqual(["GET", "PUT", "PATCH"], settings_route["methods"])
+        route_order = [item["path"] for item in config["routes"] if isinstance(item, dict)]
+        self.assertLess(route_order.index(settings_path), route_order.index(path))
+        self.assertEqual(settings_path, settings_route["proxy"]["path"])
+        self.assertEqual("{state.x_subject}", settings_route["proxy"]["headers"]["X-Subject"])
+        self.assertEqual("campaign_upstream", settings_route["pre_request_handler"])
+        self.assertEqual("campaign_response", settings_route["response_handler"])
+        self.assertEqual("required", settings_route["auth"])
+        for method in settings_route["methods"]:
+            self.assertNotIn((method, settings_path), PAT_ROUTE_GRANTS)
 
     def test_gateway_campaign_routes_match_all_controller_actions_across_source_areas(self):
         config = yaml.safe_load((GATEWAY / "configs" / "routes.yaml").read_text())

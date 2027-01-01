@@ -45,9 +45,9 @@ Deliver **A → B → C → D**. Each iteration includes its Campaign Service an
 
 **Result:** A GM sets campaign importance and grants a member write access. The writer edits a card, values and a page independently. Readers distinguish explicit values, raw defaults and computed results.
 
-- [ ] T075 [S9] Complete character Metadata PATCH, scoped settings and the character selection contract. Use `ScopedSettings` and validated `Characters:DefaultImportance` only for omitted importance on subsequent creation or generation. Preserve existing rows and explicit importance.
-- [ ] T076 [S9] Complete `CharactersController` and Gateway parity, including literal settings before IDs, explicit assignment links, body-sensitive grants and denial of PAT settings and assignment access. Reconcile all 16 operations plus the retained skill command and bot GET separately.
-- [ ] T077 [S9] After the gate adapt affected creation, access, value, document and Gateway cases. Verify the campaign default affects a later create, not an earlier character. Preserve the journal and membership outcomes and distinguish saved, raw and modified values. Finish builds and documentation.
+- [x] T075 [S9] Complete character Metadata PATCH, scoped settings and the character selection contract. Use `ScopedSettings` and validated `Characters:DefaultImportance` only for omitted importance on subsequent creation or generation. Preserve existing rows and explicit importance.
+- [x] T076 [S9] Complete `CharactersController` and Gateway parity, including literal settings before IDs, explicit assignment links, body-sensitive grants and denial of PAT settings and assignment access. Reconcile all 16 operations plus the retained skill command and bot GET separately.
+- [x] T077 [S9] After the gate adapt affected creation, access, value, document and Gateway cases. Verify the campaign default affects a later create, not an earlier character. Preserve the journal and membership outcomes and distinguish saved, raw and modified values. Finish builds and documentation.
 
 ## C — Author creatures and generate characters (11 operations plus 15 choices)
 

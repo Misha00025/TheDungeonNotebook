@@ -35,6 +35,7 @@ def _add(method, path, *grants):
 
 _character = "/api/campaigns/{campaignId}/characters/{characterId}"
 CHARACTER_FIELDS_PATCH = ("PATCH", _character + "/fields")
+JSON_BODY_PATHS.add("/api/campaigns/{campaignId}/characters/settings")
 JSON_BODY_PATHS.add(_character)
 JSON_BODY_PATHS.add("/api/campaigns/{campaignId}/characters")
 for _path in (
@@ -57,6 +58,7 @@ for _path in (
 ):
     _add("PUT", _path, _CHARACTERS + "." + _UPDATE)
 
+_add("PATCH", _character, _CHARACTERS + "." + _UPDATE)
 _add(*CHARACTER_FIELDS_PATCH, _CHARACTERS + "." + _UPDATE, _CHARACTERS + "." + _DELETE)
 
 _add("PUT", _character + "/content", _CHARACTERS + "." + _UPDATE)

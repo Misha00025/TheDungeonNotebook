@@ -48,6 +48,27 @@ public partial class SheetServiceTests
     }
 
     [Fact]
+    public async Task CharacterImportanceSettingsAffectLaterCreationAndAreReadableButGmOnlyToChange()
+    {
+        var fixture = CreateFixture();
+        var first = await CreateCharacter(fixture, new CharacterCreate("First", null, null));
+        Assert.Equal(Importance.Background, first.Importance);
+
+        await fixture.Characters.PatchSettingsAsync(Admin, 7, Importance.Key, default);
+        Assert.Equal(new CharacterSettings(Importance.Key),
+            await fixture.Characters.GetSettingsAsync(Member, 7, default));
+
+        var forbidden = await Assert.ThrowsAsync<ApplicationFailureException>(() =>
+            fixture.Characters.PatchSettingsAsync(Member, 7, Importance.Background, default));
+        Assert.Equal(ApplicationFailureCategory.Forbidden, forbidden.Category);
+
+        var second = await CreateCharacter(fixture, new CharacterCreate("Second", null, null));
+        Assert.Equal(Importance.Key, second.Importance);
+        Assert.Equal(Importance.Background,
+            (await fixture.Characters.GetAsync(Admin, 7, first.Id, default)).Metadata.Importance);
+    }
+
+    [Fact]
     public async Task RemovedFieldIsHiddenAndCompatibleKeyRestoresExplicitValue()
     {
         var fixture = CreateFixture();

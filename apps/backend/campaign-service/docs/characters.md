@@ -12,9 +12,12 @@ Administrators can read and write all characters. Other members can read assigne
 | `POST` collection | `{name, description?, importance?}` | `201` full character and `Location` |
 | `GET C` | — | `200` full character, `Cache-Control: no-store` |
 | `PUT C` | `{name, description, importance}` | `200` Metadata |
+| `PATCH C` | Any subset of `name`, `description`, `importance` | `200` Metadata |
 | `DELETE C` | — | `204` |
 
-Creation and deletion require administration rights. The name must not be blank. On creation, `description` defaults to `""` and omitted `importance` uses the effective default (`Characters:DefaultImportance` unless overridden). Valid values are `Background`, `Secondary` and `Key`. The importance filter combines with search and access restrictions. The collection can be empty even when the campaign has characters.
+Creation and deletion require administration rights. The name must not be blank. On creation, `description` defaults to `""` and omitted `importance` uses the [campaign default](#default-importance). Valid values are `Background`, `Secondary` and `Key`. The importance filter combines with search and access restrictions. The collection can be empty even when the campaign has characters.
+
+Writers can replace Metadata with PUT or edit it with PATCH. For example, `{"description":""}` clears the short description without changing the name, importance, Markdown page or field values. Omitted properties stay unchanged. `null` is invalid for all three properties.
 
 Metadata is `{id, campaignId, name, description, importance}`. The full response adds [effective permissions](permissions.md#character) and `data.baseValues`, an array of applicable saved values. A newly created character starts with `[]`. Defaults, calculated values and the Markdown page are not part of this array.
 
@@ -31,6 +34,18 @@ Metadata is `{id, campaignId, name, description, importance}`. The full response
 ```
 
 Deletion removes assignments and character-owned inventory, preserving shared definitions and other characters. Linked journal participants keep the character's name, side and position without the live link. After SQL commit the service attempts to remove the character's Data, page and local inventory documents.
+
+## Default importance
+
+`GET /api/campaigns/{campaignId}/characters/settings` returns the effective setting to administrators and campaign members, even without a character assignment or definition access. If the campaign has no setting, the service uses `Characters:DefaultImportance` without saving a document.
+
+Only administrators can change this setting. PUT requires `defaultImportance`; PATCH accepts the same body or `{}` to leave the setting unchanged. Both return `200` with the effective setting:
+
+```json
+{"defaultImportance":"Secondary"}
+```
+
+The change affects subsequent character creation and [generation](bestiary.md#create-a-character-from-a-creature) when `importance` is omitted. Explicit values take precedence. Existing characters keep their importance.
 
 ## Assignments
 

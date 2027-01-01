@@ -39,6 +39,32 @@ public sealed class CharactersController(
         return CreatedCharacter(result);
     }
 
+    [HttpGet("settings")]
+    public async Task<IActionResult> GetSettings(int campaignId, CancellationToken ct) =>
+        Ok(await characters.GetSettingsAsync(DefinitionHttp.ReadSubject(Request), campaignId, ct));
+
+    [HttpPut("settings")]
+    [Consumes("application/json")]
+    public Task<IActionResult> PutSettings(int campaignId, [FromBody] JsonElement body, CancellationToken ct) =>
+        ChangeSettingsAsync(campaignId, body, replace: true, ct);
+
+    [HttpPatch("settings")]
+    [Consumes("application/merge-patch+json")]
+    public Task<IActionResult> PatchSettings(int campaignId, [FromBody] JsonElement body, CancellationToken ct) =>
+        ChangeSettingsAsync(campaignId, body, replace: false, ct);
+
+    private async Task<IActionResult> ChangeSettingsAsync(
+        int campaignId, JsonElement body, bool replace, CancellationToken ct)
+    {
+        var fields = WritableObjectReader.Parse(body);
+        DefinitionHttp.EnsureFields(fields, "defaultImportance");
+        var importance = SheetHttp.ReadImportance(fields, "defaultImportance");
+        var result = replace
+            ? await characters.PutSettingsAsync(DefinitionHttp.ReadSubject(Request), campaignId, importance, ct)
+            : await characters.PatchSettingsAsync(DefinitionHttp.ReadSubject(Request), campaignId, importance, ct);
+        return Ok(result);
+    }
+
     [HttpPost("commands")]
     [Consumes("application/json")]
     public async Task<IActionResult> CreateFromCreature(int campaignId, [FromBody] JsonElement body, CancellationToken ct)
@@ -77,6 +103,19 @@ public sealed class CharactersController(
         return Ok(await characters.PutAsync(
             DefinitionHttp.ReadSubject(Request), campaignId, DefinitionHttp.ParseId(characterId),
             new CharacterUpdate(name, description, importance), ct));
+    }
+
+    [HttpPatch("{characterId:guid}")]
+    [Consumes("application/merge-patch+json")]
+    public async Task<IActionResult> Patch(
+        int campaignId, [FromRoute] string characterId, [FromBody] JsonElement body, CancellationToken ct)
+    {
+        var fields = WritableObjectReader.Parse(body);
+        DefinitionHttp.EnsureFields(fields, "name", "description", "importance");
+        var (name, description) = SheetHttp.ReadNameDescription(fields, replace: false, partial: true);
+        return Ok(await characters.PatchAsync(
+            DefinitionHttp.ReadSubject(Request), campaignId, DefinitionHttp.ParseId(characterId),
+            new CharacterUpdate(name, description, SheetHttp.ReadImportance(fields)), ct));
     }
 
     [HttpDelete("{characterId:guid}")]

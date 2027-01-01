@@ -253,6 +253,17 @@ routes:
     auth: required
     methods: [POST]
 
+  - path: /api/campaigns/{campaignId}/characters/settings
+    proxy:
+      service: campaign
+      path: /api/campaigns/{campaignId}/characters/settings
+      headers:
+        X-Subject: "{state.x_subject}"
+    pre_request_handler: campaign_upstream
+    response_handler: campaign_response
+    auth: required
+    methods: [GET, PUT, PATCH]
+
   - path: /api/campaigns/{campaignId}/characters/{characterId}/commands
     proxy:
       service: campaign
@@ -339,7 +350,7 @@ routes:
     pre_request_handler: campaign_upstream
     response_handler: campaign_response
     auth: required
-    methods: [GET, PUT, DELETE]
+    methods: [GET, PUT, PATCH, DELETE]
 
   - path: /api/campaigns/{campaignId}/characters
     proxy:

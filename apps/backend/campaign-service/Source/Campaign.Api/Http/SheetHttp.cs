@@ -34,10 +34,12 @@ internal static class SheetHttp
         }
     };
 
-    public static (string Name, string? Description) ReadNameDescription(
-        WritableFields fields, bool replace)
+    public static (string? Name, string? Description) ReadNameDescription(
+        WritableFields fields, bool replace, bool partial = false)
     {
-        var name = DefinitionHttp.Required(fields, "name", DefinitionHttp.ReadString);
+        var name = partial
+            ? DefinitionHttp.Optional(fields, "name", DefinitionHttp.ReadString)
+            : DefinitionHttp.Required(fields, "name", DefinitionHttp.ReadString);
         var description = replace
             ? DefinitionHttp.Required(fields, "description", DefinitionHttp.ReadString)
             : DefinitionHttp.Optional(fields, "description", DefinitionHttp.ReadString);
@@ -46,12 +48,12 @@ internal static class SheetHttp
         return (name, description);
     }
 
-    public static Importance? ReadImportance(WritableFields fields)
+    public static Importance? ReadImportance(WritableFields fields, string propertyName = "importance")
     {
-        if (!fields.Values.TryGetValue("importance", out var value))
+        if (!fields.Values.TryGetValue(propertyName, out var value))
             return null;
         if (value.Kind == WritableFieldValueKind.Null)
-            throw DefinitionHttp.Invalid("'importance' must not be null.");
+            throw DefinitionHttp.Invalid($"'{propertyName}' must not be null.");
         return DefinitionHttp.ReadEnum<Importance>(value);
     }
 

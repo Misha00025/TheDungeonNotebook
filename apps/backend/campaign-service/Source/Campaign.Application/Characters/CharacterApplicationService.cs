@@ -60,19 +60,62 @@ public sealed class CharacterApplicationService
     }
 
     public async Task<CharacterMetadata> PutAsync(Subject? subject, int campaignId, Guid characterId, CharacterUpdate request, CancellationToken ct)
+        => await ChangeAsync(subject, campaignId, characterId, request, replace: true, ct);
+
+    public Task<CharacterMetadata> PatchAsync(
+        Subject? subject, int campaignId, Guid characterId, CharacterUpdate request, CancellationToken ct) =>
+        ChangeAsync(subject, campaignId, characterId, request, replace: false, ct);
+
+    private async Task<CharacterMetadata> ChangeAsync(
+        Subject? subject, int campaignId, Guid characterId, CharacterUpdate request, bool replace, CancellationToken ct)
     {
         NamedResourceRules.RequireSubject(subject);
         return await characters.WithCharacterLockAsync(campaignId, characterId, false, async token =>
         {
             var current = (await access.RequireAsync(subject, campaignId, characterId, true, token)).Metadata;
-            NamedResourceRules.RequireName(request.Name);
-            if (request.Description is null || request.Importance is null || !Enum.IsDefined(request.Importance.Value))
+            if (replace || request.Name is not null) NamedResourceRules.RequireName(request.Name);
+            if (replace && (request.Description is null || request.Importance is null ||
+                            !Enum.IsDefined(request.Importance.Value)))
                 throw Invalid("name, description and importance are required.");
-            current.Name = request.Name!;
-            current.Description = request.Description;
-            current.Importance = request.Importance.Value;
+            if (request.Importance is { } importance && !Enum.IsDefined(importance))
+                throw Invalid("importance is unknown.");
+            if (request.Name is not null) current.Name = request.Name;
+            if (request.Description is not null) current.Description = request.Description;
+            if (request.Importance is { } selected) current.Importance = selected;
             return current;
         }, ct);
+    }
+
+    public Task<CharacterSettings> GetSettingsAsync(Subject? subject, int campaignId, CancellationToken ct) =>
+        creation.Settings.GetAsync(subject, campaignId, ct);
+
+    public Task<CharacterSettings> PutSettingsAsync(
+        Subject? subject, int campaignId, Importance? defaultImportance, CancellationToken ct) =>
+        ChangeSettingsAsync(subject, campaignId, defaultImportance, replace: true, ct);
+
+    public Task<CharacterSettings> PatchSettingsAsync(
+        Subject? subject, int campaignId, Importance? defaultImportance, CancellationToken ct) =>
+        ChangeSettingsAsync(subject, campaignId, defaultImportance, replace: false, ct);
+
+    private Task<CharacterSettings> ChangeSettingsAsync(
+        Subject? subject, int campaignId, Importance? defaultImportance, bool replace, CancellationToken ct)
+    {
+        NamedResourceRules.RequireSubject(subject);
+        return characters.WithCampaignGuardAsync(campaignId, token =>
+            creation.Settings.ChangeAsync(
+                subject,
+                campaignId,
+                () =>
+                {
+                    if (replace && defaultImportance is null)
+                        throw Invalid("defaultImportance is required.");
+                    if (defaultImportance is { } value && !Enum.IsDefined(value))
+                        throw Invalid("defaultImportance is unknown.");
+                    return defaultImportance is { } importance ? new CharacterSettings(importance) : null;
+                },
+                (value, saveCt) => creation.SaveSettingsAsync(campaignId, value, saveCt),
+                token),
+            ct);
     }
 
     public async Task<IReadOnlyList<CharacterGrant>> ListAssignmentsAsync(

@@ -91,7 +91,7 @@ Step `001` owns its EF target model and the list of retained collections. It sha
 | `Database:ApplyMigrations` | Apply migrations during startup | `true` |
 | `MONGO_CONNECTION_STRING` | Required MongoDB connection string | No default; configure for service startup |
 | `MONGO_DATABASE` | Required MongoDB database name | No default; configure for service startup |
-| `Characters:DefaultImportance` | Default importance when creating a character | `background` |
+| `Characters:DefaultImportance` | Fallback for [campaign character settings](docs/characters.md#default-importance) when creating or generating a character without explicit importance | `background` |
 | `CampaignOperations:ConnectionString` | Redis connection for generation, catalog, inventory and creature choice request IDs | Required |
 | `CampaignOperations:KeyPrefix` | Prefix for campaign operation keys | `tdn:campaign:character-create:` |
 | `CampaignOperations:Retention` | Positive retention and running lease duration | `00:05:00` |

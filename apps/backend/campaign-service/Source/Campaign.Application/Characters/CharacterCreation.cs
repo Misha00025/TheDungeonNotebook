@@ -9,6 +9,7 @@ public sealed class CharacterCreation
 {
     private readonly ICampaignAccess campaigns;
     private readonly ICharacterStore characters;
+    private readonly ICharacterSettingsStore settingsStore;
     private readonly ScopedSettings<CharacterSettings> settings;
 
     public CharacterCreation(
@@ -21,6 +22,7 @@ public sealed class CharacterCreation
             throw new ArgumentOutOfRangeException(nameof(defaults));
         this.campaigns = campaigns;
         this.characters = characters;
+        this.settingsStore = settingsStore;
         settings = new ScopedSettings<CharacterSettings>(
             campaigns,
             settingsStore.GetCharacterSettingsAsync,
@@ -28,6 +30,13 @@ public sealed class CharacterCreation
     }
 
     internal ScopedSettings<CharacterSettings> Settings => settings;
+
+    internal async Task<CharacterSettings> SaveSettingsAsync(
+        int campaignId, CharacterSettings value, CancellationToken ct)
+    {
+        await settingsStore.SetCharacterSettingsAsync(campaignId, value, ct);
+        return value;
+    }
 
     public async Task<CharacterMetadata> PrepareAsync(
         Subject? subject, int campaignId, CharacterCreate request, Guid? serverId, CancellationToken ct)

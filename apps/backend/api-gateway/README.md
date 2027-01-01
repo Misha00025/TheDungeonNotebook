@@ -65,7 +65,9 @@ Campaign Service routes are forwarded one-to-one under `/api/campaigns/...`. Gat
 
 `GET /api/campaigns/{campaignId}` and `GET /api/campaigns/{campaignId}/characters/{characterId}` include the caller's [permissions](../campaign-service/docs/permissions.md). Neither has a separate permissions route. See [Gateway routing](../campaign-service/docs/gateway.md) and the [contribution rules](../campaign-service/CONTRIBUTING.md).
 
-Under `/api/campaigns/{campaignId}/characters/{characterId}`, GET `/sheet` returns raw values by default. GET `/sheet?mode=computed` and the bot endpoint GET `/computed-sheet` use the same result and `characters.read`. Character deletion requires administrator access and no revision.
+`GET`, `PUT` and `PATCH /api/campaigns/{campaignId}/characters/settings` address [default importance](../campaign-service/docs/characters.md#default-importance). The literal route precedes the character ID route and does not accept PATs. Members can read the setting; only administrators can change it.
+
+Under `/api/campaigns/{campaignId}/characters/{characterId}`, PUT and PATCH edit Metadata and require `characters.update` for PATs. GET `/sheet` returns raw values by default. GET `/sheet?mode=computed` and the bot endpoint GET `/computed-sheet` use the same result and `characters.read`. Character deletion requires administrator access and no revision.
 
 For PATs, `PATCH /fields` requires `characters.update` to set values and `characters.delete` to reset them with `null`. A mixed patch requires both, and `{}` requires `characters.update`. The Gateway rejects duplicate keys and malformed patches. It forwards the original bytes with `application/merge-patch+json`.
 
