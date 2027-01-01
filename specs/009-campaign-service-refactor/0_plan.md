@@ -1,6 +1,6 @@
 # Campaign Service refactor — overall technical specification
 
-**Status:** Plan for review · **Updated:** 2026-12-31 · **Specification:** Approved baseline, Stage 2 additions for review
+**Status:** Plan for review · **Updated:** 2027-01-01 · **Specification:** Approved baseline, Stage 2 additions for review
 
 This document defines the target behavior, ownership, interfaces, storage and transition rules. Sections 1–9 apply to the whole change. Section 10 indexes the agreed domain stages. Each stage has its own numbered plan for implementation and verification. Section 11 defines how to extend the sequence. The end of the scheduled work is **not** a production cutover or completion of the refactor.
 
@@ -19,15 +19,17 @@ This document defines the target behavior, ownership, interfaces, storage and tr
 
 Keep the existing `campaign-service` directory, `CampaignService.sln`, service-local .NET 10 SDK selection, one executable, one Dockerfile, one image and one Compose service. Use five production projects under `Source/`, each named after its directory. Keep tests outside them. No additional backend service, sibling deployment or separate migration image.
 
-| Project | Permitted direct project references | Owns |
+| Project | Permitted project dependencies | Owns |
 |---|---|---|
 | `Campaign.Domain` | None | Entities, values, rules, invariants, computation and domain failures |
 | `Campaign.Application` | Domain | Use cases, access decisions, common operations and interfaces needed by consumers |
 | `Campaign.Infrastructure` | Application, Domain | EF Core, MySQL, MongoDB, files, transactions, configuration binding for adapters and migrations |
-| `Campaign.Api` | Application | Controllers, wire types, verified subject binding, JSON, Markdown, PATCH and HTTP error mapping |
-| `Campaign.Host` | Api, Application, Infrastructure | Configuration, built-in dependency injection, startup migration and HTTP hosting |
+| `Campaign.Api` | Application, Domain | Controllers, wire types, verified subject binding, JSON, Markdown, PATCH and HTTP error mapping |
+| `Campaign.Host` | Api, Application, Infrastructure, Domain | Configuration, built-in dependency injection, startup migration and HTTP hosting |
 
-Only Host is executable. Api and Infrastructure do not reference one another. Do not bypass these boundaries through transitive references. Update the solution, project references, published entry point, container build, SDK/run instructions and test references together. Keep the existing service address, persistent mounts and identity boundary.
+These limits apply to direct and transitive references. All other projects may use Domain types without duplicating them in Application. Api still calls Application for authorization and use case coordination. Api and Infrastructure do not reference one another.
+
+Only Host is executable. Update the solution, project references, published entry point, container build, SDK/run instructions and test references together. Keep the existing service address, persistent mounts and identity boundary.
 
 Organize each layer by the responsibilities it actually implements: campaigns, characters and assignments, catalog, materials, world, game system, calendar, journal and computation. Do not create empty feature scaffolding. Keep shared mechanisms near their consumers' common owner:
 

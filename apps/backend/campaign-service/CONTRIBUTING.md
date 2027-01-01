@@ -4,15 +4,17 @@ Apply these rules to new behavior and approved changes. They do not authorize a 
 
 ## Keep dependencies pointing inward
 
-Assign each responsibility to its layer. Do not bypass these boundaries through transitive references.
+Keep Domain independent of the other layers. All of them may use Domain types. The table applies to both direct and transitive references.
 
 | Layer | Responsibility | May depend on |
 |---|---|---|
 | Domain | Model identity, invariants and calculations. Accept prepared values and return domain results without I/O, HTTP types or persistence annotations. | No other service layer |
 | Application | Authorize actions, coordinate use cases and define narrow interfaces for the operations they need. Keep database drivers and file paths out of these interfaces. | Domain |
 | Infrastructure | Implement storage interfaces, mappings, transactions, file operations and migrations. | Application, Domain |
-| API | Bind verified identity, interpret requests and map results and failures to HTTP. Do not query stores or implement domain rules in controllers. | Application |
-| Host | Load configuration, compose dependencies and run startup migrations before serving requests. Keep business decisions out of startup. | API, Application, Infrastructure |
+| API | Bind verified identity, interpret requests and map results and failures to HTTP. Do not query stores or implement domain rules in controllers. | Application, Domain |
+| Host | Load configuration, compose dependencies and run startup migrations before serving requests. Keep business decisions out of startup. | API, Application, Infrastructure, Domain |
+
+Use Application to authorize and coordinate each use case. Reuse Domain types when they match the HTTP contract. Use a separate request or response type when the contract requires a different representation or restricts which fields callers may read or write. Do not duplicate a type just to cross a layer boundary.
 
 Implement a shared action once, from its public contract through the layers that perform it. First check whether different inputs, owners or access rules are enough. Keep only the differing rule with its domain owner. Sharing behavior neither merges independent entities nor requires one universal CRUD service.
 

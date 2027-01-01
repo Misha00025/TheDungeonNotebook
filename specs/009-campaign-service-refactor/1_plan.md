@@ -56,13 +56,15 @@ Return Problem Details with a stable `code` for service errors. Distinguish inva
 
 Replace the `CampaignService.csproj` production entry and its recursive `Source/**/*.cs` compilation with five .NET 10 projects under `Source/<project>/<project>.csproj` inside `campaign-service`. Keep `CampaignService.sln`, the test project, one image and one Compose service.
 
-| Project | Direct references | Stage 1 deliverable |
-|---|---|---|
-| `Campaign.Domain` | None | Campaign, membership, settings, game dates, calendar arithmetic, journal values and invariants; no transport, EF, BSON or file dependencies |
-| `Campaign.Application` | Domain | All three areas' use cases, effective access, deletion coordination and narrow persistence interfaces |
-| `Campaign.Infrastructure` | Application, Domain | Single EF context and Fluent mappings, scoped SQL queries, transaction and lock operations, MongoDB settings, calendars and Data, migration and retained-store adapters |
-| `Campaign.Api` | Application | All 28 endpoints, verified subject binding, merge patch, error and response mapping |
-| `Campaign.Host` | Api, Application, Infrastructure | Sole executable; configuration, registration, migration before HTTP, controller discovery and startup |
+Follow the [project dependency rules](0_plan.md#2-internal-architecture) for all five projects.
+
+| Project | Stage 1 deliverable |
+|---|---|
+| `Campaign.Domain` | Campaign, membership, settings, game dates, calendar arithmetic, journal values and invariants; no transport, EF, BSON or file dependencies |
+| `Campaign.Application` | All three areas' use cases, effective access, deletion coordination and narrow persistence interfaces |
+| `Campaign.Infrastructure` | Single EF context and Fluent mappings, scoped SQL queries, transaction and lock operations, MongoDB settings, calendars and Data, migration and retained-store adapters |
+| `Campaign.Api` | All 28 endpoints, verified subject binding, merge patch, error and response mapping |
+| `Campaign.Host` | Sole executable; configuration, registration, migration before HTTP, controller discovery and startup |
 
 Keep legacy code that still couples HTTP, services and drivers outside the new core. For this transition, compile retained storage and coupled service implementations in an isolated Infrastructure legacy area. Keep their still-coupled controllers in a temporary Host area and register the new Api assembly with MVC. This uses the existing Host references without an Api → Infrastructure dependency or a sixth production project. Move each retained controller to Api when its use case no longer needs those concrete dependencies. Do not compile a file twice or expose two controllers for the same route. Remove migrated campaign handlers rather than wrapping them in an alternative public API.
 
